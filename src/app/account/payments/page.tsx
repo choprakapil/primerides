@@ -62,8 +62,8 @@ export default async function CustomerPaymentsPage() {
         </div>
 
         <div className="d-flex align-items-center gap-2">
-          <Link href="/cars" className="btn btn-primary btn-sm px-3 d-flex align-items-center gap-1.5">
-            <i className="fi fi-rr-plus"></i>
+          <Link href="/cars" className="btn btn-primary btn-sm px-3 d-flex align-items-center gap-1.5 fw-bold">
+            <i className="fa-solid fa-plus"></i>
             <span>New Booking</span>
           </Link>
         </div>
@@ -73,12 +73,17 @@ export default async function CustomerPaymentsPage() {
       <div className="row g-4 mb-4">
         {/* Net Settled */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card border h-100">
+          <div className="card border h-100 shadow-sm">
             <div className="card-header pb-0 border-0 bg-transparent pt-3 px-4 d-flex align-items-center justify-content-between">
-              <div className="avatar rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
-                <i className="fi fi-rr-check-circle" style={{ fontSize: "20px" }}></i>
+              <div
+                className="avatar rounded-circle d-flex align-items-center justify-content-center"
+                style={{ width: "44px", height: "44px", background: "#dcfce7", color: "#15803d" }}
+              >
+                <i className="fa-solid fa-wallet fs-5"></i>
               </div>
-              <span className="badge bg-success-subtle text-success rounded-pill px-2.5 py-1.5">Net Paid</span>
+              <span className="badge rounded-pill px-2.5 py-1.5" style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }}>
+                Net Paid
+              </span>
             </div>
             <div className="card-body pt-3 px-4 pb-4">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>Net Settled</p>
@@ -92,12 +97,17 @@ export default async function CustomerPaymentsPage() {
 
         {/* Refunds & Credits */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card border h-100">
+          <div className="card border h-100 shadow-sm">
             <div className="card-header pb-0 border-0 bg-transparent pt-3 px-4 d-flex align-items-center justify-content-between">
-              <div className="avatar rounded-circle bg-purple-subtle text-purple d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
-                <i className="fi fi-rr-undo" style={{ fontSize: "20px" }}></i>
+              <div
+                className="avatar rounded-circle d-flex align-items-center justify-content-center"
+                style={{ width: "44px", height: "44px", background: "#f3e8ff", color: "#7e22ce" }}
+              >
+                <i className="fa-solid fa-rotate-left fs-5"></i>
               </div>
-              <span className="badge bg-purple-subtle text-purple rounded-pill px-2.5 py-1.5">Refunds</span>
+              <span className="badge rounded-pill px-2.5 py-1.5" style={{ background: "#faf5ff", color: "#6b21a8", border: "1px solid #e9d5ff", fontWeight: 700 }}>
+                Refunds
+              </span>
             </div>
             <div className="card-body pt-3 px-4 pb-4">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>Refunds Credited</p>
@@ -111,12 +121,17 @@ export default async function CustomerPaymentsPage() {
 
         {/* Security Deposits */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card border h-100">
+          <div className="card border h-100 shadow-sm">
             <div className="card-header pb-0 border-0 bg-transparent pt-3 px-4 d-flex align-items-center justify-content-between">
-              <div className="avatar rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
-                <i className="fi fi-rr-lock" style={{ fontSize: "20px" }}></i>
+              <div
+                className="avatar rounded-circle d-flex align-items-center justify-content-center"
+                style={{ width: "44px", height: "44px", background: "#e0f2fe", color: "#0369a1" }}
+              >
+                <i className="fa-solid fa-shield-halved fs-5"></i>
               </div>
-              <span className="badge bg-primary-subtle text-primary rounded-pill px-2.5 py-1.5">Hold</span>
+              <span className="badge rounded-pill px-2.5 py-1.5" style={{ background: "#f0fdfa", color: "#0f766e", border: "1px solid #99f6e4", fontWeight: 700 }}>
+                Deposit Hold
+              </span>
             </div>
             <div className="card-body pt-3 px-4 pb-4">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>Security Deposits</p>
@@ -128,12 +143,17 @@ export default async function CustomerPaymentsPage() {
 
         {/* Pending Payments */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card border h-100">
+          <div className="card border h-100 shadow-sm">
             <div className="card-header pb-0 border-0 bg-transparent pt-3 px-4 d-flex align-items-center justify-content-between">
-              <div className="avatar rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
-                <i className="fi fi-rr-clock" style={{ fontSize: "20px" }}></i>
+              <div
+                className="avatar rounded-circle d-flex align-items-center justify-content-center"
+                style={{ width: "44px", height: "44px", background: "#fef9c3", color: "#a16207" }}
+              >
+                <i className="fa-solid fa-clock fs-5"></i>
               </div>
-              <span className="badge bg-warning-subtle text-warning rounded-pill px-2.5 py-1.5">Pending</span>
+              <span className="badge rounded-pill px-2.5 py-1.5" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+                Pending
+              </span>
             </div>
             <div className="card-body pt-3 px-4 pb-4">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>Pending Payments</p>

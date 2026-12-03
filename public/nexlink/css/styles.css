@@ -20826,4 +20826,177 @@ span.flatpickr-weekday {
   border-radius: 50px;
 }
 
+/* ==========================================================================
+   PRIME RIDES: HIGH-CONTRAST ACCESSIBILITY BADGES & METRIC PILLS
+   Resolves low-contrast white/light text on pastel green/yellow backgrounds
+   ========================================================================== */
+
+.badge.bg-success-subtle,
+.bg-success-subtle.badge,
+.badge[class*="bg-success-subtle"],
+.badge.bg-success,
+.badge[class*="bg-emerald"] {
+  background-color: #ecfdf5 !important;
+  color: #065f46 !important;
+  border: 1px solid #a7f3d0 !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-warning-subtle,
+.bg-warning-subtle.badge,
+.badge[class*="bg-warning-subtle"],
+.badge.bg-warning,
+.badge[class*="bg-amber"] {
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fde68a !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-danger-subtle,
+.bg-danger-subtle.badge,
+.badge[class*="bg-danger-subtle"],
+.badge.bg-danger,
+.badge[class*="bg-rose"] {
+  background-color: #fff1f2 !important;
+  color: #9f1239 !important;
+  border: 1px solid #fecdd3 !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-primary-subtle,
+.bg-primary-subtle.badge,
+.badge[class*="bg-primary-subtle"],
+.badge[class*="bg-blue"] {
+  background-color: #eff6ff !important;
+  color: #1e40af !important;
+  border: 1px solid #bfdbfe !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-info-subtle,
+.bg-info-subtle.badge,
+.badge[class*="bg-info-subtle"],
+.badge[class*="bg-sky"] {
+  background-color: #f0f9ff !important;
+  color: #0369a1 !important;
+  border: 1px solid #bae6fd !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-light,
+.badge.bg-light-subtle,
+.badge[class*="bg-slate"] {
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
+  font-weight: 600 !important;
+}
+
+/* Ensure smooth render without FOUC flicker */
+body {
+  opacity: 1 !important;
+}
+
+/* ==========================================================================
+   PRIME RIDES: REFINED MINIMALIST ADMIN WORKSPACE TYPOGRAPHY
+   Replaces dark, heavy, oversized fonts with thin, light, elegant hierarchy:
+   Style 1: Primary Titles/Metrics (font-size: 13-16px / 20-22px, weight: 500-600, color: #334155)
+   Style 2: Body / Data (font-size: 12-13px, weight: 400-500, color: #475569)
+   Style 3: Muted Metadata / Subtitles (font-size: 11-12px, weight: 400, color: #64748b)
+   ========================================================================== */
+
+.app-wrapper {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+}
+
+.app-wrapper .card-title,
+.app-wrapper .dash-table-title,
+.app-wrapper h1,
+.app-wrapper h2,
+.app-wrapper h3,
+.app-wrapper h4,
+.app-wrapper h5,
+.app-wrapper h6 {
+  font-weight: 600 !important;
+  color: #1e293b !important;
+  letter-spacing: -0.01em;
+}
+
+.app-wrapper .card-title,
+.app-wrapper .dash-table-title {
+  font-size: 14px !important;
+  margin-bottom: 2px !important;
+}
+
+.app-wrapper .card-subtitle,
+.app-wrapper .dash-table-sub,
+.app-wrapper .text-muted,
+.app-wrapper small {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: #64748b !important;
+}
+
+.app-wrapper .dash-kpi-value,
+.app-wrapper .h2,
+.app-wrapper .h3 {
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  color: #1e293b !important;
+  letter-spacing: -0.02em !important;
+}
+
+.app-wrapper .dash-kpi-label {
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+  text-transform: uppercase !important;
+}
+
+.app-wrapper .dash-kpi-sub {
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: #64748b !important;
+}
+
+.app-wrapper table th {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: #64748b !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  padding: 10px 14px !important;
+}
+
+.app-wrapper table td {
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  color: #334155 !important;
+  padding: 10px 14px !important;
+}
+
+.app-wrapper .text-dark {
+  color: #1e293b !important;
+}
+
+.app-wrapper .text-purple-700,
+.app-wrapper .text-indigo-700,
+.app-wrapper .text-blue-700 {
+  color: #4338ca !important;
+}
+
+.app-wrapper .btn-sm {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 5px 12px !important;
+  border-radius: 8px !important;
+}
+
 /*# sourceMappingURL=styles.css.map */

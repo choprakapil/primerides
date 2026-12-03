@@ -345,37 +345,84 @@ export function generateBookingWhatsAppLink(ctx: BookingNotificationContext): st
 }
 
 /**
- * Sends a message via Meta WhatsApp Cloud API or logs to console stub.
+ * Sends a message via Veblika WhatsApp API (automate.veblika.com) / Meta Cloud API or logs to console stub.
  */
-export async function sendWhatsAppNotification(phone: string, message: string): Promise<void> {
-  const token = process.env.WHATSAPP_API_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+export async function sendWhatsAppNotification(
+  phone: string,
+  message: string,
+  templateOptions?: {
+    name?: string;
+    bodyParams?: string[];
+    headerUrl?: string;
+    headerFilename?: string;
+  }
+): Promise<void> {
+  const veblikaKey = process.env.VEBLIKA_WHATSAPP_API_KEY || "";
+  const phoneNoId =
+    process.env.VEBLIKA_PHONE_NUMBER_ID ||
+    process.env.WHATSAPP_PHONE_NUMBER_ID ||
+    "";
   const cleanPhone = normalizeIndianPhone(phone);
 
-  if (!token || !phoneId) {
+  if (!veblikaKey) {
     console.log(`[Notification:WhatsApp:STUB] TO=+91${cleanPhone} MSG="${message}"`);
     return;
   }
 
+  // 1. Send via Veblika WhatsApp Cloud API (automate.veblika.com)
   try {
-    const res = await fetch(`https://graph.facebook.com/v18.0/${phoneId}/messages`, {
+    let payload: Record<string, any>;
+
+    if (templateOptions?.name && templateOptions?.bodyParams) {
+      payload = {
+        to: `91${cleanPhone}`,
+        phoneNoId,
+        type: "template",
+        name: templateOptions.name,
+        language: "en",
+        bodyParams: templateOptions.bodyParams,
+        ...(templateOptions.headerUrl
+          ? {
+              headerType: "document",
+              headerUrl: templateOptions.headerUrl,
+              headerFilename: templateOptions.headerFilename || "Invoice.pdf",
+            }
+          : {}),
+      };
+    } else {
+      payload = {
+        to: `91${cleanPhone}`,
+        phoneNoId,
+        type: "text",
+        text: message,
+      };
+    }
+
+    const res = await fetch("https://automate.veblika.com/api/v2/whatsapp-business/messages", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${veblikaKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: `91${cleanPhone}`,
-        type: "text",
-        text: { preview_url: true, body: message },
-      }),
+      body: JSON.stringify(payload),
     });
 
+    const data = await res.json().catch(() => null);
+
     if (!res.ok) {
-      const err = await res.text();
-      console.error("[Notification:WhatsApp] Failed:", err);
+      if (data?.type === "InsufficientWalletBalance") {
+        console.warn(
+          `[Notification:WhatsApp:Veblika] Insufficient wallet balance on Veblika (required: ${data.required}, available: ${data.current}). Please top up at https://automate.veblika.com.`
+        );
+      } else if (data?.type === "ConversationExpiredError") {
+        console.warn(
+          `[Notification:WhatsApp:Veblika] 24hr customer conversation window expired for +91${cleanPhone}. A template message is required to restart conversation.`
+        );
+      } else {
+        console.error("[Notification:WhatsApp:Veblika] Error response:", data || res.statusText);
+      }
+    } else {
+      console.log(`[Notification:WhatsApp:Veblika] Successfully dispatched to +91${cleanPhone}`);
     }
   } catch (err) {
     console.error("[Notification:WhatsApp] Request error:", err);
@@ -466,6 +513,7 @@ export async function notifyKycStatusChange(ctx: KycNotificationContext): Promis
 
   const promises: Promise<void>[] = [
     sendSMS(ctx.customerPhone, smsBody),
+    sendWhatsAppNotification(ctx.customerPhone, smsBody),
   ];
 
   if (ctx.customerEmail) {
@@ -509,7 +557,10 @@ export async function notifyBookingCancelled(
     `Hi ${ctx.customerName}, your PrimeRides booking ${ctx.bookingCode} for ${ctx.carName} has been cancelled as requested. ` +
     `Refunds are processed within 5–7 business days per policy. Explore vehicles: ${siteUrl}/cars`;
 
-  const promises: Promise<void>[] = [sendSMS(ctx.customerPhone, body)];
+  const promises: Promise<void>[] = [
+    sendSMS(ctx.customerPhone, body),
+    sendWhatsAppNotification(ctx.customerPhone, body),
+  ];
 
   if (ctx.customerEmail) {
     const htmlBody = renderBrandEmailTemplate({

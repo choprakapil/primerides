@@ -146,18 +146,18 @@ export default function RevenueTrendAreaChart() {
         {/* Highlight Stats Bar */}
         <div className="d-flex align-items-baseline gap-3 mb-2 pt-1">
           <div>
-            <span className="text-muted text-[11px] fw-semibold text-uppercase tracking-wider">
+            <span className="text-muted text-[11px] font-medium text-uppercase tracking-wider">
               {hoverIndex !== null ? activePoint.data.label + " Proceeds" : "Current Volume"}
             </span>
-            <div className="h4 mb-0 fw-bold text-dark">
+            <div className="fs-5 mb-0 fw-semibold text-slate-800">
               ₹{(activePoint.data.revenue / 1000).toFixed(1)}k
             </div>
           </div>
           <div className="border-start ps-3">
-            <span className="text-muted text-[11px] fw-semibold text-uppercase tracking-wider">
+            <span className="text-muted text-[11px] font-medium text-uppercase tracking-wider">
               Active Bookings
             </span>
-            <div className="h6 mb-0 fw-bold text-purple-700">
+            <div className="fs-6 mb-0 fw-medium text-slate-700">
               {activePoint.data.trips} Trips
             </div>
           </div>

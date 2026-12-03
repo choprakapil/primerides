@@ -3,6 +3,7 @@ import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { isValidBookingStatus, ALL_BOOKING_STATUSES } from "@/shared/domain";
 
 /**
  * PATCH /api/v1/admin/bookings/[id]/status
@@ -46,6 +47,13 @@ export async function PATCH(
     } = body;
 
     if (!status) return apiError("New status is required.", 400);
+
+    if (!isValidBookingStatus(status)) {
+      return apiError(
+        `Invalid booking status "${status}". Allowed values: ${ALL_BOOKING_STATUSES.join(", ")}.`,
+        400
+      );
+    }
 
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },

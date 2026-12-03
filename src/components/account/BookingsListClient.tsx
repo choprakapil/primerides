@@ -160,24 +160,48 @@ export default function BookingsListClient({
     if (activeFilter === "all") return true;
     if (activeFilter === "active") return ["pending", "confirmed", "active"].includes(b.status);
     if (activeFilter === "completed") return b.status === "completed";
-    if (activeFilter === "cancelled") return b.status === "cancelled";
+    if (activeFilter === "cancelled") return b.status === "cancelled" || b.status === "expired";
     return true;
   });
 
   const getStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
       case "confirmed":
-        return <span className="badge bg-success-subtle text-success">Confirmed</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }}>
+            Confirmed
+          </span>
+        );
       case "active":
-        return <span className="badge bg-info-subtle text-info">Active On-Road</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }}>
+            Active On-Road
+          </span>
+        );
       case "completed":
-        return <span className="badge bg-light text-secondary border">Completed</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#f1f5f9", color: "#334155", border: "1px solid #cbd5e1", fontWeight: 700 }}>
+            Completed
+          </span>
+        );
       case "cancelled":
-        return <span className="badge bg-danger-subtle text-danger">Cancelled</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }}>
+            Cancelled
+          </span>
+        );
       case "expired":
-        return <span className="badge bg-secondary-subtle text-secondary border">Reservation Expired</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1", fontWeight: 700 }}>
+            Reservation Expired
+          </span>
+        );
       default:
-        return <span className="badge bg-warning-subtle text-warning">Pending Payment</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+            Pending Payment
+          </span>
+        );
     }
   };
 
@@ -304,11 +328,26 @@ export default function BookingsListClient({
                 <div className="card-body p-4">
                   <div className="row g-3 align-items-center">
                     <div className="col-12 col-md-4">
-                      <h5 className="fw-bold text-dark mb-1">
-                        {b.car?.model || b.car_name || "Self-Drive Vehicle"}
-                      </h5>
-                      <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
+                      <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h5 className="fw-bold text-dark mb-0">
+                          {b.car?.model || b.car_name || "Self-Drive Vehicle"}
+                        </h5>
+                        {(b.pickup_location?.toLowerCase().includes("doorstep") || b.pickup_location?.toLowerCase().includes("delivery")) ? (
+                          <span className="badge bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-pill px-2.5 py-0.5 text-xs font-semibold">
+                            <i className="fa-solid fa-truck-ramp-box me-1"></i> Doorstep Delivery
+                          </span>
+                        ) : (
+                          <span className="badge bg-amber-50 text-amber-800 border border-amber-200 rounded-pill px-2.5 py-0.5 text-xs font-semibold">
+                            <i className="fa-solid fa-building-circle-check me-1"></i> Hub Self-Pickup
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-muted mb-1" style={{ fontSize: "13px" }}>
                         {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"} • {b.location?.name || "Delhi NCR Hub"}
+                      </p>
+                      <p className="text-dark mb-0 font-medium" style={{ fontSize: "12px" }}>
+                        <i className="fa-solid fa-location-dot text-amber-600 me-1"></i>
+                        <span>{b.pickup_location || "Hub Pickup Station"}</span>
                       </p>
                     </div>
 
@@ -380,7 +419,15 @@ export default function BookingsListClient({
                           <h6 className="fw-bold text-dark mb-2">Trip Pickup & Drop Details</h6>
                           <div className="p-3 rounded-3 bg-light border">
                             <div className="mb-2">
-                              <small className="text-muted d-block">PICKUP POINT</small>
+                              <small className="text-muted d-block">HANDOVER &amp; RECEIVE MODE</small>
+                              <span className="text-dark fw-bold">
+                                {(b.pickup_location?.toLowerCase().includes("doorstep") || b.pickup_location?.toLowerCase().includes("delivery"))
+                                  ? "🚚 Doorstep Delivery (Vehicle will be delivered to your address)"
+                                  : "🏢 Hub Self-Pickup (Pick up directly at station desk)"}
+                              </span>
+                            </div>
+                            <div className="mb-2">
+                              <small className="text-muted d-block">PICKUP &amp; HANDOVER ADDRESS</small>
                               <span className="text-dark fw-medium">{b.pickup_location || "IGI Airport T3 Curbside / Hub"}</span>
                             </div>
                             <div>

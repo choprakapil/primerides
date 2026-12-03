@@ -107,10 +107,12 @@ export default function Sidebar() {
             className="sidebar-brand-logo"
             onClick={closeMobileDrawer}
           >
-            <div className="sidebar-pr-badge">PR</div>
+            <div className="sidebar-brand-icon rounded-3 d-flex align-items-center justify-content-center" style={{ width: "32px", height: "32px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+              <Car className="w-4 h-4 text-amber-600" />
+            </div>
             <div className="sidebar-brand-text">
               <span className="sidebar-brand-name">PrimeRides</span>
-              <span className="sidebar-brand-sub">OPERATIONS CRM</span>
+              <span className="sidebar-brand-sub">OPERATIONS</span>
             </div>
           </Link>
 
@@ -199,23 +201,16 @@ export default function Sidebar() {
           </ul>
         </nav>
 
-        {/* ── Footer / Profile ──────────────────────────── */}
+        {/* ── Footer / Sign Out ─────────────────────────── */}
         <div className="sidebar-footer">
-          <div className="sidebar-profile">
-            <div className="sidebar-avatar">SA</div>
-            <div className="sidebar-profile-info">
-              <span className="sidebar-profile-name">Superadmin</span>
-              <span className="sidebar-profile-email">admin@primerides.in</span>
-            </div>
-          </div>
-          <form action="/admin/api/auth/logout" method="POST" className="m-0 flex-shrink-0">
+          <form action="/admin/api/auth/logout" method="POST" className="w-100 m-0">
             <button
               type="submit"
-              className="sidebar-logout-btn"
-              title="Sign Out"
-              aria-label="Sign Out"
+              className="sidebar-logout-btn w-100 d-flex align-items-center justify-content-center gap-2 py-2 px-3 text-muted hover:text-danger rounded-3 border-0 bg-transparent text-xs font-medium"
+              title="Sign Out of Admin Console"
             >
               <LogOut className="w-4 h-4" />
+              {!isCollapsed && <span>Sign Out</span>}
             </button>
           </form>
         </div>

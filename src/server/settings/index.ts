@@ -166,6 +166,12 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
   return updated;
 }
 
+export async function saveSiteSettingsAsync(data: Partial<ExtendedSiteSettings> & { siteName?: string }): Promise<ExtendedSiteSettings> {
+  const updated = saveSiteSettings(data);
+  await persistToDb("site_settings", updated);
+  return updated;
+}
+
 // Header
 export const getHeaderConfigAsync = (): Promise<HeaderConfig> =>
   readConfigDbOrFile<HeaderConfig>("header", HEADER_FILE, DEFAULT_HEADER_CONFIG);

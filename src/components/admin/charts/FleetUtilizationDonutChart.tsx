@@ -138,16 +138,16 @@ export default function FleetUtilizationDonutChart() {
           <div className="position-absolute top-50 start-50 translate-middle text-center user-select-none pointer-events-none">
             {activeSegment ? (
               <div className="animate-in zoom-in-95 duration-200">
-                <div className="h4 mb-0 fw-bold text-dark">{activeSegment.percentage}%</div>
-                <div className="text-[10.5px] font-bold text-muted text-uppercase tracking-wider">
+                <div className="fs-4 mb-0 fw-semibold text-slate-700">{activeSegment.percentage}%</div>
+                <div className="text-[10px] font-medium text-slate-500 text-uppercase tracking-wider">
                   {activeSegment.count} Units
                 </div>
               </div>
             ) : (
               <div>
-                <div className="h3 mb-0 fw-bold text-dark">{totalUnits || 43}</div>
-                <div className="text-[10px] font-bold text-muted text-uppercase tracking-wider">
-                  Total Cars
+                <div className="fs-4 mb-0 fw-semibold text-slate-700">{totalUnits || 43}</div>
+                <div className="text-[10px] font-medium text-slate-500 text-uppercase tracking-wider">
+                  Total Fleet
                 </div>
               </div>
             )}

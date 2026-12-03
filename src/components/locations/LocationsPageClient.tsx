@@ -111,172 +111,88 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
         </div>
       </section>
 
-      {/* Locations Grid */}
-      <section style={{ padding: "80px 0", background: "#f8fafc" }}>
+      {/* Locations Grid - Standardized to Homepage ChooseLocation location-city-card Design */}
+      <section style={{ padding: "60px 0 80px", background: "#f8fafc" }}>
         <div className="container">
           <div className="row g-4">
-            {locationsList.map((loc) => (
-              <div key={loc.id} className="col-lg-6">
-                <div
-                  style={{
-                    background: "#fff",
-                    borderRadius: "20px",
-                    overflow: "hidden",
-                    boxShadow: "0 10px 30px -5px rgba(0,0,0,0.06)",
-                    border: "1px solid #e2e8f0",
-                    height: "100%",
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                  <div style={{ position: "relative", height: "240px", background: "#1e293b" }}>
-                    <img
-                      src={loc.image}
-                      alt={`${loc.name} Hub Location`}
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = "none";
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "linear-gradient(to top, rgba(15,23,42,0.85) 0%, transparent 70%)",
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "20px",
-                        left: "20px",
-                        display: "flex",
-                        gap: "8px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          background: "var(--primary-color, #c59b27)",
-                          color: "#fff",
-                          padding: "6px 14px",
-                          borderRadius: "30px",
-                          fontSize: "12px",
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        {loc.badge}
-                      </span>
-                      <span
-                        style={{
-                          background: "rgba(0,0,0,0.6)",
-                          backdropFilter: "blur(8px)",
-                          color: "#fff",
-                          padding: "6px 14px",
-                          borderRadius: "30px",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {loc.deliveryTime}
-                      </span>
-                    </div>
+            {locationsList.map((loc) => {
+              const isLucknow = loc.name.toLowerCase().includes("luck") || loc.id.toLowerCase().includes("luck");
+              const img = loc.image || (isLucknow ? "/assets/img/locations/lucknow.jpg" : "/assets/img/locations/delhi.jpg");
+              const highlight = isLucknow ? "Express Delivery" : "Airport Terminal 3 Hub";
+              const badgeIcon = isLucknow ? "fa-map-pin" : "fa-plane-arrival";
 
-                    <div style={{ position: "absolute", bottom: "20px", left: "24px", right: "24px" }}>
-                      <h3 style={{ fontSize: "24px", fontWeight: 800, color: "#fff", margin: 0 }}>
-                        {loc.name}
-                      </h3>
-                      <p style={{ color: "#cbd5e1", fontSize: "14px", margin: "4px 0 0" }}>
-                        <i className="fa-solid fa-location-dot text-warning me-1"></i> {loc.landmark}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div style={{ padding: "30px", display: "flex", flexDirection: "column", flexGrow: 1 }}>
-                    <p style={{ color: "#64748b", fontSize: "15px", lineHeight: 1.6, marginBottom: "20px" }}>
-                      {loc.subtext}
-                    </p>
-
-                    <div className="mb-4">
-                      <h5 style={{ fontSize: "14px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: "#0f172a", marginBottom: "12px" }}>
-                        Key Delivery Hubs
-                      </h5>
-                      <div className="d-flex flex-wrap gap-2">
-                        {loc.hubs.map((hub: string, zIdx: number) => (
-                          <span
-                            key={zIdx}
-                            style={{
-                              background: "#f1f5f9",
-                              color: "#334155",
-                              padding: "6px 14px",
-                              borderRadius: "20px",
-                              fontSize: "13px",
-                              fontWeight: 500,
-                            }}
-                          >
-                            ✓ {hub}
-                          </span>
-                        ))}
+              return (
+                <div key={loc.id} className="col-lg-6 col-md-12">
+                  <div className="location-city-card d-flex flex-column flex-sm-row align-items-center h-100">
+                    {/* Landmark Image */}
+                    <div className="location-card-img-wrap position-relative flex-shrink-0">
+                      <img
+                        src={img}
+                        alt={`${loc.name} PrimeRides Luxury Car Rental Hub`}
+                        className="location-card-img"
+                      />
+                      <div className="location-card-tag position-absolute top-0 start-0 m-2">
+                        <i className={`fa-solid ${badgeIcon} me-1`}></i>
+                        <span>{highlight}</span>
                       </div>
                     </div>
 
-                    <div className="mb-4">
-                      <h5 style={{ fontSize: "14px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: "#0f172a", marginBottom: "12px" }}>
-                        Top Recommended Fleet
-                      </h5>
-                      <div className="d-flex flex-wrap gap-2">
-                        {loc.popularCars.map((car, cIdx) => (
-                          <span
-                            key={cIdx}
-                            style={{
-                              background: "#fef3c7",
-                              color: "#92400e",
-                              padding: "6px 12px",
-                              borderRadius: "8px",
-                              fontSize: "13px",
-                              fontWeight: 600,
-                            }}
-                          >
-                            <i className="fa-solid fa-car me-1" style={{ fontSize: "11px" }}></i>
-                            {car}
+                    {/* City Details */}
+                    <div className="location-card-body d-flex flex-column justify-content-between flex-grow-1 w-100 p-4">
+                      <div>
+                        <div className="d-flex justify-content-between align-items-start mb-1">
+                          <h3 className="location-city-name mb-0">{loc.name}</h3>
+                          <span className="location-fleet-count">
+                            <i className="fa-solid fa-car me-1 text-gold"></i> Verified Fleet
                           </span>
-                        ))}
-                      </div>
-                    </div>
+                        </div>
+                        <p className="location-city-desc mb-2">
+                          {loc.subtext || loc.landmark || "Express curbside airport delivery and 24/7 doorstep vehicle handover."}
+                        </p>
 
-                    <div className="mt-auto pt-3 border-top d-flex gap-3">
-                      <Link
-                        href={`/cars?city=${loc.id}`}
-                        className="btn-prime flex-fill text-center"
-                        style={{
-                          padding: "12px",
-                          borderRadius: "10px",
-                          fontWeight: 700,
-                          fontSize: "14px",
-                          textDecoration: "none",
-                        }}
-                      >
-                        Reserve in {loc.name} &rarr;
-                      </Link>
-                      <a
-                        href={`tel:${settings.phone || "+919045301702"}`}
-                        className="btn btn-outline-dark"
-                        style={{
-                          borderRadius: "10px",
-                          padding: "12px 18px",
-                          fontWeight: 600,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <i className="fa-solid fa-phone"></i> Hub Desk
-                      </a>
+                        {/* Hub points tags */}
+                        {loc.hubs && loc.hubs.length > 0 && (
+                          <div className="d-flex flex-wrap gap-1.5 mb-3">
+                            {loc.hubs.slice(0, 3).map((hub: string, zIdx: number) => (
+                              <span
+                                key={zIdx}
+                                className="badge bg-light text-secondary border rounded-pill px-2.5 py-1"
+                                style={{ fontSize: "11px", fontWeight: 500 }}
+                              >
+                                <i className="fa-solid fa-location-dot text-warning me-1"></i>
+                                {hub}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Explore Cars Button */}
+                      <div className="d-flex align-items-center gap-2 mt-auto">
+                        <Link
+                          href={`/cars?location=${encodeURIComponent(loc.name)}`}
+                          className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none"
+                          style={{ padding: "8px 24px", fontSize: "13px", borderRadius: "30px", border: "none" }}
+                        >
+                          <span>Explore Cars</span>
+                          <i className="fa-solid fa-arrow-right ms-1"></i>
+                        </Link>
+                        <a
+                          href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}&text=Hi%20PrimeRides,%20I%20need%20a%20car%20in%20${encodeURIComponent(loc.name)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline-secondary d-inline-flex align-items-center gap-1.5 text-decoration-none"
+                          style={{ padding: "7px 16px", fontSize: "12.5px", borderRadius: "30px" }}
+                        >
+                          <i className="fa-brands fa-whatsapp text-success"></i>
+                          <span>Concierge</span>
+                        </a>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Operational FAQ Strip */}

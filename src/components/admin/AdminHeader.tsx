@@ -111,12 +111,6 @@ export default function AdminHeader() {
               </div>
             )}
           </div>
-
-          {/* Fleet Live badge */}
-          <div className="topbar-live-badge">
-            <span className="topbar-live-dot" />
-            <span>FLEET LIVE · NCR &amp; LUCKNOW</span>
-          </div>
         </div>
 
         {/* ── Right: Actions ────────────────────────── */}

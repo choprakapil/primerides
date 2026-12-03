@@ -362,28 +362,48 @@ export default async function BlogPostPage({
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="row g-4">
               {relatedBlogs.map((b) => (
-                <div
-                  key={b.id}
-                  className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm hover:shadow-md hover:border-amber-300 transition-all flex gap-4 items-center group"
-                >
-                  <img
-                    src={b.featuredImage || "/assets/img/blog/1.jpg"}
-                    alt={b.title || "Related Travel Guide Article"}
-                    className="w-24 h-20 object-cover rounded-xl shrink-0 group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="space-y-1 min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#936e16] block">
-                      {b.categoryName}
-                    </span>
-                    <h4 className="text-xs sm:text-sm font-bold text-[#0b0f19] group-hover:text-[#c59b27] transition-colors line-clamp-2 leading-snug">
-                      <Link href={`/blogs/${b.slug}`} className="!text-[#0b0f19] hover:!text-[#c59b27] transition-colors">{b.title}</Link>
-                    </h4>
-                    <span className="text-[11px] text-slate-400 block">
-                      {b.readTime}
-                    </span>
-                  </div>
+                <div key={b.id} className="col-12 col-md-6 col-lg-4">
+                  <article className="blog-card-prime h-100">
+                    <div className="blog-thumb">
+                      <img
+                        src={b.featuredImage || "/assets/img/blog/1.jpg"}
+                        alt={b.title || "Related Travel Guide Article"}
+                        loading="lazy"
+                      />
+                      <span className="blog-tag-pill">
+                        {b.categoryName}
+                      </span>
+                    </div>
+                    <div className="blog-body flex-grow-1 d-flex flex-column justify-content-between">
+                      <div>
+                        <div className="blog-meta">
+                          <span className="blog-meta-date">
+                            <i className="fa-regular fa-calendar me-1"></i> {b.publishedAt}
+                          </span>
+                          <span className="blog-meta-read-time">
+                            <i className="fa-regular fa-clock me-1"></i> {b.readTime || "5 min read"}
+                          </span>
+                        </div>
+                        <h3 className="blog-title">
+                          <Link href={`/blogs/${b.slug}`}>
+                            {b.title}
+                          </Link>
+                        </h3>
+                        <p className="blog-excerpt">{b.summary}</p>
+                      </div>
+                      <div className="blog-footer mt-3 pt-2">
+                        <Link
+                          href={`/blogs/${b.slug}`}
+                          className="blog-link"
+                        >
+                          <span>Read Article</span>
+                          <i className="fa-solid fa-arrow-right ms-1.5" aria-hidden="true"></i>
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
                 </div>
               ))}
             </div>

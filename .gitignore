@@ -40,6 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# private upload storage
-/storage
-storage/
+# private upload storage (root-anchored so src/server/storage remains tracked)
+/storage/

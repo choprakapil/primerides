@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getSiteSettings, saveSiteSettings } from "@/server/settings";
+import { getSiteSettings, saveSiteSettings, saveSiteSettingsAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/settings
@@ -83,7 +83,7 @@ export async function PUT(req: NextRequest) {
       body.legalCorporateName = String(body.legalCorporateName).trim();
     }
 
-    const updated = saveSiteSettings(body);
+    const updated = await saveSiteSettingsAsync(body);
 
     return apiSuccess(updated, "Site configuration saved successfully.");
   } catch (err: any) {

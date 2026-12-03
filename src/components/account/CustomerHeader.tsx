@@ -43,17 +43,21 @@ export default function CustomerHeader({
           </div>
 
           {customer?.isVerified ? (
-            <div className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill d-inline-flex align-items-center gap-1.5">
-              <i className="fi fi-rr-check-circle"></i>
-              <span className="fw-semibold" style={{ fontSize: "11px" }}>DL VERIFIED</span>
+            <div
+              className="badge px-2.5 py-1.5 rounded-pill d-inline-flex align-items-center gap-1.5"
+              style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700, fontSize: "11px" }}
+            >
+              <i className="fa-solid fa-circle-check text-success"></i>
+              <span>DL VERIFIED</span>
             </div>
           ) : (
             <Link
               href="/account/documents"
-              className="badge bg-warning-subtle text-warning border border-warning-subtle px-2.5 py-1.5 rounded-pill d-inline-flex align-items-center gap-1.5 text-decoration-none"
+              className="badge px-2.5 py-1.5 rounded-pill d-inline-flex align-items-center gap-1.5 text-decoration-none"
+              style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700, fontSize: "11px" }}
             >
-              <i className="fi fi-rr-exclamation"></i>
-              <span className="fw-semibold" style={{ fontSize: "11px" }}>KYC ACTION NEEDED</span>
+              <i className="fa-solid fa-circle-exclamation text-amber-700"></i>
+              <span>KYC ACTION NEEDED</span>
             </Link>
           )}
         </div>
@@ -61,10 +65,10 @@ export default function CustomerHeader({
         <div className="app-header-end d-flex align-items-center gap-3">
           <Link
             href="/cars"
-            className="btn btn-primary btn-sm d-flex align-items-center gap-1.5 px-3"
+            className="btn btn-primary btn-sm d-flex align-items-center gap-1.5 px-3 fw-bold"
           >
-            <i className="fi fi-rr-plus"></i>
-            <span className="fw-medium">Book New Car</span>
+            <i className="fa-solid fa-plus"></i>
+            <span>Book New Car</span>
           </Link>
 
           <a
@@ -73,7 +77,7 @@ export default function CustomerHeader({
             rel="noopener noreferrer"
             className="btn btn-light btn-sm border d-flex align-items-center gap-2 text-dark px-3 shadow-sm"
           >
-            <i className="fi fi-rr-arrow-up-right-from-square"></i>
+            <i className="fa-solid fa-arrow-up-right-from-square"></i>
             <span className="d-none d-sm-inline fw-medium">Main Site</span>
           </a>
 

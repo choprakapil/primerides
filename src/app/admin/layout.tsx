@@ -8,8 +8,13 @@ export default function AdminRootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AdminLayoutProvider>
-      <AdminShell>{children}</AdminShell>
-    </AdminLayoutProvider>
+    <>
+      <link rel="stylesheet" href="/nexlink/libs/fontawesome/css/all.min.css" />
+      <link rel="stylesheet" href="/nexlink/libs/flaticon/css/uicons-regular-rounded.css" />
+      <link rel="stylesheet" href="/nexlink/css/styles.css" />
+      <AdminLayoutProvider>
+        <AdminShell>{children}</AdminShell>
+      </AdminLayoutProvider>
+    </>
   );
 }

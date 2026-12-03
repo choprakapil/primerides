@@ -294,7 +294,9 @@ export default function PaymentsLedgerClient({
               <span className="spinner-grow spinner-grow-sm text-warning" style={{ width: "8px", height: "8px" }}></span>
               <h6 className="fw-bold text-dark mb-0">Reservations Awaiting Settlement</h6>
             </div>
-            <span className="badge bg-warning-subtle text-warning">{pendingBookings.length} Pending</span>
+            <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+              {pendingBookings.length} Pending
+            </span>
           </div>
 
           <div className="row g-3">
@@ -304,11 +306,13 @@ export default function PaymentsLedgerClient({
 
               return (
                 <div key={b.id} className="col-12 col-md-6">
-                  <div className="card border-warning shadow-sm h-100">
+                  <div className="card border shadow-sm h-100" style={{ borderColor: "#fde68a" }}>
                     <div className="card-body p-4 d-flex flex-column justify-content-between gap-3">
                       <div className="d-flex align-items-start justify-content-between">
                         <div>
-                          <span className="badge bg-warning-subtle text-warning font-monospace mb-1.5">#{code}</span>
+                          <span className="badge font-monospace mb-1.5 px-2 py-0.5" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+                            #{code}
+                          </span>
                           <h5 className="fw-bold text-dark mb-0">{b.car?.model || b.car_name || "Luxury Vehicle"}</h5>
                           <small className="text-muted">{b.rental_plan?.name || "KM Plan"} • {b.location?.name || "Delhi NCR"}</small>
                         </div>
@@ -323,9 +327,9 @@ export default function PaymentsLedgerClient({
                         <button
                           type="button"
                           onClick={() => handleOpenCheckout(b)}
-                          className="btn btn-primary btn-sm px-3.5 d-flex align-items-center gap-1.5"
+                          className="btn btn-primary btn-sm px-3.5 d-flex align-items-center gap-1.5 fw-bold"
                         >
-                          <i className="fi fi-rr-credit-card"></i>
+                          <i className="fa-solid fa-credit-card"></i>
                           <span>Pay Now</span>
                         </button>
                       </div>
@@ -380,7 +384,7 @@ export default function PaymentsLedgerClient({
         </ul>
 
         <div className="position-relative" style={{ width: "260px" }}>
-          <i className="fi fi-rr-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+          <i className="fa-solid fa-magnifying-glass position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
           <input
             type="text"
             placeholder="Search by Txn ID, booking..."
@@ -419,7 +423,7 @@ export default function PaymentsLedgerClient({
                   <tr>
                     <td colSpan={7} className="text-center py-5 text-muted">
                       <div className="mb-2">
-                        <i className="fi fi-rr-receipt text-muted" style={{ fontSize: "28px" }}></i>
+                        <i className="fa-solid fa-receipt text-muted" style={{ fontSize: "28px" }}></i>
                       </div>
                       <p className="mb-0">No transaction records found matching your filters.</p>
                     </td>
@@ -465,15 +469,16 @@ export default function PaymentsLedgerClient({
                         </td>
                         <td className="py-3 px-4">
                           <span
-                            className={`badge ${
+                            className="badge px-2.5 py-1 rounded-pill"
+                            style={
                               isRefund
-                                ? "bg-purple-subtle text-purple border border-purple-subtle"
+                                ? { background: "#faf5ff", color: "#6b21a8", border: "1px solid #e9d5ff", fontWeight: 700 }
                                 : p.status === "captured"
-                                ? "bg-success-subtle text-success"
+                                ? { background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }
                                 : p.status === "authorized"
-                                ? "bg-primary-subtle text-primary"
-                                : "bg-danger-subtle text-danger"
-                            }`}
+                                ? { background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }
+                                : { background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }
+                            }
                           >
                             {isRefund ? "REFUNDED" : p.status.toUpperCase()}
                           </span>
@@ -539,7 +544,7 @@ export default function PaymentsLedgerClient({
                             <small className="text-muted">Instant automated booking confirmation</small>
                           </div>
                         </div>
-                        <i className="fi fi-rr-credit-card text-primary fs-5"></i>
+                        <i className="fa-solid fa-credit-card text-primary fs-5"></i>
                       </label>
 
                       <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "handover_cod" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
@@ -556,7 +561,7 @@ export default function PaymentsLedgerClient({
                             <small className="text-muted">Pay via Card / POS during car delivery</small>
                           </div>
                         </div>
-                        <i className="fi fi-rr-shield-check text-success fs-5"></i>
+                        <i className="fa-solid fa-shield-halved text-success fs-5"></i>
                       </label>
                     </div>
                   </div>

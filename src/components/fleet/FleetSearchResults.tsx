@@ -426,7 +426,7 @@ export default function FleetSearchResults({
       {/* Filter Modal / Drawer (Responsive on Mobile & Desktop) */}
       {isMobileDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
+          className="fixed inset-0 z-[99999] overflow-y-auto flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="fleet-filter-modal-title"
@@ -441,10 +441,10 @@ export default function FleetSearchResults({
           {/* Modal Container */}
           <div
             ref={filterModalRef}
-            className="relative bg-white rounded-t-3xl sm:rounded-3xl max-h-[92vh] sm:max-h-[88vh] w-full max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl z-10 flex flex-col shadow-[0_25px_70px_rgba(0,0,0,0.25)] border border-slate-200/80 overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
+            className="relative bg-white rounded-t-3xl sm:rounded-3xl max-h-[90dvh] sm:max-h-[85vh] w-full max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl z-10 flex flex-col shadow-[0_25px_70px_rgba(0,0,0,0.25)] border border-slate-200/80 overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 overscroll-contain"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 sm:px-7 py-3.5 border-b border-slate-100 bg-[#fcfbf9]">
+            <div className="flex-shrink-0 flex items-center justify-between px-5 sm:px-7 py-3.5 border-b border-slate-100 bg-[#fcfbf9]">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#dfb34a]/40 text-[#936e16] flex items-center justify-center shadow-2xs">
                   <SlidersHorizontal className="w-4 h-4 text-[#936e16]" />
@@ -481,7 +481,7 @@ export default function FleetSearchResults({
             </div>
 
             {/* Scrollable Filters Body with flex-1 min-h-0 */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-4.5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-4.5 space-y-4 overscroll-contain">
               <FleetSearchFilter
                 filters={filters}
                 onChange={setFilters}
@@ -492,7 +492,7 @@ export default function FleetSearchResults({
             </div>
 
             {/* Footer CTA */}
-            <div className="px-5 sm:px-7 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex-shrink-0 px-5 sm:px-7 py-3.5 pb-[max(14px,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-slate-500 font-light">
                 {activeFilterCount > 0 ? (
                   <span>

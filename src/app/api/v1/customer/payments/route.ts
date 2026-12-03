@@ -117,8 +117,7 @@ export async function POST(req: NextRequest) {
         where: { id: booking.id },
         data: {
           notes: notes || "Payment scheduled for Curbside Handover (COD / POS Terminal)",
-          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}`,
-          status: booking.status === "pending" ? "confirmed" : booking.status,
+          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}. Payment pending vehicle handover.`,
         },
       });
 
@@ -127,10 +126,10 @@ export async function POST(req: NextRequest) {
           bookingId: booking.id,
           bookingCode: booking.booking_code,
           method: "handover_cod",
-          status: "scheduled_at_handover",
+          status: "pending_handover_payment",
           amount: payableAmount,
         },
-        "Curbside handover payment confirmed. Please have Cash, Card, or UPI ready at vehicle delivery."
+        "Curbside handover payment scheduled. Please have Cash, Card, or UPI ready at vehicle delivery."
       );
     }
 

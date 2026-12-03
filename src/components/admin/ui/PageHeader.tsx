@@ -17,28 +17,17 @@ export function AdminPageHeader({
   icon,
   className = "",
 }: AdminPageHeaderProps) {
-  return (
-    <div className={`dash-page-header ${className}`}>
-      {/* Left: Title block */}
-      <div className="dash-page-header-left">
-        {eyebrow && (
-          <span className="dash-page-eyebrow">{eyebrow}</span>
-        )}
-        <h1 className="dash-page-title">
-          {icon && <span className="dash-page-title-icon">{icon}</span>}
-          {title}
-        </h1>
-        {description && (
-          <p className="dash-page-description">{description}</p>
-        )}
-      </div>
+  // If actions exist, render them as a clean top-aligned action bar.
+  // Eyebrow, Title, Description are removed per user request to eliminate heading clutter across admin tabs.
+  if (!actions) {
+    return null;
+  }
 
-      {/* Right: Action buttons */}
-      {actions && (
-        <div className="dash-page-actions">
-          {actions}
-        </div>
-      )}
+  return (
+    <div className={`dash-page-actions-bar mb-3 d-flex justify-content-end align-items-center ${className}`}>
+      <div className="dash-page-actions d-flex align-items-center gap-2">
+        {actions}
+      </div>
     </div>
   );
 }

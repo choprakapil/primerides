@@ -19,7 +19,10 @@ export default async function CustomerDocumentsPage() {
       {/* Page Header */}
       <div className="app-page-head d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
         <div>
-          <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill mb-2 fw-semibold" style={{ fontSize: "11px" }}>
+          <span
+            className="badge px-2.5 py-1 rounded-pill mb-2 fw-bold text-uppercase"
+            style={{ fontSize: "11px", background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" }}
+          >
             IDENTITY &amp; COMPLIANCE
           </span>
           <h4 className="fw-bold text-dark mb-1">
@@ -30,9 +33,12 @@ export default async function CustomerDocumentsPage() {
           </p>
         </div>
 
-        <div className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2">
-          <i className="fi fi-rr-shield-check"></i>
-          <span className="fw-semibold" style={{ fontSize: "12px" }}>256-Bit Encrypted Storage</span>
+        <div
+          className="badge px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2"
+          style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0" }}
+        >
+          <i className="fa-solid fa-shield-halved text-success"></i>
+          <span className="fw-bold" style={{ fontSize: "12px" }}>256-Bit Encrypted Storage</span>
         </div>
       </div>
 

@@ -47,6 +47,12 @@ import {
   AdminEmptyState,
 } from "@/components/admin/ui";
 import { formatIstDate } from "@/lib/dates";
+import {
+  getBookingStatusMeta,
+  getBookingFilterTabs,
+  isValidBookingStatus,
+  BookingStatus,
+} from "@/shared/domain";
 
 const QUICK_CANCEL_REASONS = [
   "Customer requested cancellation via phone",
@@ -102,6 +108,12 @@ const STATUS_CARDS = [
     label: "Cancelled",
     desc: "Dates re-released to fleet",
     icon: XCircle,
+  },
+  {
+    key: "expired",
+    label: "Expired",
+    desc: "Checkout window elapsed",
+    icon: AlertTriangle,
   },
 ];
 
@@ -671,6 +683,7 @@ export default function BookingsManager({
       active: 0,
       completed: 0,
       cancelled: 0,
+      expired: 0,
     };
     bookings.forEach((b) => {
       if (counts[b.status] !== undefined) {
@@ -1011,39 +1024,41 @@ export default function BookingsManager({
           </div>
 
           {/* Filter and Search Bar Card */}
-          <div className="card border shadow-2xs rounded-4">
-            <div className="card-body p-3 d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            {/* Status Pills */}
-            <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
-              {([
-                { key: "all", label: "All" },
-                { key: "pending", label: "Pending" },
-                { key: "confirmed", label: "Confirmed" },
-                { key: "active", label: "Active" },
-                { key: "completed", label: "Completed" },
-                { key: "cancelled", label: "Cancelled" },
-              ] as const).map((tab) => {
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-3.5 mb-5 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+            {/* Status Filter Tabs - Guaranteed Single Line (SSOT) */}
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl overflow-x-auto scrollbar-none shrink-0 max-w-full">
+              {getBookingFilterTabs().map((tab) => {
                 const count = statusCounts[tab.key] ?? 0;
                 const isSelected = statusFilter === tab.key;
                 return (
-                  <li className="nav-item" key={tab.key}>
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter(tab.key)}
-                      className={`nav-link rounded-pill ${isSelected ? "active" : ""}`}
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                      isSelected
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                        isSelected
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-200 text-slate-700"
+                      }`}
                     >
-                      <span>{tab.label}</span>
-                      <span className="badge badge-sm bg-primary-subtle text-primary ms-1.5">{count}</span>
-                    </button>
-                  </li>
+                      {count}
+                    </span>
+                  </button>
                 );
               })}
-            </ul>
+            </div>
 
             {/* Search Box, Date Filters & Actions */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-72">
+              <div className="relative w-full sm:w-64">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-search-bookings"
@@ -1053,9 +1068,9 @@ export default function BookingsManager({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search code, customer, car..."
                   aria-label="Search bookings by code, customer, or car"
-                  className="form-control form-control-sm ps-5"
+                  className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-7 py-2 focus:bg-white focus:border-[#c59b27] focus:outline-none transition-all"
                 />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
                   {isSearching && (
                     <RefreshCw className="w-3.5 h-3.5 text-[#c59b27] animate-spin" />
                   )}
@@ -1073,8 +1088,8 @@ export default function BookingsManager({
               </div>
 
               {/* Date Filters */}
-              <div className="d-flex align-items-center gap-1.5 bg-white border rounded-pill px-3 py-1 shadow-sm">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Dates</span>
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Dates</span>
                 <input
                   type="date"
                   value={dateFrom}
@@ -1093,9 +1108,12 @@ export default function BookingsManager({
                 {(dateFrom || dateTo) && (
                   <button
                     type="button"
-                    onClick={() => { setDateFrom(""); setDateTo(""); }}
-                    className="text-slate-400 hover:text-red-500 p-0.5 ml-0.5 cursor-pointer"
-                    title="Clear date filter"
+                    onClick={() => {
+                      setDateFrom("");
+                      setDateTo("");
+                    }}
+                    className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                    title="Clear dates"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1107,7 +1125,7 @@ export default function BookingsManager({
                 type="button"
                 onClick={refreshBookings}
                 disabled={isSearching}
-                className="btn btn-sm btn-white border shadow-sm d-inline-flex align-items-center gap-1.5"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-all cursor-pointer shadow-2xs"
                 title="Refresh reservations from server"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSearching ? "animate-spin text-[#c59b27]" : "text-slate-500"}`} />
@@ -1132,9 +1150,6 @@ export default function BookingsManager({
               </button>
             </div>
           )}
-
-          </div>
-          </div>
 
           {/* Bookings Table Container */}
           <div className="card border mb-4 overflow-hidden shadow-2xs rounded-4">
@@ -1205,7 +1220,7 @@ export default function BookingsManager({
                               </span>
                             )}
 
-                            {/* Booking Status Badge */}
+                            {/* Booking Status Badge (SSOT) */}
                             <button
                               type="button"
                               onClick={() => {
@@ -1214,19 +1229,11 @@ export default function BookingsManager({
                                 setStatusUpdateNote(b.admin_notes || "");
                               }}
                               className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-md cursor-pointer transition-all hover:scale-105 ${
-                                b.status === "confirmed"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : b.status === "active"
-                                    ? "bg-sky-50 text-sky-700 border-sky-200"
-                                    : b.status === "completed"
-                                      ? "bg-slate-100 text-slate-700 border-[#e8edf2]"
-                                      : b.status === "cancelled"
-                                        ? "bg-red-50 text-red-700 border-red-200"
-                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                getBookingStatusMeta(b.status).badgeClass
                               }`}
                               title="Click to edit status"
                             >
-                              {b.status}
+                              {getBookingStatusMeta(b.status).label}
                             </button>
                           </div>
                         </div>
@@ -1473,15 +1480,15 @@ export default function BookingsManager({
                           className="align-middle"
                         >
                           {/* Booking Code */}
-                          <td className="py-3 px-4">
+                          <td className="py-3.5 px-4">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-[#c59b27] font-extrabold text-xs tracking-wide select-all">
+                              <span className="font-mono text-slate-900 font-bold text-xs tracking-wider select-all bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/90 shadow-2xs">
                                 {b.booking_code}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => copyBookingCode(b.booking_code)}
-                                className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                                className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
                                 title="Copy booking code"
                               >
                                 {copiedCode === b.booking_code ? (
@@ -1494,8 +1501,8 @@ export default function BookingsManager({
                           </td>
 
                           {/* Customer */}
-                          <td className="py-3 px-4">
-                            <p className="font-bold text-[#1c274c] text-xs leading-tight">{b.full_name}</p>
+                          <td className="py-3.5 px-4">
+                            <p className="font-bold text-slate-900 text-xs leading-tight">{b.full_name}</p>
                             <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-1 font-mono">
                               <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                               <span>{b.phone}</span>
@@ -1509,16 +1516,20 @@ export default function BookingsManager({
                           </td>
 
                           {/* Vehicle & Hub */}
-                          <td className="py-3 px-4">
-                            <p className="font-bold text-[#1c274c] text-xs leading-tight">
-                              {b.car?.brand ? `${b.car.brand} ` : ""}{b.car_name || b.car?.name || "Luxury Vehicle"}
+                          <td className="py-3.5 px-4">
+                            <p className="font-bold text-slate-900 text-xs leading-tight">
+                              {(() => {
+                                const name = b.car_name || b.car?.name || "Luxury Vehicle";
+                                const brand = b.car?.brand || "";
+                                if (brand && !name.toLowerCase().startsWith(brand.toLowerCase())) {
+                                  return `${brand} ${name}`;
+                                }
+                                return name;
+                              })()}
                             </p>
                             <div className="flex items-center gap-1.5 mt-1">
-                              <span
-                                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-[#fdfaf2] text-[#c59b27] border border-[#c59b27]/30 rounded-full"
-                                
-                              >
-                                <Car className="w-2.5 h-2.5 shrink-0" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-full">
+                                <Car className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                 <span>{b.location?.city || "Delhi NCR"} Hub</span>
                               </span>
                               {b.with_chauffeur ? (
@@ -1530,7 +1541,7 @@ export default function BookingsManager({
                                 </span>
                               ) : (
                                 <span
-                                  className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-[#e8edf2] rounded-full"
+                                  className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-slate-200 rounded-full"
                                   
                                 >
                                   Self-Drive
@@ -1627,8 +1638,8 @@ export default function BookingsManager({
                             )}
                           </td>
 
-                          {/* Current Status (Clickable to Edit) */}
-                          <td className="py-3 px-4">
+                          {/* Current Status (Clickable to Edit - SSOT) */}
+                          <td className="py-3.5 px-4">
                             <div className="flex flex-col gap-0.5">
                               <button
                                 type="button"
@@ -1637,23 +1648,14 @@ export default function BookingsManager({
                                   setSelectedNewStatus(b.status);
                                   setStatusUpdateNote(b.admin_notes || "");
                                 }}
-                                className={`px-3 py-1 text-[10.5px] font-bold uppercase border cursor-pointer transition-all hover:scale-105 shadow-sm w-fit ${
-                                  b.status === "confirmed"
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                    : b.status === "active"
-                                      ? "bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100"
-                                      : b.status === "completed"
-                                        ? "bg-slate-100 text-slate-700 border-[#e8edf2] hover:bg-slate-200"
-                                        : b.status === "cancelled"
-                                          ? "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
-                                          : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold uppercase border cursor-pointer transition-all hover:scale-105 shadow-2xs w-fit ${
+                                  getBookingStatusMeta(b.status).badgeClass
                                 }`}
-                                
                                 title="Click to edit status directly"
                               >
-                                {b.status}
+                                {getBookingStatusMeta(b.status).label}
                               </button>
-                              <span className="text-[9.5px] text-slate-400 pl-1 font-medium">
+                              <span className="text-[9.5px] text-slate-400 pl-0.5 font-medium">
                                 Click to edit
                               </span>
                             </div>
@@ -2310,7 +2312,7 @@ export default function BookingsManager({
               <label className="block text-xs font-bold text-slate-700 mb-2">
                 Select Destination Status *
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                 {STATUS_CARDS.map((card) => {
                   const isSelected = selectedNewStatus === card.key;
                   const Icon = card.icon;
