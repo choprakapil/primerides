@@ -275,7 +275,9 @@ export default function PaymentsLedgerClient({
         throw new Error(json.error || "Payment processing failed.");
       }
       setSuccessMsg(json.message || "Payment recorded successfully!");
-      setUnpaidList((prev) => prev.filter((b) => b.id !== selectedBooking.id));
+      if (json.data?.status === "captured" || json.data?.status === "successful") {
+        setUnpaidList((prev) => prev.filter((b) => b.id !== selectedBooking.id));
+      }
       setTimeout(() => setSelectedBooking(null), 2000);
     } catch (err: any) {
       setErrorMsg(err.message || "Payment error occurred.");
@@ -473,14 +475,16 @@ export default function PaymentsLedgerClient({
                             style={
                               isRefund
                                 ? { background: "#faf5ff", color: "#6b21a8", border: "1px solid #e9d5ff", fontWeight: 700 }
-                                : p.status === "captured"
+                                : p.status === "captured" || p.status === "successful"
                                 ? { background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }
+                                : p.status === "pending_verification"
+                                ? { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }
                                 : p.status === "authorized"
                                 ? { background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }
                                 : { background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }
                             }
                           >
-                            {isRefund ? "REFUNDED" : p.status.toUpperCase()}
+                            {isRefund ? "REFUNDED" : p.status.replace(/_/g, " ").toUpperCase()}
                           </span>
                         </td>
                       </tr>

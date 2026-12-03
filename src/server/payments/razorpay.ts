@@ -14,18 +14,36 @@ function getWebhookSecret(): string {
 }
 
 export function isPaymentSimulationAllowed(): boolean {
-  return process.env.NODE_ENV !== "production";
+  const env = process.env.NODE_ENV;
+  return env === "development" || env === "test";
+}
+
+export function isTestRazorpayKey(keyId: string = getKeyId()): boolean {
+  return keyId.trim().startsWith("rzp_test_");
+}
+
+export function isLiveRazorpayKey(keyId: string = getKeyId()): boolean {
+  return keyId.trim().startsWith("rzp_live_");
 }
 
 export function isRazorpayConfigured(): boolean {
-  const keyId = getKeyId();
-  const keySecret = getKeySecret();
-  return (
-    Boolean(keyId) &&
-    Boolean(keySecret) &&
-    !keyId.includes("placeholder") &&
-    !keySecret.includes("placeholder")
-  );
+  const keyId = getKeyId().trim();
+  const keySecret = getKeySecret().trim();
+  if (
+    !keyId ||
+    !keySecret ||
+    keyId.includes("placeholder") ||
+    keySecret.includes("placeholder")
+  ) {
+    return false;
+  }
+
+  // Production must reject test-mode credentials and require live rzp_live_ keys
+  if (process.env.NODE_ENV === "production") {
+    return isLiveRazorpayKey(keyId) && !isTestRazorpayKey(keyId);
+  }
+
+  return true;
 }
 
 export function getRazorpayClient(): Razorpay | null {
@@ -33,8 +51,8 @@ export function getRazorpayClient(): Razorpay | null {
     return null;
   }
   return new Razorpay({
-    key_id: getKeyId(),
-    key_secret: getKeySecret(),
+    key_id: getKeyId().trim(),
+    key_secret: getKeySecret().trim(),
   });
 }
 
@@ -89,8 +107,12 @@ export async function createRazorpayOrder(params: CreateOrderParams): Promise<Ra
     };
   }
 
+  if (process.env.NODE_ENV === "production" && isTestRazorpayKey()) {
+    throw new Error("Test-mode Razorpay credentials cannot be used in production.");
+  }
+
   if (!isPaymentSimulationAllowed()) {
-    throw new Error("Razorpay payment gateway is not configured for production.");
+    throw new Error("Razorpay payment gateway is not configured for this environment.");
   }
 
   // Graceful fallback for local development/test before keys are supplied
@@ -139,7 +161,7 @@ export function verifyPaymentSignature(params: {
   const isSimulatedOrder = trimmedOrderId.startsWith("order_sim_");
   const isSimulatedPayment = trimmedPaymentId.startsWith("pay_sim_");
 
-  // Simulated IDs are strictly forbidden in production and must both be simulated in dev/test
+  // Simulated IDs are strictly allowed only in development/test, never in production/unset/unknown
   if (isSimulatedOrder || isSimulatedPayment) {
     if (!isPaymentSimulationAllowed()) {
       return false;
@@ -147,12 +169,18 @@ export function verifyPaymentSignature(params: {
     return isSimulatedOrder && isSimulatedPayment;
   }
 
-  const keySecret = getKeySecret();
-  if (
-    !keySecret ||
-    (process.env.NODE_ENV === "production" && keySecret.includes("placeholder"))
-  ) {
-    return false;
+  const keyId = getKeyId().trim();
+  const keySecret = getKeySecret().trim();
+  if (!keySecret || keySecret.includes("placeholder")) {
+    if (process.env.NODE_ENV === "production" || !keySecret) {
+      return false;
+    }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    if (!isLiveRazorpayKey(keyId) || isTestRazorpayKey(keyId)) {
+      return false;
+    }
   }
 
   if (!/^[a-f0-9]{64}$/i.test(trimmedSignature)) {
@@ -172,6 +200,100 @@ export function verifyPaymentSignature(params: {
   } catch {
     return false;
   }
+}
+
+export interface GatewayPaymentVerificationResult {
+  verified: boolean;
+  isMock?: boolean;
+  status?: string;
+  method?: string;
+  amountPaise?: number;
+  currency?: string;
+  reason?: string;
+}
+
+/**
+ * Independently retrieves the payment from Razorpay's server-side API and validates
+ * existence, order association, exact amount in paise, currency, and captured status.
+ */
+export async function verifyGatewayPaymentWithRazorpay(params: {
+  orderId: string;
+  paymentId: string;
+  expectedAmountPaise: number;
+  expectedCurrency?: string;
+}): Promise<GatewayPaymentVerificationResult> {
+  const { orderId, paymentId, expectedAmountPaise, expectedCurrency = "INR" } = params;
+  const trimmedOrderId = orderId.trim();
+  const trimmedPaymentId = paymentId.trim();
+
+  const isSimulatedPair =
+    trimmedOrderId.startsWith("order_sim_") && trimmedPaymentId.startsWith("pay_sim_");
+
+  if (isSimulatedPair) {
+    if (!isPaymentSimulationAllowed()) {
+      return { verified: false, reason: "Simulated payments are forbidden in this environment." };
+    }
+    return {
+      verified: true,
+      isMock: true,
+      status: "captured",
+      method: "simulated_gateway",
+      amountPaise: expectedAmountPaise,
+      currency: expectedCurrency,
+    };
+  }
+
+  const client = getRazorpayClient();
+  if (!client) {
+    return {
+      verified: false,
+      reason: "Razorpay gateway client is not configured with valid credentials for this environment.",
+    };
+  }
+
+  let gatewayPayment: any;
+  try {
+    gatewayPayment = await client.payments.fetch(trimmedPaymentId);
+  } catch (err: any) {
+    return {
+      verified: false,
+      reason: err?.error?.description || err?.message || "Unable to verify payment with Razorpay gateway.",
+    };
+  }
+
+  if (!gatewayPayment || gatewayPayment.id !== trimmedPaymentId) {
+    return { verified: false, reason: "Payment ID does not exist at Razorpay." };
+  }
+
+  if (gatewayPayment.order_id !== trimmedOrderId) {
+    return { verified: false, reason: "Payment does not belong to the expected Razorpay order." };
+  }
+
+  const actualAmountPaise = Number(gatewayPayment.amount);
+  if (!Number.isFinite(actualAmountPaise) || actualAmountPaise !== expectedAmountPaise) {
+    return { verified: false, reason: "Payment amount mismatch with server booking total." };
+  }
+
+  const actualCurrency = String(gatewayPayment.currency || "").toUpperCase();
+  if (actualCurrency !== expectedCurrency.toUpperCase()) {
+    return { verified: false, reason: "Payment currency mismatch." };
+  }
+
+  if (gatewayPayment.status !== "captured") {
+    return {
+      verified: false,
+      reason: `Payment is not captured (current gateway status: ${String(gatewayPayment.status || "unknown")}).`,
+    };
+  }
+
+  return {
+    verified: true,
+    isMock: false,
+    status: String(gatewayPayment.status),
+    method: String(gatewayPayment.method || "online_gateway"),
+    amountPaise: actualAmountPaise,
+    currency: actualCurrency,
+  };
 }
 
 /**
@@ -245,8 +367,8 @@ export async function createRazorpayRefund(params: CreateRefundParams): Promise<
     };
   }
 
-  if (!isPaymentSimulationAllowed()) {
-    throw new Error("Simulated refunds are disabled in production.");
+  if (!isPaymentSimulationAllowed() || (process.env.NODE_ENV === "production" && (paymentId.startsWith("pay_sim_") || paymentId.startsWith("pay_test_")))) {
+    throw new Error("Simulated or test-mode refunds are disabled in this environment.");
   }
 
   // Simulated gateway refund for local testing or simulated payments

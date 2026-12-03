@@ -56,10 +56,12 @@ export async function GET() {
 
 /**
  * POST /api/v1/customer/payments
- * Allows an authenticated customer to pay for their car rental booking:
- * - Online Gateway (Simulated Razorpay): Card / Netbanking (instant capture)
- * - UPI Transfer: Scanned QR code with customer UTR reference number
- * - Cash on Delivery / Pay at Curbside Handover: Customer schedules payment upon key handover
+ * Handles non-gateway customer payment workflows:
+ * - handover_cod: Customer schedules cash/POS settlement at vehicle curbside handover (booking stays pending payment)
+ * - upi: Customer submits a UPI UTR reference number, recorded strictly as "pending_verification"
+ *        until independently verified by an authorized administrator.
+ *
+ * Online card/gateway payments must use /api/v1/payments/create-order and /api/v1/payments/verify.
  */
 
 export async function POST(req: NextRequest) {
@@ -69,15 +71,34 @@ export async function POST(req: NextRequest) {
       return apiUnauthorized("Authentication required. Please log in.");
     }
 
-    const body = await req.json().catch(() => ({}));
-    const { bookingId, paymentMethod, transactionRef, amount, notes } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return apiError("Malformed payment request payload.", 400);
+    }
 
-    if (!bookingId || !paymentMethod) {
-      return apiError("Booking ID and payment method are required.", 400);
+    const { bookingId, paymentMethod, transactionRef, notes } = body;
+
+    const bId =
+      typeof bookingId === "number"
+        ? bookingId
+        : typeof bookingId === "string" && /^\d+$/.test(bookingId.trim())
+          ? parseInt(bookingId.trim(), 10)
+          : NaN;
+
+    if (!Number.isSafeInteger(bId) || bId <= 0 || typeof paymentMethod !== "string" || !paymentMethod.trim()) {
+      return apiError("Valid booking ID and payment method are required.", 400);
+    }
+
+    const normalizedMethod = paymentMethod.trim().toLowerCase();
+    if (normalizedMethod !== "handover_cod" && normalizedMethod !== "upi") {
+      return apiError(
+        "Online gateway payments must be processed and verified through Razorpay checkout.",
+        400
+      );
     }
 
     const booking = await prisma.booking.findUnique({
-      where: { id: parseInt(String(bookingId), 10) },
+      where: { id: bId },
       include: {
         payments: true,
         price_snapshot: true,
@@ -104,20 +125,20 @@ export async function POST(req: NextRequest) {
       .filter((p) => p.status === "captured" || p.status === "successful")
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-    if (alreadyPaidAmount >= requiredTotal && requiredTotal > 0) {
+    const remainingBalance = Math.max(0, requiredTotal - alreadyPaidAmount);
+
+    if (remainingBalance <= 0 && requiredTotal > 0) {
       return apiError("This booking is already fully paid.", 400);
     }
 
-    const payableAmount = amount ? Number(amount) : requiredTotal;
-
     // Handle Payment Modes
-    if (paymentMethod === "handover_cod") {
+    if (normalizedMethod === "handover_cod") {
       // Customer selected to pay at vehicle curbside handover
       await prisma.booking.update({
         where: { id: booking.id },
         data: {
-          notes: notes || "Payment scheduled for Curbside Handover (COD / POS Terminal)",
-          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}. Payment pending vehicle handover.`,
+          notes: typeof notes === "string" && notes.trim() ? notes.trim() : "Payment scheduled for Curbside Handover (COD / POS Terminal)",
+          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${remainingBalance.toLocaleString("en-IN")}. Payment pending vehicle handover.`,
         },
       });
 
@@ -127,60 +148,66 @@ export async function POST(req: NextRequest) {
           bookingCode: booking.booking_code,
           method: "handover_cod",
           status: "pending_handover_payment",
-          amount: payableAmount,
+          amount: remainingBalance,
         },
         "Curbside handover payment scheduled. Please have Cash, Card, or UPI ready at vehicle delivery."
       );
     }
 
-    // Online Payment or UPI QR with UTR
-    const generatedRef =
-      transactionRef && String(transactionRef).trim()
-        ? String(transactionRef).trim()
-        : `PAY_PR_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+    // UPI QR Transfer: UTR must be explicitly provided and NEVER auto-marks booking paid/confirmed
+    const cleanUtr = typeof transactionRef === "string" ? transactionRef.trim() : "";
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(cleanUtr)) {
+      return apiError(
+        "A valid UPI UTR / transaction reference (6–64 alphanumeric characters) is required.",
+        400
+      );
+    }
 
-    const gateway = paymentMethod === "upi" ? "upi" : "razorpay";
+    const duplicateRef = await prisma.payment.findFirst({
+      where: { transaction_ref: cleanUtr },
+    });
+    if (duplicateRef) {
+      return apiError("This UTR / transaction reference has already been submitted.", 409);
+    }
 
     const payment = await prisma.$transaction(async (tx) => {
       const createdPayment = await tx.payment.create({
         data: {
           booking_id: booking.id,
-          transaction_ref: generatedRef,
-          gateway,
-          amount: payableAmount,
+          transaction_ref: cleanUtr,
+          gateway: "upi",
+          amount: remainingBalance,
           currency: "INR",
-          status: "captured",
-          payment_method: paymentMethod,
+          status: "pending_verification",
+          payment_method: "upi",
           metadata: {
             customer_id: customer.id,
             customer_name: customer.fullName,
             customer_phone: customer.phone,
-            paid_via: paymentMethod === "upi" ? "UPI QR Transfer" : "Online Gateway (Simulated Razorpay)",
-            notes,
+            paid_via: "UPI QR Transfer (Awaiting Admin Verification)",
+            verification_required: true,
+            submitted_at: new Date().toISOString(),
+            notes: typeof notes === "string" ? notes.trim() : undefined,
           },
         },
       });
 
-      // If booking was pending, auto-confirm since payment is captured
-      if (booking.status === "pending") {
-        await tx.booking.update({
-          where: { id: booking.id },
-          data: {
-            status: "confirmed",
+      await tx.auditLog.create({
+        data: {
+          actor_id: customer.id,
+          actor_type: "customer",
+          action: "UPI_UTR_SUBMITTED",
+          entity: "Payment",
+          entity_id: createdPayment.id,
+          after_state: {
+            bookingId: booking.id,
+            bookingCode: booking.booking_code,
+            transactionRef: cleanUtr,
+            amount: remainingBalance,
+            status: "pending_verification",
           },
-        });
-
-        await tx.bookingStatusHistory.create({
-          data: {
-            booking_id: booking.id,
-            from_status: "pending",
-            to_status: "confirmed",
-            changed_by_user_id: customer.id,
-            changed_by_role: "customer",
-            reason: `Payment of ₹${payableAmount} captured via ${paymentMethod.toUpperCase()}`,
-          },
-        });
-      }
+        },
+      });
 
       return createdPayment;
     });
@@ -192,8 +219,9 @@ export async function POST(req: NextRequest) {
         amount: Number(payment.amount),
         status: payment.status,
         bookingCode: booking.booking_code,
+        bookingStatus: booking.status,
       },
-      "Payment processed successfully! Your reservation is confirmed."
+      "UPI UTR submitted and pending admin verification. Your booking will be confirmed once payment is verified."
     );
   } catch (err: any) {
     return apiError(err.message || "Failed to process customer payment", 500);

@@ -3,7 +3,7 @@ import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { verifyPaymentSignature } from "@/server/payments/razorpay";
+import { verifyPaymentSignature, verifyGatewayPaymentWithRazorpay } from "@/server/payments/razorpay";
 import { notifyBookingConfirmed } from "@/server/notifications";
 import { paymentRateLimiter } from "@/lib/rateLimit";
 
@@ -75,7 +75,22 @@ export async function POST(req: NextRequest) {
       return apiError("Cannot verify payment for a cancelled reservation.", 400);
     }
 
-    // 2. Ensure the order/payment ID was issued for this exact booking
+    // 2. Ensure this payment/order is not already associated with another booking
+    const conflictingBookingPayment = await prisma.payment.findFirst({
+      where: {
+        booking_id: { not: booking.id },
+        OR: [
+          { transaction_ref: razorpay_payment_id },
+          { transaction_ref: razorpay_order_id },
+        ],
+      },
+    });
+
+    if (conflictingBookingPayment) {
+      return apiError("Payment reference is already associated with another reservation.", 409);
+    }
+
+    // 3. Ensure the order/payment ID was issued for this exact booking
     const existingPayment = await prisma.payment.findFirst({
       where: {
         booking_id: booking.id,
@@ -90,7 +105,7 @@ export async function POST(req: NextRequest) {
       return apiError("Payment order does not match this reservation.", 400);
     }
 
-    // 3. Verify Cryptographic Signature
+    // 4. Verify Cryptographic Signature (keep pending payment retryable on invalid attempt)
     const isValid = verifyPaymentSignature({
       orderId: razorpay_order_id,
       paymentId: razorpay_payment_id,
@@ -98,24 +113,10 @@ export async function POST(req: NextRequest) {
     });
 
     if (!isValid) {
-      if (existingPayment.status !== "successful" && existingPayment.status !== "captured") {
-        await prisma.payment.update({
-          where: { id: existingPayment.id },
-          data: {
-            status: "failed",
-            metadata: {
-              ...(existingPayment.metadata as object),
-              failedReason: "Invalid cryptographic signature",
-              attemptedAt: new Date().toISOString(),
-            },
-          },
-        });
-      }
-
       return apiError("Payment signature verification failed. Transaction was not captured.", 400);
     }
 
-    // Idempotent return if already captured (e.g., via webhook before client callback)
+    // Idempotent fast-path if already captured (e.g., via webhook or earlier callback)
     if (existingPayment.status === "successful" || existingPayment.status === "captured") {
       return apiSuccess(
         {
@@ -130,33 +131,92 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Atomically update Payment record and Booking status
+    // 5. Independently verify the payment with Razorpay's server-side API (never trust client amount/status)
+    const expectedAmountPaise = Math.round(Number(existingPayment.amount || 0) * 100);
+    const expectedCurrency = existingPayment.currency || "INR";
+    if (!Number.isFinite(expectedAmountPaise) || expectedAmountPaise <= 0) {
+      return apiError("Invalid server payment record amount.", 400);
+    }
+
+    const gatewayCheck = await verifyGatewayPaymentWithRazorpay({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      expectedAmountPaise,
+      expectedCurrency,
+    });
+
+    if (!gatewayCheck.verified) {
+      return apiError(
+        gatewayCheck.reason || "Unable to verify captured payment with Razorpay gateway.",
+        400
+      );
+    }
+
+    // 6. Atomically & conditionally capture payment and confirm booking (prevents concurrent double-capture)
     const result = await prisma.$transaction(async (tx) => {
-      const updatedPayment = await tx.payment.update({
-        where: { id: existingPayment.id },
+      const claim = await tx.payment.updateMany({
+        where: {
+          id: existingPayment.id,
+          booking_id: booking.id,
+          status: { notIn: ["successful", "captured", "refunded"] },
+        },
         data: {
           transaction_ref: razorpay_payment_id,
           status: "successful",
-          payment_method: "online_gateway",
+          payment_method: gatewayCheck.method || "online_gateway",
           metadata: {
             ...(existingPayment.metadata as object),
             razorpay_order_id,
             razorpay_payment_id,
             razorpay_signature,
+            gatewayStatus: gatewayCheck.status,
+            verifiedAmountPaise: gatewayCheck.amountPaise,
+            verifiedCurrency: gatewayCheck.currency,
             verifiedAt: new Date().toISOString(),
           },
         },
       });
 
-      // Transition booking from pending to confirmed if needed
-      let updatedBooking = booking;
-      if (booking.status === "pending") {
-        updatedBooking = await tx.booking.update({
+      if (claim.count === 0) {
+        const currentPayment = await tx.payment.findUnique({ where: { id: existingPayment.id } });
+        const currentBooking = await tx.booking.findUnique({
           where: { id: booking.id },
-          data: { status: "confirmed" },
           include: { customer: true, car: true },
         });
+        return {
+          alreadyCaptured: true,
+          payment: currentPayment || existingPayment,
+          booking: currentBooking || booking,
+        };
       }
+
+      const updatedPayment = await tx.payment.findUnique({ where: { id: existingPayment.id } });
+
+      const bookingClaim = await tx.booking.updateMany({
+        where: {
+          id: booking.id,
+          status: "pending",
+        },
+        data: { status: "confirmed" },
+      });
+
+      if (bookingClaim.count > 0) {
+        await tx.bookingStatusHistory.create({
+          data: {
+            booking_id: booking.id,
+            from_status: "pending",
+            to_status: "confirmed",
+            changed_by_user_id: customer?.id || admin?.id || booking.customer_id || null,
+            changed_by_role: admin ? "admin" : "customer",
+            reason: `Razorpay payment ${razorpay_payment_id} verified and captured.`,
+          },
+        });
+      }
+
+      const updatedBooking = await tx.booking.findUnique({
+        where: { id: booking.id },
+        include: { customer: true, car: true },
+      });
 
       // Record in tbl_audit_logs
       await tx.auditLog.create({
@@ -165,25 +225,44 @@ export async function POST(req: NextRequest) {
           actor_type: admin ? "admin" : "customer",
           action: "PAYMENT_CAPTURED",
           entity: "Payment",
-          entity_id: updatedPayment.id,
+          entity_id: existingPayment.id,
           before_state: {
             bookingId: booking.id,
             previousStatus: booking.status,
+            previousPaymentStatus: existingPayment.status,
           },
           after_state: {
-            paymentId: updatedPayment.id,
-            amount: updatedPayment.amount,
+            paymentId: existingPayment.id,
+            amount: updatedPayment?.amount ?? existingPayment.amount,
             status: "successful",
-            newBookingStatus: updatedBooking.status,
+            newBookingStatus: updatedBooking?.status ?? booking.status,
             razorpayPaymentId: razorpay_payment_id,
           },
         },
       });
 
-      return { payment: updatedPayment, booking: updatedBooking };
+      return {
+        alreadyCaptured: false,
+        payment: updatedPayment || existingPayment,
+        booking: updatedBooking || booking,
+      };
     });
 
-    // 4. Dispatch booking confirmation notification asynchronously
+    if (result.alreadyCaptured) {
+      return apiSuccess(
+        {
+          paymentId: result.payment.id,
+          transactionRef: result.payment.transaction_ref,
+          bookingId: result.booking.id,
+          bookingCode: result.booking.booking_code,
+          bookingStatus: result.booking.status,
+          amount: Number(result.payment.amount),
+        },
+        "Payment already verified."
+      );
+    }
+
+    // 7. Dispatch booking confirmation notification asynchronously (only on first capture)
     notifyBookingConfirmed({
       customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
       customerEmail: result.booking.email || result.booking.customer?.email,
