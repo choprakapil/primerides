@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { trackPaymentInitiated, trackPaymentCompleted } from "@/lib/analytics";
 
 export interface PaymentRecord {
@@ -75,6 +76,7 @@ export default function PaymentsLedgerClient({
   customerPhone = "+91 99999 99999",
   customerName = "PrimeRides Member",
 }: PaymentsLedgerClientProps) {
+  const router = useRouter();
   const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
   const [unpaidList, setUnpaidList] = useState<UnpaidBookingRecord[]>(initialUnpaidBookings);
   const [filter, setFilter] = useState<string>("all");
@@ -87,6 +89,27 @@ export default function PaymentsLedgerClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [upiUtr, setUpiUtr] = useState("");
+
+  const refreshAuthoritativeLedger = useCallback(async () => {
+    try {
+      const ledgerRes = await fetch("/api/v1/customer/payments", { cache: "no-store" });
+      if (ledgerRes.ok) {
+        const ledgerJson = await ledgerRes.json();
+        if (ledgerJson?.success && ledgerJson.data) {
+          if (Array.isArray(ledgerJson.data.payments)) {
+            setPayments(ledgerJson.data.payments);
+          }
+          if (Array.isArray(ledgerJson.data.unpaidBookings)) {
+            setUnpaidList(ledgerJson.data.unpaidBookings);
+          }
+        }
+      }
+    } catch (refreshErr) {
+      console.error("Failed to refresh payment ledger:", refreshErr);
+    } finally {
+      router.refresh();
+    }
+  }, [router]);
 
   const pendingBookings = unpaidList.filter((b) => !b.isPaid && b.status !== "cancelled");
 
@@ -201,32 +224,13 @@ export default function PaymentsLedgerClient({
               trackPaymentCompleted({
                 bookingId: selectedBooking.id,
                 bookingCode: selectedBooking.booking_code || selectedBooking.booking_number,
-                amount: balanceAmount,
+                amount: verifyJson.data?.amount ?? balanceAmount,
                 currency: "INR",
-                transactionRef: response.razorpay_payment_id,
+                transactionRef: verifyJson.data?.transactionRef || response.razorpay_payment_id,
                 carName: selectedBooking.car_name ?? selectedBooking.car?.model ?? undefined,
               });
-              const newPayment: PaymentRecord = {
-                id: Date.now(),
-                booking_id: selectedBooking.id,
-                amount: balanceAmount,
-                currency: "INR",
-                gateway: "razorpay",
-                transaction_ref: response.razorpay_payment_id,
-                payment_method: "card_online",
-                status: "captured",
-                created_at: new Date().toISOString(),
-                booking: {
-                  id: selectedBooking.id,
-                  booking_code: selectedBooking.booking_code || selectedBooking.booking_number,
-                  car_name: selectedBooking.car_name || selectedBooking.car?.model,
-                  start_date: selectedBooking.start_date,
-                  end_date: selectedBooking.end_date,
-                },
-              };
 
-              setPayments((prev) => [newPayment, ...prev]);
-              setUnpaidList((prev) => prev.filter((b) => b.id !== selectedBooking.id));
+              await refreshAuthoritativeLedger();
               setTimeout(() => setSelectedBooking(null), 2000);
             } catch (err: any) {
               setErrorMsg(err.message || "Payment verification error.");
@@ -275,9 +279,7 @@ export default function PaymentsLedgerClient({
         throw new Error(json.error || "Payment processing failed.");
       }
       setSuccessMsg(json.message || "Payment recorded successfully!");
-      if (json.data?.status === "captured" || json.data?.status === "successful") {
-        setUnpaidList((prev) => prev.filter((b) => b.id !== selectedBooking.id));
-      }
+      await refreshAuthoritativeLedger();
       setTimeout(() => setSelectedBooking(null), 2000);
     } catch (err: any) {
       setErrorMsg(err.message || "Payment error occurred.");

@@ -155,13 +155,14 @@ export async function POST(req: NextRequest) {
     }
 
     // UPI QR Transfer: UTR must be explicitly provided and NEVER auto-marks booking paid/confirmed
-    const cleanUtr = typeof transactionRef === "string" ? transactionRef.trim() : "";
-    if (!/^[A-Za-z0-9_-]{6,64}$/.test(cleanUtr)) {
+    const rawUtr = typeof transactionRef === "string" ? transactionRef.trim() : "";
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(rawUtr)) {
       return apiError(
         "A valid UPI UTR / transaction reference (6–64 alphanumeric characters) is required.",
         400
       );
     }
+    const cleanUtr = rawUtr.toUpperCase();
 
     const duplicateRef = await prisma.payment.findFirst({
       where: { transaction_ref: cleanUtr },
@@ -170,47 +171,55 @@ export async function POST(req: NextRequest) {
       return apiError("This UTR / transaction reference has already been submitted.", 409);
     }
 
-    const payment = await prisma.$transaction(async (tx) => {
-      const createdPayment = await tx.payment.create({
-        data: {
-          booking_id: booking.id,
-          transaction_ref: cleanUtr,
-          gateway: "upi",
-          amount: remainingBalance,
-          currency: "INR",
-          status: "pending_verification",
-          payment_method: "upi",
-          metadata: {
-            customer_id: customer.id,
-            customer_name: customer.fullName,
-            customer_phone: customer.phone,
-            paid_via: "UPI QR Transfer (Awaiting Admin Verification)",
-            verification_required: true,
-            submitted_at: new Date().toISOString(),
-            notes: typeof notes === "string" ? notes.trim() : undefined,
-          },
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actor_id: customer.id,
-          actor_type: "customer",
-          action: "UPI_UTR_SUBMITTED",
-          entity: "Payment",
-          entity_id: createdPayment.id,
-          after_state: {
-            bookingId: booking.id,
-            bookingCode: booking.booking_code,
-            transactionRef: cleanUtr,
+    let payment;
+    try {
+      payment = await prisma.$transaction(async (tx) => {
+        const createdPayment = await tx.payment.create({
+          data: {
+            booking_id: booking.id,
+            transaction_ref: cleanUtr,
+            gateway: "upi",
             amount: remainingBalance,
+            currency: "INR",
             status: "pending_verification",
+            payment_method: "upi",
+            metadata: {
+              customer_id: customer.id,
+              customer_name: customer.fullName,
+              customer_phone: customer.phone,
+              paid_via: "UPI QR Transfer (Awaiting Admin Verification)",
+              verification_required: true,
+              submitted_at: new Date().toISOString(),
+              notes: typeof notes === "string" ? notes.trim() : undefined,
+            },
           },
-        },
-      });
+        });
 
-      return createdPayment;
-    });
+        await tx.auditLog.create({
+          data: {
+            actor_id: customer.id,
+            actor_type: "customer",
+            action: "UPI_UTR_SUBMITTED",
+            entity: "Payment",
+            entity_id: createdPayment.id,
+            after_state: {
+              bookingId: booking.id,
+              bookingCode: booking.booking_code,
+              transactionRef: cleanUtr,
+              amount: remainingBalance,
+              status: "pending_verification",
+            },
+          },
+        });
+
+        return createdPayment;
+      });
+    } catch (txErr: any) {
+      if (txErr?.code === "P2002") {
+        return apiError("This UTR / transaction reference has already been submitted.", 409);
+      }
+      throw txErr;
+    }
 
     return apiSuccess(
       {

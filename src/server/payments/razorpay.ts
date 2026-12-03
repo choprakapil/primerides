@@ -347,37 +347,58 @@ export interface RazorpayRefundResult {
  */
 export async function createRazorpayRefund(params: CreateRefundParams): Promise<RazorpayRefundResult> {
   const { paymentId, amountInRupees, notes = {}, speed = "normal" } = params;
-  const amountInPaise = Math.round(amountInRupees * 100);
+  const trimmedPaymentId = typeof paymentId === "string" ? paymentId.trim() : "";
+  if (!trimmedPaymentId) {
+    throw new Error("A valid payment ID is required to issue a refund.");
+  }
+
+  const amountInPaise = Math.round(Number(amountInRupees) * 100);
+  if (!Number.isFinite(amountInPaise) || amountInPaise <= 0) {
+    throw new Error("Refund amount must be a positive number.");
+  }
+
+  const isSimulatedRef =
+    trimmedPaymentId.startsWith("pay_sim_") || trimmedPaymentId.startsWith("pay_test_");
+
+  // Never allow simulated/test payment IDs to hit real gateway or generate simulated refunds outside dev/test
+  if (isSimulatedRef && !isPaymentSimulationAllowed()) {
+    throw new Error("Simulated or test-mode payment IDs cannot be refunded in this environment.");
+  }
+
   const client = getRazorpayClient();
 
-  if (client && !paymentId.startsWith("pay_sim_") && !paymentId.startsWith("pay_test_")) {
-    const refund = await (client.payments as any).refund(paymentId, {
+  if (client && !isSimulatedRef) {
+    const refund = await (client.payments as any).refund(trimmedPaymentId, {
       amount: amountInPaise,
       speed,
       notes,
     });
 
+    if (!refund || !refund.id) {
+      throw new Error("Razorpay returned an invalid refund response.");
+    }
+
     return {
-      id: refund.id,
-      amount: Number(refund.amount),
-      currency: refund.currency || "INR",
-      paymentId: String(refund.payment_id),
-      status: refund.status || "processed",
+      id: String(refund.id),
+      amount: Number(refund.amount ?? amountInPaise),
+      currency: String(refund.currency || "INR"),
+      paymentId: String(refund.payment_id || trimmedPaymentId),
+      status: String(refund.status || "processed"),
       isMock: false,
     };
   }
 
-  if (!isPaymentSimulationAllowed() || (process.env.NODE_ENV === "production" && (paymentId.startsWith("pay_sim_") || paymentId.startsWith("pay_test_")))) {
-    throw new Error("Simulated or test-mode refunds are disabled in this environment.");
+  if (!isPaymentSimulationAllowed()) {
+    throw new Error("Razorpay gateway credentials are required to issue refunds in this environment.");
   }
 
-  // Simulated gateway refund for local testing or simulated payments
+  // Simulated gateway refund strictly for local development/test
   const mockRefundId = `rfnd_sim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   return {
     id: mockRefundId,
     amount: amountInPaise,
     currency: "INR",
-    paymentId,
+    paymentId: trimmedPaymentId,
     status: "processed",
     isMock: true,
   };

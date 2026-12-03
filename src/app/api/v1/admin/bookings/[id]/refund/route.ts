@@ -40,61 +40,130 @@ export async function POST(
       penaltyAmount = 0,
     } = body;
 
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: {
-        payments: {
-          orderBy: { created_at: "desc" },
+    if (inputRefundAmount !== undefined) {
+      const parsedInput = Number(inputRefundAmount);
+      if (!Number.isFinite(parsedInput) || parsedInput <= 0) {
+        return apiError("Refund amount must be a positive number.", 400);
+      }
+    }
+
+    // 1. Acquire booking row lock & reserve refundable balance inside atomic transaction
+    //    to prevent concurrent duplicate refunds from double-issuing at Razorpay.
+    const lockRef = `rfnd_lock_${bookingId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    const reservation = await prisma.$transaction(async (tx) => {
+      if (typeof (tx as any).$queryRaw === "function") {
+        await (tx as any).$queryRaw`SELECT id FROM tbl_bookings WHERE id = ${bookingId} FOR UPDATE`;
+      }
+
+      const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: {
+          payments: {
+            orderBy: { created_at: "desc" },
+          },
         },
-      },
+      });
+
+      if (!booking || booking.deleted_at) {
+        return { error: "Booking not found.", status: 404 as const };
+      }
+
+      const capturedPayments = (booking.payments || []).filter(
+        (p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund"
+      );
+      const totalCaptured = capturedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+      // Count only settled ("refunded") or in-flight ("pending") refunds; ignore "failed" refunds
+      const refundedOrPendingPayments = (booking.payments || []).filter(
+        (p) => p.payment_method === "refund" && (p.status === "refunded" || p.status === "pending")
+      );
+      const totalAlreadyRefunded = refundedOrPendingPayments.reduce(
+        (sum, p) => sum + Number(p.amount || 0),
+        0
+      );
+
+      const refundableBalance = Math.max(0, Math.round((totalCaptured - totalAlreadyRefunded) * 100) / 100);
+
+      if (totalCaptured <= 0) {
+        return {
+          error: "Cannot issue refund: No captured payments found for this reservation.",
+          status: 400 as const,
+        };
+      }
+
+      if (refundableBalance <= 0) {
+        return {
+          error: `Cannot issue refund: All captured funds (₹${totalCaptured.toLocaleString("en-IN")}) have already been refunded or have a refund in progress.`,
+          status: 400 as const,
+        };
+      }
+
+      const refundAmount =
+        inputRefundAmount !== undefined ? Number(inputRefundAmount) : refundableBalance;
+
+      if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+        return { error: "Refund amount must be a positive number.", status: 400 as const };
+      }
+
+      if (refundAmount > refundableBalance + 0.001) {
+        return {
+          error: `Refund amount (₹${refundAmount.toLocaleString("en-IN")}) exceeds available refundable balance of ₹${refundableBalance.toLocaleString("en-IN")}.`,
+          status: 400 as const,
+        };
+      }
+
+      const primaryPayment = capturedPayments[0];
+      if (!primaryPayment || !primaryPayment.transaction_ref) {
+        return {
+          error: "Cannot process gateway refund: Missing transaction reference on captured payment.",
+          status: 400 as const,
+        };
+      }
+
+      const lockPayment = await tx.payment.create({
+        data: {
+          booking_id: bookingId,
+          amount: refundAmount,
+          currency: primaryPayment.currency || "INR",
+          status: "pending",
+          gateway: primaryPayment.gateway || "razorpay",
+          transaction_ref: lockRef,
+          payment_method: "refund",
+          metadata: {
+            initiated_by: "admin",
+            admin_username: admin.username,
+            admin_id: admin.id,
+            reason: String(reason).trim(),
+            original_payment_ref: primaryPayment.transaction_ref,
+            lock_created_at: new Date().toISOString(),
+          },
+        },
+      });
+
+      return {
+        error: null as null,
+        booking,
+        primaryPayment,
+        refundAmount,
+        totalAlreadyRefunded,
+        refundableBalance,
+        lockPaymentId: lockPayment.id,
+      };
     });
 
-    if (!booking || booking.deleted_at) {
-      return apiError("Booking not found.", 404);
+    if (reservation.error !== null) {
+      return apiError(reservation.error, reservation.status);
     }
 
-    // Calculate captured and refunded amounts
-    const capturedPayments = (booking.payments || []).filter(
-      (p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund"
-    );
-    const totalCaptured = capturedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-    const refundedPayments = (booking.payments || []).filter(
-      (p) => p.status === "refunded" || p.payment_method === "refund"
-    );
-    const totalAlreadyRefunded = refundedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-    const refundableBalance = Math.max(0, totalCaptured - totalAlreadyRefunded);
-
-    if (totalCaptured <= 0) {
-      return apiError("Cannot issue refund: No captured payments found for this reservation.", 400);
-    }
-
-    if (refundableBalance <= 0) {
-      return apiError(
-        `Cannot issue refund: All captured funds (₹${totalCaptured.toLocaleString("en-IN")}) have already been refunded.`,
-        400
-      );
-    }
-
-    const refundAmount = inputRefundAmount !== undefined ? Number(inputRefundAmount) : refundableBalance;
-
-    if (isNaN(refundAmount) || refundAmount <= 0) {
-      return apiError("Refund amount must be a positive number.", 400);
-    }
-
-    if (refundAmount > refundableBalance) {
-      return apiError(
-        `Refund amount (₹${refundAmount.toLocaleString("en-IN")}) exceeds available refundable balance of ₹${refundableBalance.toLocaleString("en-IN")}.`,
-        400
-      );
-    }
-
-    // 1. Identify primary payment reference for gateway refund
-    const primaryPayment = capturedPayments[0];
-    if (!primaryPayment || !primaryPayment.transaction_ref) {
-      return apiError("Cannot process gateway refund: Missing transaction reference on captured payment.", 400);
-    }
+    const {
+      booking,
+      primaryPayment,
+      refundAmount,
+      totalAlreadyRefunded,
+      refundableBalance,
+      lockPaymentId,
+    } = reservation;
 
     // 2. Execute Real Gateway Refund via Razorpay API adapter
     let gatewayRefund;
@@ -112,6 +181,25 @@ export async function POST(
       });
     } catch (gatewayErr: any) {
       console.error("[AdminRefund:GatewayError] Razorpay refund failed:", gatewayErr);
+      // Release lock row cleanly as "failed" so booking/payment are never falsely marked refunded
+      await prisma.payment
+        .update({
+          where: { id: lockPaymentId },
+          data: {
+            status: "failed",
+            metadata: {
+              initiated_by: "admin",
+              admin_username: admin.username,
+              admin_id: admin.id,
+              reason: String(reason).trim(),
+              original_payment_ref: primaryPayment.transaction_ref,
+              failed_error: gatewayErr?.message || "Unknown error from payment gateway",
+              failed_at: new Date().toISOString(),
+            },
+          },
+        })
+        .catch((cleanupErr) => console.error("[AdminRefund:CleanupError]", cleanupErr));
+
       return apiError(
         `Gateway refund failed: ${gatewayErr.message || "Unknown error from payment gateway"}.`,
         502
@@ -119,20 +207,16 @@ export async function POST(
     }
 
     // 3. Atomic Database Ledger & Status Updates
-    const remainingBalance = Math.max(0, refundableBalance - refundAmount);
+    const remainingBalance = Math.max(0, Math.round((refundableBalance - refundAmount) * 100) / 100);
     const shouldCancel = Boolean(cancelBooking);
 
     await prisma.$transaction(async (tx) => {
-      // A. Insert Refund Payment ledger entry
-      await tx.payment.create({
+      // A. Finalize reserved refund payment ledger entry
+      await tx.payment.update({
+        where: { id: lockPaymentId },
         data: {
-          booking_id: bookingId,
-          amount: refundAmount,
-          currency: "INR",
           status: "refunded",
-          gateway: primaryPayment.gateway || "razorpay",
           transaction_ref: gatewayRefund.id,
-          payment_method: "refund",
           metadata: {
             initiated_by: "admin",
             admin_username: admin.username,
@@ -140,6 +224,7 @@ export async function POST(
             reason: String(reason).trim(),
             original_payment_ref: primaryPayment.transaction_ref,
             remaining_refundable_balance: remainingBalance,
+            gateway_refund_status: gatewayRefund.status,
             refunded_at: new Date().toISOString(),
           },
         },
@@ -165,14 +250,14 @@ export async function POST(
           update: {
             reason: String(reason).trim(),
             cancelled_by: "admin",
-            refund_amount: (totalAlreadyRefunded + refundAmount),
+            refund_amount: totalAlreadyRefunded + refundAmount,
             penalty_amount: Number(penaltyAmount) || 0,
             processed_at: new Date(),
           },
         });
       }
 
-      // C. Audit Trail
+      // C. Audit Trail & Immutable AuditLog
       await tx.bookingStatusHistory.create({
         data: {
           booking_id: bookingId,
@@ -183,6 +268,26 @@ export async function POST(
           reason: `Admin refund of ₹${refundAmount.toLocaleString("en-IN")} processed via ${gatewayRefund.id}. ${
             shouldCancel ? "Reservation cancelled." : ""
           } Reason: ${reason}`,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actor_id: admin.id,
+          actor_type: "admin",
+          action: "ADMIN_REFUND_PROCESSED",
+          entity: "Payment",
+          entity_id: lockPaymentId,
+          before_state: {
+            bookingStatus: booking.status,
+            refundableBalance,
+          },
+          after_state: {
+            refundId: gatewayRefund.id,
+            refundAmount,
+            remainingBalance,
+            bookingStatus: shouldCancel ? "cancelled" : booking.status,
+          },
         },
       });
     });

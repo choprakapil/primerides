@@ -30,96 +30,214 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const eventData = JSON.parse(rawBody);
-    const event = eventData.event;
-    const payload = eventData.payload;
+    let eventData: any;
+    try {
+      eventData = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Malformed webhook JSON payload." },
+        { status: 400 }
+      );
+    }
+
+    const event = eventData?.event;
+    const payload = eventData?.payload;
+    if (!event || !payload || typeof payload !== "object") {
+      return NextResponse.json(
+        { success: false, error: "Invalid webhook event payload." },
+        { status: 400 }
+      );
+    }
 
     console.log(`Received Razorpay webhook event: ${event}`);
 
     if (event === "payment.captured" || event === "order.paid") {
       const paymentEntity = payload.payment?.entity;
-      const orderId = paymentEntity?.order_id || payload.order?.entity?.id;
-      const paymentId = paymentEntity?.id;
-      const bookingIdNote = paymentEntity?.notes?.bookingId;
+      const orderEntity = payload.order?.entity;
+      const orderId =
+        typeof paymentEntity?.order_id === "string"
+          ? paymentEntity.order_id.trim()
+          : typeof orderEntity?.id === "string"
+            ? orderEntity.id.trim()
+            : "";
+      const paymentId = typeof paymentEntity?.id === "string" ? paymentEntity.id.trim() : "";
 
-      if (orderId) {
-        // Find existing payment record by orderId or bookingId
-        const payment = await prisma.payment.findFirst({
-          where: {
-            OR: [
-              { transaction_ref: orderId },
-              ...(paymentId ? [{ transaction_ref: paymentId }] : []),
-              ...(bookingIdNote ? [{ booking_id: parseInt(bookingIdNote, 10) }] : []),
-            ],
+      if (!orderId || !paymentId) {
+        return NextResponse.json(
+          { success: false, error: "Webhook capture event missing order_id or payment_id." },
+          { status: 400 }
+        );
+      }
+
+      // Only accept valid captured-payment entities (must match orderId and have status === "captured")
+      if (paymentEntity?.status !== "captured") {
+        return NextResponse.json(
+          { success: false, error: `Ignored non-captured payment status: ${String(paymentEntity?.status || "unknown")}.` },
+          { status: 400 }
+        );
+      }
+
+      if (paymentEntity?.order_id && String(paymentEntity.order_id).trim() !== orderId) {
+        return NextResponse.json(
+          { success: false, error: "Webhook payment order_id mismatch." },
+          { status: 400 }
+        );
+      }
+
+      // Strictly locate the stored payment record by orderId or paymentId (never trust unverified notes alone)
+      const payment = await prisma.payment.findFirst({
+        where: {
+          payment_method: { not: "refund" },
+          OR: [
+            { transaction_ref: orderId },
+            { transaction_ref: paymentId },
+          ],
+        },
+        include: {
+          booking: {
+            include: { customer: true, car: true },
           },
-          include: {
-            booking: {
-              include: { customer: true, car: true },
+        },
+      });
+
+      if (!payment || !payment.booking || payment.booking.deleted_at) {
+        return NextResponse.json({ success: true, received: true, ignored: "no_matching_payment_record" });
+      }
+
+      // Prevent terminal/refunded/already-captured payments from being recaptured
+      if (
+        payment.status === "successful" ||
+        payment.status === "captured" ||
+        payment.status === "refunded" ||
+        payment.payment_method === "refund"
+      ) {
+        return NextResponse.json({ success: true, received: true, alreadyProcessed: true });
+      }
+
+      if (payment.booking.status === "cancelled") {
+        return NextResponse.json(
+          { success: false, error: "Cannot capture payment for a cancelled booking." },
+          { status: 400 }
+        );
+      }
+
+      // Ensure paymentId is not already linked to a different booking
+      const conflictPayment = await prisma.payment.findFirst({
+        where: {
+          booking_id: { not: payment.booking_id },
+          OR: [{ transaction_ref: paymentId }, { transaction_ref: orderId }],
+        },
+      });
+      if (conflictPayment) {
+        return NextResponse.json(
+          { success: false, error: "Payment reference is linked to another reservation." },
+          { status: 409 }
+        );
+      }
+
+      // Validate webhook amount (in paise) and currency against stored server record
+      const expectedAmountPaise = Math.round(Number(payment.amount || 0) * 100);
+      const actualAmountPaise = Number(paymentEntity?.amount);
+      if (!Number.isFinite(actualAmountPaise) || actualAmountPaise <= 0 || actualAmountPaise !== expectedAmountPaise) {
+        return NextResponse.json(
+          { success: false, error: "Webhook payment amount mismatch with stored payment record." },
+          { status: 400 }
+        );
+      }
+
+      const expectedCurrency = String(payment.currency || "INR").toUpperCase();
+      const actualCurrency = String(paymentEntity?.currency || "").toUpperCase();
+      if (actualCurrency !== expectedCurrency) {
+        return NextResponse.json(
+          { success: false, error: "Webhook payment currency mismatch." },
+          { status: 400 }
+        );
+      }
+
+      const txResult = await prisma.$transaction(async (tx) => {
+        // Conditional atomic claim prevents concurrent webhook/callback duplicate capture
+        const claim = await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            booking_id: payment.booking_id,
+            status: { notIn: ["successful", "captured", "refunded"] },
+          },
+          data: {
+            status: "successful",
+            transaction_ref: paymentId,
+            payment_method: paymentEntity?.method || "razorpay_webhook",
+            metadata: {
+              ...(payment.metadata as object),
+              webhookCapturedAt: new Date().toISOString(),
+              razorpayEvent: event,
+              orderId,
+              paymentId,
+              verifiedAmountPaise: actualAmountPaise,
+              verifiedCurrency: actualCurrency,
             },
           },
         });
 
-        if (payment && payment.status !== "successful") {
-          await prisma.$transaction(async (tx) => {
-            await tx.payment.update({
-              where: { id: payment.id },
-              data: {
-                status: "successful",
-                transaction_ref: paymentId || payment.transaction_ref,
-                payment_method: paymentEntity?.method || "razorpay_webhook",
-                metadata: {
-                  ...(payment.metadata as object),
-                  webhookCapturedAt: new Date().toISOString(),
-                  razorpayEvent: event,
-                  paymentId,
-                },
-              },
-            });
-
-            if (payment.booking && payment.booking.status === "pending") {
-              await tx.booking.update({
-                where: { id: payment.booking_id },
-                data: { status: "confirmed" },
-              });
-            }
-
-            await tx.auditLog.create({
-              data: {
-                actor_id: null,
-                actor_type: "system",
-                action: "WEBHOOK_PAYMENT_CAPTURED",
-                entity: "Payment",
-                entity_id: payment.id,
-                before_state: { status: payment.status },
-                after_state: { status: "successful", event },
-              },
-            });
-          });
-
-          // Trigger notification
-          if (payment.booking) {
-            notifyBookingConfirmed({
-              customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
-              customerEmail: payment.booking.email || payment.booking.customer?.email,
-              customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
-              bookingCode: payment.booking.booking_code,
-              carName: payment.booking.car_name || payment.booking.car?.name || "Vehicle",
-              startDate: payment.booking.start_date,
-              endDate: payment.booking.end_date,
-              totalAmount: Number(payment.booking.total_amount || 0),
-              pickupLocation: payment.booking.pickup_location,
-            }).catch((err) =>
-              console.error("Webhook notification error:", err)
-            );
-          }
+        if (claim.count === 0) {
+          return { alreadyCaptured: true };
         }
+
+        const bookingClaim = await tx.booking.updateMany({
+          where: { id: payment.booking_id, status: "pending" },
+          data: { status: "confirmed" },
+        });
+
+        if (bookingClaim.count > 0) {
+          await tx.bookingStatusHistory.create({
+            data: {
+              booking_id: payment.booking_id,
+              from_status: "pending",
+              to_status: "confirmed",
+              changed_by_role: "system",
+              reason: `Razorpay webhook (${event}) verified payment ${paymentId}.`,
+            },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actor_id: null,
+            actor_type: "system",
+            action: "WEBHOOK_PAYMENT_CAPTURED",
+            entity: "Payment",
+            entity_id: payment.id,
+            before_state: { status: payment.status, bookingStatus: payment.booking?.status },
+            after_state: { status: "successful", event, paymentId, orderId, amountPaise: actualAmountPaise },
+          },
+        });
+
+        return { alreadyCaptured: false };
+      });
+
+      if (!txResult.alreadyCaptured && payment.booking) {
+        notifyBookingConfirmed({
+          customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
+          customerEmail: payment.booking.email || payment.booking.customer?.email,
+          customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
+          bookingCode: payment.booking.booking_code,
+          carName: payment.booking.car_name || payment.booking.car?.name || "Vehicle",
+          startDate: payment.booking.start_date,
+          endDate: payment.booking.end_date,
+          totalAmount: Number(payment.booking.total_amount || 0),
+          pickupLocation: payment.booking.pickup_location,
+        }).catch((err) =>
+          console.error("Webhook notification error:", err)
+        );
       }
     } else if (event === "payment.failed") {
       const paymentEntity = payload.payment?.entity;
       const orderId = paymentEntity?.order_id;
       if (orderId) {
         await prisma.payment.updateMany({
-          where: { transaction_ref: orderId },
+          where: {
+            transaction_ref: String(orderId),
+            status: { notIn: ["successful", "captured", "refunded"] },
+          },
           data: {
             status: "failed",
             metadata: {

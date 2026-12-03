@@ -693,7 +693,16 @@ export async function cancelBookingForCustomer(
   const capturedPayments = (booking.payments || []).filter(
     (p) => p.payment_method !== "refund"
   );
-  const totalPaid = capturedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const existingRefunds = await prisma.payment.findMany({
+    where: {
+      booking_id: bookingId,
+      payment_method: "refund",
+      status: { in: ["refunded", "pending"] },
+    },
+  });
+  const totalCaptured = capturedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const totalRefunded = existingRefunds.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const totalPaid = Math.max(0, totalCaptured - totalRefunded);
 
   let refundAmount = 0;
   let penaltyAmount = 0;

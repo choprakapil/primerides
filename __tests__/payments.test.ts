@@ -1,20 +1,26 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { NextRequest } from "next/server";
 
 const {
   mockGetCurrentCustomer,
   mockGetCurrentAdmin,
+  mockHasAdminPermission,
   mockPaymentRateLimiter,
   mockNotifyBookingConfirmed,
   mockPaymentsFetch,
+  mockPaymentsRefund,
   mockPrisma,
 } = vi.hoisted(() => ({
   mockGetCurrentCustomer: vi.fn(),
   mockGetCurrentAdmin: vi.fn(),
+  mockHasAdminPermission: vi.fn().mockReturnValue(true),
   mockPaymentRateLimiter: vi.fn().mockResolvedValue(null),
   mockNotifyBookingConfirmed: vi.fn().mockResolvedValue(undefined),
   mockPaymentsFetch: vi.fn(),
+  mockPaymentsRefund: vi.fn(),
   mockPrisma: {
     booking: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     payment: {
@@ -24,6 +30,7 @@ const {
       updateMany: vi.fn(),
       create: vi.fn(),
     },
+    cancellation: { upsert: vi.fn() },
     bookingStatusHistory: { create: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
@@ -34,7 +41,7 @@ vi.mock("razorpay", () => ({
   default: class MockRazorpay {
     payments = {
       fetch: mockPaymentsFetch,
-      refund: vi.fn(),
+      refund: mockPaymentsRefund,
     };
     orders = {
       create: vi.fn(),
@@ -48,6 +55,11 @@ vi.mock("@/server/auth/customer", () => ({
 
 vi.mock("@/server/auth/rbac", () => ({
   getCurrentAdmin: mockGetCurrentAdmin,
+  hasAdminPermission: mockHasAdminPermission,
+  ADMIN_PERMISSIONS: {
+    BOOKINGS_MANAGE: "bookings.manage",
+    PAYMENTS_MANAGE: "payments.manage",
+  },
 }));
 
 vi.mock("@/lib/rateLimit", () => ({
@@ -66,11 +78,15 @@ import {
   isPaymentSimulationAllowed,
   isRazorpayConfigured,
   createRazorpayOrder,
+  createRazorpayRefund,
   verifyPaymentSignature,
   verifyWebhookSignature,
 } from "@/server/payments/razorpay";
 import { POST as verifyPaymentPost } from "@/app/api/v1/payments/verify/route";
+import { POST as webhookPost } from "@/app/api/v1/payments/webhook/route";
 import { POST as customerPaymentPost } from "@/app/api/v1/customer/payments/route";
+import { POST as adminVerifyUtrPost } from "@/app/api/v1/admin/payments/[id]/verify/route";
+import { POST as adminRefundPost } from "@/app/api/v1/admin/bookings/[id]/refund/route";
 
 describe("Payment Module — Environment Boundaries & Signature Security", () => {
   const testSecret = "test_razorpay_secret_key_12345";
@@ -681,5 +697,708 @@ describe("POST /api/v1/customer/payments — UTR Pending-Verification Hardening"
     );
     expect(res.status).toBe(400);
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/v1/payments/webhook — Step 2C Capture Hardening & Concurrency", () => {
+  const webhookSecret = "whsec_step2c_test_secret_12345";
+  const originalWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+  function makeWebhookRequest(payload: unknown) {
+    const rawBody = JSON.stringify(payload);
+    const sig = crypto
+      .createHmac("sha256", webhookSecret)
+      .update(rawBody)
+      .digest("hex");
+    return new NextRequest("http://localhost:3000/api/v1/payments/webhook", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-razorpay-signature": sig,
+      },
+      body: rawBody,
+    });
+  }
+
+  const baseBooking = {
+    id: 50,
+    booking_code: "PR/2627/000050",
+    customer_id: 42,
+    full_name: "Webhook Customer",
+    phone: "+919876543210",
+    email: "wh@primerides.in",
+    car_name: "Mahindra Thar",
+    start_date: new Date("2026-12-15T10:00:00Z"),
+    end_date: new Date("2026-12-16T10:00:00Z"),
+    total_amount: 6000,
+    pickup_location: "Delhi Hub",
+    status: "pending",
+    deleted_at: null,
+    customer: { full_name: "Webhook Customer", email: "wh@primerides.in", phone: "+919876543210" },
+    car: { name: "Mahindra Thar" },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.RAZORPAY_WEBHOOK_SECRET = webhookSecret;
+  });
+
+  afterEach(() => {
+    process.env.RAZORPAY_WEBHOOK_SECRET = originalWebhookSecret;
+  });
+
+  it("rejects webhook capture when amount mismatches stored payment record", async () => {
+    mockPrisma.payment.findFirst
+      .mockResolvedValueOnce({
+        id: 501,
+        booking_id: 50,
+        transaction_ref: "order_WH50",
+        amount: 6000,
+        currency: "INR",
+        status: "pending",
+        payment_method: null,
+        booking: baseBooking,
+      })
+      .mockResolvedValueOnce(null);
+
+    const res = await webhookPost(
+      makeWebhookRequest({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_WH50",
+              order_id: "order_WH50",
+              amount: 100, // ₹1 instead of ₹6,000
+              currency: "INR",
+              status: "captured",
+            },
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockNotifyBookingConfirmed).not.toHaveBeenCalled();
+  });
+
+  it("rejects webhook capture when currency mismatches stored payment record", async () => {
+    mockPrisma.payment.findFirst
+      .mockResolvedValueOnce({
+        id: 501,
+        booking_id: 50,
+        transaction_ref: "order_WH50",
+        amount: 6000,
+        currency: "INR",
+        status: "pending",
+        payment_method: null,
+        booking: baseBooking,
+      })
+      .mockResolvedValueOnce(null);
+
+    const res = await webhookPost(
+      makeWebhookRequest({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_WH50",
+              order_id: "order_WH50",
+              amount: 600000,
+              currency: "USD",
+              status: "captured",
+            },
+          },
+        },
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockNotifyBookingConfirmed).not.toHaveBeenCalled();
+  });
+
+  it("ignores webhook capture when order_id does not match any stored payment record (even if notes contain bookingId)", async () => {
+    mockPrisma.payment.findFirst.mockResolvedValueOnce(null);
+
+    const res = await webhookPost(
+      makeWebhookRequest({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: "pay_UnknownOrder",
+              order_id: "order_DoesNotExist",
+              amount: 600000,
+              currency: "INR",
+              status: "captured",
+              notes: { bookingId: "50" },
+            },
+          },
+        },
+      })
+    );
+
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.ignored).toBe("no_matching_payment_record");
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockNotifyBookingConfirmed).not.toHaveBeenCalled();
+  });
+
+  it("prevents refunded or already-captured payments from being recaptured by webhook", async () => {
+    for (const terminalStatus of ["refunded", "captured", "successful"]) {
+      vi.clearAllMocks();
+      mockPrisma.payment.findFirst.mockResolvedValueOnce({
+        id: 502,
+        booking_id: 50,
+        transaction_ref: "pay_Terminal502",
+        amount: 6000,
+        currency: "INR",
+        status: terminalStatus,
+        payment_method: terminalStatus === "refunded" ? "refund" : "card",
+        booking: baseBooking,
+      });
+
+      const res = await webhookPost(
+        makeWebhookRequest({
+          event: "payment.captured",
+          payload: {
+            payment: {
+              entity: {
+                id: "pay_Terminal502",
+                order_id: "order_Terminal502",
+                amount: 600000,
+                currency: "INR",
+                status: "captured",
+              },
+            },
+          },
+        })
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockNotifyBookingConfirmed).not.toHaveBeenCalled();
+    }
+  });
+
+  it("handles duplicate webhook delivery idempotently without duplicate audit logs or notifications", async () => {
+    let captured = false;
+    mockPrisma.payment.findFirst.mockImplementation(async (args: any) => {
+      if (args?.where?.booking_id?.not !== undefined) return null;
+      return {
+        id: 503,
+        booking_id: 50,
+        transaction_ref: captured ? "pay_Dup503" : "order_Dup503",
+        amount: 6000,
+        currency: "INR",
+        status: captured ? "successful" : "pending",
+        payment_method: null,
+        metadata: {},
+        booking: baseBooking,
+      };
+    });
+
+    const txAuditCreate = vi.fn().mockResolvedValue({ id: 1 });
+    mockPrisma.$transaction.mockImplementation(async (cb: any) => {
+      const claimCount = captured ? 0 : 1;
+      captured = true;
+      return cb({
+        payment: { updateMany: vi.fn().mockResolvedValue({ count: claimCount }) },
+        booking: { updateMany: vi.fn().mockResolvedValue({ count: claimCount }) },
+        bookingStatusHistory: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+        auditLog: { create: txAuditCreate },
+      });
+    });
+
+    const eventPayload = {
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: "pay_Dup503",
+            order_id: "order_Dup503",
+            amount: 600000,
+            currency: "INR",
+            status: "captured",
+            method: "upi",
+          },
+        },
+      },
+    };
+
+    const res1 = await webhookPost(makeWebhookRequest(eventPayload));
+    const res2 = await webhookPost(makeWebhookRequest(eventPayload));
+
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(txAuditCreate).toHaveBeenCalledTimes(1);
+    expect(mockNotifyBookingConfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles concurrent webhook and checkout callback atomically so capture, audit log, and notification happen once", async () => {
+    const originalKeyId = process.env.RAZORPAY_KEY_ID;
+    const originalSecret = process.env.RAZORPAY_KEY_SECRET;
+    const originalEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.RAZORPAY_KEY_ID = "rzp_live_mock_key_id";
+    process.env.RAZORPAY_KEY_SECRET = "test_razorpay_secret_key_12345";
+
+    try {
+      mockGetCurrentCustomer.mockResolvedValue({ id: 42, fullName: "Webhook Customer" });
+      mockGetCurrentAdmin.mockResolvedValue(null);
+
+      const orderId = "order_Race504";
+      const paymentId = "pay_Race504";
+      const verifySig = crypto
+        .createHmac("sha256", "test_razorpay_secret_key_12345")
+        .update(`${orderId}|${paymentId}`)
+        .digest("hex");
+
+      mockPaymentsFetch.mockResolvedValue({
+        id: paymentId,
+        order_id: orderId,
+        amount: 600000,
+        currency: "INR",
+        status: "captured",
+        method: "card",
+      });
+
+      mockPrisma.booking.findUnique.mockResolvedValue(baseBooking);
+      mockPrisma.payment.findFirst.mockImplementation(async (args: any) => {
+        if (args?.where?.booking_id?.not !== undefined) return null;
+        return {
+          id: 504,
+          booking_id: 50,
+          transaction_ref: orderId,
+          amount: 6000,
+          currency: "INR",
+          status: "pending",
+          payment_method: null,
+          metadata: {},
+          booking: baseBooking,
+        };
+      });
+
+      let claimed = false;
+      const txAuditCreate = vi.fn().mockResolvedValue({ id: 1 });
+      mockPrisma.$transaction.mockImplementation(async (cb: any) => {
+        const count = claimed ? 0 : 1;
+        claimed = true;
+        return cb({
+          payment: {
+            updateMany: vi.fn().mockResolvedValue({ count }),
+            findUnique: vi.fn().mockResolvedValue({
+              id: 504,
+              transaction_ref: paymentId,
+              status: "successful",
+              amount: 6000,
+            }),
+          },
+          booking: {
+            updateMany: vi.fn().mockResolvedValue({ count }),
+            findUnique: vi.fn().mockResolvedValue({ ...baseBooking, status: "confirmed" }),
+          },
+          bookingStatusHistory: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+          auditLog: { create: txAuditCreate },
+        });
+      });
+
+      const verifyReq = new NextRequest("http://localhost:3000/api/v1/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: 50,
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: verifySig,
+        }),
+      });
+
+      const webhookReq = makeWebhookRequest({
+        event: "payment.captured",
+        payload: {
+          payment: {
+            entity: {
+              id: paymentId,
+              order_id: orderId,
+              amount: 600000,
+              currency: "INR",
+              status: "captured",
+              method: "card",
+            },
+          },
+        },
+      });
+
+      const [r1, r2] = await Promise.all([verifyPaymentPost(verifyReq), webhookPost(webhookReq)]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(txAuditCreate).toHaveBeenCalledTimes(1);
+      expect(mockNotifyBookingConfirmed).toHaveBeenCalledTimes(1);
+    } finally {
+      process.env.RAZORPAY_KEY_ID = originalKeyId;
+      process.env.RAZORPAY_KEY_SECRET = originalSecret;
+      (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
+    }
+  });
+});
+
+describe("Admin UTR Verification, Duplicate UTR Concurrency & Refund Safety — Step 2C", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPrisma.payment.findFirst.mockReset();
+    mockPrisma.payment.findFirst.mockResolvedValue(null);
+    mockPrisma.payment.findUnique.mockReset();
+    mockPrisma.booking.findUnique.mockReset();
+    mockPrisma.$transaction.mockReset();
+    mockGetCurrentAdmin.mockResolvedValue({
+      id: 1,
+      username: "ops_admin",
+      email: "ops@primerides.in",
+      role: "superadmin",
+    });
+    mockHasAdminPermission.mockReturnValue(true);
+    mockGetCurrentCustomer.mockResolvedValue({
+      id: 42,
+      fullName: "Customer",
+      phone: "+919876543210",
+    });
+  });
+
+  function makeAdminVerifyReq(body: unknown) {
+    return new NextRequest("http://localhost:3000/api/v1/admin/payments/301/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("rejects admin UTR approval of a cancelled booking", async () => {
+    mockPrisma.payment.findUnique.mockResolvedValue({
+      id: 301,
+      booking_id: 21,
+      transaction_ref: "UTR412345678901",
+      amount: 4500,
+      status: "pending_verification",
+      booking: { id: 21, status: "cancelled", deleted_at: null, total_amount: 4500, payments: [] },
+    });
+
+    const res = await adminVerifyUtrPost(
+      makeAdminVerifyReq({
+        decision: "approve",
+        evidenceRef: "HDFC-STMT-8821",
+        notes: "Checked HDFC bank statement credit for ₹4,500",
+      }),
+      { params: Promise.resolve({ id: "301" }) }
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects admin UTR approval without meaningful verification notes or independent evidence reference", async () => {
+    mockPrisma.payment.findUnique.mockResolvedValue({
+      id: 301,
+      booking_id: 21,
+      transaction_ref: "UTR412345678901",
+      amount: 4500,
+      status: "pending_verification",
+      booking: { id: 21, status: "pending", deleted_at: null, total_amount: 4500, payments: [] },
+    });
+
+    // Missing evidenceRef
+    const resNoEvidence = await adminVerifyUtrPost(
+      makeAdminVerifyReq({
+        decision: "approve",
+        notes: "Verified credit in HDFC corporate account statement",
+      }),
+      { params: Promise.resolve({ id: "301" }) }
+    );
+    expect(resNoEvidence.status).toBe(400);
+
+    // Evidence merely echoing customer UTR
+    const resEchoUtr = await adminVerifyUtrPost(
+      makeAdminVerifyReq({
+        decision: "approve",
+        evidenceRef: "UTR412345678901",
+        notes: "Verified credit in HDFC corporate account statement",
+      }),
+      { params: Promise.resolve({ id: "301" }) }
+    );
+    expect(resEchoUtr.status).toBe(400);
+
+    // Short / empty notes
+    const resShortNotes = await adminVerifyUtrPost(
+      makeAdminVerifyReq({
+        decision: "approve",
+        evidenceRef: "HDFC-STMT-8821",
+        notes: "ok",
+      }),
+      { params: Promise.resolve({ id: "301" }) }
+    );
+    expect(resShortNotes.status).toBe(400);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects admin UTR approval when payment amount does not match booking remaining balance", async () => {
+    const pendingPayment = {
+      id: 301,
+      booking_id: 21,
+      transaction_ref: "UTR412345678901",
+      amount: 1000, // Incorrect vs remaining balance 4500
+      status: "pending_verification",
+      metadata: {},
+    };
+    const bookingWithPayments = {
+      id: 21,
+      status: "pending",
+      deleted_at: null,
+      total_amount: 4500,
+      payments: [pendingPayment],
+    };
+
+    mockPrisma.payment.findUnique.mockResolvedValue({
+      ...pendingPayment,
+      booking: bookingWithPayments,
+    });
+
+    mockPrisma.$transaction.mockImplementation(async (cb: any) =>
+      cb({
+        payment: {
+          findUnique: vi.fn().mockResolvedValue(pendingPayment),
+          findFirst: vi.fn().mockResolvedValue(null),
+        },
+        booking: { findUnique: vi.fn().mockResolvedValue(bookingWithPayments) },
+      })
+    );
+
+    const res = await adminVerifyUtrPost(
+      makeAdminVerifyReq({
+        decision: "approve",
+        evidenceRef: "HDFC-STMT-8821",
+        notes: "Checked HDFC bank statement credit for ₹4,500",
+      }),
+      { params: Promise.resolve({ id: "301" }) }
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  it("handles concurrent duplicate UTR submissions safely with 409 Conflict", async () => {
+    mockPrisma.booking.findUnique.mockResolvedValue({
+      id: 21,
+      booking_code: "PR/2627/000021",
+      customer_id: 42,
+      status: "pending",
+      deleted_at: null,
+      total_amount: 4500,
+      payments: [],
+    });
+    mockPrisma.payment.findFirst.mockResolvedValue(null);
+
+    let firstCreated = false;
+    mockPrisma.$transaction.mockImplementation(async (cb: any) => {
+      if (!firstCreated) {
+        firstCreated = true;
+        return cb({
+          payment: {
+            create: vi.fn().mockResolvedValue({
+              id: 305,
+              transaction_ref: "UTRCONCURRENT123",
+              amount: 4500,
+              status: "pending_verification",
+            }),
+          },
+          auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
+        });
+      }
+      const p2002: any = new Error("Unique constraint failed on transaction_ref");
+      p2002.code = "P2002";
+      throw p2002;
+    });
+
+    const makeReq = () =>
+      new NextRequest("http://localhost:3000/api/v1/customer/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: 21,
+          paymentMethod: "upi",
+          transactionRef: "utrconcurrent123",
+        }),
+      });
+
+    const [r1, r2] = await Promise.all([customerPaymentPost(makeReq()), customerPaymentPost(makeReq())]);
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+  });
+
+  it("rejects simulated refund generation in unknown or unset NODE_ENV", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    for (const env of [undefined, "", "staging", "unknown"]) {
+      (process.env as Record<string, string | undefined>).NODE_ENV = env;
+      await expect(
+        createRazorpayRefund({ paymentId: "pay_sim_12345", amountInRupees: 1000 })
+      ).rejects.toThrow();
+    }
+    (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
+  });
+
+  it("rejects refund exceeding refundable balance without calling gateway", async () => {
+    mockPrisma.$transaction.mockImplementation(async (cb: any) =>
+      cb({
+        booking: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 70,
+            booking_code: "PR/2627/000070",
+            status: "confirmed",
+            deleted_at: null,
+            payments: [
+              { id: 1, amount: 5000, status: "captured", payment_method: "card", transaction_ref: "pay_cap_70", currency: "INR", gateway: "razorpay" },
+              { id: 2, amount: 2000, status: "refunded", payment_method: "refund", transaction_ref: "rfnd_prev_70" },
+            ],
+          }),
+        },
+        payment: { create: vi.fn() },
+      })
+    );
+
+    const res = await adminRefundPost(
+      new NextRequest("http://localhost:3000/api/v1/admin/bookings/70/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refundAmount: 3500 }), // exceeds remaining 3000
+      }),
+      { params: Promise.resolve({ id: "70" }) }
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockPaymentsRefund).not.toHaveBeenCalled();
+  });
+
+  it("blocks concurrent duplicate refund requests so Razorpay refund is invoked at most once", async () => {
+    let lockInserted = false;
+    // Serialize $transaction executions like InnoDB SELECT ... FOR UPDATE row locking
+    let txQueue: Promise<any> = Promise.resolve();
+    mockPrisma.$transaction.mockImplementation((cb: any) => {
+      const run = txQueue.then(async () => {
+        const paymentsList: any[] = [
+          { id: 1, amount: 5000, status: "captured", payment_method: "card", transaction_ref: "pay_sim_conc71", currency: "INR", gateway: "razorpay" },
+        ];
+        if (lockInserted) {
+          paymentsList.push({ id: 2, amount: 5000, status: "pending", payment_method: "refund", transaction_ref: "rfnd_lock_71" });
+        }
+        return cb({
+          $queryRaw: vi.fn().mockResolvedValue([{ id: 71 }]),
+          booking: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 71,
+              booking_code: "PR/2627/000071",
+              status: "confirmed",
+              deleted_at: null,
+              payments: paymentsList,
+            }),
+            update: vi.fn().mockResolvedValue({ id: 71, status: "cancelled" }),
+          },
+          payment: {
+            create: vi.fn().mockImplementation(async () => {
+              lockInserted = true;
+              return { id: 2, status: "pending" };
+            }),
+            update: vi.fn().mockResolvedValue({ id: 2, status: "refunded" }),
+          },
+          cancellation: { upsert: vi.fn() },
+          bookingStatusHistory: { create: vi.fn() },
+          auditLog: { create: vi.fn() },
+        });
+      });
+      txQueue = run.catch(() => undefined);
+      return run;
+    });
+
+    const makeReq = () =>
+      new NextRequest("http://localhost:3000/api/v1/admin/bookings/71/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refundAmount: 5000 }),
+      });
+
+    const [r1, r2] = await Promise.all([
+      adminRefundPost(makeReq(), { params: Promise.resolve({ id: "71" }) }),
+      adminRefundPost(makeReq(), { params: Promise.resolve({ id: "71" }) }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([200, 400]);
+  });
+
+  it("marks pending refund lock failed and does not mark booking/payment refunded when gateway fails", async () => {
+    const originalEnv = process.env.NODE_ENV;
+    const originalKeyId = process.env.RAZORPAY_KEY_ID;
+    const originalSecret = process.env.RAZORPAY_KEY_SECRET;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.RAZORPAY_KEY_ID = "rzp_live_mock_key_id";
+    process.env.RAZORPAY_KEY_SECRET = "test_razorpay_secret_key_12345";
+
+    try {
+      mockPaymentsRefund.mockRejectedValueOnce(new Error("Gateway timeout"));
+      const txBookingUpdate = vi.fn();
+
+      mockPrisma.$transaction.mockImplementationOnce(async (cb: any) =>
+        cb({
+          booking: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: 72,
+              booking_code: "PR/2627/000072",
+              status: "confirmed",
+              deleted_at: null,
+              payments: [
+                { id: 1, amount: 5000, status: "captured", payment_method: "card", transaction_ref: "pay_RealGateway72", currency: "INR", gateway: "razorpay" },
+              ],
+            }),
+            update: txBookingUpdate,
+          },
+          payment: {
+            create: vi.fn().mockResolvedValue({ id: 902, status: "pending" }),
+          },
+        })
+      );
+      mockPrisma.payment.update.mockResolvedValue({ id: 902, status: "failed" });
+
+      const res = await adminRefundPost(
+        new NextRequest("http://localhost:3000/api/v1/admin/bookings/72/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refundAmount: 5000, cancelBooking: true }),
+        }),
+        { params: Promise.resolve({ id: "72" }) }
+      );
+
+      expect(res.status).toBe(502);
+      expect(txBookingUpdate).not.toHaveBeenCalled();
+      expect(mockPrisma.payment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 902 },
+          data: expect.objectContaining({ status: "failed" }),
+        })
+      );
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
+      process.env.RAZORPAY_KEY_ID = originalKeyId;
+      process.env.RAZORPAY_KEY_SECRET = originalSecret;
+    }
+  });
+
+  it("verifies PaymentsLedgerClient refreshes authoritative server ledger without fabricating local payment rows", () => {
+    const clientPath = path.join(process.cwd(), "src/components/account/PaymentsLedgerClient.tsx");
+    const source = fs.readFileSync(clientPath, "utf-8");
+
+    expect(source).toContain('fetch("/api/v1/customer/payments", { cache: "no-store" })');
+    expect(source).toContain("await refreshAuthoritativeLedger()");
+    expect(source).toContain("router.refresh()");
+    expect(source).not.toContain("const newPayment: PaymentRecord");
   });
 });
