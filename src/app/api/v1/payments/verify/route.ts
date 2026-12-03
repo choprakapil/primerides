@@ -23,97 +23,130 @@ export async function POST(req: NextRequest) {
       return apiUnauthorized("Authentication required. Please log in.");
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return apiError("Malformed payment verification payload.", 400);
+    }
+
     const bookingId = body.bookingId;
-    const razorpay_order_id = body.razorpay_order_id || body.razorpayOrderId;
-    const razorpay_payment_id = body.razorpay_payment_id || body.razorpayPaymentId;
-    const razorpay_signature = body.razorpay_signature || body.razorpaySignature;
+    const rawOrderId = body.razorpay_order_id ?? body.razorpayOrderId;
+    const rawPaymentId = body.razorpay_payment_id ?? body.razorpayPaymentId;
+    const rawSignature = body.razorpay_signature ?? body.razorpaySignature;
 
-    if (!bookingId || !razorpay_order_id || !razorpay_payment_id) {
-      return apiError("Missing required payment verification fields.", 400);
+    const bId =
+      typeof bookingId === "number"
+        ? bookingId
+        : typeof bookingId === "string" && /^\d+$/.test(bookingId.trim())
+          ? parseInt(bookingId.trim(), 10)
+          : NaN;
+
+    if (
+      !Number.isSafeInteger(bId) ||
+      bId <= 0 ||
+      typeof rawOrderId !== "string" ||
+      typeof rawPaymentId !== "string" ||
+      typeof rawSignature !== "string" ||
+      !rawOrderId.trim() ||
+      !rawPaymentId.trim() ||
+      !rawSignature.trim()
+    ) {
+      return apiError("Missing or malformed payment verification fields.", 400);
     }
 
-    const bId = parseInt(String(bookingId), 10);
+    const razorpay_order_id = rawOrderId.trim();
+    const razorpay_payment_id = rawPaymentId.trim();
+    const razorpay_signature = rawSignature.trim();
 
-    // 1. Verify Cryptographic Signature
-    const isValid = verifyPaymentSignature({
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-      signature: razorpay_signature || "",
-    });
-
-    if (!isValid) {
-      // Record failed attempt in payment record if exists
-      await prisma.payment.updateMany({
-        where: { transaction_ref: razorpay_order_id },
-        data: {
-          status: "failed",
-          metadata: {
-            failedReason: "Invalid cryptographic signature",
-            attemptedAt: new Date().toISOString(),
-          },
-        },
-      });
-
-      return apiError("Payment signature verification failed. Transaction was not captured.", 400);
-    }
-
-    // 2. Fetch booking and confirm existence
+    // 1. Fetch booking and enforce ownership/status before any signature or ledger mutation
     const booking = await prisma.booking.findUnique({
       where: { id: bId },
       include: { customer: true, car: true },
     });
 
-    if (!booking) {
+    if (!booking || booking.deleted_at) {
       return apiError("Booking reservation not found.", 404);
     }
 
-    // 3. Atomically update Payment record and Booking status
-    const result = await prisma.$transaction(async (tx) => {
-      // Find the existing pending payment for this order
-      const existingPayment = await tx.payment.findFirst({
-        where: {
-          booking_id: booking.id,
-          transaction_ref: razorpay_order_id,
-        },
-      });
+    if (customer && !admin && booking.customer_id !== customer.id) {
+      return apiError("Unauthorized: You do not have permission to verify payment for this reservation.", 403);
+    }
 
-      let updatedPayment;
-      if (existingPayment) {
-        updatedPayment = await tx.payment.update({
+    if (booking.status === "cancelled") {
+      return apiError("Cannot verify payment for a cancelled reservation.", 400);
+    }
+
+    // 2. Ensure the order/payment ID was issued for this exact booking
+    const existingPayment = await prisma.payment.findFirst({
+      where: {
+        booking_id: booking.id,
+        OR: [
+          { transaction_ref: razorpay_order_id },
+          { transaction_ref: razorpay_payment_id },
+        ],
+      },
+    });
+
+    if (!existingPayment) {
+      return apiError("Payment order does not match this reservation.", 400);
+    }
+
+    // 3. Verify Cryptographic Signature
+    const isValid = verifyPaymentSignature({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature,
+    });
+
+    if (!isValid) {
+      if (existingPayment.status !== "successful" && existingPayment.status !== "captured") {
+        await prisma.payment.update({
           where: { id: existingPayment.id },
           data: {
-            transaction_ref: razorpay_payment_id,
-            status: "successful",
-            payment_method: "online_gateway",
+            status: "failed",
             metadata: {
               ...(existingPayment.metadata as object),
-              razorpay_order_id,
-              razorpay_payment_id,
-              razorpay_signature,
-              verifiedAt: new Date().toISOString(),
-            },
-          },
-        });
-      } else {
-        updatedPayment = await tx.payment.create({
-          data: {
-            booking_id: booking.id,
-            transaction_ref: razorpay_payment_id,
-            gateway: "razorpay",
-            amount: booking.total_amount || 0,
-            currency: "INR",
-            status: "successful",
-            payment_method: "online_gateway",
-            metadata: {
-              razorpay_order_id,
-              razorpay_payment_id,
-              razorpay_signature,
-              verifiedAt: new Date().toISOString(),
+              failedReason: "Invalid cryptographic signature",
+              attemptedAt: new Date().toISOString(),
             },
           },
         });
       }
+
+      return apiError("Payment signature verification failed. Transaction was not captured.", 400);
+    }
+
+    // Idempotent return if already captured (e.g., via webhook before client callback)
+    if (existingPayment.status === "successful" || existingPayment.status === "captured") {
+      return apiSuccess(
+        {
+          paymentId: existingPayment.id,
+          transactionRef: existingPayment.transaction_ref,
+          bookingId: booking.id,
+          bookingCode: booking.booking_code,
+          bookingStatus: booking.status,
+          amount: Number(existingPayment.amount),
+        },
+        "Payment already verified."
+      );
+    }
+
+    // 4. Atomically update Payment record and Booking status
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedPayment = await tx.payment.update({
+        where: { id: existingPayment.id },
+        data: {
+          transaction_ref: razorpay_payment_id,
+          status: "successful",
+          payment_method: "online_gateway",
+          metadata: {
+            ...(existingPayment.metadata as object),
+            razorpay_order_id,
+            razorpay_payment_id,
+            razorpay_signature,
+            verifiedAt: new Date().toISOString(),
+          },
+        },
+      });
 
       // Transition booking from pending to confirmed if needed
       let updatedBooking = booking;

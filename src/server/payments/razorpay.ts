@@ -1,11 +1,25 @@
 import Razorpay from "razorpay";
 import crypto from "crypto";
 
-const keyId = process.env.RAZORPAY_KEY_ID || "";
-const keySecret = process.env.RAZORPAY_KEY_SECRET || "";
-const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || "";
+function getKeyId(): string {
+  return process.env.RAZORPAY_KEY_ID || "";
+}
+
+function getKeySecret(): string {
+  return process.env.RAZORPAY_KEY_SECRET || "";
+}
+
+function getWebhookSecret(): string {
+  return process.env.RAZORPAY_WEBHOOK_SECRET || "";
+}
+
+export function isPaymentSimulationAllowed(): boolean {
+  return process.env.NODE_ENV !== "production";
+}
 
 export function isRazorpayConfigured(): boolean {
+  const keyId = getKeyId();
+  const keySecret = getKeySecret();
   return (
     Boolean(keyId) &&
     Boolean(keySecret) &&
@@ -19,8 +33,8 @@ export function getRazorpayClient(): Razorpay | null {
     return null;
   }
   return new Razorpay({
-    key_id: keyId,
-    key_secret: keySecret,
+    key_id: getKeyId(),
+    key_secret: getKeySecret(),
   });
 }
 
@@ -71,11 +85,15 @@ export async function createRazorpayOrder(params: CreateOrderParams): Promise<Ra
       receipt: String(order.receipt || receipt),
       status: order.status,
       isMock: false,
-      keyId,
+      keyId: getKeyId(),
     };
   }
 
-  // Graceful fallback for local development before keys are supplied
+  if (!isPaymentSimulationAllowed()) {
+    throw new Error("Razorpay payment gateway is not configured for production.");
+  }
+
+  // Graceful fallback for local development/test before keys are supplied
   const mockOrderId = `order_sim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   return {
     id: mockOrderId,
@@ -84,7 +102,7 @@ export async function createRazorpayOrder(params: CreateOrderParams): Promise<Ra
     receipt,
     status: "created",
     isMock: true,
-    keyId: keyId || "rzp_test_placeholder",
+    keyId: getKeyId() || "rzp_test_placeholder",
   };
 }
 
@@ -97,26 +115,59 @@ export function verifyPaymentSignature(params: {
   paymentId: string;
   signature: string;
 }): boolean {
-  const { orderId, paymentId, signature } = params;
-
-  // Handle mock orders
-  if (orderId.startsWith("order_sim_") || paymentId.startsWith("pay_sim_")) {
-    return true;
+  if (!params || typeof params !== "object") {
+    return false;
   }
 
-  if (!keySecret) {
+  const { orderId, paymentId, signature } = params;
+  if (
+    typeof orderId !== "string" ||
+    typeof paymentId !== "string" ||
+    typeof signature !== "string"
+  ) {
+    return false;
+  }
+
+  const trimmedOrderId = orderId.trim();
+  const trimmedPaymentId = paymentId.trim();
+  const trimmedSignature = signature.trim();
+
+  if (!trimmedOrderId || !trimmedPaymentId || !trimmedSignature) {
+    return false;
+  }
+
+  const isSimulatedOrder = trimmedOrderId.startsWith("order_sim_");
+  const isSimulatedPayment = trimmedPaymentId.startsWith("pay_sim_");
+
+  // Simulated IDs are strictly forbidden in production and must both be simulated in dev/test
+  if (isSimulatedOrder || isSimulatedPayment) {
+    if (!isPaymentSimulationAllowed()) {
+      return false;
+    }
+    return isSimulatedOrder && isSimulatedPayment;
+  }
+
+  const keySecret = getKeySecret();
+  if (
+    !keySecret ||
+    (process.env.NODE_ENV === "production" && keySecret.includes("placeholder"))
+  ) {
+    return false;
+  }
+
+  if (!/^[a-f0-9]{64}$/i.test(trimmedSignature)) {
     return false;
   }
 
   const generatedSignature = crypto
     .createHmac("sha256", keySecret)
-    .update(`${orderId}|${paymentId}`)
+    .update(`${trimmedOrderId}|${trimmedPaymentId}`)
     .digest("hex");
 
   try {
     return crypto.timingSafeEqual(
-      Buffer.from(generatedSignature, "utf8"),
-      Buffer.from(signature, "utf8")
+      Buffer.from(generatedSignature, "hex"),
+      Buffer.from(trimmedSignature.toLowerCase(), "hex")
     );
   } catch {
     return false;
@@ -128,8 +179,13 @@ export function verifyPaymentSignature(params: {
  * Header: x-razorpay-signature
  */
 export function verifyWebhookSignature(rawBody: string, signature: string, customSecret?: string): boolean {
-  const secret = customSecret || process.env.RAZORPAY_WEBHOOK_SECRET || webhookSecret;
-  if (!secret || !signature) return false;
+  const secret = customSecret || getWebhookSecret();
+  if (!secret || !signature || typeof rawBody !== "string" || typeof signature !== "string") {
+    return false;
+  }
+  if (!/^[a-f0-9]{64}$/i.test(signature.trim())) {
+    return false;
+  }
 
   const expectedSignature = crypto
     .createHmac("sha256", secret)
@@ -138,8 +194,8 @@ export function verifyWebhookSignature(rawBody: string, signature: string, custo
 
   try {
     return crypto.timingSafeEqual(
-      Buffer.from(expectedSignature, "utf8"),
-      Buffer.from(signature, "utf8")
+      Buffer.from(expectedSignature, "hex"),
+      Buffer.from(signature.trim().toLowerCase(), "hex")
     );
   } catch {
     return false;
@@ -187,6 +243,10 @@ export async function createRazorpayRefund(params: CreateRefundParams): Promise<
       status: refund.status || "processed",
       isMock: false,
     };
+  }
+
+  if (!isPaymentSimulationAllowed()) {
+    throw new Error("Simulated refunds are disabled in production.");
   }
 
   // Simulated gateway refund for local testing or simulated payments
