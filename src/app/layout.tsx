@@ -4,6 +4,7 @@ import "motion-icons-react/style.css";
 import ConditionalLayout from "@/components/ConditionalLayout";
 import { Analytics } from "@vercel/analytics/next";
 import AnalyticsScripts from "@/components/analytics/AnalyticsScripts";
+import { getPublicSiteUrl } from "@/lib/public-url";
 
 export const viewport: Viewport = {
   themeColor: "#090e1a",
@@ -11,7 +12,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+const SITE_URL = getPublicSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

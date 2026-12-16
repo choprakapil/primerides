@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { customerRequestPasswordResetAction } from "@/server/actions/customer-auth";
-import { Sparkles, Phone, ArrowRight, ShieldCheck, CheckCircle2, ArrowLeft, KeyRound } from "lucide-react";
+import CustomerOtpAuthBox from "@/components/account/CustomerOtpAuthBox";
+import { Sparkles, Phone, ArrowRight, ShieldCheck, CheckCircle2, ArrowLeft } from "lucide-react";
 
 export default async function CustomerForgotPasswordPage({
   searchParams,
@@ -12,7 +13,7 @@ export default async function CustomerForgotPasswordPage({
   const isSent = params?.sent === "true";
 
   return (
-    <div className="min-h-screen bg-[#070709] text-white flex items-center justify-center p-4 py-16 relative overflow-hidden font-dashboard">
+    <div className="customer-auth-page min-h-screen bg-[#070709] text-white flex items-center justify-center p-4 py-16 relative overflow-hidden font-dashboard">
       {/* Ambient Luxury Lighting */}
       <div className="absolute w-[500px] h-[500px] bg-[#fdfaf2]0/10 rounded-full blur-[140px] pointer-events-none -top-32 -left-32" />
       <div className="absolute w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[140px] pointer-events-none -bottom-32 -right-32" />
@@ -53,25 +54,6 @@ export default async function CustomerForgotPasswordPage({
                 </div>
               </div>
 
-              {params.token && (
-                <div className="p-4 rounded-3 bg-[#fdfaf2]0/10 border border-amber-500/30 text-amber-200 text-xs space-y-3">
-                  <div className="flex items-center gap-2 font-semibold text-amber-400">
-                    <KeyRound className="w-4 h-4" />
-                    <span>Local Simulation / Instant Access</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-300 leading-relaxed">
-                    Local testing mode detected: You can proceed directly with the generated recovery token without checking external SMS/inbox.
-                  </p>
-                  <Link
-                    href={`/account/reset-password?token=${params.token}`}
-                    className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-amber-400/20"
-                  >
-                    <span>Click to Set New Password</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              )}
-
               <div className="pt-2">
                 <Link
                   href="/account/login"
@@ -111,6 +93,12 @@ export default async function CustomerForgotPasswordPage({
                 </button>
               </div>
             </form>
+          )}
+
+          {!isSent && (
+            <div className="mt-5 pt-5 border-t border-white/10">
+              <CustomerOtpAuthBox purpose="reset_password" variant="dark" />
+            </div>
           )}
 
           <div className="mt-6 pt-6 border-t border-white/10 text-center">

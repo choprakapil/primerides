@@ -9,7 +9,7 @@ import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-respon
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.DOCUMENTS_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_VIEW])) {

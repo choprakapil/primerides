@@ -12,14 +12,19 @@ import {
   ArrowRight,
   Sparkles,
   MapPin,
-  Check,
   RotateCcw,
   Tag,
   X,
-  Truck,
-  Building2,
 } from "lucide-react";
-import { calculateBookingTariff } from "@/lib/pricing";
+import {
+  calculateBookingTariff,
+  DEFAULT_GST_RATE_PERCENTAGE,
+  normalizeRentalMode,
+  resolveEffectiveChauffeurRate,
+} from "@/lib/pricing";
+import PackageSelector from "@/components/fleet/PackageSelector";
+import HandoverModeSelector from "@/components/fleet/HandoverModeSelector";
+import TripScheduleTrigger from "@/components/fleet/TripScheduleTrigger";
 
 export interface RentalPlanData {
   id: number;
@@ -41,6 +46,8 @@ interface CarBookingCardProps {
     pricePerDay: number;
     securityDeposit?: number | null;
     primaryImage?: string;
+    rentalMode?: string;
+    chauffeurRatePerDay?: number | null;
     location?: {
       id: number;
       name: string;
@@ -56,9 +63,11 @@ interface CarBookingCardProps {
     email: string | null;
   } | null;
   slug: string;
+  /** Admin-configured GST rate from site settings (server page-sourced). */
+  gstRatePercentage?: number;
 }
 
-export default function CarBookingCard({ car, customer, slug }: CarBookingCardProps) {
+export default function CarBookingCard({ car, customer, slug, gstRatePercentage: gstRatePercentageProp }: CarBookingCardProps) {
   const router = useRouter();
 
   // Safely read searchParams for server rendering / test environments
@@ -104,9 +113,12 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
     return d.toISOString().slice(0, 16);
   }, [selectedPlan, searchParams]);
 
+  const rentalMode = normalizeRentalMode(car.rentalMode);
+  const resolvedChauffeurRate = resolveEffectiveChauffeurRate(car.chauffeurRatePerDay);
+
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
-  const [withChauffeur, setWithChauffeur] = useState(false);
+  const [withChauffeur, setWithChauffeur] = useState(rentalMode === "chauffeur");
   const [notes, setNotes] = useState("");
 
   // Handover Mode: Delivery vs Hub Pickup
@@ -117,10 +129,10 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
   const effectivePickupLocation = useMemo(() => {
     if (handoverMode === "delivery") {
       return deliveryAddress.trim()
-        ? `Doorstep Delivery: ${deliveryAddress.trim()}`
+        ? deliveryAddress.trim()
         : `Doorstep Delivery (${car.location?.city || "Delhi NCR"})`;
     }
-    return `${selectedHub} (Hub Self-Pickup)`;
+    return selectedHub;
   }, [handoverMode, deliveryAddress, selectedHub, car.location?.city]);
 
   // Modal open/close state
@@ -162,16 +174,30 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
   const [isConflictError, setIsConflictError] = useState(false);
 
   // Standardized Canonical Price calculations
+  const effectiveWithChauffeur =
+    rentalMode === "chauffeur" ? true : rentalMode === "self_drive" ? false : withChauffeur;
+
   const tariff = useMemo(() => {
     return calculateBookingTariff({
       startDate,
       endDate,
       planPrice: Number(selectedPlan?.price || car.pricePerDay || 3999),
       securityDeposit: Number(selectedPlan?.security_deposit ?? (car.securityDeposit || 5000)),
-      withChauffeur,
+      withChauffeur: effectiveWithChauffeur,
+      chauffeurRatePerDay: resolvedChauffeurRate,
       discountAmount: appliedCoupon ? appliedCoupon.discountAmount : 0,
+      gstRatePercentage: gstRatePercentageProp,
     });
-  }, [startDate, endDate, selectedPlan, car, withChauffeur, appliedCoupon]);
+  }, [
+    startDate,
+    endDate,
+    selectedPlan,
+    car,
+    effectiveWithChauffeur,
+    resolvedChauffeurRate,
+    appliedCoupon,
+    gstRatePercentageProp,
+  ]);
 
   const planPrice = tariff.planPrice;
   const depositAmount = tariff.securityDeposit;
@@ -181,6 +207,20 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
   const chauffeurFee = tariff.chauffeurFee;
   const netTotalAmount = tariff.taxableAmount;
   const discountAmount = tariff.discountAmount;
+  // WS7.1: authoritative payable mirrors the server grand total
+  // (taxable + GST + refundable deposit). The old display subtracted the
+  // discount a second time and omitted GST + deposit from the total.
+  const gstAmount = tariff.gstAmount;
+  const grandTotalAmount = tariff.grandTotal;
+  // R-01: display rate mirrors the configured rate actually used in the
+  // tariff (server page passes the settings value; missing/invalid falls
+  // back exactly like the server calculation does).
+  const resolvedGstRate =
+    typeof gstRatePercentageProp === "number" && Number.isFinite(gstRatePercentageProp)
+      ? gstRatePercentageProp
+      : DEFAULT_GST_RATE_PERCENTAGE;
+  const preDiscountGrandTotal =
+    tariff.grossAmount + Math.round((tariff.grossAmount * resolvedGstRate) / 100) + tariff.securityDeposit;
 
   // Format date time helper for cards and modals
   const formatDateTimeDisplay = (isoStr: string) => {
@@ -284,7 +324,7 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
           endDate: end.toISOString(),
           pickupLocation: effectivePickupLocation,
           dropLocation: effectivePickupLocation,
-          withChauffeur,
+          withChauffeur: effectiveWithChauffeur,
           notes: [notes, handoverNote].filter(Boolean).join(" | "),
           couponCode: appliedCoupon ? appliedCoupon.code : undefined,
         }),
@@ -306,9 +346,17 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
         return;
       }
 
-      // Close modal and redirect to customer account reservations page
+      // Close modal and redirect to the account page using the query contract
+      // consumed by BookingsListClient. Keep the booking identifier so the
+      // newly created reservation can be expanded immediately.
       setIsModalOpen(false);
-      router.push(`/account/bookings?newBooking=${data.data?.bookingCode || ""}`);
+      const booking = data.data;
+      const bookingCode = booking?.booking_code || booking?.bookingCode;
+      const bookingId = booking?.id;
+      const confirmationParams = new URLSearchParams({ confirmed: "true" });
+      if (bookingCode) confirmationParams.set("bookingCode", String(bookingCode));
+      if (bookingId) confirmationParams.set("bookingId", String(bookingId));
+      router.push(`/account/bookings?${confirmationParams.toString()}`);
     } catch (err: any) {
       setErrorMessage(err.message || "An unexpected error occurred. Please try again.");
       setIsModalOpen(true);
@@ -322,117 +370,44 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
   // ========================================================
   if (!customer) {
     return (
-      <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] space-y-5">
+      <div className="p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] flex flex-col gap-3.5">
         {/* Header: Starting Price & Location Hub */}
-        <div className="pb-4 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div className="pr-booking-rate-hero">
           <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-              Starting Package Rate
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black text-[#090e1a] tracking-tight">
+            <span className="pr-booking-rate-eyebrow">Starting Package Rate</span>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className="pr-booking-rate-value">
                 ₹{planPrice.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs text-slate-500 font-semibold">
+              <span className="pr-booking-rate-unit">
                 / {selectedPlan?.name || "300 km"}
               </span>
             </div>
           </div>
 
-          <div className="text-right shrink-0">
-            <span className="text-[10px] text-slate-600 block uppercase font-bold">Inventory Hub</span>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-800 mt-1 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
-              <MapPin className="w-3.5 h-3.5 text-amber-600" />
-              <span>{car.location?.city || "Delhi NCR"}</span>
-            </span>
+          <div className="pr-booking-hub-chip shrink-0">
+            <MapPin className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+            <span>{car.location?.city || "Delhi NCR"}</span>
           </div>
         </div>
 
         {/* KM Package Selector */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Select KM Package
-            </span>
-            <span className="text-[11px] text-amber-800 font-bold bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-              Extra KM: ₹{extraKmRate}/km
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5" role="group" aria-label="Available KM Rental Packages">
-            {plans.map((p) => {
-              const isSelected = selectedPlanId === p.id;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => setSelectedPlanId(p.id)}
-                  aria-pressed={isSelected}
-                  aria-label={`${p.name}: ₹${Number(p.price).toLocaleString("en-IN")}, ${p.free_km} km included`}
-                  className={`w-full p-3 rounded-2xl text-left cursor-pointer transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c59b27] ${
-                    isSelected
-                      ? "bg-[#fdfaf2] border-2 border-[#c59b27] shadow-sm shadow-amber-500/10"
-                      : "bg-slate-50/80 border-slate-200/90 hover:border-amber-300 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-bold text-[#090e1a]">{p.name}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-amber-600 font-bold" />}
-                  </div>
-                  <span className="text-sm font-extrabold text-amber-800 block">
-                    ₹{Number(p.price).toLocaleString("en-IN")}
-                  </span>
-                  <span className="block text-[10.5px] text-slate-500 font-medium mt-0.5">
-                    {p.free_km} km included
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <PackageSelector
+          plans={plans}
+          selectedPlanId={selectedPlanId}
+          onSelect={setSelectedPlanId}
+          extraKmRate={extraKmRate}
+          heading="Select KM Package"
+        />
 
         {/* Trip Schedule & Handover Capsule (Opens Modal) */}
-        <div
-          onClick={() => setIsModalOpen(true)}
-          className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 hover:border-amber-300 hover:bg-amber-50 transition-all cursor-pointer group space-y-1.5 shadow-2xs"
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setIsModalOpen(true);
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-amber-700" />
-              <span>Trip Schedule &amp; Handover Mode</span>
-            </span>
-            <span className="text-[11px] font-bold text-amber-900 group-hover:underline flex items-center gap-0.5">
-              <span>Change / Mode</span>
-              <ArrowRight className="w-3 h-3" />
-            </span>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-800 gap-1 pt-0.5">
-            <span className="font-bold text-slate-900">
-              {formatDateTimeDisplay(startDate)} → {formatDateTimeDisplay(endDate)}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-700">
-              {handoverMode === "delivery" ? (
-                <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  🚚 Doorstep Delivery
-                </span>
-              ) : (
-                <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                  🏢 Hub Self-Pickup
-                </span>
-              )}
-            </span>
-          </div>
-
-          <div className="text-[11px] text-slate-500 font-medium truncate pt-0.5">
-            📍 {effectivePickupLocation}
-          </div>
-        </div>
+        <TripScheduleTrigger
+          startDisplay={formatDateTimeDisplay(startDate)}
+          endDisplay={formatDateTimeDisplay(endDate)}
+          handoverMode={handoverMode}
+          locationLabel={effectivePickupLocation}
+          onOpen={() => setIsModalOpen(true)}
+        />
 
         {/* Instant Online Reservation Dark Luxury Box */}
         <div className="p-4 rounded-2xl bg-[#0b0f19] text-white border border-[#1a2333] shadow-md space-y-1.5">
@@ -478,23 +453,23 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
             />
 
             {/* Viewport centering wrapper that prevents flex overflow clipping */}
-            <div className="min-h-full flex items-center justify-center p-2.5 sm:p-4 md:p-6 text-center">
+            <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
               <div
-                className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-20px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
+                className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Sticky Header */}
-                <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between z-10">
-                  <div className="flex items-center gap-2.5 sm:gap-3">
-                    <div className="w-8 h-8 rounded-full bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shadow-2xs shrink-0">
+                <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[#e6d7ad]/60 flex items-center justify-between gap-2.5 sm:gap-3 z-10">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#e5b94f]/60 text-[#936e16] flex items-center justify-center shadow-2xs shrink-0">
                       <Calendar className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h3 id="trip-schedule-modal-title" className="font-bold text-slate-900 text-sm sm:text-base font-heading">
+                    <div className="min-w-0">
+                      <h3 id="trip-schedule-modal-title" className="pr-modal-title font-bold text-[#090e1a] !text-[15px] sm:!text-base font-heading leading-snug m-0">
                         Trip Schedule &amp; Reservation Details
                       </h3>
-                      <p className="text-[11px] text-slate-500 font-light mb-0">
-                        Select dates, delivery hub, and apply promo discounts for {car.name}
+                      <p className="text-[11px] text-slate-500 font-normal mb-0 truncate">
+                        Select dates, delivery hub, and promo code for {car.name}
                       </p>
                     </div>
                   </div>
@@ -502,22 +477,22 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                     type="button"
                     onClick={() => setIsModalOpen(false)}
                     aria-label="Close modal"
-                    className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-[#090e1a] hover:border-[#090e1a] hover:text-[#f7d58b] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Scrollable Body */}
-                <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4 text-xs overscroll-contain">
+                <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-3.5 sm:gap-4 text-xs overscroll-contain">
                   {/* 1. Trip Schedule */}
-                  <div className="space-y-2">
-                    <label htmlFor="booking-pickup-datetime" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <div className="flex flex-col gap-2">
+                    <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
                       <Clock className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Pickup Date and Time</span>
-                    </label>
+                      <span>Trip Schedule (IST)</span>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <label htmlFor="booking-pickup-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Pickup Date and Time</label>
                         <input
                           id="booking-pickup-datetime"
@@ -526,11 +501,11 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                           value={startDate}
                           min={new Date().toISOString().slice(0, 16)}
                           onChange={(e) => setStartDate(e.target.value)}
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 bg-white font-medium text-xs shadow-2xs"
+                          className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
                           required
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label htmlFor="booking-return-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Return Date and Time</label>
                         <input
                           id="booking-return-datetime"
@@ -539,7 +514,7 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                           value={endDate}
                           min={startDate}
                           onChange={(e) => setEndDate(e.target.value)}
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 bg-white font-medium text-xs shadow-2xs"
+                          className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
                           required
                         />
                       </div>
@@ -547,45 +522,18 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                   </div>
 
                   {/* 2. Handover Mode: Hub vs Doorstep */}
-                  <div className="space-y-2">
-                    <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <div className="flex flex-col gap-3">
+                    <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs mb-0">
                       <MapPin className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Pickup and Return Address</span>
+                      <span>Handover Mode &amp; Address</span>
                     </label>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setHandoverMode("hub")}
-                        className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
-                          handoverMode === "hub"
-                            ? "border-amber-500 bg-amber-50/70 shadow-2xs font-bold"
-                            : "border-slate-200 bg-white hover:border-slate-300"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-xs text-slate-900">🏢 Hub Self-Pickup</span>
-                          <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">FREE</span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 font-normal mb-0">At airport or city hub</p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setHandoverMode("delivery")}
-                        className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
-                          handoverMode === "delivery"
-                            ? "border-amber-500 bg-amber-50/70 shadow-2xs font-bold"
-                            : "border-slate-200 bg-white hover:border-slate-300"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-xs text-slate-900">🚚 Doorstep Delivery</span>
-                          <span className="text-[9.5px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">VIP</span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 font-normal mb-0">Delivered to your address</p>
-                      </button>
-                    </div>
+                    <HandoverModeSelector
+                      value={handoverMode}
+                      onChange={setHandoverMode}
+                      name="visitor-handover-mode"
+                      compact
+                    />
 
                     {handoverMode === "hub" ? (
                       <select
@@ -634,19 +582,20 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                 </div>
 
                 {/* Sticky Footer */}
-                <div className="flex-shrink-0 sticky bottom-0 bg-white px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-100 flex items-center justify-between gap-2.5 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
+                <div className="flex-shrink-0 sticky bottom-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-t border-[#e6d7ad]/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-semibold transition-all cursor-pointer"
+                    className="pr-modal-btn-secondary w-full sm:w-auto"
                   >
                     Close &amp; Keep Schedule
                   </button>
                   <Link
                     href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`)}`}
-                    className="flex-1 py-2.5 px-6 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4a838] to-[#b88d22] text-[#0b0f19] font-bold text-xs text-center shadow-xs text-decoration-none hover:brightness-105"
+                    className="pr-modal-btn-primary w-full sm:flex-1"
                   >
-                    Sign In to Confirm Reservation →
+                    <span>Sign In to Confirm Reservation</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </Link>
                 </div>
               </div>
@@ -662,35 +611,32 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
   // 2. AUTHENTICATED CUSTOMER VIEW
   // ========================================================
   return (
-    <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-white border border-slate-200/80 shadow-xl space-y-6">
+    <div className="p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] flex flex-col gap-3.5">
       {/* Session State Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+      <div className="pr-booking-rate-hero">
         <div>
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#936e16] block">
-            Active Reservation Rate
-          </span>
-          <div className="flex items-baseline gap-1 mt-0.5">
-            <span className="text-2xl font-black text-[#0b0f19]">
+          <span className="pr-booking-rate-eyebrow">Active Reservation Rate</span>
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className="pr-booking-rate-value">
               ₹{planPrice.toLocaleString("en-IN")}
             </span>
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="pr-booking-rate-unit">
               / {selectedPlan?.name || "300 km Package"}
             </span>
           </div>
-          <span className="text-[10px] text-slate-600 block uppercase font-bold">Inventory Hub: {car.location?.name || "Delhi NCR Hub"}</span>
+          <span className="text-[11px] text-slate-500 font-semibold block mt-1">
+            {car.location?.name || "Delhi NCR Hub"}
+          </span>
         </div>
 
-        <div className="text-right">
-          <span className="text-[10px] font-bold text-slate-600 uppercase">Customer Session</span>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            {customer.fullName.toLowerCase()}
-          </span>
+        <div className="pr-booking-hub-chip shrink-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+          <span>{customer.fullName}</span>
         </div>
       </div>
 
       {/* Main Reservation Form on Card */}
-      <form onSubmit={(e) => { e.preventDefault(); setIsModalOpen(true); }} className="space-y-4">
+      <form onSubmit={(e) => { e.preventDefault(); setIsModalOpen(true); }} className="flex flex-col gap-4">
         {/* Error Notification */}
         {errorMessage && (
           <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2.5">
@@ -702,163 +648,128 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
         )}
 
         {/* 1. CHOOSE RENTAL PACKAGE */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-              1. Choose Rental Package
-            </label>
-            <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-              Extra KM: ₹{extraKmRate}/km
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5" role="group" aria-label="Rental Package Options">
-            {plans.map((p) => {
-              const isSelected = p.id === selectedPlanId;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => setSelectedPlanId(p.id)}
-                  aria-pressed={isSelected}
-                  aria-label={`${p.name}: ₹${Number(p.price).toLocaleString("en-IN")}, ${p.free_km} km included`}
-                  className={`p-3 rounded-2xl border text-left transition-all relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c59b27] ${
-                    isSelected
-                      ? "border-amber-500 bg-amber-50/50 shadow-xs"
-                      : "border-slate-200 bg-white hover:border-slate-300"
-                  }`}
-                >
-                  {isSelected && (
-                    <Check className="w-3.5 h-3.5 text-amber-700 absolute top-2.5 right-2.5" />
-                  )}
-                  <span className="block text-xs font-bold text-slate-900 leading-tight">
-                    {p.name}
-                  </span>
-                  <span className="block text-sm font-black text-slate-900 mt-1">
-                    ₹{Number(p.price).toLocaleString("en-IN")}
-                  </span>
-                  <span className="block text-[10.5px] text-slate-500 mt-0.5">
-                    {p.free_km} km included
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <PackageSelector
+          plans={plans}
+          selectedPlanId={selectedPlanId}
+          onSelect={setSelectedPlanId}
+          extraKmRate={extraKmRate}
+          heading="Select KM Package"
+        />
 
         {/* Trip Schedule & Handover Mode Trigger Capsule */}
-        <div
-          onClick={() => setIsModalOpen(true)}
-          className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 hover:border-amber-300 hover:bg-amber-50 transition-all cursor-pointer group space-y-1.5 shadow-2xs"
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setIsModalOpen(true);
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-amber-700" />
-              <span>Trip Schedule &amp; Handover Mode</span>
-            </span>
-            <span className="text-[11px] font-bold text-amber-900 group-hover:underline flex items-center gap-0.5">
-              <span>Change / Mode</span>
-              <ArrowRight className="w-3 h-3" />
-            </span>
+        <TripScheduleTrigger
+          startDisplay={formatDateTimeDisplay(startDate)}
+          endDisplay={formatDateTimeDisplay(endDate)}
+          handoverMode={handoverMode}
+          locationLabel={effectivePickupLocation}
+          onOpen={() => setIsModalOpen(true)}
+          appliedCouponCode={appliedCoupon?.code}
+          discountAmount={appliedCoupon?.discountAmount}
+        />
+
+        {/* Driving / Chauffeur Mode Section (Dynamic per car.rentalMode) */}
+        {rentalMode === "self_drive" ? (
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+            <span className="font-bold text-slate-800">Self-Drive Rental Only</span>
+            <span className="text-[11px] font-semibold text-slate-500">Customer Drives</span>
           </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-800 gap-1 pt-0.5">
-            <span className="font-bold text-slate-900">
-              {formatDateTimeDisplay(startDate)} → {formatDateTimeDisplay(endDate)}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-700">
-              {handoverMode === "delivery" ? (
-                <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  🚚 Doorstep Delivery
-                </span>
-              ) : (
-                <span className="text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                  🏢 Hub Self-Pickup
-                </span>
-              )}
-            </span>
-          </div>
-
-          <div className="text-[11px] text-slate-500 font-medium truncate pt-0.5">
-            📍 {effectivePickupLocation}
-          </div>
-
-          {appliedCoupon && (
-            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10.5px] font-bold mt-1">
-              <Tag className="w-3 h-3" />
-              <span>Coupon {appliedCoupon.code} Applied (-₹{appliedCoupon.discountAmount.toLocaleString("en-IN")})</span>
-            </div>
-          )}
-        </div>
-
-        {/* Chauffeur Addon Option */}
-        <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="chauffeurToggle"
-              checked={withChauffeur}
-              onChange={(e) => setWithChauffeur(e.target.checked)}
-              className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
-            />
-            <label htmlFor="chauffeurToggle" className="text-xs text-slate-800 font-bold cursor-pointer">
-              Add Professional Chauffeur
-              <span className="block text-[10.5px] text-slate-500 font-normal">
-                Uniformed, verified driver (+₹1,500/day)
+        ) : rentalMode === "chauffeur" ? (
+          <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-[#fffdf7] border border-[#e6d7ad] text-xs">
+            <div>
+              <span className="block font-bold text-[#090e1a]">Chauffeur-Driven Included</span>
+              <span className="block text-[10.5px] text-slate-500">
+                Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
               </span>
-            </label>
-          </div>
-          {withChauffeur && (
-            <span className="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+            </div>
+            <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 tabular-nums">
               +₹{chauffeurFee.toLocaleString("en-IN")}
             </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="chauffeurToggle"
+                  checked={withChauffeur}
+                  onChange={(e) => setWithChauffeur(e.target.checked)}
+                  className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                />
+                <label htmlFor="chauffeurToggle" className="text-xs text-slate-800 font-bold cursor-pointer">
+                  Add Professional Chauffeur
+                  <span className="block text-[10.5px] text-slate-500 font-normal">
+                    Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
+                  </span>
+                </label>
+              </div>
+              {effectiveWithChauffeur && (
+                <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2 py-0.5 rounded border border-amber-200 tabular-nums">
+                  +₹{chauffeurFee.toLocaleString("en-IN")}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Live Price Breakdown Card */}
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-          <div className="flex justify-between text-slate-600">
-            <span>Selected Package ({selectedPlan?.name}):</span>
-            <span className="text-slate-900 font-bold">₹{planPrice.toLocaleString("en-IN")}</span>
+        <div className="p-4 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2.5 text-xs shadow-2xs">
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">Selected Package ({selectedPlan?.name}):</span>
+            <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+              ₹{planPrice.toLocaleString("en-IN")}
+            </span>
           </div>
-          {withChauffeur && (
-            <div className="flex justify-between text-slate-600">
-              <span>Chauffeur Service:</span>
-              <span className="text-slate-900 font-bold">+₹{chauffeurFee.toLocaleString("en-IN")}</span>
+          {effectiveWithChauffeur && (
+            <div className="flex items-baseline justify-between gap-3 text-slate-600">
+              <span className="min-w-0">Chauffeur Service:</span>
+              <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                +₹{chauffeurFee.toLocaleString("en-IN")}
+              </span>
             </div>
           )}
           {appliedCoupon && (
-            <div className="flex justify-between text-emerald-700 font-bold">
-              <span className="flex items-center gap-1">
-                <Tag className="w-3 h-3" />
+            <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
+              <span className="flex items-center gap-1 min-w-0">
+                <Tag className="w-3 h-3 shrink-0" />
                 <span>Promo Discount ({appliedCoupon.code}):</span>
               </span>
-              <span>-₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}</span>
+              <span className="tabular-nums whitespace-nowrap shrink-0">
+                -₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}
+              </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-600">
-            <span>Free Kilometers Included:</span>
-            <span className="text-emerald-700 font-bold">{freeKm} KM</span>
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">Free Kilometers Included:</span>
+            <span className="text-emerald-700 font-bold tabular-nums whitespace-nowrap shrink-0">
+              {freeKm} KM
+            </span>
           </div>
-          <div className="flex justify-between text-slate-500 text-[11px]">
-            <span>Refundable Security Deposit:</span>
-            <span>₹{depositAmount.toLocaleString("en-IN")} (Refunded post-trip)</span>
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">GST ({resolvedGstRate}% on taxable amount):</span>
+            <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+              +₹{gstAmount.toLocaleString("en-IN")}
+            </span>
           </div>
-          <div className="flex justify-between text-[#090e1a] font-bold pt-2.5 border-t border-slate-200 text-sm">
-            <span>Total Payable Amount:</span>
-            <div className="text-right">
+          <div className="flex items-start justify-between gap-3 text-slate-600 pt-0.5">
+            <div className="min-w-0">
+              <span className="block font-medium text-slate-700">Refundable Security Deposit</span>
+              <span className="block text-[10.5px] text-slate-500">Refunded post-trip inspection</span>
+            </div>
+            <span className="text-[#090e1a] font-semibold tabular-nums whitespace-nowrap shrink-0">
+              ₹{depositAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 text-[#090e1a] font-bold pt-3 mt-0.5 border-t border-[#e6d7ad]/80 text-sm">
+            <span>Total Payable Amount</span>
+            <div className="text-right shrink-0 whitespace-nowrap">
               {appliedCoupon && (
-                <span className="text-xs text-slate-600 line-through mr-2 font-medium">
-                  ₹{netTotalAmount.toLocaleString("en-IN")}
+                <span className="text-xs text-slate-600 line-through mr-2 font-medium tabular-nums">
+                  ₹{preDiscountGrandTotal.toLocaleString("en-IN")}
                 </span>
               )}
-              <span className="text-amber-800 text-base font-black">
-                ₹{(netTotalAmount - discountAmount).toLocaleString("en-IN")}
+              <span className="text-[#936e16] text-base sm:text-lg font-extrabold tabular-nums">
+                ₹{grandTotalAmount.toLocaleString("en-IN")}
               </span>
             </div>
           </div>
@@ -866,33 +777,33 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
 
         {/* Submit Booking CTA / Conflicted State */}
         {isConflictError ? (
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              disabled
-              className="w-full py-3.5 px-4 rounded-2xl bg-slate-100 text-slate-400 font-bold text-xs sm:text-sm border border-slate-300 flex items-center justify-center gap-2 cursor-not-allowed shadow-none"
+          <div className="space-y-3 pt-1">
+            <div
+              role="status"
+              className="w-full py-3 px-4 rounded-2xl bg-amber-50/90 text-amber-950 font-semibold text-xs sm:text-sm border border-amber-300/80 flex items-center justify-center gap-2 text-center"
             >
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#c59b27] shrink-0" />
               <span>All Units Booked for Selected Dates</span>
-            </button>
+            </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setIsModalOpen(true);
                   setIsConflictError(false);
                 }}
-                className="text-amber-800 hover:text-amber-950 font-bold underline cursor-pointer flex items-center gap-1"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#090e1a] hover:bg-slate-800 text-[#f7d58b] font-semibold text-xs transition-all cursor-pointer whitespace-nowrap shadow-xs"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>Choose Alternative Dates</span>
               </button>
               <Link
                 href={`/cars?location=${encodeURIComponent(car.location?.city || "Delhi NCR")}`}
-                className="text-slate-600 hover:text-slate-900 font-medium underline"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-white border border-slate-300 hover:border-[#c59b27] text-slate-700 hover:text-[#936e16] font-semibold text-xs transition-all text-decoration-none whitespace-nowrap shadow-2xs"
               >
-                Explore Other Cars in {car.location?.city || "Hub"} →
+                <span>Explore Other Cars in {car.location?.city || "Hub"}</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </Link>
             </div>
           </div>
@@ -942,23 +853,23 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
           />
 
           {/* Viewport centering wrapper that prevents flex overflow clipping */}
-          <div className="min-h-full flex items-center justify-center p-2.5 sm:p-4 md:p-6 text-center">
+          <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
             <div
-              className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-20px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
+              className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Sticky Header */}
-              <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between z-10">
-                <div className="flex items-center gap-2.5 sm:gap-3">
-                  <div className="w-8 h-8 rounded-full bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shadow-2xs shrink-0">
+              <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[#e6d7ad]/60 flex items-center justify-between gap-2.5 sm:gap-3 z-10">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#e5b94f]/60 text-[#936e16] flex items-center justify-center shadow-2xs shrink-0">
                     <Calendar className="w-4 h-4" />
                   </div>
-                  <div>
-                    <h3 id="trip-schedule-modal-title" className="font-bold text-slate-900 text-sm sm:text-base font-heading">
+                  <div className="min-w-0">
+                    <h3 id="trip-schedule-modal-title" className="pr-modal-title font-bold text-[#090e1a] !text-[15px] sm:!text-base font-heading leading-snug m-0">
                       Trip Schedule &amp; Reservation Details
                     </h3>
-                    <p className="text-[11px] text-slate-500 font-light mb-0">
-                      Select dates, delivery hub, and apply promo discounts for {car.name}
+                    <p className="text-[11px] text-slate-500 font-normal mb-0 truncate">
+                      Select dates, delivery hub, and promo code for {car.name}
                     </p>
                   </div>
                 </div>
@@ -966,14 +877,14 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   aria-label="Close modal"
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-[#090e1a] hover:border-[#090e1a] hover:text-[#f7d58b] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4 text-xs overscroll-contain">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-3.5 sm:gap-4 text-xs overscroll-contain">
                 {/* Conflict / Error Alert */}
                 {errorMessage && (
                   <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2.5">
@@ -985,12 +896,12 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                 )}
 
                 {/* Selected Package Summary Pill */}
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                  <div>
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                  <div className="min-w-0">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Selection</span>
                     <p className="font-bold text-slate-900 text-xs sm:text-sm mb-0">{car.name} • {selectedPlan?.name}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right shrink-0">
                     <span className="text-sm font-black text-amber-800">₹{planPrice.toLocaleString("en-IN")}</span>
                     <span className="block text-[10.5px] text-emerald-700 font-bold">{freeKm} KM Included</span>
                   </div>
@@ -998,12 +909,12 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
 
                 {/* 1. Trip Schedule Date & Time Pickers */}
                 <div className="space-y-2">
-                  <label htmlFor="booking-pickup-datetime" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
                     <Clock className="w-3.5 h-3.5 text-amber-700" />
                     <span>Trip Schedule (IST)</span>
-                  </label>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-pickup-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Pickup Date and Time</label>
                       <input
                         id="booking-pickup-datetime"
@@ -1016,11 +927,11 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                           setIsConflictError(false);
                           setErrorMessage(null);
                         }}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                        className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
                         required
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-return-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Return Date and Time</label>
                       <input
                         id="booking-return-datetime"
@@ -1033,7 +944,7 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                           setIsConflictError(false);
                           setErrorMessage(null);
                         }}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                        className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
                         required
                       />
                     </div>
@@ -1041,45 +952,18 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                 </div>
 
                 {/* 2. Handover Mode: Hub Pickup vs Doorstep Delivery */}
-                <div className="space-y-2">
-                  <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                <div className="flex flex-col gap-3">
+                  <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs mb-0">
                     <MapPin className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Pickup and Return Address</span>
+                    <span>Handover Mode &amp; Address</span>
                   </label>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setHandoverMode("hub")}
-                      className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
-                        handoverMode === "hub"
-                          ? "border-amber-500 bg-amber-50/70 shadow-2xs font-bold"
-                          : "border-slate-200 bg-white hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-xs text-slate-900">🏢 Hub Self-Pickup</span>
-                        <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">FREE</span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 font-normal mb-0">At airport or city hub</p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setHandoverMode("delivery")}
-                      className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
-                        handoverMode === "delivery"
-                          ? "border-amber-500 bg-amber-50/70 shadow-2xs font-bold"
-                          : "border-slate-200 bg-white hover:border-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-xs text-slate-900">🚚 Doorstep Delivery</span>
-                        <span className="text-[9.5px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">VIP</span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 font-normal mb-0">Delivered to your address</p>
-                    </button>
-                  </div>
+                  <HandoverModeSelector
+                    value={handoverMode}
+                    onChange={setHandoverMode}
+                    name="customer-handover-mode"
+                    compact
+                  />
 
                   {handoverMode === "hub" ? (
                     <div>
@@ -1152,7 +1036,7 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                       </button>
                     </div>
                   ) : (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
                       <input
                         id="booking-promo-code"
                         aria-label="Enter promo or coupon code"
@@ -1163,13 +1047,13 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                           setCouponInput(e.target.value.toUpperCase());
                           setCouponError(null);
                         }}
-                        className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold focus:outline-none focus:border-amber-600 bg-white text-xs"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold focus:outline-none focus:border-amber-600 bg-white text-xs"
                       />
                       <button
                         type="button"
                         onClick={handleApplyCoupon}
                         disabled={couponLoading || !couponInput.trim()}
-                        className="px-4 py-2 rounded-xl bg-[#0b0f19] hover:bg-slate-800 text-amber-400 font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                        className="shrink-0 px-5 py-2.5 rounded-full bg-[#090e1a] hover:bg-slate-800 text-[#f7d58b] font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer shadow-xs whitespace-nowrap"
                       >
                         {couponLoading ? "Checking..." : "Apply Code"}
                       </button>
@@ -1198,42 +1082,59 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                 </div>
 
                 {/* Itemized Price Breakdown Inside Modal */}
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Selected Package Rate:</span>
-                    <span className="text-slate-900 font-bold">₹{planPrice.toLocaleString("en-IN")}</span>
+                <div className="p-3.5 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2 text-xs shadow-2xs">
+                  <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                    <span className="min-w-0">Selected Package Rate:</span>
+                    <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                      ₹{planPrice.toLocaleString("en-IN")}
+                    </span>
                   </div>
-                  {withChauffeur && (
-                    <div className="flex justify-between text-slate-600">
-                      <span>Chauffeur Service:</span>
-                      <span className="text-slate-900 font-bold">+₹{chauffeurFee.toLocaleString("en-IN")}</span>
+                  {effectiveWithChauffeur && (
+                    <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                      <span className="min-w-0">Chauffeur Service:</span>
+                      <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                        +₹{chauffeurFee.toLocaleString("en-IN")}
+                      </span>
                     </div>
                   )}
                   {appliedCoupon && (
-                    <div className="flex justify-between text-emerald-700 font-bold">
-                      <span>Promo Discount ({appliedCoupon.code}):</span>
-                      <span>-₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}</span>
+                    <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
+                      <span className="min-w-0">Promo Discount ({appliedCoupon.code}):</span>
+                      <span className="tabular-nums whitespace-nowrap shrink-0">
+                        -₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}
+                      </span>
                     </div>
                   )}
-                  <div className="flex justify-between text-slate-500 text-[11px]">
-                    <span>Refundable Security Deposit:</span>
-                    <span>₹{depositAmount.toLocaleString("en-IN")} (Refunded post-trip)</span>
+                  <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                    <span className="min-w-0">GST ({resolvedGstRate}% on taxable amount):</span>
+                    <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                      +₹{gstAmount.toLocaleString("en-IN")}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-[#090e1a] font-bold pt-2 border-t border-slate-200 text-xs sm:text-sm">
-                    <span>Total Payable Amount:</span>
-                    <span className="text-amber-800 font-black">
-                      ₹{(netTotalAmount - (appliedCoupon ? appliedCoupon.discountAmount : 0)).toLocaleString("en-IN")}
+                  <div className="flex items-start justify-between gap-3 text-slate-600">
+                    <div className="min-w-0">
+                      <span className="block font-medium text-slate-700">Refundable Security Deposit</span>
+                      <span className="block text-[10.5px] text-slate-500">Refunded post-trip inspection</span>
+                    </div>
+                    <span className="text-[#090e1a] font-semibold tabular-nums whitespace-nowrap shrink-0">
+                      ₹{depositAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-[#090e1a] font-bold pt-2.5 border-t border-[#e6d7ad]/80 text-xs sm:text-sm">
+                    <span>Total Payable Amount</span>
+                    <span className="text-[#936e16] font-extrabold text-sm sm:text-base tabular-nums whitespace-nowrap shrink-0">
+                      ₹{grandTotalAmount.toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
               </div>
 
               {/* Sticky Footer CTA */}
-              <div className="flex-shrink-0 sticky bottom-0 bg-white px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-100 flex items-center justify-between gap-2.5 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
+              <div className="flex-shrink-0 sticky bottom-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-t border-[#e6d7ad]/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-semibold transition-all cursor-pointer"
+                  className="pr-modal-btn-secondary w-full sm:w-auto"
                 >
                   Close &amp; Keep Schedule
                 </button>
@@ -1241,16 +1142,17 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
                   type="button"
                   onClick={() => handleBookingSubmit()}
                   disabled={loading}
-                  className="flex-1 py-2.5 px-6 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4a838] to-[#b88d22] hover:brightness-105 text-[#0b0f19] font-bold text-xs text-center shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="pr-modal-btn-primary w-full sm:flex-1 disabled:opacity-50"
                 >
                   {loading ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-[#0b0f19] border-t-transparent rounded-full animate-spin" />
+                      <div className="w-3.5 h-3.5 border-2 border-[#090e1a] border-t-transparent rounded-full animate-spin" />
                       <span>Securing Vehicle...</span>
                     </>
                   ) : (
                     <>
-                      <span>Confirm &amp; Book Ride →</span>
+                      <span>Confirm &amp; Book Ride</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </>
                   )}
                 </button>

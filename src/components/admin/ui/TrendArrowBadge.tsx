@@ -35,7 +35,7 @@ export default function TrendArrowBadge({
         mint: "bg-emerald-50 text-emerald-700 border-emerald-200/80 hover:bg-emerald-100/70",
         rose: "bg-rose-50 text-rose-700 border-rose-200/80 hover:bg-rose-100/70",
         sky: "bg-sky-50 text-sky-700 border-sky-200/80 hover:bg-sky-100/70",
-        lavender: "bg-purple-50 text-purple-700 border-purple-200/80 hover:bg-purple-100/70",
+        lavender: "bg-amber-50 text-amber-900 border-amber-200/80 hover:bg-amber-100/70",
         peach: "bg-amber-50 text-amber-800 border-amber-200/80 hover:bg-amber-100/70",
       }[pastelTheme]
     : resolvedType === "up"

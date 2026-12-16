@@ -6,6 +6,7 @@ export interface ExtendedSiteSettings extends SiteConfig {
   businessHours: string;
   gstNumber: string;
   securityDepositDefault: number;
+  defaultChauffeurRatePerDay?: number;
   googleMapsEmbedUrl: string;
   whatsappInquiryTemplate: string;
   // Tax & Corporate Invoicing Configuration (Issue #15)
@@ -63,6 +64,42 @@ export interface FooterConfig {
   hours: string;
 }
 
+export type CustomerNotificationChannel = "whatsapp" | "sms" | "both";
+
+export type AdminNotificationEventKey =
+  | "newBookingPending"
+  | "paymentPending"
+  | "paymentDone"
+  | "paymentFailed"
+  | "bookingStatusChange"
+  | "refundUpdate"
+  | "kycSubmitted"
+  | "kycDecision"
+  | "newLead";
+
+export type CustomerNotificationUseCaseKey =
+  | "otp"
+  | "bookingPending"
+  | "paymentPending"
+  | "paymentDone"
+  | "paymentFailed"
+  | "bookingStatusChange"
+  | "refundUpdate"
+  | "kycDecision"
+  | "passwordReset";
+
+export interface AdminEventChannelRule {
+  whatsapp: boolean;
+  sms: boolean;
+  email: boolean;
+}
+
+export interface CustomerEventChannelRule {
+  allowWhatsapp: boolean;
+  allowSms: boolean;
+  sendEmail: boolean;
+}
+
 export interface NotificationSettings {
   announcementBar: {
     enabled: boolean;
@@ -95,6 +132,23 @@ export interface NotificationSettings {
     newKycAlert: boolean;
     alertEmail: string;
     alertPhone: string;
+    alertWhatsappPhone?: string;
+    events?: Record<AdminNotificationEventKey, AdminEventChannelRule>;
+  };
+  customerRouting?: {
+    allowCustomerChannelChoice: boolean;
+    defaultChannel: CustomerNotificationChannel;
+    events: Record<CustomerNotificationUseCaseKey, CustomerEventChannelRule>;
+  };
+  veblikaTemplates?: {
+    language: string;
+    bookingConfirmedName: string;
+    kycApprovedName: string;
+    kycRejectedName: string;
+    bookingCancelledName: string;
+    passwordResetName: string;
+    adminAlertName: string;
+    otpName?: string;
   };
 }
 
@@ -105,6 +159,7 @@ export const DEFAULT_SITE_SETTINGS: ExtendedSiteSettings = {
   businessHours: "24 Hours / 7 Days (Doorstep & Curbside Airport Delivery)",
   gstNumber: "07AABCP1234F1Z5",
   securityDepositDefault: 3000,
+  defaultChauffeurRatePerDay: 1500,
   googleMapsEmbedUrl: "https://maps.google.com/?q=Indira+Gandhi+International+Airport+Delhi",
   whatsappInquiryTemplate: "Hi PrimeRides, I am interested in reserving a self-drive luxury car in Delhi NCR / Lucknow.",
   legalCorporateName: "PrimeRides Mobility Solutions Private Limited",
@@ -210,7 +265,44 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     newBookingEmail: true,
     newKycAlert: true,
     alertEmail: "operations@primerides.in",
-    alertPhone: "+919045301702",
+    alertPhone: "+917015312155",
+    alertWhatsappPhone: "+917015312155",
+    events: {
+      newBookingPending: { whatsapp: true, sms: false, email: true },
+      paymentPending: { whatsapp: true, sms: false, email: true },
+      paymentDone: { whatsapp: true, sms: true, email: true },
+      paymentFailed: { whatsapp: true, sms: false, email: true },
+      bookingStatusChange: { whatsapp: true, sms: false, email: true },
+      refundUpdate: { whatsapp: true, sms: false, email: true },
+      kycSubmitted: { whatsapp: true, sms: false, email: true },
+      kycDecision: { whatsapp: false, sms: false, email: true },
+      newLead: { whatsapp: true, sms: false, email: true },
+    },
+  },
+  customerRouting: {
+    allowCustomerChannelChoice: true,
+    defaultChannel: "both",
+    events: {
+      otp: { allowWhatsapp: true, allowSms: true, sendEmail: false },
+      bookingPending: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      paymentPending: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      paymentDone: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      paymentFailed: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      bookingStatusChange: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      refundUpdate: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      kycDecision: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+      passwordReset: { allowWhatsapp: true, allowSms: true, sendEmail: true },
+    },
+  },
+  veblikaTemplates: {
+    language: "en",
+    bookingConfirmedName: "primerides_booking_confirmed",
+    kycApprovedName: "primerides_kyc_approved",
+    kycRejectedName: "primerides_kyc_rejected",
+    bookingCancelledName: "primerides_booking_cancelled",
+    passwordResetName: "",
+    adminAlertName: "primerides_admin_alert",
+    otpName: "primerides_otp_verify",
   },
 };
 
@@ -241,6 +333,28 @@ export interface HomepageConfig {
   }[];
   offers: any[];
   reviews: any[];
+  seoGuide?: {
+    heading: string;
+    subtitle: string;
+    introHeading: string;
+    introBody: string;
+    airportHeading: string;
+    airportBody: string;
+    benefitsHeading: string;
+    benefits: {
+      title: string;
+      desc: string;
+    }[];
+    routesHeading: string;
+    routesSubtext: string;
+    roadTripRoutes: {
+      id: string;
+      title: string;
+      route: string;
+      recommendedCars: string;
+    }[];
+    popularSearches: string[];
+  };
 }
 
 export interface AboutConfig {
@@ -374,6 +488,63 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       text: "Doorstep delivery at 5:30 AM at Aerocity Delhi was right on the dot. Clean cabin, FASTag loaded, smooth automatic drive for our elderly parents.",
     },
   ],
+  seoGuide: {
+    heading: "Self-Drive & Chauffeur Car Rental in Delhi NCR & Lucknow — PrimeRides Guide",
+    subtitle: "Comprehensive Fleet Guide, Tariffs & Booking Information",
+    introHeading: "Premium Self-Drive & Chauffeur Rentals in Delhi NCR, Gurugram, Noida & Lucknow",
+    introBody:
+      "Welcome to PrimeRides, North India's luxury mobility platform. Whether you need a Toyota Fortuner 4x4 for mountain expeditions, a Scorpio-N for family road trips, or a Thar ROXX 4x4 for adventure routes, choose Self-Drive or Chauffeur-Driven bookings with transparent KM packages.",
+    airportHeading: "Airport & Doorstep Handover at Delhi IGI Airport and Lucknow CCS Airport",
+    airportBody:
+      "Flying into Delhi NCR or Lucknow? Complete digital KYC before pickup and schedule curbside airport delivery or hub collection with transparent pricing and pre-trip vehicle inspection.",
+    benefitsHeading: "Why Book with PrimeRides?",
+    benefits: [
+      {
+        title: "Flexible KM Packages (300 / 450 / 600 km & Monthly)",
+        desc: "Choose transparent daily or monthly kilometer packages tailored to city travel or outstation expeditions.",
+      },
+      {
+        title: "100% Refundable Security Deposit",
+        desc: "Clear pre-trip refundable deposit terms released post-trip inspection and toll/challan reconciliation.",
+      },
+      {
+        title: "Pre-Trip Inspected Fleet",
+        desc: "Every vehicle undergoes safety inspection, cabin sanitization, and documentation verification prior to handover.",
+      },
+      {
+        title: "All-India Tourist Permits & FASTag",
+        desc: "Every SUV and sedan is equipped with an active national FASTag and valid commercial permits.",
+      },
+      {
+        title: "24x7 Roadside Assistance (RSA)",
+        desc: "Round-the-clock emergency concierge and breakdown coordination across our active corridors.",
+      },
+    ],
+    routesHeading: "Popular Road Trip Routes from Delhi NCR & Lucknow",
+    routesSubtext: "Explore popular highway circuits suited to our active SUV and 4x4 fleet:",
+    roadTripRoutes: [
+      {
+        id: "mountain-expeditions",
+        title: "Himalayan & Mountain Expeditions",
+        route: "Delhi to Manali, Shimla, Spiti Valley, Rishikesh, Nainital, and Leh Ladakh.",
+        recommendedCars: "Toyota Fortuner 4x4, Mahindra Thar ROXX 4x4",
+      },
+      {
+        id: "expressway-circuits",
+        title: "Expressway & Heritage Circuits",
+        route: "Delhi to Jaipur, Agra, Udaipur, Jodhpur, and Lucknow via Agra-Lucknow Expressway.",
+        recommendedCars: "Mahindra Scorpio-N, Toyota Fortuner 4x4",
+      },
+    ],
+    popularSearches: [
+      "Self Drive Car Rental Delhi",
+      "Chauffeur Driven Luxury SUV Delhi",
+      "Self Drive Car Rental Lucknow",
+      "Fortuner 4x4 Rental Delhi NCR",
+      "Mahindra Thar ROXX Rental",
+      "IGI Airport Car Rental",
+    ],
+  },
 };
 
 export const DEFAULT_ABOUT_CONFIG: AboutConfig = {

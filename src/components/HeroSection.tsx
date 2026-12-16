@@ -4,6 +4,13 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MotionIcon } from "motion-icons-react";
 
+interface HeroLocationOption {
+  id: number;
+  slug: string;
+  city: string;
+  name: string;
+}
+
 interface HeroSectionProps {
   heroData?: {
     badgeText?: string;
@@ -15,12 +22,16 @@ interface HeroSectionProps {
     usp2?: string;
     usp3?: string;
   };
+  locations?: HeroLocationOption[];
 }
 
-export default function HeroSection({ heroData }: HeroSectionProps) {
+export default function HeroSection({ heroData, locations }: HeroSectionProps) {
   const router = useRouter();
-  const [pickupLoc, setPickupLoc] = useState("Delhi - IGI Airport Terminal 3 (Arrivals Gate)");
-  const [dropoffLoc, setDropoffLoc] = useState("Delhi - IGI Airport Terminal 3");
+  const hasLiveLocations = Array.isArray(locations) && locations.length > 0;
+  const [pickupLoc, setPickupLoc] = useState(
+    hasLiveLocations ? locations[0].slug : "delhi-ncr"
+  );
+  const [dropoffLoc, setDropoffLoc] = useState("same");
   const [pickupDate, setPickupDate] = useState(() => {
     try {
       return new Date().toISOString().split("T")[0];
@@ -31,13 +42,24 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    const citySlug = pickupLoc.toLowerCase().includes("lucknow") ? "lucknow" : "delhi-ncr";
+    const matched = hasLiveLocations
+      ? locations.find((l) => l.slug === pickupLoc || l.name === pickupLoc)
+      : null;
+    const citySlug = matched
+      ? matched.slug
+      : pickupLoc.toLowerCase().includes("lucknow")
+      ? "lucknow"
+      : pickupLoc && pickupLoc !== "doorstep"
+      ? pickupLoc
+      : "";
     const query = new URLSearchParams();
-    query.set("location", citySlug);
+    if (citySlug) {
+      query.set("location", citySlug);
+    }
     if (pickupDate) {
       query.set("startDate", pickupDate);
     }
-    router.push(`/cars?${query.toString()}`);
+    router.push(`/cars${query.toString() ? `?${query.toString()}` : ""}`);
   };
 
   return (
@@ -83,22 +105,22 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
 
               {/* Subtitle */}
               <p className="turbo-hero-subtext mb-4">
-                {heroData?.subtext || "More than 50+ luxury sedans, 4x4 SUVs, and premium self-drive cars near your location across Delhi NCR for the ultimate driving experience."}
+                {heroData?.subtext || "Verified luxury sedans, 4x4 SUVs, and self-drive or chauffeur-driven vehicles stationed across Delhi NCR & Lucknow."}
               </p>
 
               {/* Quick Value Highlights */}
               <div className="turbo-features-pills d-flex flex-wrap align-items-center gap-3 justify-content-center">
                 <div className="turbo-pill-item">
                   <i className="fa-solid fa-shield-halved text-gold me-2"></i>
-                  <span>{heroData?.usp1 || "Zero Security Deposit"}</span>
+                  <span>{heroData?.usp1 || "Refundable Security Deposit"}</span>
                 </div>
                 <div className="turbo-pill-item">
                   <i className="fa-solid fa-plane-arrival text-gold me-2"></i>
-                  <span>{heroData?.usp2 || "Instant Airport Delivery"}</span>
+                  <span>{heroData?.usp2 || "Airport & Doorstep Handover"}</span>
                 </div>
                 <div className="turbo-pill-item">
                   <i className="fa-solid fa-infinity text-gold me-2"></i>
-                  <span>{heroData?.usp3 || "Unlimited KMs Fleet"}</span>
+                  <span>{heroData?.usp3 || "Flexible KM Packages"}</span>
                 </div>
               </div>
             </div>
@@ -139,15 +161,23 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
                         value={pickupLoc}
                         onChange={(e) => setPickupLoc(e.target.value)}
                       >
-                        <option value="Delhi - IGI Airport Terminal 3 (Arrivals Gate)">
-                          Delhi - IGI Airport T3
-                        </option>
-                        <option value="Delhi - IGI Airport Terminal 1 & 2">Delhi - IGI Airport T1 &amp; T2</option>
-                        <option value="Gurugram - Cyber City & Golf Course Rd">Gurugram - Cyber City</option>
-                        <option value="Delhi - Connaught Place & Central Hub">Delhi - Connaught Place</option>
-                        <option value="Delhi - Aerocity Hub">Delhi - Aerocity Hub</option>
-                        <option value="Noida - Sector 18 & Metro Hub">Noida - Sector 18</option>
-                        <option value="Doorstep Handover (Home / Hotel)">Doorstep Delivery</option>
+                        {hasLiveLocations ? (
+                          <>
+                            {locations.map((loc) => (
+                              <option key={loc.id} value={loc.slug}>
+                                {loc.city} — {loc.name}
+                              </option>
+                            ))}
+                            <option value="doorstep">Doorstep Delivery (All Active Hubs)</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="delhi-ncr">Delhi - IGI Airport Terminal 3</option>
+                            <option value="lucknow">Lucknow - Chaudhary Charan Singh Airport</option>
+                            <option value="lucknow">Lucknow - Gomti Nagar Hub</option>
+                            <option value="doorstep">Doorstep Delivery</option>
+                          </>
+                        )}
                       </select>
                     </div>
                   </div>
@@ -166,12 +196,20 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
                         value={dropoffLoc}
                         onChange={(e) => setDropoffLoc(e.target.value)}
                       >
-                        <option value="Delhi - IGI Airport Terminal 3">Delhi - IGI Airport T3</option>
-                        <option value="Delhi - IGI Airport T1 & 2">Delhi - IGI Airport T1 &amp; T2</option>
-                        <option value="Gurugram - Cyber City">Gurugram - Cyber City</option>
-                        <option value="Noida - Sector 18">Noida - Sector 18</option>
-                        <option value="Outstation Trip (Himachal / Uttarakhand)">Outstation / Hills</option>
-                        <option value="Same as Pickup Location">Same as Pickup</option>
+                        <option value="same">Same as Pickup Location</option>
+                        {hasLiveLocations ? (
+                          locations.map((loc) => (
+                            <option key={loc.id} value={loc.slug}>
+                              {loc.city} — {loc.name}
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="delhi-ncr">Delhi NCR Hub</option>
+                            <option value="lucknow">Lucknow Hub</option>
+                          </>
+                        )}
+                        <option value="outstation">Outstation Trip Return</option>
                       </select>
                     </div>
                   </div>

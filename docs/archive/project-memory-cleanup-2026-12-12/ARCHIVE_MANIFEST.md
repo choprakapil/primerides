@@ -1,0 +1,114 @@
+# Phase 2C Archive Manifest — 2026-12-12
+
+Documentation-only cleanup. Originals moved verbatim; SHA-256 verified before/after move. Historical only — do not use as onboarding truth (see docs/ai/START_HERE.md).
+
+Files moved: **96**
+
+- `CONTENT_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/CONTENT_AUDIT.md` · sha256 `6fff2646b101194f…`
+- `ECOSYSTEM_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/ECOSYSTEM_AUDIT.md` · sha256 `184c01eb9a7f1d99…`
+- `FIX_TRACKER.md` → `docs/archive/project-memory-cleanup-2026-12-12/FIX_TRACKER.md` · sha256 `d28e0c8006098ce9…`
+- `PROJECT_CHECKLIST.md` → `docs/archive/project-memory-cleanup-2026-12-12/PROJECT_CHECKLIST.md` · sha256 `2cb1ba18004e896d…`
+- `RISK_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/RISK_AUDIT.md` · sha256 `cd0b75c2edcc7a98…`
+- `RISK_FIX_TRACKER.md` → `docs/archive/project-memory-cleanup-2026-12-12/RISK_FIX_TRACKER.md` · sha256 `2171e618e65df81a…`
+- `.agents/DEEP_SCAN_AUDIT_REPORT.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/DEEP_SCAN_AUDIT_REPORT.md` · sha256 `20e823c182c400c7…`
+- `.agents/FULL_ECOSYSTEM_AUDIT_AND_PLAN.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/FULL_ECOSYSTEM_AUDIT_AND_PLAN.md` · sha256 `61808d53b0eeb6cc…`
+- `.agents/LIVE_DEPLOYMENT_PLAYBOOK.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/LIVE_DEPLOYMENT_PLAYBOOK.md` · sha256 `1c4e06199bcce129…`
+- `.agents/SAFE_CORRECTION_PLAN.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/SAFE_CORRECTION_PLAN.md` · sha256 `25af48ecf8a67d0f…`
+- `.agents/STATUS.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/STATUS.md` · sha256 `1b1b90c4cf89adeb…`
+- `.agents/PROJECT_STATUS.json` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/PROJECT_STATUS.json` · sha256 `0d9d6edff0e452ce…`
+- `.agents/skills/prime-orchestrator/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/.agents/skills/prime-orchestrator/SKILL.md` · sha256 `5d27979f7adfae56…`
+- `primerides-ai-engineering-team.zip` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team.zip` · sha256 `1da4f3ef7fbcbf11…`
+- `primerides-ai-engineering-team/README.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/README.md` · sha256 `7ebde2e2fbf3dcac…`
+- `primerides-ai-engineering-team/PROJECT_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/PROJECT_STATE.md` · sha256 `b96ecc53c7bf34b7…`
+- `primerides-ai-engineering-team/AGENTS.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/AGENTS.md` · sha256 `854e161ab0bc1a98…`
+- `primerides-ai-engineering-team/TEAM.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/TEAM.md` · sha256 `846ec53e6d6a43d9…`
+- `primerides-ai-engineering-team/.agents/rules/change-control.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/rules/change-control.md` · sha256 `1c3359e7cb65171f…`
+- `primerides-ai-engineering-team/.agents/rules/financial-safety.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/rules/financial-safety.md` · sha256 `abb1d1f64cd6e3db…`
+- `primerides-ai-engineering-team/.agents/skills/feature-delivery/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/feature-delivery/SKILL.md` · sha256 `4ce44ad0562f8f3e…`
+- `primerides-ai-engineering-team/.agents/skills/independent-review/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/independent-review/SKILL.md` · sha256 `ebb48949351548ea…`
+- `primerides-ai-engineering-team/.agents/skills/qa-evidence/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/qa-evidence/SKILL.md` · sha256 `c5daf9933e5bb58d…`
+- `primerides-ai-engineering-team/.agents/skills/database-audit/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/database-audit/SKILL.md` · sha256 `aeb17467e9028b17…`
+- `primerides-ai-engineering-team/.agents/skills/prime-orchestrator/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/prime-orchestrator/SKILL.md` · sha256 `1a662845a4a92d43…`
+- `primerides-ai-engineering-team/.agents/skills/release-gate/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/release-gate/SKILL.md` · sha256 `31096cc70d910012…`
+- `primerides-ai-engineering-team/.agents/skills/payment-security/SKILL.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/.agents/skills/payment-security/SKILL.md` · sha256 `c3c8be6b2ab5a939…`
+- `primerides-ai-engineering-team/docs/ai/ROADMAP.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/docs/ai/ROADMAP.md` · sha256 `a8bbd616270b910f…`
+- `primerides-ai-engineering-team/docs/ai/DECISION_LOG.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/docs/ai/DECISION_LOG.md` · sha256 `9c9923f8f0fe4bbd…`
+- `primerides-ai-engineering-team/docs/ai/WORK_REGISTER.md` → `docs/archive/project-memory-cleanup-2026-12-12/primerides-ai-engineering-team/docs/ai/WORK_REGISTER.md` · sha256 `3a3fa24b55573015…`
+- `docs/memory/NEXT_TASK.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/NEXT_TASK.md` · sha256 `cb8888bfe6a2a8f2…`
+- `docs/memory/PROJECT_MAP.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/PROJECT_MAP.md` · sha256 `c81fc60ca0cfd9f3…`
+- `docs/memory/FEATURE_MATRIX.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/FEATURE_MATRIX.md` · sha256 `9de30b645364ba4e…`
+- `docs/memory/ARCHITECTURE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/ARCHITECTURE.md` · sha256 `301d0aad6dd78a14…`
+- `docs/memory/ADMIN_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/ADMIN_STATE.md` · sha256 `4a0c183619ecbc8e…`
+- `docs/memory/CHANGELOG.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/CHANGELOG.md` · sha256 `f4cb0a7cb9479abe…`
+- `docs/memory/SECURITY_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/SECURITY_STATE.md` · sha256 `822533a02d0be100…`
+- `docs/memory/COMPLETED_WORK.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/COMPLETED_WORK.md` · sha256 `2cd344ad9c861ac7…`
+- `docs/memory/DEPENDENCIES.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/DEPENDENCIES.md` · sha256 `c9f011161e6095cb…`
+- `docs/memory/COMPONENTS.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/COMPONENTS.md` · sha256 `53fe6c748d94787f…`
+- `docs/memory/DESIGN_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/DESIGN_STATE.md` · sha256 `377c56e1fd94045c…`
+- `docs/memory/SESSION_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/SESSION_STATE.md` · sha256 `95ae6fb375ee454e…`
+- `docs/memory/DESIGN_SYSTEM.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/DESIGN_SYSTEM.md` · sha256 `1cf49f4df0f8aeb7…`
+- `docs/memory/PROJECT_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/PROJECT_STATE.md` · sha256 `6d4681031a38cbb0…`
+- `docs/memory/KNOWN_ISSUES.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/KNOWN_ISSUES.md` · sha256 `7c3796ca2c44ae72…`
+- `docs/memory/AGENT_HANDOFF.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/AGENT_HANDOFF.md` · sha256 `08ac40260054351c…`
+- `docs/memory/CODE_HEALTH.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/CODE_HEALTH.md` · sha256 `642b27ed716dd081…`
+- `docs/memory/CHANGE_REQUESTS.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/CHANGE_REQUESTS.md` · sha256 `70efc352d8cc5fd9…`
+- `docs/memory/TEST_STATE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/TEST_STATE.md` · sha256 `549d7b464eff337a…`
+- `docs/memory/DATABASE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/memory/DATABASE.md` · sha256 `98e09314e09c3b11…`
+- `docs/COMPLETED_WORK.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/COMPLETED_WORK.md` · sha256 `cbb51a386c40a62d…`
+- `docs/TASK_REGISTRY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/TASK_REGISTRY.md` · sha256 `c3fb0bdde7971023…`
+- `docs/MOBILE_FEATURE_MATRIX.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/MOBILE_FEATURE_MATRIX.md` · sha256 `f7402033d6017fea…`
+- `docs/ADMIN_UI_RECONSTRUCTION_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ADMIN_UI_RECONSTRUCTION_AUDIT.md` · sha256 `7a28048a7471d29e…`
+- `docs/ADMIN_UI_RECONSTRUCTION_FINAL_REVIEW.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ADMIN_UI_RECONSTRUCTION_FINAL_REVIEW.md` · sha256 `267d18353852244d…`
+- `docs/ADMIN_UI_VISUAL_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ADMIN_UI_VISUAL_AUDIT.md` · sha256 `9a5fe9e61e7d8fa8…`
+- `docs/ai/OWNER_DECISION_EXERCISE_REPORT.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ai/OWNER_DECISION_EXERCISE_REPORT.md` · sha256 `35fec1c0691fbfb8…`
+- `docs/ai/ROADMAP.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ai/ROADMAP.md` · sha256 `a8bbd616270b910f…`
+- `docs/API_CONTRACT_TESTING.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/API_CONTRACT_TESTING.md` · sha256 `24a928f5198c567d…`
+- `docs/API_FIRST_PROTOCOL.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/API_FIRST_PROTOCOL.md` · sha256 `6e0e3ce0126cbf55…`
+- `docs/CHANGE_REQUEST.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/CHANGE_REQUEST.md` · sha256 `60310e3d36193216…`
+- `docs/CODEBASE_HEALTH.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/CODEBASE_HEALTH.md` · sha256 `29dc0fab2960c0af…`
+- `docs/CODE_QUALITY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/CODE_QUALITY.md` · sha256 `193a1c6da7c53aba…`
+- `docs/COMPLEXITY_BUDGET.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/COMPLEXITY_BUDGET.md` · sha256 `42321ae94724ee4b…`
+- `docs/COMPONENT_REGISTRY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/COMPONENT_REGISTRY.md` · sha256 `f0597fec055fca4c…`
+- `docs/COMPLETION_GATES.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/COMPLETION_GATES.md` · sha256 `47c8a10906af36dc…`
+- `docs/CROSS_PLATFORM.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/CROSS_PLATFORM.md` · sha256 `39ecffa4f432e0f7…`
+- `docs/DEAD_CODE_POLICY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/DEAD_CODE_POLICY.md` · sha256 `4f62dab00faef9bb…`
+- `docs/DEPENDENCY_GOVERNANCE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/DEPENDENCY_GOVERNANCE.md` · sha256 `43df037fd1381780…`
+- `docs/DEPENDENCY_READINESS.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/DEPENDENCY_READINESS.md` · sha256 `b9d41487ccf3f2dc…`
+- `docs/ENVIRONMENT_SAFETY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ENVIRONMENT_SAFETY.md` · sha256 `d473c8dfb4635f35…`
+- `docs/FAILURE_RECOVERY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/FAILURE_RECOVERY.md` · sha256 `180dd9fdb675a26f…`
+- `docs/FEATURE_COMPLETION_MATRIX.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/FEATURE_COMPLETION_MATRIX.md` · sha256 `ffe834c498fdbe7f…`
+- `docs/FINAL_VERIFICATION.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/FINAL_VERIFICATION.md` · sha256 `7a94cab24f93b35a…`
+- `docs/IDEMPOTENCY_RETRY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/IDEMPOTENCY_RETRY.md` · sha256 `335510cc77141367…`
+- `docs/OBSERVABILITY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/OBSERVABILITY.md` · sha256 `fce8a60c34e38322…`
+- `docs/PROJECT_CONSTITUTION.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/PROJECT_CONSTITUTION.md` · sha256 `8b50ea4ce0c76df4…`
+- `docs/PROJECT_INTAKE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/PROJECT_INTAKE.md` · sha256 `b118c282be6157e2…`
+- `docs/PROJECT_LIFECYCLE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/PROJECT_LIFECYCLE.md` · sha256 `6e229702a767203b…`
+- `docs/PROJECT_MAP.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/PROJECT_MAP.md` · sha256 `ba34f46a2ab566a0…`
+- `docs/QUALITY_SCORE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/QUALITY_SCORE.md` · sha256 `300569e2fd62404b…`
+- `docs/REQUIREMENTS_TRACEABILITY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/REQUIREMENTS_TRACEABILITY.md` · sha256 `30ca4125729d357f…`
+- `docs/RESUME_PROTOCOL.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/RESUME_PROTOCOL.md` · sha256 `68fb7f983a2cd268…`
+- `docs/ROUTE_AUDIT.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ROUTE_AUDIT.md` · sha256 `8d36356fa37a2302…`
+- `docs/ROUTE_LINK_REGISTRY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/ROUTE_LINK_REGISTRY.md` · sha256 `1cc26e635d716caf…`
+- `docs/SECURITY_THREAT_MODEL.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/SECURITY_THREAT_MODEL.md` · sha256 `e3bfa80ddfd09e93…`
+- `docs/SESSION_CLOSE_PROTOCOL.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/SESSION_CLOSE_PROTOCOL.md` · sha256 `d8ed4721e857becd…`
+- `docs/TYPE_SAFETY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/TYPE_SAFETY.md` · sha256 `9a803d579a98b907…`
+- `docs/AI_SELF_CHECK.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/AI_SELF_CHECK.md` · sha256 `23e34fd627f32246…`
+- `docs/design/ADMIN_DATA_VISUALIZATION.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_DATA_VISUALIZATION.md` · sha256 `b591b1683dc591b3…`
+- `docs/design/ADMIN_INTERACTION_ARCHITECTURE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_INTERACTION_ARCHITECTURE.md` · sha256 `6aa022c1480d11a5…`
+- `docs/design/ADMIN_PRODUCTIVITY.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_PRODUCTIVITY.md` · sha256 `1d7d6e17fd4f91ee…`
+- `docs/design/ADMIN_PRODUCT_INTELLIGENCE.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_PRODUCT_INTELLIGENCE.md` · sha256 `187045791d14a533…`
+- `docs/design/ADMIN_UX_QA.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_UX_QA.md` · sha256 `865247bd72a1137d…`
+- `docs/design/ADMIN_WORKFLOW_STATE_MODEL.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_WORKFLOW_STATE_MODEL.md` · sha256 `8b2825674fe5e240…`
+- `docs/design/ADMIN_WORKSPACE_PATTERNS.md` → `docs/archive/project-memory-cleanup-2026-12-12/docs/design/ADMIN_WORKSPACE_PATTERNS.md` · sha256 `244e6e5d64c2bb9a…`
+
+## Retained in place by hyperlink guard (linked from a retained file)
+- `docs/ai/PR_SEC_002_FINAL_BLOCKERS.md` — linked from docs/ai/PR_SEC_002_INDEPENDENT_REVIEW.md, docs/ai/WORK_REGISTER.md
+- `docs/ai/PR_SEC_002_IMPLEMENTATION_ROADMAP.md` — linked from docs/ai/PR_SEC_002_INDEPENDENT_REVIEW.md
+- `docs/ai/PR_SEC_002_OWNER_CLARIFICATIONS.md` — linked from docs/ai/PR_SEC_002_INDEPENDENT_REVIEW.md, docs/ai/PR_SEC_002_REMEDIATION_BLUEPRINT.md
+
+## Retained in place by owner instruction / uncertainty
+- `docs/DECISION_LOG.md`, `docs/ai/DECISION_LOG.md` — Step 3 protection (never edit/archive)
+- `docs/memory/API_CONTRACTS.md`, `docs/memory/ROUTES.md` — possible unique contract/route detail (Step 5 preservation)
+- `docs/PRD.md`, `docs/TRD.md`, `docs/BACKEND_SCHEMA.md`, `docs/UI_UX_DESIGN.md`, `docs/MASTER_PLAN.md`, `docs/TASK_TEMPLATE.md` — still named as [TEMPLATE] kind in AGENTS.md file map
+- `docs/ai/PR_SEC_002_TEST_MATRIX.md` — hyperlinked as superseded-by from retained `PR_SEC_002_FINAL_TEST_PLAN.md` (not a move candidate)
+- All Step 3 protected files and all C-reference PR_SEC_002 planning corpus except listed moves

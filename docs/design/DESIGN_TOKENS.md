@@ -6,6 +6,8 @@ This project uses a dual-domain design system:
 1. **Public Website Frontend (`/`, `/cars`, `/about`, `/contact`, `/blogs`, etc.)**: Preserves the signature luxury gold and dark obsidian aesthetic (`#c59b27`, `#090e1a`, `.modern-car-card`, `Plus Jakarta Sans` / `Outfit`).
 2. **Dashboard & Operations Surfaces (Admin Panel `/admin/*` and Customer Portal `/account/*`)**: Uses the **Nexlink CRM Dashboard Theme** (`#5955D1` primary indigo, `#29294B` dark navy, `#F4F6FA` body canvas, structured 16px card border radius, clean 10px button radius, soft pastel badge pills, `'Instrument Sans'` font, and structured element padding).
 
+> **OPEN OWNER DECISION (recorded Phase 2C, 2026‑12‑12):** This dual-domain split conflicts with `AGENTS.md`, which lists "Admin panel colors differ from homepage" as a defect indicating an unused token. Do not unify or diverge further until the owner decides; see `docs/PRODUCT_SCOPE.md §F`. This note changes no token values.
+
 ---
 
 ## 1. Dashboard & Operations Design Tokens (Nexlink Theme)

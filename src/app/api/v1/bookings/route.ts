@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   if (rateLimitResult) return rateLimitResult;
   try {
     // 1. Authenticate Customer (Bearer Header OR Cookie)
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Authentication required. Please log in to complete your reservation.");
     }
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Authentication required to view reservations.");
     }

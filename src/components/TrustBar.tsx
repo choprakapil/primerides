@@ -15,20 +15,20 @@ const DEFAULT_TRUST_ITEMS: TrustItemType[] = [
   {
     iconName: "Gauge",
     animation: "pulse",
-    title: "Unlimited Kilometers",
-    desc: "No per-km limits or hidden penalties",
+    title: "Flexible KM Packages",
+    desc: "Transparent 300 km, 450 km, 600 km & monthly plans",
   },
   {
     iconName: "MapPin",
     animation: "pulse",
     title: "Doorstep Delivery",
-    desc: "To any home, office, or airport terminal in NCR",
+    desc: "To any home, office, or airport hub in NCR & Lucknow",
   },
   {
     iconName: "ShieldCheck",
     animation: "pulse",
-    title: "Zero Hidden Fees",
-    desc: "100% transparent pricing & minimal security deposit",
+    title: "Transparent Tariff & GST",
+    desc: "Clear itemised breakdown with refundable security deposit",
   },
   {
     iconName: "Headphones",

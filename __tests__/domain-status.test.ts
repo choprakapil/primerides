@@ -69,24 +69,39 @@ describe("PrimeRides Centralized Domain Status Registry", () => {
   });
 
   it("validates allowed booking state transitions properly", () => {
-    // Pending can go to confirmed, cancelled, or expired
+    // Pending can go to confirmed or cancelled via the admin API.
+    // Expiry is system-only (WS4 S0 D3) — never an admin transition.
     expect(canTransitionBooking("pending", "confirmed").allowed).toBe(true);
     expect(canTransitionBooking("pending", "cancelled").allowed).toBe(true);
-    expect(canTransitionBooking("pending", "expired").allowed).toBe(true);
+    expect(canTransitionBooking("pending", "expired").allowed).toBe(false);
+    expect(canTransitionBooking("pending", "expired", true).allowed).toBe(false);
     expect(canTransitionBooking("pending", "completed").allowed).toBe(false);
+    expect(canTransitionBooking("pending", "active").allowed).toBe(false);
+    expect(canTransitionBooking("pending", "active", true).allowed).toBe(false);
 
     // Confirmed can go to active or cancelled
     expect(canTransitionBooking("confirmed", "active").allowed).toBe(true);
     expect(canTransitionBooking("confirmed", "cancelled").allowed).toBe(true);
     expect(canTransitionBooking("confirmed", "completed").allowed).toBe(false);
 
-    // Active can go to completed or cancelled
+    // Active -> completed is a normal transition; active -> cancelled is
+    // Superadmin-only (WS4 S0 D3/D4).
     expect(canTransitionBooking("active", "completed").allowed).toBe(true);
-    expect(canTransitionBooking("active", "cancelled").allowed).toBe(true);
+    expect(canTransitionBooking("active", "cancelled").allowed).toBe(false);
+    expect(canTransitionBooking("active", "cancelled", true).allowed).toBe(true);
 
-    // Expired is terminal unless admin override
+    // Terminal states can never be overridden (WS4 S0 D4).
     expect(canTransitionBooking("expired", "confirmed").allowed).toBe(false);
-    expect(canTransitionBooking("expired", "confirmed", true).allowed).toBe(true);
+    expect(canTransitionBooking("expired", "confirmed", true).allowed).toBe(false);
+    expect(canTransitionBooking("completed", "pending", true).allowed).toBe(false);
+    expect(canTransitionBooking("cancelled", "confirmed", true).allowed).toBe(false);
+
+    // Backwards transitions are never permitted, even for Superadmin.
+    expect(canTransitionBooking("active", "confirmed", true).allowed).toBe(false);
+    expect(canTransitionBooking("confirmed", "pending", true).allowed).toBe(false);
+
+    // Same-status is not a transition.
+    expect(canTransitionBooking("pending", "pending").allowed).toBe(false);
   });
 
   it("returns proper payment status metadata", () => {

@@ -7,9 +7,9 @@ import { getHeaderConfig, saveHeaderConfig } from "@/server/settings";
  * GET /api/v1/admin/header
  * Fetch header menu links, brand logo, and action buttons configuration
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const config = getHeaderConfig();
@@ -25,7 +25,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {

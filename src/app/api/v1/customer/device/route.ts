@@ -9,7 +9,7 @@ import { apiSuccess, apiUnauthorized, apiError } from "@/server/utils/api-respon
  */
 export async function POST(req: NextRequest) {
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Please sign in to register device notifications.");
     }

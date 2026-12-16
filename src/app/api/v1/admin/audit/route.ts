@@ -11,9 +11,13 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) {
       return apiUnauthorized("Unauthorized. Admin session required.");
+    }
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.AUDIT_VIEW)) {
+      return apiError("Forbidden: You lack audit.view permission.", 403);
     }
 
     const { searchParams } = new URL(req.url);

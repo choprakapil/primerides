@@ -31,6 +31,7 @@
   "businessHours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)",
   "gstNumber": "07AABCP1234F1Z5",
   "securityDepositDefault": 3000,
+  "defaultChauffeurRatePerDay": 1500,
   "googleMapsEmbedUrl": "https://maps.google.com/?q=Indira+Gandhi+International+Airport+Delhi",
   "whatsappInquiryTemplate": "Hi PrimeRides, I am interested in reserving a self-drive luxury car in Delhi NCR / Lucknow.",
   "legalCorporateName": "PrimeRides Mobility Solutions Private Limited",

@@ -20,7 +20,7 @@
 
 ### Recommended Directory Structure
 ```
-/var/www/primerides/
+/opt/primerides/app/
 ├── app/                    # Next.js application
 ├── public/
 │   └── uploads/           # Public uploads (vehicles, blogs, testimonials)
@@ -38,12 +38,12 @@
 ### Permissions
 ```bash
 # Set proper ownership
-sudo chown -R www-data:www-data /var/www/primerides/storage
-sudo chown -R www-data:www-data /var/www/primerides/public/uploads
+sudo chown -R www-data:www-data /opt/primerides/app/storage
+sudo chown -R www-data:www-data /opt/primerides/app/public/uploads
 
 # Set proper permissions
-sudo chmod -R 755 /var/www/primerides/public/uploads  # Public read
-sudo chmod -R 700 /var/www/primerides/storage        # Private only
+sudo chmod -R 755 /opt/primerides/app/public/uploads  # Public read
+sudo chmod -R 700 /opt/primerides/app/storage        # Private only
 ```
 
 ---
@@ -58,7 +58,7 @@ sudo chmod -R 700 /var/www/primerides/storage        # Private only
 
 BACKUP_DIR="/var/backups/primerides"
 DATE=$(date +%Y-%m-%d_%H-%M-%S)
-APP_DIR="/var/www/primerides"
+APP_DIR="/opt/primerides/app"
 
 # Create backup directory
 mkdir -p $BACKUP_DIR
@@ -95,8 +95,8 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 
-const STORAGE_ROOT = process.env.STORAGE_PATH || '/var/www/primerides/storage';
-const UPLOAD_ROOT = process.env.UPLOAD_PATH || '/var/www/primerides/public/uploads';
+const STORAGE_ROOT = process.env.STORAGE_PATH || '/opt/primerides/app/storage';
+const UPLOAD_ROOT = process.env.UPLOAD_PATH || '/opt/primerides/app/public/uploads';
 
 // Generate secure document path
 export function savePrivateDocument(buffer: Buffer, folder: string, filename: string): string {
@@ -179,7 +179,7 @@ server {
     
     # Serve public uploads with caching
     location /uploads/ {
-        alias /var/www/primerides/public/uploads/;
+        alias /opt/primerides/app/public/uploads/;
         expires 1y;
         add_header Cache-Control "public, immutable";
     }
@@ -206,17 +206,17 @@ server {
 ### Monitor Storage Usage
 ```bash
 # Check disk usage
-df -h /var/www/primerides
+df -h /opt/primerides/app
 
 # Check storage directory size
-du -sh /var/www/primerides/storage
-du -sh /var/www/primerides/public/uploads
+du -sh /opt/primerides/app/storage
+du -sh /opt/primerides/app/public/uploads
 
 # Monitor with alert
 cat > /usr/local/bin/check-primerides-storage.sh << 'EOF'
 #!/bin/bash
 THRESHOLD=80
-USAGE=$(df /var/www/primerides | tail -1 | awk '{print $5}' | sed 's/%//')
+USAGE=$(df /opt/primerides/app | tail -1 | awk '{print $5}' | sed 's/%//')
 
 if [ $USAGE -gt $THRESHOLD ]; then
     echo "WARNING: PrimeRides storage at ${USAGE}%" | mail -s "Storage Alert" admin@primerides.com
@@ -236,9 +236,9 @@ echo "0 * * * * /usr/local/bin/check-primerides-storage.sh" | crontab -
 ### Initial Deployment
 ```bash
 # 1. Clone repository
-cd /var/www
-git clone https://github.com/yourusername/primerides.git
-cd primerides
+cd /opt/primerides
+git clone https://github.com/yourusername/primerides.git app
+cd app
 
 # 2. Install dependencies
 npm install
@@ -257,15 +257,15 @@ pm2 save
 pm2 startup
 
 # 6. Set up directories
-sudo mkdir -p /var/www/primerides/storage/documents/{driving-licenses,aadhaar}
-sudo mkdir -p /var/www/primerides/public/uploads/{vehicles,blogs,testimonials}
-sudo chown -R www-data:www-data /var/www/primerides/storage
-sudo chmod -R 700 /var/www/primerides/storage
+sudo mkdir -p /opt/primerides/app/storage/documents/{driving-licenses,aadhaar}
+sudo mkdir -p /opt/primerides/app/public/uploads/{vehicles,blogs,testimonials}
+sudo chown -R www-data:www-data /opt/primerides/app/storage
+sudo chmod -R 700 /opt/primerides/app/storage
 ```
 
 ### Updates & Redeployment
 ```bash
-cd /var/www/primerides
+cd /opt/primerides/app
 git pull origin main
 npm install
 npm run build
@@ -299,7 +299,7 @@ pm2 restart primerides
 ### Recovery from Backup
 ```bash
 # 1. Restore uploads
-cd /var/www/primerides
+cd /opt/primerides/app
 tar -xzf /var/backups/primerides/uploads-YYYY-MM-DD.tar.gz
 
 # 2. Restore documents
@@ -380,8 +380,8 @@ systemctl status nginx
 
 ```env
 # Storage paths for VPS
-STORAGE_PATH=/var/www/primerides/storage
-UPLOAD_PATH=/var/www/primerides/public/uploads
+STORAGE_PATH=/opt/primerides/app/storage
+UPLOAD_PATH=/opt/primerides/app/public/uploads
 
 # Database
 DATABASE_URL=mysql://primerides_user:password@localhost:3306/primerides_db

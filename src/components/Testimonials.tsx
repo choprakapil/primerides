@@ -6,14 +6,15 @@ import CarouselControls from "@/components/CarouselControls";
 
 interface TestimonialsProps {
   initialTestimonials?: any[];
+  fallbackTestimonials?: any[];
 }
 
-export default function Testimonials({ initialTestimonials }: TestimonialsProps = {}) {
+export default function Testimonials({ initialTestimonials, fallbackTestimonials }: TestimonialsProps = {}) {
   const [items, setItems] = useState(() => {
     if (Array.isArray(initialTestimonials) && initialTestimonials.length > 0) {
       return initialTestimonials;
     }
-    return TESTIMONIALS_DATA;
+    return fallbackTestimonials?.length ? fallbackTestimonials : TESTIMONIALS_DATA;
   });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [visibleCount, setVisibleCount] = useState(3);
@@ -24,8 +25,10 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
   useEffect(() => {
     if (Array.isArray(initialTestimonials) && initialTestimonials.length > 0) {
       setItems(initialTestimonials);
+    } else if (Array.isArray(fallbackTestimonials) && fallbackTestimonials.length > 0) {
+      setItems(fallbackTestimonials);
     }
-  }, [initialTestimonials]);
+  }, [fallbackTestimonials, initialTestimonials]);
 
   useEffect(() => {
     fetch("/api/v1/cms/testimonials")
@@ -126,10 +129,18 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
                 <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
                 <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>
               </svg>
-              <span className="fw-bold">4.9 ★ GOOGLE REVIEWS (500+ VERIFIED)</span>
+              <span className="fw-bold">
+                {(() => {
+                  const rated = items.filter((t: any) => Number(t.rating) > 0);
+                  const avg = rated.length > 0
+                    ? (rated.reduce((s: number, t: any) => s + Number(t.rating || 5), 0) / rated.length).toFixed(1)
+                    : "5.0";
+                  return `${avg} ★ VERIFIED CUSTOMER REVIEWS (${items.length})`;
+                })()}
+              </span>
             </div>
             <h2 className="section-title-large mb-2">
-              Trusted By <span>10,000+ Explorers</span>
+              Trusted By <span>Verified Travelers</span>
             </h2>
             <p className="mb-0" style={{ maxWidth: "680px" }}>
               Read authentic Google reviews from road-trippers who explored India with PrimeRides.

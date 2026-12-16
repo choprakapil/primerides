@@ -830,7 +830,7 @@ export default function StaffManager({
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-[#1c274c]">Domain Access Boundaries</span>
                           {selectedRole === "staff" && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fdfaf2] text-[#c59b27] border border-[#c59b27]/30">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b]">
                               {Object.values(selectedPermissions).filter(Boolean).length} Active
                             </span>
                           )}
@@ -843,7 +843,7 @@ export default function StaffManager({
                         <button
                           type="button"
                           onClick={handleSelectAllPermissions}
-                          className="px-3 py-1 rounded-full font-bold text-xs text-[#c59b27] bg-[#fdfaf2] border border-[#c59b27]/35 hover:bg-[#c59b27] hover:text-white transition-all cursor-pointer shadow-sm"
+                          className="px-3 py-1 rounded-full font-bold text-xs text-[#78550d] bg-[#fdf5dd] border border-[#e6cf8b] hover:bg-[#090e1a] hover:text-[#f7d58b] hover:border-[#090e1a] transition-all cursor-pointer shadow-sm"
                         >
                           Grant All
                         </button>
@@ -1004,7 +1004,7 @@ export default function StaffManager({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-xs font-bold text-[#1c274c]">{perm.label}</h4>
-                      <span className="font-mono text-[10px] text-[#c59b27] bg-[#fdfaf2] px-2 py-0.5 rounded-full border border-[#c59b27]/30">
+                      <span className="font-mono text-[10px] text-[#78550d] bg-[#fdf5dd] px-2 py-0.5 rounded-full border border-[#e6cf8b]">
                         {perm.key}
                       </span>
                     </div>

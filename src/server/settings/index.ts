@@ -144,14 +144,14 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
       console.error("Error syncing footer with site settings:", fErr);
     }
 
-    // Synchronize Notification alerts
+    // Synchronize Notification alerts (only fill empty values; preserve custom admin WhatsApp/alert phones)
     try {
       const notifs = getNotificationSettings();
       if (notifs.adminAlerts) {
-        if (data.email || data.supportEmail) {
+        if ((data.email || data.supportEmail) && !notifs.adminAlerts.alertEmail) {
           notifs.adminAlerts.alertEmail = data.email || data.supportEmail || notifs.adminAlerts.alertEmail;
         }
-        if (phoneRaw) {
+        if (phoneRaw && !notifs.adminAlerts.alertPhone) {
           notifs.adminAlerts.alertPhone = phoneRaw;
         }
       }
@@ -188,13 +188,82 @@ export const getFooterConfig = (): FooterConfig =>
 export const saveFooterConfig = (data: Partial<FooterConfig>): FooterConfig =>
   writeConfigFileAndDb<FooterConfig>("footer", FOOTER_FILE, data, getFooterConfig());
 
+function mergeNotificationSettings(raw: Partial<NotificationSettings> | null | undefined): NotificationSettings {
+  const input = raw || {};
+  return {
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    ...input,
+    announcementBar: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.announcementBar,
+      ...(input.announcementBar || {}),
+    },
+    templates: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.templates,
+      ...(input.templates || {}),
+    },
+    adminAlerts: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.adminAlerts,
+      ...(input.adminAlerts || {}),
+      events: {
+        ...(DEFAULT_NOTIFICATION_SETTINGS.adminAlerts.events || ({} as any)),
+        ...(input.adminAlerts?.events || {}),
+      },
+    },
+    customerRouting: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.customerRouting!,
+      ...(input.customerRouting || {}),
+      events: {
+        ...DEFAULT_NOTIFICATION_SETTINGS.customerRouting!.events,
+        ...(input.customerRouting?.events || {}),
+      },
+    },
+    veblikaTemplates: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!,
+      ...(input.veblikaTemplates || {}),
+    },
+  };
+}
+
 // Notifications
-export const getNotificationSettingsAsync = (): Promise<NotificationSettings> =>
-  readConfigDbOrFile<NotificationSettings>("notifications", NOTIFICATIONS_FILE, DEFAULT_NOTIFICATION_SETTINGS);
-export const getNotificationSettings = (): NotificationSettings =>
-  readConfigFile<NotificationSettings>(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATION_SETTINGS);
-export const saveNotificationSettings = (data: Partial<NotificationSettings>): NotificationSettings =>
-  writeConfigFileAndDb<NotificationSettings>("notifications", NOTIFICATIONS_FILE, data, getNotificationSettings());
+export const getNotificationSettingsAsync = async (): Promise<NotificationSettings> => {
+  const loaded = await readConfigDbOrFile<NotificationSettings>(
+    "notifications",
+    NOTIFICATIONS_FILE,
+    DEFAULT_NOTIFICATION_SETTINGS
+  );
+  return mergeNotificationSettings(loaded);
+};
+export const getNotificationSettings = (): NotificationSettings => {
+  const loaded = readConfigFile<NotificationSettings>(NOTIFICATIONS_FILE, DEFAULT_NOTIFICATION_SETTINGS);
+  return mergeNotificationSettings(loaded);
+};
+export const saveNotificationSettings = (data: Partial<NotificationSettings>): NotificationSettings => {
+  const merged = mergeNotificationSettings({
+    ...getNotificationSettings(),
+    ...data,
+    adminAlerts: {
+      ...getNotificationSettings().adminAlerts,
+      ...(data.adminAlerts || {}),
+      events: {
+        ...(getNotificationSettings().adminAlerts.events || ({} as any)),
+        ...(data.adminAlerts?.events || {}),
+      },
+    },
+    customerRouting: {
+      ...(getNotificationSettings().customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
+      ...(data.customerRouting || {}),
+      events: {
+        ...(getNotificationSettings().customerRouting?.events || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!.events),
+        ...(data.customerRouting?.events || {}),
+      },
+    },
+    veblikaTemplates: {
+      ...(getNotificationSettings().veblikaTemplates || DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!),
+      ...(data.veblikaTemplates || {}),
+    },
+  });
+  return writeConfigFileAndDb<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, getNotificationSettings());
+};
 
 // Homepage
 export const getHomepageConfigAsync = (): Promise<HomepageConfig> =>

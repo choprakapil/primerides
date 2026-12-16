@@ -20,7 +20,7 @@ export async function DELETE(req: NextRequest) {
 
 async function handleDeleteAccount(req: NextRequest) {
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Please sign in to delete your account.");
     }

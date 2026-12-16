@@ -1,5 +1,8 @@
 import { apiError, apiSuccess } from "@/server/utils/api-response";
-import { getHeaderConfig } from "@/server/settings";
+import { getHeaderConfigAsync } from "@/server/settings";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 /**
  * GET /api/v1/cms/header
@@ -7,7 +10,7 @@ import { getHeaderConfig } from "@/server/settings";
  */
 export async function GET() {
   try {
-    const config = getHeaderConfig();
+    const config = await getHeaderConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to load header configuration", 500);

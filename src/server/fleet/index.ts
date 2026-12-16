@@ -29,7 +29,7 @@ export function buildCategoryWhere(categoryId?: number, categorySlug?: string) {
   if (slug === "compact-suv") {
     return { category: { slug: { in: ["compact-suv", "compact-suvs"] } } };
   }
-  if (slug === "adventure") {
+  if (slug === "adventure" || slug === "4x4") {
     return { category: { slug: { in: ["adventure", "4x4", "adventure-4x4"] } } };
   }
   if (slug === "luxury" || slug === "sedan") {

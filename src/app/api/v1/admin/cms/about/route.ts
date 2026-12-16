@@ -7,9 +7,9 @@ import { getAboutConfig, saveAboutConfig } from "@/server/settings";
  * GET /api/v1/admin/cms/about
  * Fetch persisted about narrative, mission, vision, and stats
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const config = getAboutConfig();
@@ -25,7 +25,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {

@@ -7,9 +7,9 @@ import { getContactConfig, saveContactConfig, saveSiteSettings } from "@/server/
  * GET /api/v1/admin/cms/contact
  * Returns the persisted contact page and concierge desk configuration
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const config = getContactConfig();
@@ -26,7 +26,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {

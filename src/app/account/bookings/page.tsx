@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCustomerBookings, getCustomerPortalStats } from "@/server/booking";
@@ -23,25 +22,15 @@ export default async function CustomerBookingsPage() {
   const bookings = JSON.parse(JSON.stringify(rawBookings));
 
   return (
-    <div className="py-2">
-      {/* Page Header */}
-      <div className="app-page-head d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
-        <div>
-          <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill mb-2 fw-semibold" style={{ fontSize: "11px" }}>
-            RESERVATIONS
-          </span>
-          <h4 className="fw-bold text-dark mb-1">
-            My Bookings & Trips
-          </h4>
-          <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
-            Track live trip status, handover passes, and cancellation requests.
-          </p>
-        </div>
-
-        <Link href="/cars" className="btn btn-primary d-flex align-items-center gap-1.5 px-3">
-          <i className="fi fi-rr-plus"></i>
-          <span>Rent Another Car</span>
-        </Link>
+    <div className="pt-2 pt-md-3 pb-3">
+      {/* Clean Page Header (primary Book New Car CTA lives in the top portal header) */}
+      <div className="app-page-head mb-4">
+        <h1 className="app-page-title mb-1.5" style={{ fontSize: "clamp(20px, 2.2vw, 24px)", lineHeight: 1.25 }}>
+          My Bookings &amp; Trips
+        </h1>
+        <p className="app-page-subtitle mb-0">
+          Track reservation status, pickup details, GST invoices, and trip changes in one place.
+        </p>
       </div>
 
       <BookingsListClient

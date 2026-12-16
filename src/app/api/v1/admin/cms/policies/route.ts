@@ -7,9 +7,9 @@ import { getPoliciesConfig, savePoliciesConfig } from "@/server/settings";
  * GET /api/v1/admin/cms/policies
  * Fetch rental policies, cancellation rules, deposit SLAs, and travel guidelines
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const config = getPoliciesConfig();
@@ -25,7 +25,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {

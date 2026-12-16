@@ -7,9 +7,9 @@ import { getFleetConfig, saveFleetConfig } from "@/server/settings";
  * GET /api/v1/admin/cms/fleet
  * Returns the persisted fleet catalog headlines and disclosures
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const config = getFleetConfig();
@@ -26,7 +26,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {

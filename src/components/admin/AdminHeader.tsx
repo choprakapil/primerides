@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Bell,
   X,
+  Menu,
 } from "lucide-react";
 
 /* ── Search route map ─────────────────────────────── */
@@ -30,6 +31,7 @@ const searchRoutes = [
 
 export default function AdminHeader() {
   const router = useRouter();
+  const { toggleMobileDrawer, isMobileDrawerOpen } = useAdminLayout();
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -63,8 +65,18 @@ export default function AdminHeader() {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        {/* ── Left: Search ──────────────────────────── */}
+        {/* ── Left: Mobile Drawer Toggle & Search ─────── */}
         <div className="topbar-start">
+          <button
+            type="button"
+            onClick={toggleMobileDrawer}
+            className="topbar-menu-btn d-xl-none"
+            aria-label={isMobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={isMobileDrawerOpen}
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
           <div className="topbar-search" ref={searchRef}>
             <Search className="topbar-search-icon" />
             <input

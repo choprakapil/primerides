@@ -1,6 +1,7 @@
 import { MetadataRoute } from "next";
+import { getPublicSiteUrl } from "@/lib/public-url";
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+const BASE_URL = getPublicSiteUrl();
 
 export default function robots(): MetadataRoute.Robots {
   return {

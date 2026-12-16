@@ -44,7 +44,7 @@ evidence below is actually attached in the same record.
 > Checked the navigation and all routes look good.
 
 ### ✅ CORRECT: "Route audit passed (with evidence)"
-> Checked routes in ROUTE_LINK_REGISTRY.md:
+> Checked routes against `docs/ARCHITECTURE.md` and live browser checks:
 > - `/login` → loads form, form submits to `/api/auth/login`, redirects to `/dashboard` ✓
 > - `/dashboard` → protected route, redirects to `/login` if not authenticated ✓
 > - `/settings` → 404 if not in spec (currently dead link, marked BLOCKED) ⚠️
@@ -106,10 +106,10 @@ evidence below is actually attached in the same record.
 ## How to record evidence
 
 Attach evidence directly in the relevant record — the task's entry in
-`docs/TASK_REGISTRY.md` / `docs/TASK_TEMPLATE.md`, or the matching
-`docs/memory/*.md` file (e.g. `TEST_STATE.md`, `SECURITY_STATE.md`,
-`CODE_HEALTH.md`). A one-line pointer ("see commit abc123") is acceptable only
-if the referenced artifact actually exists and is inspectable.
+`docs/ai/WORK_REGISTER.md` / `docs/ai/SESSION_HANDOVER.md`, or
+`docs/ai/ACCEPTANCE_EVIDENCE.md` / `docs/ai/FINDINGS_REGISTER.md`. A one-line
+pointer ("see commit abc123") is acceptable only if the referenced artifact
+actually exists and is inspectable.
 
 ## If evidence cannot be produced
 
@@ -118,16 +118,15 @@ not be reachable in the current environment, or a dependency may be missing.
 In that case:
 
 1. Do not claim completion.
-2. Mark the task `BLOCKED` in `docs/TASK_REGISTRY.md`.
+2. Mark the task `blocked` in `docs/ai/WORK_REGISTER.md` and record it in `docs/ai/SESSION_HANDOVER.md`.
 3. State the specific blocker and what would resolve it.
 4. Continue other unblocked work rather than silently skipping verification.
 
 ## Why this file exists
 
-Every other document in this pack (`AI_SELF_CHECK.md`, `COMPLETION_GATES.md`,
-`FINAL_VERIFICATION.md`, agent files, skills) tells the AI to "verify" or
-provide "evidence" without defining what that word means in practice. Without
-a concrete standard, an AI agent can satisfy every checklist item with a
-confident sentence instead of an actual check — this is the single most
-common way this kind of governance pack fails silently. This file closes that
-gap: evidence means an actual observed result, not a plausible-sounding claim.
+Every other governance document (`AGENTS.md`, `TEAM.md`, `docs/ai/ACCEPTANCE_EVIDENCE.md`,
+and `.agents/skills/*`) tells the AI to "verify" or provide "evidence" without defining
+what that word means in practice. Without a concrete standard, an AI agent can satisfy
+every checklist item with a confident sentence instead of an actual check — this is the
+single most common way an AI workflow fails silently. This file closes that gap:
+evidence means an actual observed result, not a plausible-sounding claim.

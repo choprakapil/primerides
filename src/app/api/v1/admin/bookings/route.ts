@@ -79,6 +79,9 @@ export async function GET(req: NextRequest) {
         include: {
           car: true,
           location: true,
+          driver: {
+            select: { id: true, name: true, phone: true, license_number: true },
+          },
           price_snapshot: true,
           payments: true,
           trip: true,
@@ -131,6 +134,15 @@ export async function GET(req: NextRequest) {
         start_date: b.start_date.toISOString(),
         end_date: b.end_date.toISOString(),
         with_chauffeur: b.with_chauffeur,
+        driver_id: b.driver_id || null,
+        driver: b.driver
+          ? {
+              id: b.driver.id,
+              name: b.driver.name,
+              phone: b.driver.phone,
+              license_number: b.driver.license_number,
+            }
+          : null,
         base_amount: Number(b.base_amount || 0),
         coupon_code: b.coupon_code || null,
         discount_amount: Number(b.discount_amount || 0),

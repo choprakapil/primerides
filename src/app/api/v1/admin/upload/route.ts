@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getCurrentAdmin } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiSuccess, apiCreated, apiError, apiUnauthorized } from "@/server/utils/api-response";
 import { detectImageBinarySignature } from "@/server/storage";
 import fs from "fs/promises";
@@ -7,9 +7,21 @@ import path from "path";
 
 const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB
 
+// WS4-D2 (owner-approved): server-side folder -> permission mapping.
+// Unknown folders are rejected with 400 before any filesystem write.
+const UPLOAD_FOLDER_PERMISSIONS = {
+  cars: ADMIN_PERMISSIONS.FLEET_MANAGE,
+  blogs: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+  cms: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+  banners: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+  logo: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+  hero: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+  categories: ADMIN_PERMISSIONS.CONTENT_MANAGE,
+} as const;
+
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) {
       return apiUnauthorized("Unauthorized. Admin session required.");
     }
@@ -22,6 +34,15 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const requestedFolder = (formData.get("folder") as string) || "cars";
+
+    const requiredPermission =
+      UPLOAD_FOLDER_PERMISSIONS[requestedFolder as keyof typeof UPLOAD_FOLDER_PERMISSIONS];
+    if (!requiredPermission) {
+      return apiError("Unknown upload folder.", 400);
+    }
+    if (!hasAdminPermission(admin, requiredPermission)) {
+      return apiError("Forbidden: You lack permission to upload to this folder.", 403);
+    }
 
     if (!file) {
       return apiError("No file provided. Please attach an image file.", 400);

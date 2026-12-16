@@ -86,7 +86,8 @@ p, ul, ol, figure, blockquote {
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+  overflow-x: clip;
 }
 
 body {
@@ -95,7 +96,7 @@ body {
   color: var(--text-body);
   line-height: 1.7;
   font-size: 15px;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 

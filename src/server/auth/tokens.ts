@@ -1,6 +1,6 @@
 export * from "./jwt";
 import { prisma } from "../db/client";
-import { createAccessToken, TokenPayload, getJwtSecret } from "./jwt";
+import { createAccessToken, verifyAccessToken, TokenPayload, getJwtSecret } from "./jwt";
 
 const JWT_SECRET = getJwtSecret();
 
@@ -80,4 +80,20 @@ export async function rotateRefreshToken(
   }, 900); // 15 mins
 
   return { accessToken, newRefreshToken: newSession.refreshToken };
+}
+
+/**
+ * WS4-S7 (D5): revokes the server-side session bound to an admin access
+ * token, mirroring the customer logout pattern. No-op (returns false) for
+ * tokens without a sessionId (e.g. stateless web-login tokens) or invalid
+ * tokens — callers still clear the cookie either way.
+ */
+export async function revokeSessionByAccessToken(accessToken: string): Promise<boolean> {
+  const payload = await verifyAccessToken(accessToken);
+  if (!payload?.sessionId) return false;
+  await prisma.session.updateMany({
+    where: { id: payload.sessionId, user_type: "admin" },
+    data: { is_revoked: true },
+  });
+  return true;
 }

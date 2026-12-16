@@ -4,8 +4,10 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { verifyPaymentSignature, verifyGatewayPaymentWithRazorpay } from "@/server/payments/razorpay";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import { notifyBookingConfirmed } from "@/server/notifications";
 import { paymentRateLimiter } from "@/lib/rateLimit";
+import { lockBookingAndReadPayments } from "@/server/payments/transaction-locks";
 
 /**
  * POST /api/v1/payments/verify
@@ -16,8 +18,8 @@ export async function POST(req: NextRequest) {
   const rateLimitResult = await paymentRateLimiter(req);
   if (rateLimitResult) return rateLimitResult;
   try {
-    const customer = await getCurrentCustomer();
-    const admin = await getCurrentAdmin();
+    const customer = await getCurrentCustomer(req);
+    const admin = await getCurrentAdmin(req);
 
     if (!customer && !admin) {
       return apiUnauthorized("Authentication required. Please log in.");
@@ -154,6 +156,66 @@ export async function POST(req: NextRequest) {
 
     // 6. Atomically & conditionally capture payment and confirm booking (prevents concurrent double-capture)
     const result = await prisma.$transaction(async (tx) => {
+      // Fail-closed (WS1): booking row lock is mandatory — a lock/query
+      // failure aborts the transaction instead of permitting the write.
+      const currentPayments = await lockBookingAndReadPayments(tx, booking.id);
+
+      // Check latest booking payments to prevent old/superseded order from double-charging an already-settled booking
+      let bookingTotalAfterCapture = true;
+      {
+        const otherPayments = currentPayments.filter((p) => p.id !== existingPayment.id);
+        const otherSummary = computeBookingPaymentSummary(otherPayments, booking.total_amount);
+        if (
+          Number(booking.total_amount || 0) > 0 &&
+          otherSummary.outstandingBalance < Number(existingPayment.amount || 0) - 0.01
+        ) {
+          await tx.payment.updateMany({
+            where: {
+              id: existingPayment.id,
+              status: { notIn: ["successful", "captured", "refunded"] },
+            },
+            data: {
+              status: "failed",
+              metadata: {
+                ...(existingPayment.metadata as object),
+                duplicateBlockedReason: "booking_already_settled_by_another_payment",
+                blockedGatewayPaymentId: razorpay_payment_id,
+                blockedAt: new Date().toISOString(),
+              },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              actor_id: admin ? admin.id : null,
+              actor_type: admin ? "admin" : "customer",
+              action: "DUPLICATE_ORDER_CAPTURE_BLOCKED",
+              entity: "Payment",
+              entity_id: existingPayment.id,
+              after_state: {
+                bookingId: booking.id,
+                customerId: customer?.id ?? null,
+                razorpay_order_id,
+                razorpay_payment_id,
+                existingNetPaid: otherSummary.netPaid,
+                outstandingBeforeAttempt: otherSummary.outstandingBalance,
+              },
+            },
+          });
+          return {
+            duplicateOverpaymentBlocked: true as const,
+            alreadyCaptured: false as const,
+            payment: existingPayment,
+            booking,
+          };
+        }
+
+        const afterSummary = computeBookingPaymentSummary(
+          [...otherPayments, { ...existingPayment, status: "successful", payment_method: "online_gateway" }],
+          booking.total_amount
+        );
+        bookingTotalAfterCapture = afterSummary.outstandingBalance <= 0.01;
+      }
+
       const claim = await tx.payment.updateMany({
         where: {
           id: existingPayment.id,
@@ -184,10 +246,26 @@ export async function POST(req: NextRequest) {
           include: { customer: true, car: true },
         });
         return {
-          alreadyCaptured: true,
+          alreadyCaptured: true as const,
           payment: currentPayment || existingPayment,
           booking: currentBooking || booking,
         };
+      }
+
+      // Close any other stale pending gateway orders on this booking once fully paid
+      if (bookingTotalAfterCapture) {
+        await tx.payment.updateMany({
+          where: {
+            booking_id: booking.id,
+            id: { not: existingPayment.id },
+            gateway: "razorpay",
+            status: "pending",
+            OR: [{ payment_method: null }, { payment_method: { not: "refund" } }],
+          },
+          data: {
+            status: "failed",
+          },
+        });
       }
 
       const updatedPayment = await tx.payment.findUnique({ where: { id: existingPayment.id } });
@@ -221,7 +299,7 @@ export async function POST(req: NextRequest) {
       // Record in tbl_audit_logs
       await tx.auditLog.create({
         data: {
-          actor_id: customer?.id || admin?.id || booking.customer_id || 0,
+          actor_id: admin ? admin.id : null,
           actor_type: admin ? "admin" : "customer",
           action: "PAYMENT_CAPTURED",
           entity: "Payment",
@@ -232,6 +310,7 @@ export async function POST(req: NextRequest) {
             previousPaymentStatus: existingPayment.status,
           },
           after_state: {
+            customerId: customer?.id ?? null,
             paymentId: existingPayment.id,
             amount: updatedPayment?.amount ?? existingPayment.amount,
             status: "successful",
@@ -247,6 +326,13 @@ export async function POST(req: NextRequest) {
         booking: updatedBooking || booking,
       };
     });
+
+    if ("duplicateOverpaymentBlocked" in result && result.duplicateOverpaymentBlocked) {
+      return apiError(
+        "This reservation has already been paid via a newer settlement. Duplicate capture blocked.",
+        409
+      );
+    }
 
     if (result.alreadyCaptured) {
       return apiSuccess(
@@ -264,6 +350,7 @@ export async function POST(req: NextRequest) {
 
     // 7. Dispatch booking confirmation notification asynchronously (only on first capture)
     notifyBookingConfirmed({
+      customerId: result.booking.customer_id ?? undefined,
       customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
       customerEmail: result.booking.email || result.booking.customer?.email,
       customerPhone: result.booking.phone || result.booking.customer?.phone || "",
@@ -273,6 +360,8 @@ export async function POST(req: NextRequest) {
       endDate: result.booking.end_date,
       totalAmount: Number(result.booking.total_amount || 0),
       pickupLocation: result.booking.pickup_location,
+      bookingStatus: result.booking.status,
+      paymentStatus: "captured",
     }).catch((err) =>
       console.error("Failed to send booking payment confirmation:", err)
     );

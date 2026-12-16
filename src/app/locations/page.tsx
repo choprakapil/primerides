@@ -20,13 +20,34 @@ export async function generateMetadata() {
 
 import { prisma } from "@/server/db/client";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function LocationsPage() {
-  let dbLocations: Array<{ id: number; name: string; city: string; address?: string | null; slug: string }> = [];
+  let dbLocations: Array<{
+    id: number;
+    name: string;
+    city: string;
+    address?: string | null;
+    slug: string;
+    cars?: Array<{ name: string; fleet_count: number }>;
+  }> = [];
   try {
     dbLocations = await prisma.location.findMany({
       where: { deleted_at: null, is_active: true },
       orderBy: { sort_order: "asc" },
-      select: { id: true, name: true, city: true, address: true, slug: true },
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        address: true,
+        slug: true,
+        cars: {
+          where: { deleted_at: null, is_available: true },
+          select: { name: true, fleet_count: true },
+          orderBy: { sort_order: "asc" },
+        },
+      },
     });
   } catch (error) {
     console.error("[Locations Page] Failed to query live locations:", error);

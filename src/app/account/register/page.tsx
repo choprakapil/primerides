@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { customerRegisterAction } from "@/server/actions/customer-auth";
-import { Sparkles, Phone, Mail, User, Lock, ArrowRight, ShieldCheck } from "lucide-react";
+import { Phone, Mail, User, Lock, ArrowRight, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +14,11 @@ export default async function CustomerRegisterPage({
 
   return (
     <div
-      className="min-h-screen text-[#1c274c] flex items-center justify-center p-4 font-dashboard"
+      className="customer-auth-page min-h-screen text-[#1c274c] flex items-center justify-center p-4 font-dashboard"
       style={{
         paddingTop: "160px",
         paddingBottom: "80px",
-        backgroundColor: "#f4f6fa",
+        backgroundColor: "#fafaf9",
       }}
     >
       <div className="w-full max-w-lg relative z-10">
@@ -26,13 +26,18 @@ export default async function CustomerRegisterPage({
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center space-x-3 mb-4 group">
             <div
-              className="w-12 h-12 rounded-3 flex items-center justify-center shadow-md group-hover:scale-105 transition-transform"
+              className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-md group-hover:scale-105 transition-transform overflow-hidden p-1.5"
               style={{
-                background: "linear-gradient(135deg, #c59b27 0%, #c59b27 100%)",
-                boxShadow: "0 4px 14px rgba(197, 155, 39, 0.35)",
+                background: "#090e1a",
+                border: "1.5px solid rgba(197, 155, 39, 0.55)",
+                boxShadow: "0 6px 18px rgba(9, 14, 26, 0.25)",
               }}
             >
-              <Sparkles className="w-6 h-6 text-white font-bold" />
+              <img
+                src="/assets/img/PRLogo.png"
+                alt="PrimeRides"
+                className="w-full h-full object-contain"
+              />
             </div>
           </Link>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-[#1c274c] uppercase">
@@ -91,7 +96,7 @@ export default async function CustomerRegisterPage({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Email Address <span className="text-slate-400 text-[10px] font-normal">(Optional for invoice & trip receipt)</span>
+                Email Address <span className="text-slate-500 text-[10px] font-normal">(Optional for invoice &amp; trip receipt)</span>
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
@@ -121,12 +126,39 @@ export default async function CustomerRegisterPage({
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Preferred Alerts &amp; OTP Channel
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { value: "whatsapp", label: "WhatsApp" },
+                  { value: "sms", label: "SMS" },
+                  { value: "both", label: "Both" },
+                ].map((opt, idx) => (
+                  <label
+                    key={opt.value}
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-[#e8edf2] bg-slate-50 text-xs font-semibold text-[#1c274c] cursor-pointer hover:border-[#c59b27]"
+                  >
+                    <input
+                      type="radio"
+                      name="notificationChannel"
+                      value={opt.value}
+                      defaultChecked={idx === 2}
+                      className="accent-[#c59b27]"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full py-3.5 px-4 rounded-full text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-full text-[#090e1a] font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
                 style={{
-                  background: "linear-gradient(135deg, #c59b27 0%, #c59b27 100%)",
+                  background: "linear-gradient(135deg, #d8a834 0%, #c59b27 55%, #b88d22 100%)",
                   boxShadow: "0 4px 14px rgba(197, 155, 39, 0.35)",
                 }}
               >
@@ -139,14 +171,14 @@ export default async function CustomerRegisterPage({
           <div className="mt-6 pt-6 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
               Already have an account?{" "}
-              <Link href="/account/login" className="text-[#c59b27] hover:underline font-bold">
+              <Link href="/account/login" className="text-[#8d6910] hover:underline font-bold">
                 Sign In
               </Link>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-2 mt-6 text-[11px] text-slate-400 font-medium">
+        <div className="flex items-center justify-center gap-2 mt-6 text-[11px] text-slate-500 font-medium">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
           <span>Encrypted with Argon2id & Hardware Security Policies</span>
         </div>

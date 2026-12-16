@@ -272,7 +272,7 @@ export const SPOTLIGHT_CARS = [
     engine: "2.8L Turbocharged Diesel Engine",
     img: "/assets/img/cars/1.jpg",
     specs: [
-      { label: "Peak Power", value: "201 BHP", pct: 86 },
+      { label: "Engine Capacity", value: "2755 CC", pct: 86 },
       { label: "Cruising Speed", value: "190 km/h", pct: 75 },
       { label: "0-100 km/h Acceleration", value: "9.8s", pct: 68 },
       { label: "Maximum Torque", value: "500 Nm", pct: 88 },
@@ -286,7 +286,7 @@ export const SPOTLIGHT_CARS = [
     engine: "2.2L mHawk Turbo Diesel Drivetrain",
     img: "/assets/img/cars/2.jpg",
     specs: [
-      { label: "Peak Power", value: "130 BHP", pct: 65 },
+      { label: "Engine Capacity", value: "2184 CC", pct: 65 },
       { label: "Water Wading Depth", value: "650 mm", pct: 90 },
       { label: "Ground Clearance", value: "226 mm", pct: 95 },
       { label: "Maximum Torque", value: "320 Nm", pct: 72 },
@@ -301,7 +301,7 @@ export const SPOTLIGHT_CARS = [
     img: "/assets/img/cars/3.jpg",
     specs: [
       { label: "Seating Capacity", value: "7-8 Pax", pct: 95 },
-      { label: "Peak Power", value: "148 BHP", pct: 72 },
+      { label: "Engine Capacity", value: "2393 CC", pct: 72 },
       { label: "Luggage Space", value: "400+ Litres", pct: 88 },
       { label: "Cruising Range", value: "850+ km", pct: 90 },
     ],
@@ -315,7 +315,7 @@ export const SPOTLIGHT_CARS = [
     img: "/assets/img/cars/4.jpg",
     specs: [
       { label: "Fuel Efficiency", value: "19.5 km/l", pct: 88 },
-      { label: "Peak Power", value: "115 BHP", pct: 60 },
+      { label: "Engine Capacity", value: "1493 CC", pct: 60 },
       { label: "Sunroof & Tech", value: "Panoramic + ADAS", pct: 92 },
       { label: "Boot Capacity", value: "433 Litres", pct: 78 },
     ],

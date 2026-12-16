@@ -3,10 +3,10 @@
 import React from "react";
 import Link from "next/link";
 import DraggableDashboardGrid, { DashboardWidget } from "./ui/DraggableDashboardGrid";
-import RevenueTrendAreaChart from "./charts/RevenueTrendAreaChart";
-import FleetUtilizationDonutChart from "./charts/FleetUtilizationDonutChart";
-import LocationPerformanceBarChart from "./charts/LocationPerformanceBarChart";
-import LiveFleetTelemetryCard from "./charts/LiveFleetTelemetryCard";
+import RevenueTrendAreaChart, { RevenueDataPoint } from "./charts/RevenueTrendAreaChart";
+import FleetUtilizationDonutChart, { FleetCategorySegment } from "./charts/FleetUtilizationDonutChart";
+import LocationPerformanceBarChart, { LocationMetrics } from "./charts/LocationPerformanceBarChart";
+import LiveFleetTelemetryCard, { DispatchOperationsSummary } from "./charts/LiveFleetTelemetryCard";
 import TrendArrowBadge from "./ui/TrendArrowBadge";
 import {
   Car,
@@ -18,78 +18,145 @@ import {
   Clock,
   XCircle,
   AlertCircle,
+  Check,
+  AlertTriangle,
 } from "lucide-react";
 
 interface AdminDashboardOverviewProps {
   stats: {
     totalCars: number;
+    availableModels: number;
+    totalUnits: number;
+    availableUnits: number;
     activeBookings: number;
+    activeTrips: number;
     pendingKyc: number;
     totalCustomers: number;
+    verifiedCustomers: number;
   };
+  revenueTrend: {
+    data7D: RevenueDataPoint[];
+    data30D: RevenueDataPoint[];
+    data12M: RevenueDataPoint[];
+  };
+  categorySegments: FleetCategorySegment[];
+  hubMetrics: LocationMetrics[];
+  dispatchSummary: DispatchOperationsSummary;
   recentBookings: any[];
 }
 
-const kpiCards = [
-  {
-    key: "totalCars",
-    label: "Active Fleet",
-    sub: "Delhi NCR & Lucknow luxury models",
-    trendValue: "+12.5%",
-    trendPeriod: "fleet",
-    trendTheme: "lavender" as const,
-    Icon: Car,
-    iconBg: "kpi-icon-purple",
-    accentClass: "kpi-card-purple",
-  },
-  {
-    key: "activeBookings",
-    label: "Active Bookings",
-    sub: "Live trips & confirmed schedules",
-    trendValue: "+28.4%",
-    trendPeriod: "trips",
-    trendTheme: "mint" as const,
-    Icon: CalendarCheck,
-    iconBg: "kpi-icon-emerald",
-    accentClass: "kpi-card-emerald",
-  },
-  {
-    key: "pendingKyc",
-    label: "Pending KYC Queue",
-    sub: "Driving licenses awaiting review",
-    trendValue: "Gate Active",
-    trendPeriod: "DL",
-    trendTheme: "peach" as const,
-    Icon: ShieldCheck,
-    iconBg: "kpi-icon-amber",
-    accentClass: "kpi-card-amber",
-  },
-  {
-    key: "totalCustomers",
-    label: "Verified Members",
-    sub: "Registered VIP club patrons",
-    trendValue: "+18.2%",
-    trendPeriod: "users",
-    trendTheme: "sky" as const,
-    Icon: Users,
-    iconBg: "kpi-icon-sky",
-    accentClass: "kpi-card-sky",
-  },
-];
-
-const statusConfig: Record<string, { label: string; cls: string; Icon: React.ComponentType<{ className?: string }> }> = {
-  confirmed: { label: "Confirmed",       cls: "status-confirmed", Icon: CheckCircle2 },
-  active:    { label: "Active Trip",     cls: "status-active",    Icon: Clock },
-  pending:   { label: "Pending Handover",cls: "status-pending",   Icon: AlertCircle },
-  cancelled: { label: "Cancelled",       cls: "status-cancelled", Icon: XCircle },
+const statusConfig: Record<
+  string,
+  { label: string; cls: string; Icon: React.ComponentType<{ className?: string }> }
+> = {
+  confirmed: { label: "Confirmed", cls: "status-confirmed", Icon: CheckCircle2 },
+  active: { label: "Active Trip", cls: "status-active", Icon: Clock },
+  pending: { label: "Pending", cls: "status-pending", Icon: AlertCircle },
+  completed: { label: "Completed", cls: "status-confirmed", Icon: Check },
+  cancelled: { label: "Cancelled", cls: "status-cancelled", Icon: XCircle },
+  expired: { label: "Expired", cls: "status-cancelled", Icon: AlertTriangle },
 };
 
-export default function AdminDashboardOverview({ stats, recentBookings }: AdminDashboardOverviewProps) {
+export default function AdminDashboardOverview({
+  stats,
+  revenueTrend,
+  categorySegments,
+  hubMetrics,
+  dispatchSummary,
+  recentBookings,
+}: AdminDashboardOverviewProps) {
+  const kpiCards = [
+    {
+      key: "totalCars",
+      value: stats.totalCars,
+      label: "Active Fleet Models",
+      sub: `${stats.availableUnits} of ${stats.totalUnits} total units active across ${hubMetrics.length || 0} hub${hubMetrics.length === 1 ? "" : "s"}`,
+      trendValue: `${stats.availableModels}/${stats.totalCars}`,
+      trendPeriod: "live",
+      trendTheme: "peach" as const,
+      Icon: Car,
+      iconBg: "kpi-icon-gold",
+      accentClass: "kpi-card-gold",
+    },
+    {
+      key: "activeBookings",
+      value: stats.activeBookings,
+      label: "Active & Confirmed",
+      sub: `${stats.activeTrips} currently on trip right now`,
+      trendValue: `${stats.activeTrips} on trip`,
+      trendPeriod: "live",
+      trendTheme: "mint" as const,
+      Icon: CalendarCheck,
+      iconBg: "kpi-icon-emerald",
+      accentClass: "kpi-card-emerald",
+    },
+    {
+      key: "pendingKyc",
+      value: stats.pendingKyc,
+      label: "Pending KYC Queue",
+      sub: "Customer documents awaiting review",
+      trendValue: stats.pendingKyc > 0 ? "Action Req" : "Clear",
+      trendPeriod: "DL",
+      trendTheme: "peach" as const,
+      Icon: ShieldCheck,
+      iconBg: "kpi-icon-amber",
+      accentClass: "kpi-card-amber",
+    },
+    {
+      key: "totalCustomers",
+      value: stats.totalCustomers,
+      label: "Registered Customers",
+      sub: `${stats.verifiedCustomers} verified customer profile${stats.verifiedCustomers === 1 ? "" : "s"}`,
+      trendValue: `${stats.verifiedCustomers} verified`,
+      trendPeriod: "accounts",
+      trendTheme: "sky" as const,
+      Icon: Users,
+      iconBg: "kpi-icon-sky",
+      accentClass: "kpi-card-sky",
+    },
+  ];
+
   const widgets: DashboardWidget[] = [
-    { id: "revenue-trend",  title: "Revenue & Trip Dynamic Trend",  category: "Financials", colSpanClass: "col-12 col-xl-8", component: <RevenueTrendAreaChart /> },
-    { id: "fleet-donut",    title: "Fleet Category Utilization",    category: "Operations", colSpanClass: "col-12 col-xl-4", component: <FleetUtilizationDonutChart /> },
-    { id: "location-bars",  title: "Hub Performance & Comparison",  category: "Regional",   colSpanClass: "col-12 col-xl-6", component: <LocationPerformanceBarChart /> },
-    { id: "live-telemetry", title: "GPS Telemetry & Fleet Radar",   category: "Safety",     colSpanClass: "col-12 col-xl-6", component: <LiveFleetTelemetryCard /> },
+    {
+      id: "revenue-trend",
+      title: "Settled Revenue & Bookings Trend",
+      category: "Financials",
+      colSpanClass: "col-12 col-xl-8",
+      component: (
+        <RevenueTrendAreaChart
+          data7D={revenueTrend.data7D}
+          data30D={revenueTrend.data30D}
+          data12M={revenueTrend.data12M}
+        />
+      ),
+    },
+    {
+      id: "fleet-donut",
+      title: "Fleet Category Breakdown",
+      category: "Operations",
+      colSpanClass: "col-12 col-xl-4",
+      component: (
+        <FleetUtilizationDonutChart
+          segments={categorySegments}
+          availableUnits={stats.availableUnits}
+          totalUnits={stats.totalUnits}
+        />
+      ),
+    },
+    {
+      id: "location-bars",
+      title: "Hub Performance & Revenue",
+      category: "Regional",
+      colSpanClass: "col-12 col-xl-6",
+      component: <LocationPerformanceBarChart locations={hubMetrics} />,
+    },
+    {
+      id: "live-telemetry",
+      title: "Operations & Dispatch Status",
+      category: "Operations",
+      colSpanClass: "col-12 col-xl-6",
+      component: <LiveFleetTelemetryCard dispatch={dispatchSummary} />,
+    },
   ];
 
   const renderStatus = (status: string) => {
@@ -108,7 +175,7 @@ export default function AdminDashboardOverview({ stats, recentBookings }: AdminD
     <div className="dash-overview">
       {/* ── KPI Cards ──────────────────────────────────── */}
       <div className="dash-kpi-grid">
-        {kpiCards.map(({ key, label, sub, trendValue, trendPeriod, trendTheme, Icon, iconBg, accentClass }) => (
+        {kpiCards.map(({ key, value, label, sub, trendValue, trendPeriod, trendTheme, Icon, iconBg, accentClass }) => (
           <div key={key} className={`dash-kpi-card ${accentClass}`}>
             <div className="dash-kpi-top">
               <div className={`dash-kpi-icon ${iconBg}`}>
@@ -117,7 +184,7 @@ export default function AdminDashboardOverview({ stats, recentBookings }: AdminD
               <TrendArrowBadge value={trendValue} period={trendPeriod} pastelTheme={trendTheme} />
             </div>
             <div className="dash-kpi-label">{label}</div>
-            <div className="dash-kpi-value">{stats[key as keyof typeof stats]}</div>
+            <div className="dash-kpi-value">{value}</div>
             <div className="dash-kpi-sub">{sub}</div>
           </div>
         ))}
@@ -126,12 +193,11 @@ export default function AdminDashboardOverview({ stats, recentBookings }: AdminD
       {/* ── Chart Widgets Grid ─────────────────────────── */}
       <DraggableDashboardGrid
         widgets={widgets}
-        storageKey="primerides_admin_overview_widgets_v1"
+        storageKey="primerides_admin_overview_widgets_v2"
       />
 
       {/* ── Recent Reservations Table ──────────────────── */}
       <div className="dash-table-card">
-        {/* Table Header */}
         <div className="dash-table-header">
           <div>
             <h2 className="dash-table-title">Recent Trip Reservations</h2>
@@ -143,7 +209,6 @@ export default function AdminDashboardOverview({ stats, recentBookings }: AdminD
           </Link>
         </div>
 
-        {/* Table */}
         <div className="dash-table-body">
           <table className="dash-table">
             <thead>
@@ -169,15 +234,18 @@ export default function AdminDashboardOverview({ stats, recentBookings }: AdminD
                       </Link>
                     </td>
                     <td>
-                      <div className="dash-cell-primary">{b.customer?.full_name || "Member"}</div>
+                      <div className="dash-cell-primary">{b.customer?.full_name || "Customer"}</div>
                       <div className="dash-cell-secondary">{b.customer?.phone || "—"}</div>
                     </td>
                     <td>
                       <div className="dash-cell-primary">{b.car?.name || "Vehicle"}</div>
-                      <div className="dash-cell-secondary">{b.car?.fuel_type || "Self-Drive"}</div>
+                      <div className="dash-cell-secondary">
+                        {b.with_chauffeur ? "Chauffeur-Driven" : "Self-Drive"}
+                        {b.car?.fuel_type ? ` • ${b.car.fuel_type}` : ""}
+                      </div>
                     </td>
                     <td>
-                      <span className="dash-hub-badge">{b.location?.name || "Delhi NCR"}</span>
+                      <span className="dash-hub-badge">{b.location?.name || b.location?.city || "Unassigned"}</span>
                     </td>
                     <td>
                       <span className="dash-amount">₹{Number(b.total_amount || 0).toLocaleString("en-IN")}</span>

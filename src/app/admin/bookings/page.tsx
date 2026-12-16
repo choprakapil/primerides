@@ -4,6 +4,8 @@ import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import BookingsManager from "@/components/admin/BookingsManager";
 import { PageContainer } from "@/components/admin/ui";
+import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,12 +23,15 @@ export default async function AdminBookingsPage() {
     );
   }
 
-  const [bookings, leads, verifiedCustomerDocs, availableCars, availableLocations] = await Promise.all([
+  const [bookings, leads, verifiedCustomerDocs, availableCars, availableLocations, availableDrivers, siteSettings] = await Promise.all([
     prisma.booking.findMany({
       where: { deleted_at: null },
       include: {
         car: true,
         location: true,
+        driver: {
+          select: { id: true, name: true, phone: true, license_number: true },
+        },
         price_snapshot: true,
         payments: true,
         trip: true,
@@ -55,6 +60,8 @@ export default async function AdminBookingsPage() {
         price_per_day: true,
         location_id: true,
         fleet_count: true,
+        rental_mode: true,
+        chauffeur_rate_per_day: true,
         rental_plans: {
           where: { is_active: true },
           select: {
@@ -76,7 +83,18 @@ export default async function AdminBookingsPage() {
       select: { id: true, name: true, city: true },
       orderBy: { name: "asc" },
     }),
+    prisma.driver.findMany({
+      where: { deleted_at: null, is_active: true },
+      select: { id: true, name: true, phone: true, license_number: true, is_available: true },
+      orderBy: [{ is_available: "desc" }, { name: "asc" }],
+    }),
+    getSiteSettingsAsync().catch(() => getSiteSettings()),
   ]);
+
+  const defaultChauffeurRate = resolveEffectiveChauffeurRate(
+    null,
+    siteSettings.defaultChauffeurRatePerDay
+  );
 
   const verifiedCustomerIds = new Set(verifiedCustomerDocs.map((d) => d.customer_id));
 
@@ -89,6 +107,9 @@ export default async function AdminBookingsPage() {
     price_per_day: Number(c.price_per_day),
     location_id: c.location_id,
     fleet_count: c.fleet_count || 1,
+    rental_mode: normalizeRentalMode((c as any).rental_mode),
+    chauffeur_rate_per_day:
+      (c as any).chauffeur_rate_per_day != null ? Number((c as any).chauffeur_rate_per_day) : null,
     rental_plans: c.rental_plans.map((p) => ({
       id: p.id,
       name: p.name,
@@ -127,6 +148,15 @@ export default async function AdminBookingsPage() {
       start_date: b.start_date.toISOString(),
       end_date: b.end_date.toISOString(),
       with_chauffeur: b.with_chauffeur,
+      driver_id: b.driver_id || null,
+      driver: b.driver
+        ? {
+            id: b.driver.id,
+            name: b.driver.name,
+            phone: b.driver.phone,
+            license_number: b.driver.license_number,
+          }
+        : null,
       base_amount: Number(b.base_amount || 0),
       coupon_code: b.coupon_code || null,
       discount_amount: Number(b.discount_amount || 0),
@@ -182,6 +212,8 @@ export default async function AdminBookingsPage() {
       initialLeads={sanitizedLeads}
       availableCars={sanitizedCars}
       availableLocations={sanitizedLocations}
+      availableDrivers={availableDrivers}
+      defaultChauffeurRate={defaultChauffeurRate}
     />
   );
 }

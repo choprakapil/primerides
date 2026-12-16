@@ -139,13 +139,16 @@ export default function DocumentsManagerClient() {
 
             return (
               <div key={slot.type} className="col-12 col-md-4">
-                <div className="card border h-100 shadow-sm">
-                  <div className="card-header py-3 px-4 bg-transparent border-bottom d-flex align-items-center justify-content-between">
+                <div className="card border h-100 shadow-2xs rounded-4 overflow-hidden">
+                  <div
+                    className="card-header py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2"
+                    style={{ background: "#fcfbf9", borderColor: "rgba(230, 215, 173, 0.7)" }}
+                  >
                     <div
-                      className="avatar rounded-circle d-flex align-items-center justify-content-center"
-                      style={{ width: "44px", height: "44px", background: "rgba(197, 155, 39, 0.12)", color: "#b88d22" }}
+                      className="pr-portal-avatar-circle"
+                      style={{ width: "42px", height: "42px", minWidth: "42px", minHeight: "42px", background: "rgba(197, 155, 39, 0.14)", color: "#936e16" }}
                     >
-                      <i className={slot.faIcon} style={{ fontSize: "20px" }}></i>
+                      <i className={slot.faIcon} style={{ fontSize: "18px" }}></i>
                     </div>
 
                     <div>
@@ -209,16 +212,16 @@ export default function DocumentsManagerClient() {
                           href={doc.viewUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="btn btn-light btn-sm border w-100 d-flex align-items-center justify-content-center gap-1.5 shadow-sm fw-semibold"
+                          className="pr-portal-btn-outline w-100"
                         >
-                          <i className="fa-solid fa-eye me-1"></i>
+                          <i className="fa-solid fa-eye"></i>
                           <span>View Current Document</span>
                         </a>
                       )}
 
                       {(!doc || doc.status === "rejected") && (
-                        <label className="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-1.5 mb-0 fw-semibold">
-                          <i className="fa-solid fa-cloud-arrow-up me-1"></i>
+                        <label className="pr-portal-btn-gold w-100 mb-0">
+                          <i className="fa-solid fa-cloud-arrow-up"></i>
                           <span>{isUploading ? "Uploading..." : "Upload Image (JPG/PNG)"}</span>
                           <input
                             type="file"
@@ -234,7 +237,7 @@ export default function DocumentsManagerClient() {
                       )}
 
                       {doc && doc.status === "verified" && (
-                        <div className="text-center text-success py-1 fw-bold" style={{ fontSize: "12px" }}>
+                        <div className="text-center text-success py-1 fw-bold text-xs">
                           <i className="fa-solid fa-circle-check me-1"></i>
                           <span>Verified &amp; Approved</span>
                         </div>

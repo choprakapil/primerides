@@ -130,7 +130,11 @@ export default function Navbar() {
   useEffect(() => {
     checkAuth();
     window.addEventListener("focus", checkAuth);
-    return () => window.removeEventListener("focus", checkAuth);
+    window.addEventListener("primerides-auth-changed", checkAuth);
+    return () => {
+      window.removeEventListener("focus", checkAuth);
+      window.removeEventListener("primerides-auth-changed", checkAuth);
+    };
   }, [pathname]);
 
   const [headerButtons, setHeaderButtons] = useState({
@@ -204,7 +208,7 @@ export default function Navbar() {
 
         <div className="navbar-actions d-flex align-items-center gap-3">
             {customer ? (
-              <div className="position-relative" ref={userDropdownRef}>
+              <div className="position-relative navbar-customer-menu" ref={userDropdownRef}>
                 {(() => {
                   const rawFirstName = customer.fullName ? customer.fullName.trim().split(" ")[0] : "Account";
                   const formattedName = rawFirstName ? rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1) : "Account";
@@ -794,7 +798,7 @@ export default function Navbar() {
       </Link>
       <Link href="/account" className={`mobile-bottom-item ${pathname.startsWith("/account") ? "active" : ""}`} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
         <i className="fa-regular fa-user" aria-hidden="true" />
-        <span>Account</span>
+        <span>{customer?.fullName?.trim().split(/\s+/)[0] || "Account"}</span>
       </Link>
     </div>
     </>

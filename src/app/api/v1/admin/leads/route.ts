@@ -9,8 +9,12 @@ import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-respon
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE)) {
+      return apiError("Forbidden: You lack leads.manage permission.", 403);
+    }
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
@@ -39,8 +43,12 @@ export async function GET(req: NextRequest) {
  */
 export async function PATCH(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE)) {
+      return apiError("Forbidden: You lack leads.manage permission.", 403);
+    }
 
     const body = await req.json().catch(() => ({}));
     const { id, status } = body;

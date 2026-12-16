@@ -88,6 +88,8 @@ interface CarData {
   description?: string | null;
   is_available: boolean;
   fleet_count?: number;
+  rental_mode?: string;
+  chauffeur_rate_per_day?: number | null;
   rental_plans?: RentalPlan[];
 }
 
@@ -95,6 +97,7 @@ interface FleetManagerProps {
   initialCars: CarData[];
   categories: Category[];
   locations: Location[];
+  defaultChauffeurRate?: number;
 }
 
 interface FleetCarCardProps {
@@ -200,12 +203,20 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
       <div className="modern-car-body d-flex flex-column flex-grow-1 justify-content-between">
         <div>
           {/* Brand & Category Subtitle */}
-          <div className="d-flex align-items-center gap-1 text-[11px] font-bold text-uppercase text-muted mb-1">
+          <div className="d-flex align-items-center flex-wrap gap-1 text-[11px] font-bold text-uppercase text-muted mb-1">
             <span className="text-[#c59b27]">{car.brand}</span>
             <span>•</span>
             <span>{car.category?.name || "Luxury"}</span>
             <span>•</span>
             <span>{car.fleet_count || 1} Units</span>
+            <span>•</span>
+            <span className="text-[#1c274c]">
+              {car.rental_mode === "self_drive"
+                ? "Self-Drive Only"
+                : car.rental_mode === "chauffeur"
+                ? "Chauffeur Only"
+                : "Self-Drive / Chauffeur"}
+            </span>
           </div>
 
           {/* Car Title */}
@@ -310,6 +321,7 @@ export default function FleetManager({
   initialCars,
   categories,
   locations,
+  defaultChauffeurRate = 1500,
 }: FleetManagerProps) {
   const [cars, setCars] = useState<CarData[]>(initialCars);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -340,11 +352,13 @@ export default function FleetManager({
   const [formTransmission, setFormTransmission] = useState("Automatic");
   const [formSeats, setFormSeats] = useState("5");
   const [formFuelType, setFormFuelType] = useState("Petrol");
-  const [formEngineHp, setFormEngineHp] = useState("110");
+  const [formEngineHp, setFormEngineHp] = useState("1498");
   const [formImage, setFormImage] = useState("/assets/img/cars/1.jpg");
   const [formBadge, setFormBadge] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formIsAvailable, setFormIsAvailable] = useState(true);
+  const [formRentalMode, setFormRentalMode] = useState<"self_drive" | "chauffeur" | "both">("both");
+  const [formChauffeurRate, setFormChauffeurRate] = useState("");
 
   // KM Plans State
   const [plan300Price, setPlan300Price] = useState("2500");
@@ -364,12 +378,14 @@ export default function FleetManager({
     setFormTransmission("Automatic");
     setFormSeats("5");
     setFormFuelType("Petrol");
-    setFormEngineHp("110");
+    setFormEngineHp("1498");
     setFormImage("/assets/img/cars/1.jpg");
     setFormBadge("");
     setFormDescription("");
     setFormIsAvailable(true);
     setFormFleetCount("1");
+    setFormRentalMode("both");
+    setFormChauffeurRate("");
 
     setPlan300Price("2500");
     setPlan450Price("3000");
@@ -392,12 +408,18 @@ export default function FleetManager({
     setFormTransmission(car.transmission);
     setFormSeats(String(car.seats));
     setFormFuelType(car.fuel_type);
-    setFormEngineHp(String(car.engine_hp || 90));
+    setFormEngineHp(String(car.engine_hp || 1498));
     setFormImage(car.primary_image);
     setFormBadge(car.badge || "");
     setFormDescription(car.description || "");
     setFormIsAvailable(car.is_available);
     setFormFleetCount(String(car.fleet_count || 1));
+    setFormRentalMode(
+      car.rental_mode === "self_drive" || car.rental_mode === "chauffeur" ? car.rental_mode : "both"
+    );
+    setFormChauffeurRate(
+      car.chauffeur_rate_per_day != null ? String(car.chauffeur_rate_per_day) : ""
+    );
 
     // Populate plans from existing car
     const p300 = car.rental_plans?.find((p) => p.free_km === 300);
@@ -457,12 +479,19 @@ export default function FleetManager({
       transmission: formTransmission,
       seats: parseInt(formSeats, 10),
       fuel_type: formFuelType,
-      engine_hp: parseInt(formEngineHp, 10) || 90,
+      engine_hp: parseInt(formEngineHp, 10) || 1498,
       primary_image: formImage.trim(),
       badge: formBadge.trim() || null,
       description: formDescription.trim() || null,
       is_available: formIsAvailable,
       fleet_count: parseInt(formFleetCount, 10) || 1,
+      rental_mode: formRentalMode,
+      chauffeur_rate_per_day:
+        formRentalMode === "self_drive"
+          ? null
+          : formChauffeurRate.trim() !== ""
+          ? Math.max(0, parseFloat(formChauffeurRate) || 0)
+          : null,
       rental_plans: [
         {
           name: "300 km Package",
@@ -526,8 +555,11 @@ export default function FleetManager({
       // Refresh list
       const updatedRes = await fetch("/api/v1/admin/cars");
       const updatedData = await updatedRes.json();
-      if (updatedData.success && Array.isArray(updatedData.data)) {
-        setCars(updatedData.data);
+      const freshCars = Array.isArray(updatedData.data)
+        ? updatedData.data
+        : updatedData.data?.cars;
+      if (updatedData.success && Array.isArray(freshCars)) {
+        setCars(freshCars);
       }
 
       setIsModalOpen(false);
@@ -581,11 +613,13 @@ export default function FleetManager({
         transmission: cloningCar.transmission,
         seats: cloningCar.seats,
         fuel_type: cloningCar.fuel_type,
-        engine_hp: cloningCar.engine_hp || 90,
+        engine_hp: cloningCar.engine_hp || 1498,
         primary_image: cloningCar.primary_image,
         badge: cloningCar.badge || null,
         description: cloningCar.description || null,
         is_available: true,
+        rental_mode: cloningCar.rental_mode || "both",
+        chauffeur_rate_per_day: cloningCar.chauffeur_rate_per_day ?? null,
         rental_plans: cloningCar.rental_plans && cloningCar.rental_plans.length > 0 ? cloningCar.rental_plans : undefined,
       };
 
@@ -603,8 +637,11 @@ export default function FleetManager({
       // Refresh fleet
       const updatedRes = await fetch("/api/v1/admin/cars");
       const updatedData = await updatedRes.json();
-      if (updatedData.success && Array.isArray(updatedData.data)) {
-        setCars(updatedData.data);
+      const freshCars = Array.isArray(updatedData.data)
+        ? updatedData.data
+        : updatedData.data?.cars;
+      if (updatedData.success && Array.isArray(freshCars)) {
+        setCars(freshCars);
       }
 
       setIsCloneModalOpen(false);
@@ -663,12 +700,12 @@ export default function FleetManager({
 
       {/* ── KPI Metric Strip (Matching Dashboard Theme) ──────────────── */}
       <div className="dash-kpi-grid mb-5">
-        <div className="dash-kpi-card kpi-card-purple">
+        <div className="dash-kpi-card kpi-card-gold">
           <div className="dash-kpi-top">
-            <div className="dash-kpi-icon kpi-icon-purple">
+            <div className="dash-kpi-icon kpi-icon-gold">
               <CarIcon className="w-5 h-5" />
             </div>
-            <TrendArrowBadge value={`${cars.length} Models`} period="active" pastelTheme="lavender" />
+            <TrendArrowBadge value={`${cars.length} Models`} period="active" pastelTheme="peach" />
           </div>
           <div className="dash-kpi-label">Active Fleet Models</div>
           <div className="dash-kpi-value">{totalFleetUnits} Units</div>
@@ -1007,7 +1044,7 @@ export default function FleetManager({
                     </span>
                   </div>
                   <p className="text-[10.5px] text-slate-500 font-medium">
-                    Seating capacity, transmission gearbox, fuel dynamics, and horsepower.
+                    Seating capacity, transmission gearbox, fuel dynamics, and engine capacity.
                   </p>
                 </div>
               </div>
@@ -1047,10 +1084,10 @@ export default function FleetManager({
               </AdminSelect>
 
               <AdminInput
-                label="Engine Output"
+                label="Engine Capacity"
                 type="number"
                 icon={<Zap className="w-3.5 h-3.5 text-amber-500" />}
-                suffixAddon="HP"
+                suffixAddon="CC"
                 value={formEngineHp}
                 onChange={(e) => setFormEngineHp(e.target.value)}
               />
@@ -1219,7 +1256,7 @@ export default function FleetManager({
                       </span>
                       {formEngineHp ? (
                         <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold shadow-2xs">
-                          {formEngineHp} HP
+                          {formEngineHp} CC
                         </span>
                       ) : null}
                     </div>
@@ -1414,17 +1451,17 @@ export default function FleetManager({
               </div>
 
               {/* Plan 4: Monthly 5,000 km */}
-              <div className="p-3 rounded-2xl border border-indigo-200/90 bg-gradient-to-b from-indigo-50/40 via-white to-white hover:border-indigo-400 transition-all shadow-2xs hover:shadow-xs space-y-2">
+              <div className="p-3 rounded-2xl border border-[#e6cf8b] bg-gradient-to-b from-[#fdf8ea] via-white to-white hover:border-[#c59b27] transition-all shadow-2xs hover:shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#090e1a]">
                     Monthly Plan
                   </span>
-                  <span className="text-[9px] font-extrabold text-indigo-700 bg-indigo-100/80 border border-indigo-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[9px] font-extrabold text-[#78550d] bg-[#fdf5dd] border border-[#e6cf8b] px-2 py-0.5 rounded-full">
                     30 Days
                   </span>
                 </div>
-                <div className="flex items-center h-9 rounded-xl border border-slate-400 hover:border-slate-500 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-400/20 shadow-2xs overflow-hidden">
-                  <span className="h-full px-2.5 bg-indigo-50 border-r border-slate-300 text-xs font-black text-indigo-600 flex items-center justify-center shrink-0 select-none">
+                <div className="flex items-center h-9 rounded-xl border border-slate-400 hover:border-slate-500 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 shadow-2xs overflow-hidden">
+                  <span className="h-full px-2.5 bg-[#fdf5dd] border-r border-slate-300 text-xs font-black text-[#8d6910] flex items-center justify-center shrink-0 select-none">
                     ₹
                   </span>
                   <input
@@ -1435,10 +1472,84 @@ export default function FleetManager({
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-indigo-100/60">
+                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-[#ebd69b]/60">
                   <span className="font-medium text-slate-500">Distance Limit:</span>
-                  <span className="font-black text-indigo-900 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200/60 text-[10px]">5,000 km</span>
+                  <span className="font-black text-[#78550d] bg-[#fdf5dd] px-1.5 py-0.2 rounded border border-[#e6cf8b] text-[10px]">5,000 km</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Rental Mode & Chauffeur Pricing Control */}
+            <div className="mt-3 p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/90 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+              <div className="lg:col-span-7 space-y-1.5">
+                <span className="text-[10.5px] font-black uppercase tracking-wider text-[#1c274c] block">
+                  Rental Mode Policy *
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: "self_drive", label: "Self-Drive Only", hint: "No driver add-on" },
+                      { value: "chauffeur", label: "Chauffeur Only", hint: "Driver included" },
+                      { value: "both", label: "Both Options", hint: "Customer chooses" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = formRentalMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setFormRentalMode(opt.value)}
+                        className={`text-left px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#1c274c] text-[#f7d58b] border-[#1c274c] shadow-xs"
+                            : "bg-white text-slate-700 border-slate-300 hover:border-[#c59b27]"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-extrabold leading-tight">{opt.label}</span>
+                        <span
+                          className={`block text-[9.5px] mt-0.5 ${
+                            active ? "text-amber-100/80" : "text-slate-500"
+                          }`}
+                        >
+                          {opt.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10.5px] font-black uppercase tracking-wider text-[#1c274c]">
+                    Chauffeur Daily Rate Override
+                  </label>
+                  <span className="text-[9.5px] font-bold text-slate-500">
+                    Global: ₹{defaultChauffeurRate.toLocaleString("en-IN")}/day
+                  </span>
+                </div>
+                <div className="flex items-center h-9 rounded-xl border border-slate-300 bg-white focus-within:border-[#c59b27] overflow-hidden">
+                  <span className="h-full px-2.5 bg-slate-100 border-r border-slate-300 text-xs font-black text-[#c59b27] flex items-center justify-center shrink-0">
+                    ₹
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    disabled={formRentalMode === "self_drive"}
+                    value={formRentalMode === "self_drive" ? "" : formChauffeurRate}
+                    onChange={(e) => setFormChauffeurRate(e.target.value)}
+                    placeholder={
+                      formRentalMode === "self_drive"
+                        ? "Disabled (Self-Drive Only)"
+                        : `Default (₹${defaultChauffeurRate}/day)`
+                    }
+                    className="w-full h-full px-2.5 bg-transparent border-none outline-none text-xs font-bold text-[#1c274c] disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                </div>
+                <span className="block text-[9.5px] text-slate-500">
+                  Leave empty to inherit Global Settings rate (₹{defaultChauffeurRate.toLocaleString("en-IN")}/day).
+                </span>
               </div>
             </div>
           </div>

@@ -181,7 +181,7 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
 
   const computedTotalPaid = Number(
     data.financials.totalPaid ??
-      (data.payment?.status === "successful" ? data.financials.grandTotal : 0)
+      (["successful", "captured"].includes(data.payment?.status ?? "") ? data.financials.grandTotal : 0)
   );
   const isInvoiceFullyPaid =
     computedTotalPaid >= data.financials.grandTotal && data.financials.grandTotal > 0;
@@ -441,7 +441,7 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
 
   const paidAmount = Number(
     data.financials.totalPaid ??
-      (data.payment?.status === "successful" ? data.financials.grandTotal : 0)
+      (["successful", "captured"].includes(data.payment?.status ?? "") ? data.financials.grandTotal : 0)
   );
   const dueAmount = Number(
     data.financials.balanceDue ??
@@ -641,7 +641,8 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
       rental_plan: true,
       price_snapshot: true,
       payments: {
-        where: { status: "successful" },
+        // WS8.3: captured payments are settled too (P1-SUP-011 blind spot).
+        where: { status: { in: ["successful", "captured"] } },
         orderBy: { created_at: "desc" },
         take: 1,
       },

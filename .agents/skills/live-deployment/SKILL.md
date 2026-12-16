@@ -1,54 +1,40 @@
 ---
 name: live-deployment
-description: Master execution playbook and step-by-step instructions for deploying PrimeRides live on Hostinger Hosting (VPS / Cloud + Hostinger MySQL) and Apple Developer Account (iOS TestFlight & App Store via EAS), plus Android Google Play Store and live Razorpay.
+description: Controlled execution reference for deploying PrimeRides to Hostinger KVM VPS (AlmaLinux 10.2 at /opt/primerides/app, PM2 primerides-web, MySQL) and Apple/Google Mobile Stores (EAS), strictly requiring separate explicit owner authorization before any production action.
 ---
 
-# PrimeRides Live Deployment Skill (Hostinger & Apple Developer Account)
+# PrimeRides Live Deployment Skill *(Authorization-Gated)*
 
-This skill provides step-by-step instructions and technical references for deploying PrimeRides to production using Hostinger and an active Apple Developer Account.
+> **Safety Gate:** Zero production SSH, PM2 restarts, database writes, schema migrations, Git pushes, EAS submits, or live Razorpay operations may execute without separate explicit owner authorization and clearance of `docs/ai/REMEDIATION_PLAN.md` Release Gates (`G-01..G-16` & `PR-REL-001`).
 
-## Master Reference Playbook
-Read the full detailed guide at:
-[`.agents/LIVE_DEPLOYMENT_PLAYBOOK.md`](file:///Users/apple/Downloads/Primerides/redesigned-primerides/.agents/LIVE_DEPLOYMENT_PLAYBOOK.md)
+## Master References
+- Topology & hard boundaries: `.agents/rules/team-operating-rules.md`
+- Release gates & backup/restore checklist: `.agents/skills/release-gate/SKILL.md` and `docs/ai/REMEDIATION_PLAN.md`
 
-## Hostinger Quick Commands (Web & MySQL)
-1. **Database:** Create MySQL in Hostinger hPanel > MySQL Databases (`u123456789_primerides`).
-2. **Schema Push:** `npx prisma db push`
-3. **Data Migration:** `npx tsx scripts/migrate-json-to-db.ts`
-4. **Build & Start with PM2:**
+## Production Web Topology (`201.18.199.9` — AlmaLinux 10.2)
+1. **Application Path & Runtime:** `/opt/primerides/app` running PM2 process `primerides-web` on `127.0.0.1:3000` behind Nginx.
+2. **Domain:** `https://new.primerides.in/` *(separate from legacy `primerides.in` / `www.primerides.in` PHP/Angular sites — never confuse them)*.
+3. **Database Migrations:** Always audit read-only (`scripts/prod-payment-db-readonly-audit.sql` / `PR-DB-001`), verify fresh backup + isolated restore (`PR-OPS-001`), and apply **versioned Prisma migrations (`npx prisma migrate deploy`)** — never run ad-hoc `prisma db push` against production.
+4. **Build & Reload (Only When Explicitly Authorized):**
    ```bash
+   cd /opt/primerides/app
    npm run build
-   pm2 start npm --name "primerides-web" -- start -- -p 3000
-   pm2 save
+   pm2 reload primerides-web
    ```
-5. **Nginx Reverse Proxy:** Point `primerides.in` to `http://127.0.0.1:3000` + Let's Encrypt SSL via Certbot.
 
-## Apple Developer Account Quick Commands (iOS)
-Navigate to `apps/mobile`:
+## Mobile Store Builds (`apps/mobile` via Expo EAS)
 ```bash
 cd apps/mobile
-npm install -g eas-cli
-eas login
-
-# Build Production iOS IPA (EAS handles Apple Developer certificates automatically):
 eas build --platform ios --profile production
-
-# Submit directly to Apple TestFlight / App Store:
 eas submit --platform ios
-```
-
-## Android Commands (Google Play / APK)
-```bash
-cd apps/mobile
-# Testing APK for instant phone installation:
-eas build --platform android --profile preview
-# Production Google Play Store AAB:
 eas build --platform android --profile production
 ```
 
-## Pre-Flight Check
-Always run before deploying:
-```bash
-npm run check:all
-npm run build
-```
+## Pre-Flight Verification (`PR-REL-001`)
+Require passing evidence before any release window:
+- `npm test` (incl. `[MYSQL-CONC]` concurrency suite)
+- `npm run check:all`
+- `npm run lint` (`0` errors)
+- `npm run test:layout` (`28/28`) & browser E2E
+- `npm run build`
+- `PR-SEC-001` `BLOCK RELEASE` cleared & independent review `GO`

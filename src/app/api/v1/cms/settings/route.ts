@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
-import { getSiteSettings, getFooterConfig } from "@/server/settings";
+import { getSiteSettingsAsync, getFooterConfigAsync } from "@/server/settings";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 /**
  * GET /api/v1/cms/settings
@@ -8,8 +11,10 @@ import { apiError, apiSuccess } from "@/server/utils/api-response";
  */
 export async function GET(req: NextRequest) {
   try {
-    const siteSettings = getSiteSettings();
-    const footerConfig = getFooterConfig();
+    const [siteSettings, footerConfig] = await Promise.all([
+      getSiteSettingsAsync(),
+      getFooterConfigAsync(),
+    ]);
 
     return apiSuccess(
       {

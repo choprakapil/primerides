@@ -1,9 +1,16 @@
 import { prisma } from "../db/client";
 import { notifyBookingConfirmed, notifyBookingCancelled } from "@/server/notifications";
 import { createRazorpayRefund } from "@/server/payments/razorpay";
+import {
+  allocateRefundAcrossCapturedPayments,
+  computeBookingPaymentSummary,
+  roundCurrency,
+} from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { calculateGst, SAC_CODE } from "@/server/invoicing/gst";
 import { generateSequentialBookingCode } from "@/server/invoicing/sequence";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
 import { formatIstDateTime } from "@/lib/dates";
 
 export interface CreateBookingInput {
@@ -132,7 +139,27 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
     };
   }
 
+  // 3b. Enforce Vehicle Rental Mode Policy ('self_drive' | 'chauffeur' | 'both')
+  const carRentalMode = normalizeRentalMode((car as any).rental_mode);
+  if (carRentalMode === "self_drive" && withChauffeur) {
+    return {
+      success: false,
+      error: "This vehicle is configured for Self-Drive rentals only.",
+      statusCode: 400,
+    };
+  }
+  if (carRentalMode === "chauffeur" && !withChauffeur) {
+    return {
+      success: false,
+      error: "This vehicle is configured for Chauffeur-Driven rentals only.",
+      statusCode: 400,
+    };
+  }
+  const effectiveWithChauffeur =
+    carRentalMode === "chauffeur" ? true : carRentalMode === "self_drive" ? false : Boolean(withChauffeur);
+
   // 4. Server-Side Price, Discount & GST Calculation
+  const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
   const planPrice = Number(selectedPlan.price);
   const securityDeposit = Number(selectedPlan.security_deposit || car.security_deposit || 5000);
   const freeKm = selectedPlan.free_km;
@@ -141,8 +168,11 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
   const diffMs = end.getTime() - start.getTime();
   const totalHours = Math.ceil(diffMs / (1000 * 60 * 60));
   const calculatedDays = Math.max(1, Math.ceil(totalHours / 24));
-  const chauffeurRatePerDay = 1500;
-  const chauffeurFee = withChauffeur ? calculatedDays * chauffeurRatePerDay : 0;
+  const chauffeurRatePerDay = resolveEffectiveChauffeurRate(
+    (car as any).chauffeur_rate_per_day != null ? Number((car as any).chauffeur_rate_per_day) : null,
+    siteSettings.defaultChauffeurRatePerDay
+  );
+  const chauffeurFee = effectiveWithChauffeur ? calculatedDays * chauffeurRatePerDay : 0;
   const grossAmount = planPrice + chauffeurFee;
 
   let appliedCoupon: any = null;
@@ -166,7 +196,6 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
   }
 
   // Issue #15: Dynamically fetch configurable GSTIN, tax rate, SAC code and corporate name from Site Settings
-  const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
   const configuredGstRate = typeof siteSettings.gstRatePercentage === "number" ? siteSettings.gstRatePercentage : 18;
   const configuredGstin = siteSettings.gstNumber || "07AABCP1234F1Z5";
   const configuredSacCode = siteSettings.sacCode || SAC_CODE;
@@ -331,7 +360,7 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
           end_date: end,
           pickup_location: pickupLocation || car.location?.name || "Hub Pickup",
           drop_location: dropLocation || car.location?.name || "Hub Drop",
-          with_chauffeur: !!withChauffeur,
+          with_chauffeur: effectiveWithChauffeur,
           base_amount: planPrice,
           chauffeur_fee: chauffeurFee,
           security_deposit: securityDeposit,
@@ -356,6 +385,7 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
           plan_price: planPrice,
           free_km: freeKm,
           extra_km_rate: extraKmRate,
+          chauffeur_rate_per_day: chauffeurRatePerDay,
           security_deposit: securityDeposit,
           tax_amount: gstBreakdown.totalGst,
           discount_amount: discountAmount,
@@ -372,6 +402,10 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
             locationCity: car.location?.city,
             planName: selectedPlan.name,
             planType: selectedPlan.plan_type,
+            rentalMode: carRentalMode,
+            withChauffeur: effectiveWithChauffeur,
+            chauffeurRatePerDay,
+            chauffeurFee,
             grossAmount,
             discountAmount,
             couponCode: appliedCoupon?.code || null,
@@ -424,6 +458,7 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
 
     // Asynchronous notification dispatch (errors caught so user flow is uninterrupted)
     notifyBookingConfirmed({
+      customerId: result.customer_id ?? customerId ?? undefined,
       customerName: result.full_name || "Valued Customer",
       customerEmail: result.email || null,
       customerPhone: result.phone || "",
@@ -433,6 +468,8 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
       endDate: result.end_date,
       totalAmount: Number(result.total_amount || 0),
       pickupLocation: result.pickup_location,
+      bookingStatus: result.status,
+      paymentStatus: result.status === "confirmed" ? "captured" : "pending",
     }).catch((e) => console.error("[Notification:BookingConfirmed] Failed to dispatch:", e));
 
     return {
@@ -480,6 +517,9 @@ export async function getCustomerBookings(customerId: number, limit = 50, skip =
       car: true,
       location: true,
       rental_plan: true,
+      driver: {
+        select: { id: true, name: true, phone: true, rating: true },
+      },
       price_snapshot: true,
       status_history: { orderBy: { created_at: "desc" } },
       payments: true,
@@ -488,6 +528,56 @@ export async function getCustomerBookings(customerId: number, limit = 50, skip =
     take: limit,
     skip,
   });
+}
+
+export async function getCustomerPaymentsPaginated(
+  customerId: number,
+  page = 1,
+  limit = 20
+) {
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit) || 20));
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const skip = (safePage - 1) * safeLimit;
+  const where = {
+    booking: {
+      customer_id: customerId,
+      deleted_at: null,
+    },
+  };
+
+  const [payments, totalCount] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      include: {
+        booking: {
+          include: {
+            car: true,
+            location: true,
+            rental_plan: true,
+          },
+        },
+      },
+      orderBy: { created_at: "desc" },
+      take: safeLimit,
+      skip,
+    }),
+    typeof prisma.payment.count === "function"
+      ? prisma.payment.count({ where })
+      : Promise.resolve(0),
+  ]);
+
+  const effectiveTotal = Math.max(totalCount, skip + payments.length);
+  const totalPages = Math.max(1, Math.ceil(effectiveTotal / safeLimit));
+
+  return {
+    payments,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      totalCount: effectiveTotal,
+      totalPages,
+    },
+  };
 }
 
 export async function getCustomerPayments(customerId: number, limit = 50, skip = 0) {
@@ -569,19 +659,220 @@ export async function getCustomerUnpaidBookings(customerId: number, limit = 20, 
     skip,
   });
 
-  return bookings.map((b) => {
-    const totalPaid = (b.payments || [])
-      .filter((p) => p.status === "captured" || p.status === "successful")
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const requiredTotal = Number(b.total_amount || 0);
-    const isPaid = totalPaid >= requiredTotal && requiredTotal > 0;
+  const mapped = bookings.map((b) => {
+    const paymentSummary = computeBookingPaymentSummary(b.payments || [], b.total_amount);
 
     return {
       ...b,
-      totalPaid,
-      isPaid,
+      totalPaid: paymentSummary.netPaid,
+      isPaid: paymentSummary.isFullyPaid,
+      outstandingBalance: paymentSummary.outstandingBalance,
+      paymentSummary,
     };
   });
+
+  return mapped;
+}
+
+/**
+ * Computes true lifetime outstanding balance across ALL non-deleted pending/confirmed bookings
+ * for a customer without any pagination/take limit truncation.
+ */
+export async function getCustomerOutstandingSummary(customerId: number) {
+  const bookings = await prisma.booking.findMany({
+    where: {
+      customer_id: customerId,
+      deleted_at: null,
+      status: { in: ["pending", "confirmed"] },
+    },
+    select: {
+      id: true,
+      total_amount: true,
+      payments: {
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          payment_method: true,
+          gateway: true,
+          metadata: true,
+          transaction_ref: true,
+          created_at: true,
+        },
+      },
+    },
+  });
+
+  let totalOutstandingBalance = 0;
+  let unpaidCount = 0;
+
+  for (const b of bookings) {
+    const summary = computeBookingPaymentSummary(b.payments || [], b.total_amount);
+    if (!summary.isFullyPaid && summary.outstandingBalance > 0.01) {
+      totalOutstandingBalance = roundCurrency(
+        totalOutstandingBalance + summary.outstandingBalance
+      );
+      unpaidCount += 1;
+    }
+  }
+
+  return {
+    totalOutstandingBalance,
+    unpaidCount,
+  };
+}
+
+/**
+ * Fetches paginated unpaid (pending/confirmed with positive outstanding balance) bookings
+ * AND exact lifetime outstanding totals without N+1 queries or hardcoded 200-row truncation.
+ */
+export async function getCustomerUnpaidBookingsPaginated(
+  customerId: number,
+  page = 1,
+  limit = 10
+) {
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit) || 10));
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const skip = (safePage - 1) * safeLimit;
+
+  // Query 1: Lightweight scan of all open candidate bookings to compute accurate lifetime totals & ordered unpaid IDs
+  const candidateBookings = await prisma.booking.findMany({
+    where: {
+      customer_id: customerId,
+      deleted_at: null,
+      status: { in: ["pending", "confirmed"] },
+    },
+    select: {
+      id: true,
+      total_amount: true,
+      created_at: true,
+      payments: {
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          payment_method: true,
+          gateway: true,
+          metadata: true,
+          transaction_ref: true,
+          created_at: true,
+        },
+      },
+    },
+    orderBy: { created_at: "desc" },
+  });
+
+  let totalOutstandingBalance = 0;
+  const unpaidSummariesById = new Map<
+    number,
+    {
+      totalPaid: number;
+      isPaid: boolean;
+      outstandingBalance: number;
+      paymentSummary: ReturnType<typeof computeBookingPaymentSummary>;
+      hasPendingUtrVerification: boolean;
+      pendingUtrRef: string | null;
+    }
+  >();
+  const unpaidIds: number[] = [];
+
+  for (const b of candidateBookings) {
+    const paymentSummary = computeBookingPaymentSummary(b.payments || [], b.total_amount);
+    if (!paymentSummary.isFullyPaid && paymentSummary.outstandingBalance > 0.01) {
+      totalOutstandingBalance = roundCurrency(
+        totalOutstandingBalance + paymentSummary.outstandingBalance
+      );
+      unpaidIds.push(b.id);
+      const pendingUtr = (b.payments || []).find(
+        (p) => p.status === "pending_verification" && p.payment_method !== "refund"
+      );
+      unpaidSummariesById.set(b.id, {
+        totalPaid: paymentSummary.netPaid,
+        isPaid: paymentSummary.isFullyPaid,
+        outstandingBalance: paymentSummary.outstandingBalance,
+        paymentSummary,
+        hasPendingUtrVerification: Boolean(pendingUtr),
+        pendingUtrRef: pendingUtr?.transaction_ref || null,
+      });
+    }
+  }
+
+  const totalCount = unpaidIds.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / safeLimit));
+  const pageIds = unpaidIds.slice(skip, skip + safeLimit);
+
+  if (pageIds.length === 0) {
+    return {
+      unpaidBookings: [],
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        totalCount,
+        totalPages,
+      },
+      totalOutstandingBalance,
+      unpaidCount: totalCount,
+    };
+  }
+
+  // Query 2: Single batched fetch of full booking details only for the current page IDs (zero N+1)
+  const pageRows = await prisma.booking.findMany({
+    where: {
+      id: { in: pageIds },
+    },
+    include: {
+      car: {
+        include: {
+          category: true,
+          location: true,
+        },
+      },
+      location: true,
+      rental_plan: true,
+      price_snapshot: true,
+      payments: true,
+    },
+    orderBy: { created_at: "desc" },
+  });
+
+  const orderIndex = new Map<number, number>(pageIds.map((id, idx) => [id, idx]));
+  pageRows.sort((a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0));
+
+  const unpaidBookings = pageRows.map((b) => {
+    const computed =
+      unpaidSummariesById.get(b.id) ||
+      (() => {
+        const paymentSummary = computeBookingPaymentSummary(b.payments || [], b.total_amount);
+        const pendingUtr = (b.payments || []).find(
+          (p) => p.status === "pending_verification" && p.payment_method !== "refund"
+        );
+        return {
+          totalPaid: paymentSummary.netPaid,
+          isPaid: paymentSummary.isFullyPaid,
+          outstandingBalance: paymentSummary.outstandingBalance,
+          paymentSummary,
+          hasPendingUtrVerification: Boolean(pendingUtr),
+          pendingUtrRef: pendingUtr?.transaction_ref || null,
+        };
+      })();
+
+    return {
+      ...b,
+      ...computed,
+    };
+  });
+
+  return {
+    unpaidBookings,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      totalCount,
+      totalPages,
+    },
+    totalOutstandingBalance,
+    unpaidCount: totalCount,
+  };
 }
 
 export interface ValidateCouponContext {
@@ -641,186 +932,407 @@ export async function cancelBookingForCustomer(
   customerId: number,
   reason?: string
 ): Promise<CancelBookingResult> {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    select: {
-      id: true,
-      customer_id: true,
-      status: true,
-      booking_code: true,
-      full_name: true,
-      email: true,
-      phone: true,
-      car_name: true,
-      start_date: true,
-      total_amount: true,
-      security_deposit: true,
-      deleted_at: true,
-      payments: {
-        where: { status: { in: ["captured", "successful"] } },
-        orderBy: { created_at: "desc" },
-      },
-    },
-  });
+  const cleanReason = reason?.trim() || "Customer self-cancelled via account portal.";
 
-  if (!booking || booking.deleted_at) {
-    return { success: false, error: "Booking not found.", statusCode: 404 };
-  }
+  // Phase 1: Lock booking row, evaluate tiered refund policy, allocate across captured payments,
+  // and commit durable "pending" refund lock(s) BEFORE calling external gateway.
+  const reservation = await prisma.$transaction(async (tx) => {
+    // Fail-closed (WS1): booking row lock is mandatory.
+    await lockBookingForUpdate(tx, bookingId);
 
-  if (booking.customer_id !== customerId) {
-    return { success: false, error: "You are not authorised to cancel this booking.", statusCode: 403 };
-  }
-
-  const cancellableStatuses = ["pending", "confirmed"];
-  if (!cancellableStatuses.includes(booking.status)) {
-    return {
-      success: false,
-      error:
-        booking.status === "active"
-          ? "Your trip is already underway and cannot be self-cancelled. Please contact support."
-          : booking.status === "cancelled"
-          ? "This reservation has already been cancelled."
-          : "This reservation cannot be cancelled at its current stage. Please contact support.",
-      statusCode: 422,
-    };
-  }
-
-  // 1. Calculate Refund Policy Tiers
-  const now = new Date();
-  const pickupTime = new Date(booking.start_date);
-  const hoursUntilPickup = (pickupTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-
-  const capturedPayments = (booking.payments || []).filter(
-    (p) => p.payment_method !== "refund"
-  );
-  const existingRefunds = await prisma.payment.findMany({
-    where: {
-      booking_id: bookingId,
-      payment_method: "refund",
-      status: { in: ["refunded", "pending"] },
-    },
-  });
-  const totalCaptured = capturedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-  const totalRefunded = existingRefunds.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-  const totalPaid = Math.max(0, totalCaptured - totalRefunded);
-
-  let refundAmount = 0;
-  let penaltyAmount = 0;
-  let refundPolicyTier = "no_payment_captured";
-
-  if (totalPaid > 0) {
-    const deposit = Number(booking.security_deposit || 0);
-    const rentalPaid = Math.max(0, totalPaid - deposit);
-
-    if (hoursUntilPickup >= 24) {
-      refundAmount = totalPaid;
-      penaltyAmount = 0;
-      refundPolicyTier = "100% full refund (>24h)";
-    } else if (hoursUntilPickup >= 12) {
-      const rentalRefund = Math.round(rentalPaid * 0.5 * 100) / 100;
-      refundAmount = rentalRefund + deposit;
-      penaltyAmount = Math.max(0, totalPaid - refundAmount);
-      refundPolicyTier = "50% cancellation fee (12-24h)";
-    } else {
-      refundAmount = deposit;
-      penaltyAmount = rentalPaid;
-      refundPolicyTier = "100% cancellation fee on rental (<12h), deposit refunded";
-    }
-  }
-
-  // 2. Real Gateway Execution (Razorpay Refund API)
-  let refundGatewayRef: string | undefined;
-  if (totalPaid > 0 && refundAmount > 0 && capturedPayments.length > 0) {
-    const primaryPayment = capturedPayments[0];
-    try {
-      const gatewayRefund = await createRazorpayRefund({
-        paymentId: primaryPayment.transaction_ref,
-        amountInRupees: refundAmount,
-        notes: {
-          bookingCode: booking.booking_code,
-          bookingId: String(booking.id),
-          reason: reason || "Customer self-cancellation",
-          tier: refundPolicyTier,
+    const booking = await tx.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        id: true,
+        customer_id: true,
+        status: true,
+        booking_code: true,
+        full_name: true,
+        email: true,
+        phone: true,
+        car_name: true,
+        start_date: true,
+        total_amount: true,
+        security_deposit: true,
+        deleted_at: true,
+        payments: {
+          orderBy: { created_at: "asc" },
         },
-      });
-      refundGatewayRef = gatewayRefund.id;
-    } catch (gatewayErr: any) {
-      console.error("[Refund:GatewayError] Razorpay refund failed:", gatewayErr);
+      },
+    });
+
+    if (!booking || booking.deleted_at) {
+      return { error: "Booking not found.", statusCode: 404 as const };
+    }
+
+    if (booking.customer_id !== customerId) {
       return {
-        success: false,
-        error: `Payment refund failed at payment gateway: ${gatewayErr.message || "Unknown error"}. Please contact support.`,
-        statusCode: 502,
+        error: "You are not authorised to cancel this booking.",
+        statusCode: 403 as const,
       };
     }
-  }
 
-  // 3. Atomic Database Ledger & Status Update
-  await prisma.$transaction(async (tx) => {
-    // A. Update booking status
-    await tx.booking.update({
-      where: { id: bookingId },
-      data: { status: "cancelled" },
+    const cancellableStatuses = ["pending", "confirmed"];
+    if (!cancellableStatuses.includes(booking.status)) {
+      return {
+        error:
+          booking.status === "active"
+            ? "Your trip is already underway and cannot be self-cancelled. Please contact support."
+            : booking.status === "cancelled"
+              ? "This reservation has already been cancelled."
+              : "This reservation cannot be cancelled at its current stage. Please contact support.",
+        statusCode: 422 as const,
+      };
+    }
+
+    const allPayments = booking.payments || [];
+    const inFlightCancelRefund = allPayments.some((p) => {
+      if (p.payment_method !== "refund" || p.status !== "pending") return false;
+      const meta = (p.metadata && typeof p.metadata === "object" ? p.metadata : {}) as Record<string, unknown>;
+      return meta.initiated_by === "customer_cancellation";
     });
+    if (inFlightCancelRefund) {
+      return {
+        error: "Cancellation and refund are already being processed for this reservation.",
+        statusCode: 409 as const,
+      };
+    }
 
-    // B. Upsert Cancellation record
-    await tx.cancellation.upsert({
-      where: { booking_id: bookingId },
-      create: {
-        booking_id: bookingId,
-        reason: reason?.trim() || "Customer self-cancelled via account portal.",
-        cancelled_by: "customer",
-        refund_amount: refundAmount,
-        penalty_amount: penaltyAmount,
-        processed_at: new Date(),
-      },
-      update: {
-        reason: reason?.trim() || "Customer self-cancelled via account portal.",
-        cancelled_by: "customer",
-        refund_amount: refundAmount,
-        penalty_amount: penaltyAmount,
-        processed_at: new Date(),
-      },
-    });
+    const now = new Date();
+    const pickupTime = new Date(booking.start_date);
+    const hoursUntilPickup = (pickupTime.getTime() - now.getTime()) / (1000 * 60 * 60);
 
-    // C. Insert Refund Payment ledger record
-    if (refundAmount > 0) {
-      await tx.payment.create({
+    const summary = computeBookingPaymentSummary(allPayments, booking.total_amount);
+    const totalPaid = summary.netPaid;
+
+    let refundAmount = 0;
+    let penaltyAmount = 0;
+    let refundPolicyTier = "no_payment_captured";
+
+    if (totalPaid > 0) {
+      const deposit = Number(booking.security_deposit || 0);
+      const rentalPaid = Math.max(0, roundCurrency(totalPaid - deposit));
+
+      if (hoursUntilPickup >= 24) {
+        refundAmount = totalPaid;
+        penaltyAmount = 0;
+        refundPolicyTier = "100% full refund (>24h)";
+      } else if (hoursUntilPickup >= 12) {
+        const rentalRefund = roundCurrency(rentalPaid * 0.5);
+        refundAmount = roundCurrency(rentalRefund + deposit);
+        penaltyAmount = Math.max(0, roundCurrency(totalPaid - refundAmount));
+        refundPolicyTier = "50% cancellation fee (12-24h)";
+      } else {
+        refundAmount = Math.min(totalPaid, deposit);
+        penaltyAmount = Math.max(0, roundCurrency(totalPaid - refundAmount));
+        refundPolicyTier = "100% cancellation fee on rental (<12h), deposit refunded";
+      }
+
+      // Never refund more than current unencumbered refundable balance
+      refundAmount = Math.min(refundAmount, summary.remainingRefundableBalance);
+    }
+
+    // Zero-refund path: complete cancellation atomically inside Phase 1
+    if (refundAmount <= 0) {
+      await tx.booking.update({
+        where: { id: bookingId },
+        data: { status: "cancelled" },
+      });
+
+      await tx.cancellation.upsert({
+        where: { booking_id: bookingId },
+        create: {
+          booking_id: bookingId,
+          reason: cleanReason,
+          cancelled_by: "customer",
+          refund_amount: 0,
+          penalty_amount: penaltyAmount,
+          processed_at: new Date(),
+        },
+        update: {
+          reason: cleanReason,
+          cancelled_by: "customer",
+          refund_amount: 0,
+          penalty_amount: penaltyAmount,
+          processed_at: new Date(),
+        },
+      });
+
+      await tx.bookingStatusHistory.create({
         data: {
           booking_id: bookingId,
-          amount: refundAmount,
-          currency: "INR",
-          status: "refunded",
-          gateway: capturedPayments[0]?.gateway || "razorpay",
-          transaction_ref: refundGatewayRef || `rfnd_${Date.now()}`,
+          from_status: booking.status,
+          to_status: "cancelled",
+          changed_by_role: "customer",
+          changed_by_user_id: customerId,
+          reason: `Cancelled (${refundPolicyTier}). No refundable payment recorded.`,
+        },
+      });
+
+      return {
+        error: null as null,
+        completedWithoutGateway: true as const,
+        booking,
+        refundAmount: 0,
+        penaltyAmount,
+        refundPolicyTier,
+        hoursUntilPickup,
+        reservedChunks: [] as Array<{
+          lockPaymentId: number;
+          internalRefundRef: string;
+          attemptRef: string;
+          capturedPaymentId: number;
+          originalPaymentRef: string;
+          amount: number;
+        }>,
+      };
+    }
+
+    // Allocate across captured payments & create durable "pending" refund lock rows
+    const allocationResult = allocateRefundAcrossCapturedPayments(allPayments, refundAmount);
+    if (!allocationResult.ok) {
+      return { error: allocationResult.error, statusCode: 400 as const };
+    }
+
+    const reservedChunks: Array<{
+      lockPaymentId: number;
+      internalRefundRef: string;
+      attemptRef: string;
+      capturedPaymentId: number;
+      originalPaymentRef: string;
+      amount: number;
+    }> = [];
+
+    const ts = Date.now();
+    for (let i = 0; i < allocationResult.allocations.length; i++) {
+      const chunk = allocationResult.allocations[i];
+      const internalRefundRef = `rfnd_cust_${bookingId}_${i}_${ts}_${Math.random().toString(36).slice(2, 7)}`;
+      const attemptRef = internalRefundRef;
+
+      const lockRow = await tx.payment.create({
+        data: {
+          booking_id: bookingId,
+          amount: chunk.amount,
+          currency: chunk.currency || "INR",
+          status: "pending",
+          gateway: chunk.gateway || "razorpay",
+          transaction_ref: internalRefundRef,
           payment_method: "refund",
           metadata: {
+            internalRefundRef,
+            refundAttemptRef: attemptRef,
+            refundAttemptRefs: [attemptRef],
+            refundRetryCount: 0,
+            initiated_by: "customer_cancellation",
+            customer_id: customerId,
             refundPolicyTier,
-            originalPaymentRef: capturedPayments[0]?.transaction_ref,
+            original_payment_id: chunk.capturedPaymentId,
+            original_payment_ref: chunk.originalPaymentRef,
+            originalPaymentRef: chunk.originalPaymentRef,
             hoursUntilPickup: Math.round(hoursUntilPickup * 10) / 10,
             penaltyAmount,
-            refundedAt: new Date().toISOString(),
+            lock_created_at: new Date().toISOString(),
           },
         },
       });
+
+      reservedChunks.push({
+        lockPaymentId: lockRow.id,
+        internalRefundRef,
+        attemptRef,
+        capturedPaymentId: chunk.capturedPaymentId,
+        originalPaymentRef: chunk.originalPaymentRef,
+        amount: chunk.amount,
+      });
     }
 
-    // D. Log Status History
-    await tx.bookingStatusHistory.create({
-      data: {
-        booking_id: bookingId,
-        from_status: booking.status,
-        to_status: "cancelled",
-        changed_by_role: "customer",
-        changed_by_user_id: customerId,
-        reason: refundAmount > 0
-          ? `Cancelled (${refundPolicyTier}). Refund of ₹${refundAmount.toLocaleString("en-IN")} processed via ${refundGatewayRef || "gateway"}. Cancellation penalty: ₹${penaltyAmount}.`
-          : `Cancelled (${refundPolicyTier}). No refundable payment recorded.`,
-      },
-    });
+    return {
+      error: null as null,
+      completedWithoutGateway: false as const,
+      booking,
+      refundAmount,
+      penaltyAmount,
+      refundPolicyTier,
+      hoursUntilPickup,
+      reservedChunks,
+    };
   });
 
-  // 4. Dispatch notification
+  if (reservation.error !== null) {
+    return {
+      success: false,
+      error: reservation.error,
+      statusCode: reservation.statusCode,
+    };
+  }
+
+  const {
+    booking,
+    refundAmount,
+    penaltyAmount,
+    refundPolicyTier,
+    reservedChunks,
+    completedWithoutGateway,
+  } = reservation;
+
+  let refundGatewayRef: string | undefined;
+
+  if (!completedWithoutGateway && reservedChunks.length > 0) {
+    // Phase 2: Execute external Razorpay refund calls OUTSIDE the database transaction
+    const outcomes: Array<{
+      chunk: (typeof reservedChunks)[number];
+      ok: boolean;
+      gatewayRefund?: Awaited<ReturnType<typeof createRazorpayRefund>>;
+      errorMessage?: string;
+    }> = [];
+
+    for (const chunk of reservedChunks) {
+      try {
+        const gatewayRefund = await createRazorpayRefund({
+          paymentId: chunk.originalPaymentRef,
+          amountInRupees: chunk.amount,
+          notes: {
+            bookingCode: booking.booking_code,
+            bookingId: String(booking.id),
+            internalRefundRef: chunk.internalRefundRef,
+            refundAttemptRef: chunk.attemptRef,
+            originalPaymentRef: chunk.originalPaymentRef,
+            reason: cleanReason,
+            tier: refundPolicyTier,
+          },
+        });
+        outcomes.push({ chunk, ok: true, gatewayRefund });
+      } catch (gatewayErr: any) {
+        console.error("[Refund:GatewayError] Razorpay refund failed:", gatewayErr);
+        outcomes.push({
+          chunk,
+          ok: false,
+          errorMessage: gatewayErr?.message || "Unknown error from payment gateway",
+        });
+      }
+    }
+
+    const anyFailed = outcomes.some((o) => !o.ok);
+
+    // Phase 3: Reconcile gateway results against lock rows (and cancel booking only if no chunk failed)
+    await prisma.$transaction(async (tx) => {
+      let processedSum = 0;
+      let pendingSum = 0;
+
+      for (const outcome of outcomes) {
+        const currentLock = await tx.payment.findUnique({
+          where: { id: outcome.chunk.lockPaymentId },
+        });
+
+        if (currentLock?.status === "refunded") {
+          processedSum = roundCurrency(processedSum + outcome.chunk.amount);
+          continue;
+        }
+
+        if (!outcome.ok || !outcome.gatewayRefund) {
+          await tx.payment.update({
+            where: { id: outcome.chunk.lockPaymentId },
+            data: {
+              status: "failed",
+              metadata: {
+                ...(currentLock?.metadata && typeof currentLock.metadata === "object"
+                  ? (currentLock.metadata as object)
+                  : {}),
+                failed_error: outcome.errorMessage,
+                failed_at: new Date().toISOString(),
+              },
+            },
+          });
+          continue;
+        }
+
+        const gw = outcome.gatewayRefund;
+        if (gw.mappedStatus === "refunded") {
+          processedSum = roundCurrency(processedSum + outcome.chunk.amount);
+        } else if (gw.mappedStatus === "pending") {
+          pendingSum = roundCurrency(pendingSum + outcome.chunk.amount);
+        }
+
+        await tx.payment.update({
+          where: { id: outcome.chunk.lockPaymentId },
+          data: {
+            status: gw.mappedStatus,
+            transaction_ref: gw.id,
+            metadata: {
+              ...(currentLock?.metadata && typeof currentLock.metadata === "object"
+                ? (currentLock.metadata as object)
+                : {}),
+              gatewayRefundId: gw.id,
+              gateway_refund_status: gw.status,
+              needs_investigation: gw.needsInvestigation,
+              ...(gw.mappedStatus === "refunded"
+                ? { refunded_at: new Date().toISOString() }
+                : { initiated_at: new Date().toISOString() }),
+            },
+          },
+        });
+      }
+
+      if (!anyFailed) {
+        await tx.booking.update({
+          where: { id: bookingId },
+          data: { status: "cancelled" },
+        });
+
+        await tx.cancellation.upsert({
+          where: { booking_id: bookingId },
+          create: {
+            booking_id: bookingId,
+            reason: cleanReason,
+            cancelled_by: "customer",
+            refund_amount: processedSum,
+            penalty_amount: penaltyAmount,
+            processed_at: pendingSum === 0 ? new Date() : null,
+          },
+          update: {
+            reason: cleanReason,
+            cancelled_by: "customer",
+            refund_amount: processedSum,
+            penalty_amount: penaltyAmount,
+            processed_at: pendingSum === 0 ? new Date() : null,
+          },
+        });
+
+        const refs = outcomes
+          .filter((o) => o.ok && o.gatewayRefund)
+          .map((o) => o.gatewayRefund!.id)
+          .join(", ");
+
+        await tx.bookingStatusHistory.create({
+          data: {
+            booking_id: bookingId,
+            from_status: booking.status,
+            to_status: "cancelled",
+            changed_by_role: "customer",
+            changed_by_user_id: customerId,
+            reason: `Cancelled (${refundPolicyTier}). Refund of ₹${refundAmount.toLocaleString("en-IN")} ${
+              pendingSum > 0 ? "initiated (pending settlement)" : "processed"
+            } via ${refs}. Cancellation penalty: ₹${penaltyAmount}.`,
+          },
+        });
+      }
+    });
+
+    if (anyFailed) {
+      const firstErr = outcomes.find((o) => !o.ok)?.errorMessage || "Unknown error";
+      return {
+        success: false,
+        error: `Payment refund failed at payment gateway: ${firstErr}. Please contact support.`,
+        statusCode: 502,
+      };
+    }
+
+    refundGatewayRef = outcomes.find((o) => o.ok && o.gatewayRefund)?.gatewayRefund?.id;
+  }
+
+  // Phase 4: Dispatch notification only after successful cancellation commit
   notifyBookingCancelled({
+    customerId: booking.customer_id ?? undefined,
     customerName: booking.full_name || "Valued Customer",
     customerEmail: booking.email || null,
     customerPhone: booking.phone || "",

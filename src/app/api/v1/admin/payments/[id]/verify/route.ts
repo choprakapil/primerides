@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
  * POST /api/v1/admin/payments/[id]/verify
@@ -37,6 +39,14 @@ export async function POST(
       return apiError("Decision must be 'approve' or 'reject'.", 400);
     }
 
+    if (
+      (body.notes !== undefined && typeof body.notes !== "string") ||
+      (body.evidenceRef !== undefined && typeof body.evidenceRef !== "string") ||
+      (body.bankReference !== undefined && typeof body.bankReference !== "string")
+    ) {
+      return apiError("Invalid verification metadata fields: expected strings.", 400);
+    }
+
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     const evidenceRef =
       typeof body.evidenceRef === "string"
@@ -44,6 +54,10 @@ export async function POST(
         : typeof body.bankReference === "string"
           ? body.bankReference.trim()
           : "";
+
+    if (notes.length > 1000 || evidenceRef.length > 150) {
+      return apiError("Verification notes or evidence reference exceeds allowed length.", 400);
+    }
 
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
@@ -114,6 +128,9 @@ export async function POST(
     const verifiedAt = new Date().toISOString();
 
     const result = await prisma.$transaction(async (tx) => {
+      // Mandatory row lock on tbl_bookings(id) to serialize concurrent verification/refunds
+      await tx.$queryRaw`SELECT id FROM tbl_bookings WHERE id = ${payment.booking_id} FOR UPDATE`;
+
       // Re-fetch inside transaction to prevent TOCTOU races on payment, booking, or remaining balance
       const currentPayment = await tx.payment.findUnique({
         where: { id: payment.id },
@@ -151,17 +168,13 @@ export async function POST(
           };
         }
 
-        const bookingTotal = Number(currentBooking.total_amount || 0);
-        const alreadyPaid = (currentBooking.payments || [])
-          .filter(
-            (p) =>
-              p.id !== currentPayment.id &&
-              (p.status === "captured" || p.status === "successful") &&
-              p.payment_method !== "refund"
-          )
-          .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-        const remainingBalance = Math.max(0, bookingTotal - alreadyPaid);
+        const otherPayments = (currentBooking.payments || []).filter(
+          (p) => p.id !== currentPayment.id
+        );
+        const remainingBalance = computeBookingPaymentSummary(
+          otherPayments,
+          currentBooking.total_amount
+        ).outstandingBalance;
         const paymentAmount = Number(currentPayment.amount || 0);
 
         if (paymentAmount <= 0 || remainingBalance <= 0 || Math.abs(paymentAmount - remainingBalance) > 0.01) {
@@ -172,6 +185,13 @@ export async function POST(
         }
       }
 
+      const safeExistingMeta =
+        currentPayment.metadata &&
+        typeof currentPayment.metadata === "object" &&
+        !Array.isArray(currentPayment.metadata)
+          ? (currentPayment.metadata as Record<string, unknown>)
+          : {};
+
       const claim = await tx.payment.updateMany({
         where: {
           id: currentPayment.id,
@@ -180,7 +200,7 @@ export async function POST(
         data: {
           status: targetStatus,
           metadata: {
-            ...(currentPayment.metadata as object),
+            ...safeExistingMeta,
             verified_by_admin_id: admin.id,
             verified_by_admin_username: admin.username,
             verification_decision: decision,
@@ -245,6 +265,35 @@ export async function POST(
 
     if (result.error) {
       return apiError(result.error, result.status);
+    }
+
+    if (decision === "approve") {
+      dispatchNotificationSafe("notifyBookingConfirmed", {
+        customerId: payment.booking.customer_id ?? undefined,
+        customerName: payment.booking.full_name || "Valued Customer",
+        customerEmail: payment.booking.email,
+        customerPhone: payment.booking.phone || "",
+        bookingCode: payment.booking.booking_code,
+        carName: payment.booking.car_name || "Vehicle",
+        startDate: payment.booking.start_date,
+        endDate: payment.booking.end_date,
+        totalAmount: Number(payment.amount || payment.booking.total_amount || 0),
+        pickupLocation: payment.booking.pickup_location,
+        bookingStatus: "confirmed",
+        paymentStatus: "captured",
+      });
+    } else {
+      dispatchNotificationSafe("notifyPaymentFailed", {
+        customerId: payment.booking.customer_id ?? undefined,
+        customerName: payment.booking.full_name || "Valued Customer",
+        customerPhone: payment.booking.phone || "",
+        customerEmail: payment.booking.email,
+        bookingCode: payment.booking.booking_code,
+        carName: payment.booking.car_name || "Vehicle",
+        amount: Number(payment.amount || payment.booking.total_amount || 0),
+        reason: notes || "Submitted UTR could not be reconciled against bank statement.",
+        transactionRef: payment.transaction_ref,
+      });
     }
 
     return apiSuccess(

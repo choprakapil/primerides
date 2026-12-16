@@ -41,6 +41,9 @@ export interface UnpaidBookingRecord {
   car_name?: string | null;
   total_amount?: any;
   totalPaid?: any;
+  outstandingBalance?: any;
+  hasPendingUtrVerification?: boolean;
+  pendingUtrRef?: string | null;
   status?: string;
   start_date: string | Date;
   end_date: string | Date;
@@ -59,28 +62,92 @@ export interface UnpaidBookingRecord {
     plan_name?: string;
     security_deposit?: any;
   } | null;
+  payments?: Array<{
+    id: number;
+    status: string;
+    payment_method?: string | null;
+    transaction_ref?: string | null;
+  }>;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface ManualUpiConfig {
+  upiId?: string | null;
+  qrImageUrl?: string | null;
+  accountName?: string | null;
 }
 
 interface PaymentsLedgerClientProps {
   initialPayments: PaymentRecord[];
+  initialPaymentsPagination?: PaginationMeta;
   initialUnpaidBookings: UnpaidBookingRecord[];
+  initialUnpaidPagination?: PaginationMeta;
+  manualUpiConfig?: ManualUpiConfig | null;
   customerEmail?: string;
   customerPhone?: string;
   customerName?: string;
 }
 
+function sanitizeManualUpiConfig(config?: ManualUpiConfig | null): {
+  upiId: string | null;
+  qrImageUrl: string | null;
+  accountName: string | null;
+} {
+  if (!config || typeof config !== "object") {
+    return { upiId: null, qrImageUrl: null, accountName: null };
+  }
+  const rawUpi = typeof config.upiId === "string" ? config.upiId.trim() : "";
+  const validUpi = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}$/.test(rawUpi) ? rawUpi : null;
+
+  const rawQr = typeof config.qrImageUrl === "string" ? config.qrImageUrl.trim() : "";
+  const validQr =
+    rawQr && (rawQr.startsWith("https://") || rawQr.startsWith("/")) ? rawQr : null;
+
+  const rawName = typeof config.accountName === "string" ? config.accountName.trim() : "";
+  const validName = rawName ? rawName : null;
+
+  return { upiId: validUpi, qrImageUrl: validQr, accountName: validName };
+}
+
 export default function PaymentsLedgerClient({
   initialPayments,
+  initialPaymentsPagination,
   initialUnpaidBookings,
+  initialUnpaidPagination,
+  manualUpiConfig = null,
   customerEmail = "customer@primerides.in",
   customerPhone = "+91 99999 99999",
   customerName = "PrimeRides Member",
 }: PaymentsLedgerClientProps) {
+  const validatedUpiConfig = sanitizeManualUpiConfig(manualUpiConfig);
   const router = useRouter();
   const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
+  const [paymentsPagination, setPaymentsPagination] = useState<PaginationMeta>(
+    initialPaymentsPagination || {
+      page: 1,
+      limit: 20,
+      totalCount: initialPayments.length,
+      totalPages: 1,
+    }
+  );
   const [unpaidList, setUnpaidList] = useState<UnpaidBookingRecord[]>(initialUnpaidBookings);
+  const [unpaidPagination, setUnpaidPagination] = useState<PaginationMeta>(
+    initialUnpaidPagination || {
+      page: 1,
+      limit: 10,
+      totalCount: initialUnpaidBookings.length,
+      totalPages: 1,
+    }
+  );
   const [filter, setFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
 
   // Checkout Modal State
   const [selectedBooking, setSelectedBooking] = useState<UnpaidBookingRecord | null>(null);
@@ -90,35 +157,57 @@ export default function PaymentsLedgerClient({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [upiUtr, setUpiUtr] = useState("");
 
-  const refreshAuthoritativeLedger = useCallback(async () => {
-    try {
-      const ledgerRes = await fetch("/api/v1/customer/payments", { cache: "no-store" });
-      if (ledgerRes.ok) {
-        const ledgerJson = await ledgerRes.json();
-        if (ledgerJson?.success && ledgerJson.data) {
-          if (Array.isArray(ledgerJson.data.payments)) {
-            setPayments(ledgerJson.data.payments);
-          }
-          if (Array.isArray(ledgerJson.data.unpaidBookings)) {
-            setUnpaidList(ledgerJson.data.unpaidBookings);
+  const refreshAuthoritativeLedger = useCallback(
+    async (targetPaymentsPage?: number, targetUnpaidPage?: number) => {
+      const nextPPage = targetPaymentsPage ?? paymentsPagination.page;
+      const nextUPage = targetUnpaidPage ?? unpaidPagination.page;
+      setIsLoadingPage(true);
+      try {
+        const ledgerRes =
+          nextPPage === 1 && nextUPage === 1
+            ? await fetch("/api/v1/customer/payments", { cache: "no-store" })
+            : await fetch(
+                `/api/v1/customer/payments?paymentsPage=${nextPPage}&paymentsLimit=${paymentsPagination.limit}&unpaidPage=${nextUPage}&unpaidLimit=${unpaidPagination.limit}`,
+                { cache: "no-store" }
+              );
+        if (ledgerRes.ok) {
+          const ledgerJson = await ledgerRes.json();
+          if (ledgerJson?.success && ledgerJson.data) {
+            if (Array.isArray(ledgerJson.data.payments)) {
+              setPayments(ledgerJson.data.payments);
+            }
+            if (ledgerJson.data.paymentsPagination) {
+              setPaymentsPagination(ledgerJson.data.paymentsPagination);
+            }
+            if (Array.isArray(ledgerJson.data.unpaidBookings)) {
+              setUnpaidList(ledgerJson.data.unpaidBookings);
+            }
+            if (ledgerJson.data.unpaidPagination) {
+              setUnpaidPagination(ledgerJson.data.unpaidPagination);
+            }
           }
         }
+      } catch (refreshErr) {
+        console.error("Failed to refresh payment ledger:", refreshErr);
+      } finally {
+        setIsLoadingPage(false);
+        router.refresh();
       }
-    } catch (refreshErr) {
-      console.error("Failed to refresh payment ledger:", refreshErr);
-    } finally {
-      router.refresh();
-    }
-  }, [router]);
+    },
+    [router, paymentsPagination.page, paymentsPagination.limit, unpaidPagination.page, unpaidPagination.limit]
+  );
 
   const pendingBookings = unpaidList.filter((b) => !b.isPaid && b.status !== "cancelled");
 
   const filteredPayments = payments.filter((p) => {
+    const isRefund = p.payment_method === "refund";
     if (filter !== "all") {
       if (filter === "refunded") {
-        if (p.status !== "refunded" && p.payment_method !== "refund") return false;
+        if (!isRefund && p.status !== "refunded") return false;
       } else if (filter === "captured") {
-        if ((p.status !== "captured" && p.status !== "successful") || p.payment_method === "refund") return false;
+        if ((p.status !== "captured" && p.status !== "successful") || isRefund) return false;
+      } else if (filter === "pending_verification") {
+        if (p.status !== "pending_verification") return false;
       } else if (p.status !== filter) {
         return false;
       }
@@ -154,12 +243,24 @@ export default function PaymentsLedgerClient({
   };
 
   const handleProcessPayment = async () => {
-    if (!selectedBooking) return;
+    if (!selectedBooking || isProcessing) return;
+
+    const cleanUtr = upiUtr.trim();
+    if (paymentMode === "upi") {
+      if (!/^[A-Za-z0-9_-]{6,64}$/.test(cleanUtr)) {
+        setErrorMsg("Please enter a valid 6–64 character UPI UTR / transaction reference.");
+        return;
+      }
+    }
+
     setIsProcessing(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const balanceAmount = Number(selectedBooking.total_amount || 0) - Number(selectedBooking.totalPaid || 0);
+    const balanceAmount = Math.max(
+      0,
+      Math.round(((Number(selectedBooking.total_amount || 0) - Number(selectedBooking.totalPaid || 0)) + Number.EPSILON) * 100) / 100
+    );
 
     if (paymentMode === "card_online") {
       const scriptLoaded = await loadRazorpayScript();
@@ -212,7 +313,7 @@ export default function PaymentsLedgerClient({
                   razorpayOrderId: response.razorpay_order_id,
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
-                  amount: balanceAmount,
+                  amount: orderJson.data?.amountInRupees ?? balanceAmount,
                 }),
               });
               const verifyJson = await verifyRes.json();
@@ -289,17 +390,17 @@ export default function PaymentsLedgerClient({
   };
 
   return (
-    <div className="py-2">
+    <div className="pt-1">
       {/* 1. Pending Bookings Cards */}
       {pendingBookings.length > 0 && (
         <div className="mb-4">
-          <div className="d-flex align-items-center justify-content-between mb-3">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div className="d-flex align-items-center gap-2">
               <span className="spinner-grow spinner-grow-sm text-warning" style={{ width: "8px", height: "8px" }}></span>
               <h6 className="fw-bold text-dark mb-0">Reservations Awaiting Settlement</h6>
             </div>
             <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
-              {pendingBookings.length} Pending
+              {unpaidPagination.totalCount} Pending (Page {unpaidPagination.page} of {unpaidPagination.totalPages})
             </span>
           </div>
 
@@ -307,34 +408,56 @@ export default function PaymentsLedgerClient({
             {pendingBookings.map((b) => {
               const code = b.booking_number || b.booking_code || ("PR-" + b.id);
               const balance = Number(b.total_amount || 0) - Number(b.totalPaid || 0);
+              const hasPendingUtr =
+                Boolean(b.hasPendingUtrVerification) ||
+                Boolean(
+                  b.payments?.some(
+                    (p) => p.status === "pending_verification" && p.payment_method !== "refund"
+                  )
+                );
+              const pendingUtrRef =
+                b.pendingUtrRef ||
+                b.payments?.find(
+                  (p) => p.status === "pending_verification" && p.payment_method !== "refund"
+                )?.transaction_ref ||
+                null;
 
               return (
                 <div key={b.id} className="col-12 col-md-6">
-                  <div className="card border shadow-sm h-100" style={{ borderColor: "#fde68a" }}>
+                  <div className="card border rounded-4 shadow-2xs h-100" style={{ borderColor: "#e6cf8b", background: "#fcfbf9" }}>
                     <div className="card-body p-4 d-flex flex-column justify-content-between gap-3">
-                      <div className="d-flex align-items-start justify-content-between">
+                      <div className="d-flex flex-wrap align-items-start justify-content-between gap-3">
                         <div>
-                          <span className="badge font-monospace mb-1.5 px-2 py-0.5" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+                          <span className="badge font-monospace mb-1.5 px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
                             #{code}
                           </span>
                           <h5 className="fw-bold text-dark mb-0">{b.car?.model || b.car_name || "Luxury Vehicle"}</h5>
                           <small className="text-muted">{b.rental_plan?.name || "KM Plan"} • {b.location?.name || "Delhi NCR"}</small>
+                          {hasPendingUtr && (
+                            <div className="mt-2">
+                              <span className="badge rounded-pill px-2.5 py-1" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #f59e0b", fontWeight: 600 }}>
+                                Pending Admin Verification{pendingUtrRef ? ` (${pendingUtrRef})` : ""}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                        <div className="text-end">
+                        <div className="text-sm-end">
                           <span className="text-muted d-block" style={{ fontSize: "11px" }}>DUE BALANCE</span>
-                          <span className="fs-5 fw-bold text-dark">₹{balance.toLocaleString("en-IN")}</span>
+                          <span className="fs-5 fw-bold text-dark" style={{ fontVariantNumeric: "tabular-nums" }}>₹{balance.toLocaleString("en-IN")}</span>
                         </div>
                       </div>
 
-                      <div className="pt-3 border-top d-flex align-items-center justify-content-between">
-                        <span className="text-muted" style={{ fontSize: "12px" }}>Instant 100% Secure Checkout</span>
+                      <div className="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ borderColor: "#ebe5d5" }}>
+                        <span className="text-muted" style={{ fontSize: "12px" }}>
+                          {hasPendingUtr ? "UTR awaiting finance confirmation" : "Instant 100% Secure Checkout"}
+                        </span>
                         <button
                           type="button"
                           onClick={() => handleOpenCheckout(b)}
-                          className="btn btn-primary btn-sm px-3.5 d-flex align-items-center gap-1.5 fw-bold"
+                          className="pr-portal-btn pr-portal-btn-gold"
                         >
                           <i className="fa-solid fa-credit-card"></i>
-                          <span>Pay Now</span>
+                          <span>{hasPendingUtr ? "Payment Options" : "Pay Now"}</span>
                         </button>
                       </div>
                     </div>
@@ -343,113 +466,163 @@ export default function PaymentsLedgerClient({
               );
             })}
           </div>
+
+          {unpaidPagination.totalPages > 1 && (
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top">
+              <small className="text-muted">
+                Showing page {unpaidPagination.page} of {unpaidPagination.totalPages} ({unpaidPagination.totalCount} total unpaid reservations)
+              </small>
+              <div className="d-flex align-items-center gap-2">
+                <button
+                  type="button"
+                  className="pr-portal-btn pr-portal-btn-outline"
+                  disabled={unpaidPagination.page <= 1 || isLoadingPage}
+                  onClick={() => refreshAuthoritativeLedger(paymentsPagination.page, unpaidPagination.page - 1)}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="pr-portal-btn pr-portal-btn-outline"
+                  disabled={unpaidPagination.page >= unpaidPagination.totalPages || isLoadingPage}
+                  onClick={() => refreshAuthoritativeLedger(paymentsPagination.page, unpaidPagination.page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 2. Filter Tabs & Search */}
+      {/* 2. Filter Pills & Search */}
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <ul className="nav nav-pills gap-2 bg-light p-1.5 rounded-3 border">
-          <li className="nav-item">
-            <button
-              onClick={() => setFilter("all")}
-              className={`nav-link ${filter === "all" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              All ({payments.length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setFilter("captured")}
-              className={`nav-link ${filter === "captured" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Captured ({payments.filter((p) => p.status === "captured").length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setFilter("authorized")}
-              className={`nav-link ${filter === "authorized" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Authorized ({payments.filter((p) => p.status === "authorized").length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setFilter("refunded")}
-              className={`nav-link ${filter === "refunded" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Refunded ({payments.filter((p) => p.status === "refunded" || p.payment_method === "refund").length})
-            </button>
-          </li>
-        </ul>
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className={`pr-portal-btn ${filter === "all" ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}`}
+          >
+            All ({payments.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("captured")}
+            className={`pr-portal-btn ${filter === "captured" ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}`}
+          >
+            Captured ({payments.filter((p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund").length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("pending_verification")}
+            className={`pr-portal-btn ${filter === "pending_verification" ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}`}
+          >
+            Pending Verification ({payments.filter((p) => p.status === "pending_verification").length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("authorized")}
+            className={`pr-portal-btn ${filter === "authorized" ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}`}
+          >
+            Authorized ({payments.filter((p) => p.status === "authorized").length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("refunded")}
+            className={`pr-portal-btn ${filter === "refunded" ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}`}
+          >
+            Refunds ({payments.filter((p) => p.status === "refunded" || p.payment_method === "refund").length})
+          </button>
+        </div>
 
-        <div className="position-relative" style={{ width: "260px" }}>
+        <div className="position-relative flex-grow-1" style={{ maxWidth: "300px", minWidth: "220px" }}>
           <i className="fa-solid fa-magnifying-glass position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
           <input
             type="text"
             placeholder="Search by Txn ID, booking..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="form-control form-control-sm ps-5 bg-white border"
+            className="form-control form-control-sm ps-5 bg-white border rounded-pill"
           />
         </div>
       </div>
 
-      {/* 3. Payments History Table */}
-      <div className="card border mb-4 shadow-sm">
-        <div className="card-header py-3 px-4 bg-transparent border-bottom d-flex align-items-center justify-content-between">
+      {/* 3. Payments History Card List */}
+      <div className="card border rounded-4 mb-4 shadow-2xs overflow-hidden" style={{ borderColor: "#e6e2d8" }}>
+        <div
+          className="card-header py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2"
+          style={{ background: "#fcfbf9", borderColor: "#ebe5d5" }}
+        >
           <div>
             <h5 className="card-title mb-0 fw-bold text-dark">Transaction History &amp; Receipts</h5>
-            <small className="text-muted">Detailed itemized ledger of payments and security deposits</small>
+            <small className="text-muted">
+              Showing {payments.length} of {paymentsPagination.totalCount} total transactions (Page {paymentsPagination.page} of {paymentsPagination.totalPages})
+            </small>
           </div>
         </div>
 
-        <div className="card-body p-0">
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Txn Reference</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Booking Code</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Vehicle</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Date &amp; Time</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Method</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Amount</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPayments.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-5 text-muted">
-                      <div className="mb-2">
-                        <i className="fa-solid fa-receipt text-muted" style={{ fontSize: "28px" }}></i>
-                      </div>
-                      <p className="mb-0">No transaction records found matching your filters.</p>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPayments.map((p) => {
-                    const ref = p.transaction_ref || p.gateway_payment_id || ("TXN-" + p.id);
-                    const code = p.booking?.booking_code || p.booking?.booking_number || ("PR-" + p.booking_id);
-                    const isRefund = p.status === "refunded" || p.payment_method === "refund";
+        <div className="card-body p-3 p-sm-4">
+          {filteredPayments.length === 0 ? (
+            <div className="text-center py-5 text-muted">
+              <div
+                className="pr-portal-avatar-circle mx-auto mb-3"
+                style={{ width: "52px", height: "52px", background: "#fdf5dd", color: "#8d6910", border: "1px solid #e6cf8b" }}
+              >
+                <i className="fa-solid fa-receipt fs-5"></i>
+              </div>
+              <p className="mb-0 fw-semibold text-dark">No transaction records found matching your filters.</p>
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              {filteredPayments.map((p) => {
+                const ref = p.transaction_ref || p.gateway_payment_id || ("TXN-" + p.id);
+                const code = p.booking?.booking_code || p.booking?.booking_number || ("PR-" + p.booking_id);
+                const isRefund = p.payment_method === "refund" || p.status === "refunded";
+                const refundBadgeLabel =
+                  p.status === "refunded"
+                    ? "REFUNDED"
+                    : p.status === "pending"
+                      ? "REFUND PENDING"
+                      : p.status === "failed"
+                        ? "REFUND FAILED"
+                        : "REFUND";
 
-                    return (
-                      <tr key={p.id}>
-                        <td className="py-3 px-4 font-monospace fw-semibold text-primary">
+                const statusBadgeStyle =
+                  isRefund && p.status === "refunded"
+                    ? { background: "#fdf5dd", color: "#78550d", border: "1px solid #e6cf8b", fontWeight: 700 }
+                    : isRefund && p.status === "pending"
+                      ? { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }
+                      : p.status === "captured" || p.status === "successful"
+                        ? { background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }
+                        : p.status === "pending_verification" || p.status === "pending"
+                          ? { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }
+                          : p.status === "authorized"
+                            ? { background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }
+                            : { background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 };
+
+                return (
+                  <div
+                    key={p.id}
+                    className="p-3 p-sm-4 rounded-3 border bg-white d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
+                    style={{ borderColor: "#ebe5d5" }}
+                  >
+                    <div className="min-w-0">
+                      <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span className="font-monospace fw-bold text-dark" style={{ fontSize: "13px" }}>
                           {ref}
-                        </td>
-                        <td className="py-3 px-4 font-monospace fw-medium text-dark">
-                          #{code}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="fw-semibold text-dark">{p.booking?.car_name || p.booking?.car?.model || "Vehicle Rental"}</div>
-                        </td>
-                        <td className="py-3 px-4 text-muted">
+                        </span>
+                        <span className="badge rounded-pill px-2.5 py-1" style={statusBadgeStyle}>
+                          {isRefund ? refundBadgeLabel : p.status.replace(/_/g, " ").toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="fw-semibold text-dark" style={{ fontSize: "14px" }}>
+                        {p.booking?.car_name || p.booking?.car?.model || "Vehicle Rental"}{" "}
+                        <span className="font-monospace text-muted fw-medium" style={{ fontSize: "12.5px" }}>
+                          &middot; #{code}
+                        </span>
+                      </div>
+                      <div className="d-flex flex-wrap align-items-center gap-2 text-muted mt-1" style={{ fontSize: "12px" }}>
+                        <span>
                           {new Date(p.created_at).toLocaleDateString("en-IN", {
                             day: "numeric",
                             month: "short",
@@ -457,46 +630,64 @@ export default function PaymentsLedgerClient({
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
-                        </td>
-                        <td className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11.5px" }}>
+                        </span>
+                        <span>&middot;</span>
+                        <span className="text-uppercase fw-semibold">
                           {isRefund ? "Refund Disbursement" : `${p.gateway} • ${p.payment_method || "Online"}`}
-                        </td>
-                        <td className="py-3 px-4 fw-bold">
-                          {isRefund ? (
-                            <div>
-                              <span className="text-purple-700">-₹{Number(p.amount || 0).toLocaleString("en-IN")}</span>
-                              <small className="d-block text-purple fw-semibold" style={{ fontSize: "10px" }}>CREDITED</small>
-                            </div>
-                          ) : (
-                            <span className="text-dark">₹{Number(p.amount || 0).toLocaleString("en-IN")}</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className="badge px-2.5 py-1 rounded-pill"
-                            style={
-                              isRefund
-                                ? { background: "#faf5ff", color: "#6b21a8", border: "1px solid #e9d5ff", fontWeight: 700 }
-                                : p.status === "captured" || p.status === "successful"
-                                ? { background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }
-                                : p.status === "pending_verification"
-                                ? { background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }
-                                : p.status === "authorized"
-                                ? { background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }
-                                : { background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }
-                            }
-                          >
-                            {isRefund ? "REFUNDED" : p.status.replace(/_/g, " ").toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="d-flex align-items-center justify-content-between justify-content-md-end gap-3 flex-shrink-0 pt-2 pt-md-0 border-top border-md-top-0">
+                      <div className="text-md-end">
+                        {isRefund ? (
+                          <div>
+                            <span className="fw-bold fs-6" style={{ color: "#78550d", fontVariantNumeric: "tabular-nums" }}>
+                              -₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                            </span>
+                            <small className="d-block fw-semibold" style={{ fontSize: "10px", color: "#8d6910" }}>
+                              {p.status === "refunded" ? "CREDITED" : p.status.toUpperCase()}
+                            </small>
+                          </div>
+                        ) : (
+                          <span className="fw-bold fs-6 text-dark" style={{ fontVariantNumeric: "tabular-nums" }}>
+                            ₹{Number(p.amount || 0).toLocaleString("en-IN")}
                           </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
+
+        {paymentsPagination.totalPages > 1 && (
+          <div className="card-footer py-3 px-4 bg-transparent border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <small className="text-muted">
+              Page {paymentsPagination.page} of {paymentsPagination.totalPages} &bull; {paymentsPagination.totalCount} total ledger records
+            </small>
+            <div className="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                className="pr-portal-btn pr-portal-btn-outline"
+                disabled={paymentsPagination.page <= 1 || isLoadingPage}
+                onClick={() => refreshAuthoritativeLedger(paymentsPagination.page - 1, unpaidPagination.page)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="pr-portal-btn pr-portal-btn-outline"
+                disabled={paymentsPagination.page >= paymentsPagination.totalPages || isLoadingPage}
+                onClick={() => refreshAuthoritativeLedger(paymentsPagination.page + 1, unpaidPagination.page)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4. Checkout Modal (Bootstrap 5 Modal Layout) */}
@@ -553,6 +744,79 @@ export default function PaymentsLedgerClient({
                         <i className="fa-solid fa-credit-card text-primary fs-5"></i>
                       </label>
 
+                      <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "upi" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
+                        <div className="d-flex align-items-center gap-2.5">
+                          <input
+                            type="radio"
+                            name="paymentMethod"
+                            checked={paymentMode === "upi"}
+                            onChange={() => setPaymentMode("upi")}
+                            className="form-check-input mt-0"
+                          />
+                          <div>
+                            <span className="fw-bold text-dark d-block">Manual UPI Transfer (UTR Verification)</span>
+                            <small className="text-muted">Submit UTR reference for admin bank verification</small>
+                          </div>
+                        </div>
+                        <i className="fa-solid fa-qrcode text-primary fs-5"></i>
+                      </label>
+
+                      {paymentMode === "upi" && (
+                        <div className="p-3 rounded-3 border bg-light mt-1">
+                          {selectedBooking.hasPendingUtrVerification ||
+                          selectedBooking.payments?.some(
+                            (p) => p.status === "pending_verification" && p.payment_method !== "refund"
+                          ) ? (
+                            <div className="alert alert-warning py-2 px-3 mb-2 text-sm">
+                              <strong>Pending Admin Verification:</strong> A UTR reference is already queued for verification on this booking.
+                            </div>
+                          ) : null}
+
+                          {validatedUpiConfig.upiId || validatedUpiConfig.qrImageUrl ? (
+                            <div className="mb-3 p-2.5 bg-white border rounded-3">
+                              {validatedUpiConfig.qrImageUrl && (
+                                <img
+                                  src={validatedUpiConfig.qrImageUrl}
+                                  alt="Configured UPI Payment QR"
+                                  className="img-fluid mb-2 rounded"
+                                  style={{ maxHeight: "140px" }}
+                                />
+                              )}
+                              {validatedUpiConfig.upiId && (
+                                <div className="text-sm">
+                                  <span className="text-muted">Configured UPI ID: </span>
+                                  <strong className="font-monospace">{validatedUpiConfig.upiId}</strong>
+                                </div>
+                              )}
+                              {validatedUpiConfig.accountName && (
+                                <div className="text-xs text-muted">{validatedUpiConfig.accountName}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-muted mb-2" style={{ fontSize: "12px" }}>
+                              Direct UPI VPA/QR details are not published online. Please contact our authorized concierge &amp; payment desk for verified transfer instructions, then enter your transaction UTR below.
+                            </p>
+                          )}
+
+                          <label htmlFor="manual-upi-utr-input" className="form-label fw-semibold text-dark text-sm mb-1">
+                            UPI UTR / Reference Number *
+                          </label>
+                          <input
+                            id="manual-upi-utr-input"
+                            name="upiUtr"
+                            type="text"
+                            placeholder="e.g. 412345678901 (6–64 alphanumeric chars)"
+                            value={upiUtr}
+                            onChange={(e) => setUpiUtr(e.target.value)}
+                            disabled={isProcessing}
+                            className="form-control form-control-sm font-monospace bg-white"
+                          />
+                          <small className="text-muted d-block mt-1.5" style={{ fontSize: "11.5px" }}>
+                            Note: Manual UTR submission is not instant payment confirmation. Booking status remains pending until an administrator verifies your bank credit.
+                          </small>
+                        </div>
+                      )}
+
                       <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "handover_cod" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
                         <div className="d-flex align-items-center gap-2.5">
                           <input
@@ -576,7 +840,7 @@ export default function PaymentsLedgerClient({
                 <div className="modal-footer py-3 px-4 border-top">
                   <button
                     type="button"
-                    className="btn btn-light border px-3"
+                    className="pr-portal-btn pr-portal-btn-outline"
                     onClick={() => setSelectedBooking(null)}
                     disabled={isProcessing}
                   >
@@ -584,7 +848,7 @@ export default function PaymentsLedgerClient({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-primary px-4"
+                    className="pr-portal-btn pr-portal-btn-gold"
                     onClick={handleProcessPayment}
                     disabled={isProcessing}
                   >

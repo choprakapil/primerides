@@ -9,7 +9,7 @@ import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-respon
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     // Accessible to superadmins or anyone with customers.view / bookings.view / bookings.manage

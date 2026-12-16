@@ -256,12 +256,14 @@ async function main() {
     const rawSettings = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
     const settingKeys = ["general", "contact", "pricing", "social", "branding"];
 
+    // WS7.2: canonical settings key read by src/server/settings is
+    // site_settings (the previous key was never read).
     await prisma.siteSetting.upsert({
-      where: { key: "site_config" },
+      where: { key: "site_settings" },
       update: { value: rawSettings },
-      create: { key: "site_config", value: rawSettings },
+      create: { key: "site_settings", value: rawSettings },
     });
-    console.log("⚙️ Saved site_config into tbl_site_settings");
+    console.log("⚙️ Saved site_settings into tbl_site_settings");
   }
 
   console.log("✨ Safe Live Database Patch Completed Successfully!");

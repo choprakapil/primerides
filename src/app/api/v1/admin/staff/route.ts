@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS, findUnknownPermissions } from "@/server/auth/rbac";
 import { hashPassword } from "@/server/auth/passwords";
 import { apiCreated, apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
@@ -10,7 +10,7 @@ import { apiCreated, apiError, apiSuccess, apiUnauthorized } from "@/server/util
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
@@ -71,6 +71,14 @@ export async function POST(req: NextRequest) {
 
     const cleanUsername = username.trim().toLowerCase();
     const cleanEmail = email.trim().toLowerCase();
+
+    // WS4-D6 whitelist: reject unknown permission strings (never filter silently).
+    // Omitted/non-array permissions keep the existing fallback to [].
+    const requestedPermissions = Array.isArray(permissions) ? permissions : [];
+    const unknownPermissions = findUnknownPermissions(requestedPermissions);
+    if (unknownPermissions.length > 0) {
+      return apiError(`Unknown permission(s): ${unknownPermissions.join(", ")}`, 400);
+    }
 
     // Check duplicate
     const existing = await prisma.adminUser.findFirst({
@@ -91,7 +99,7 @@ export async function POST(req: NextRequest) {
 
     // Hash with Argon2id
     const hashedPassword = await hashPassword(password);
-    const validPermissions = Array.isArray(permissions) ? permissions : [];
+    const validPermissions = requestedPermissions;
 
     const newStaff = await prisma.$transaction(async (tx) => {
       const created = await tx.adminUser.create({

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Settings as SettingsIcon,
   Building,
@@ -35,6 +36,7 @@ export default function AdminSettingsPage() {
     email: "concierge@primerides.in",
     supportEmail: "reservations@primerides.in",
     businessHours: "24 Hours / 7 Days Concierge Service",
+    defaultChauffeurRatePerDay: 1500,
     gstNumber: "07AABCP1234F1Z5",
     legalCorporateName: "PrimeRides Mobility Solutions Private Limited",
     sacCode: "996601",
@@ -119,7 +121,7 @@ export default function AdminSettingsPage() {
         eyebrow="Configuration & Governance"
         title="Global Platform Settings"
         description="Configure luxury fleet concierge contact numbers, tax compliance, regional pickup desks, and brand profiles."
-        icon={<SettingsIcon className="w-5 h-5 text-purple-600" />}
+        icon={<SettingsIcon className="w-5 h-5 text-amber-700" />}
         actions={
           <div className="d-flex align-items-center gap-2">
             {saveSuccess && (
@@ -157,10 +159,10 @@ export default function AdminSettingsPage() {
 
       <form onSubmit={handleSave} className="d-flex flex-column gap-4">
         {/* Section 1: General Brand Identity & Support Lines */}
-        <div className="card border pastel-card pastel-card-lavender rounded-4 shadow-2xs overflow-hidden">
+        <div className="card border pastel-card pastel-card-peach rounded-4 shadow-2xs overflow-hidden">
           <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">
             <div className="d-flex align-items-center gap-2.5">
-              <div className="avatar avatar-sm rounded-circle bg-purple-100 text-purple-700 d-flex align-items-center justify-content-center">
+              <div className="avatar avatar-sm rounded-circle bg-amber-100 text-amber-800 d-flex align-items-center justify-content-center">
                 <Building className="w-4 h-4" />
               </div>
               <div>
@@ -168,7 +170,7 @@ export default function AdminSettingsPage() {
                 <small className="text-muted">Public-facing company titles and central dispatch contacts</small>
               </div>
             </div>
-            <TrendArrowBadge value="Verified Entity" period="brand" pastelTheme="lavender" />
+            <TrendArrowBadge value="Verified Entity" period="brand" pastelTheme="peach" />
           </div>
 
           <div className="card-body p-4">
@@ -481,14 +483,41 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Customer concierge dispatch window</div>
               </div>
 
+              <div className="col-12 col-md-4">
+                <label className="form-label fw-bold small text-dark mb-1">
+                  Default Chauffeur Rate (₹ / day) *
+                </label>
+                <div className="input-group input-group-sm">
+                  <span className="input-group-text bg-light border-end-0 fw-bold text-muted">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    required
+                    value={settings.defaultChauffeurRatePerDay ?? 1500}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        defaultChauffeurRatePerDay: Math.max(0, parseFloat(e.target.value) || 0),
+                      })
+                    }
+                    className="form-control"
+                    placeholder="1500"
+                  />
+                </div>
+                <div className="form-text text-xs text-muted">
+                  Global daily fee for Chauffeur-Driven bookings unless overridden on an individual car.
+                </div>
+              </div>
+
               {/* Dynamic Live Tax Invoicing Preview & Explainer (Issue #15 Enhancement) */}
               <div className="col-12 mt-3">
                 <div className="p-3.5 rounded-3 border bg-white shadow-2xs">
                   <div className="d-flex align-items-center justify-content-between mb-2">
                     <div className="d-flex align-items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
+                      <Sparkles className="w-4 h-4 text-amber-700" />
                       <span className="fw-bold small text-dark">Live Tax Simulation &amp; Invoicing Preview</span>
-                      <span className="badge bg-purple-50 text-purple-700 border border-purple-200 rounded-pill px-2 py-0.5 text-2xs fw-bold">
+                      <span className="badge bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-pill px-2 py-0.5 text-2xs fw-bold">
                         Real-Time Dynamic
                       </span>
                     </div>
@@ -521,7 +550,7 @@ export default function AdminSettingsPage() {
                     <div className="col-12 col-md-4">
                       <div className="p-2.5 rounded-3 bg-light border text-center">
                         <small className="text-muted d-block mb-1">Final Customer Invoice</small>
-                        <div className="fs-5 fw-bold text-purple-700 font-monospace">
+                        <div className="fs-5 fw-bold text-amber-800 font-monospace">
                           ₹{(5000 + ((5000 * (settings.gstRatePercentage ?? 18)) / 100)).toFixed(2)}
                         </div>
                         <span className="text-2xs text-muted">+ Security Deposit (Tax Exempt)</span>
@@ -881,6 +910,29 @@ export default function AdminSettingsPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 5: WhatsApp, OTP & Notification Channel Routing */}
+        <div className="card border shadow-2xs mb-4 rounded-4 overflow-hidden">
+          <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+              <h5 className="card-title mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-warning" />
+                <span>WhatsApp, SMS, OTP &amp; Alert Routing</span>
+              </h5>
+              <small className="text-muted">
+                Configure owner WhatsApp number (7015312155), Meta templates, OTP channels, and where to get every alert.
+              </small>
+            </div>
+            <Link href="/admin/notifications" className="btn btn-sm btn-warning fw-bold text-dark">
+              Manage Notification Matrix &rarr;
+            </Link>
+          </div>
+          <div className="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div className="small text-muted">
+              Admin alerts (new bookings, payment pending/done/failed, refunds, KYC uploads) and customer SMS vs WhatsApp preferences are managed in the Notification Matrix.
             </div>
           </div>
         </div>

@@ -9,6 +9,7 @@ interface UseFocusTrapOptions {
   isOpen: boolean;
   onClose?: () => void;
   autoFocus?: boolean;
+  initialFocus?: "input" | "container" | "first";
 }
 
 /**
@@ -23,6 +24,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
   isOpen,
   onClose,
   autoFocus = true,
+  initialFocus = "input",
 }: UseFocusTrapOptions) {
   const containerRef = useRef<T>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
@@ -49,17 +51,25 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
 
     // 2. Set initial focus inside modal ONLY ONCE per opening session
     if (autoFocus && !hasFocusedRef.current) {
-      const focusable = container.querySelectorAll<HTMLElement>(FOCUSABLE_ELEMENTS_SELECTOR);
-      if (focusable.length > 0) {
-        // Focus first primary input if available, else first focusable element
-        const preferredInput = container.querySelector<HTMLElement>("input:not([type='hidden']), select, textarea");
-        if (preferredInput) {
-          preferredInput.focus();
-        } else {
-          focusable[0].focus();
-        }
+      if (initialFocus === "container") {
+        container.focus({ preventScroll: true });
       } else {
-        container.focus();
+        const focusable = container.querySelectorAll<HTMLElement>(FOCUSABLE_ELEMENTS_SELECTOR);
+        if (focusable.length > 0) {
+          if (initialFocus === "first") {
+            focusable[0].focus({ preventScroll: true });
+          } else {
+            // Focus first primary input if available, else first focusable element
+            const preferredInput = container.querySelector<HTMLElement>("input:not([type='hidden']), select, textarea");
+            if (preferredInput) {
+              preferredInput.focus({ preventScroll: true });
+            } else {
+              focusable[0].focus({ preventScroll: true });
+            }
+          }
+        } else {
+          container.focus({ preventScroll: true });
+        }
       }
       hasFocusedRef.current = true;
     }

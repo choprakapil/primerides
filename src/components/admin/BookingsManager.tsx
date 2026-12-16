@@ -2,7 +2,11 @@
 
 import TrendArrowBadge from "./ui/TrendArrowBadge";
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { calculateBookingTariff } from "@/lib/pricing";
+import {
+  calculateBookingTariff,
+  normalizeRentalMode,
+  resolveEffectiveChauffeurRate,
+} from "@/lib/pricing";
 import {
   CalendarCheck,
   Phone,
@@ -130,6 +134,13 @@ export interface BookingRow {
   start_date: string;
   end_date: string;
   with_chauffeur: boolean;
+  driver_id?: number | null;
+  driver?: {
+    id: number;
+    name: string;
+    phone: string;
+    license_number?: string | null;
+  } | null;
   base_amount?: number | string | null;
   discount_amount?: number | string | null;
   coupon_code?: string | null;
@@ -196,7 +207,17 @@ export interface AvailableCar {
   price_per_day: number;
   location_id?: number | null;
   fleet_count?: number;
+  rental_mode?: string;
+  chauffeur_rate_per_day?: number | null;
   rental_plans: AvailableCarPlan[];
+}
+
+export interface AvailableDriver {
+  id: number;
+  name: string;
+  phone: string;
+  license_number: string;
+  is_available: boolean;
 }
 
 export interface AvailableLocation {
@@ -210,6 +231,8 @@ interface BookingsManagerProps {
   initialLeads: LeadRow[];
   availableCars?: AvailableCar[];
   availableLocations?: AvailableLocation[];
+  availableDrivers?: AvailableDriver[];
+  defaultChauffeurRate?: number;
 }
 
 export default function BookingsManager({
@@ -217,6 +240,8 @@ export default function BookingsManager({
   initialLeads,
   availableCars = [],
   availableLocations = [],
+  availableDrivers = [],
+  defaultChauffeurRate = 1500,
 }: BookingsManagerProps) {
   const [activeTab, setActiveTab] = useState<"bookings" | "leads">("bookings");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -470,17 +495,43 @@ export default function BookingsManager({
     return selectedCar.rental_plans.find((p) => p.id === Number(walkinPlanId)) || selectedCar.rental_plans[0] || null;
   }, [selectedCar, walkinPlanId]);
 
+  const selectedCarRentalMode = useMemo(() => {
+    return normalizeRentalMode(selectedCar?.rental_mode);
+  }, [selectedCar]);
+
+  const effectiveWalkinChauffeurRate = useMemo(() => {
+    return resolveEffectiveChauffeurRate(
+      selectedCar?.chauffeur_rate_per_day,
+      defaultChauffeurRate
+    );
+  }, [selectedCar, defaultChauffeurRate]);
+
+  useEffect(() => {
+    if (selectedCarRentalMode === "chauffeur") {
+      setWalkinWithChauffeur(true);
+    } else if (selectedCarRentalMode === "self_drive") {
+      setWalkinWithChauffeur(false);
+    }
+  }, [selectedCarRentalMode]);
+
   const calculatedEstimate = useMemo(() => {
     if (!selectedCar || !walkinStartDate || !walkinEndDate) return null;
     const planPrice = selectedPlan ? Number(selectedPlan.price) : Number(selectedCar.price_per_day);
     const deposit = Number(selectedPlan?.security_deposit || 5000);
+    const resolvedWithChauffeur =
+      selectedCarRentalMode === "chauffeur"
+        ? true
+        : selectedCarRentalMode === "self_drive"
+        ? false
+        : walkinWithChauffeur;
 
     const tariff = calculateBookingTariff({
       startDate: walkinStartDate,
       endDate: walkinEndDate,
       planPrice,
       securityDeposit: deposit,
-      withChauffeur: walkinWithChauffeur,
+      withChauffeur: resolvedWithChauffeur,
+      chauffeurRatePerDay: effectiveWalkinChauffeurRate,
     });
 
     return {
@@ -493,7 +544,15 @@ export default function BookingsManager({
       deposit: tariff.securityDeposit,
       grandTotal: tariff.grandTotal,
     };
-  }, [selectedCar, selectedPlan, walkinStartDate, walkinEndDate, walkinWithChauffeur]);
+  }, [
+    selectedCar,
+    selectedPlan,
+    walkinStartDate,
+    walkinEndDate,
+    walkinWithChauffeur,
+    selectedCarRentalMode,
+    effectiveWalkinChauffeurRate,
+  ]);
 
   const openWalkinModal = () => {
     const now = new Date();
@@ -521,7 +580,8 @@ export default function BookingsManager({
     setWalkinDropLocation(defaultLoc?.name || "PrimeRides Office Hub");
     setWalkinCarId(defaultCarId);
     setWalkinPlanId(defaultPlanId);
-    setWalkinWithChauffeur(false);
+    const firstCarMode = normalizeRentalMode(firstCar?.rental_mode);
+    setWalkinWithChauffeur(firstCarMode === "chauffeur");
     setWalkinCouponCode("");
     setWalkinStatus("confirmed");
     setWalkinNotes("");
@@ -673,6 +733,47 @@ export default function BookingsManager({
 
   // Lead Inspection Modal
   const [inspectingLead, setInspectingLead] = useState<LeadRow | null>(null);
+
+  // Chauffeur / Driver Assignment Modal State
+  const [assigningDriverBooking, setAssigningDriverBooking] = useState<BookingRow | null>(null);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>("");
+  const [driverAssignNote, setDriverAssignNote] = useState<string>("");
+  const [driverAssignError, setDriverAssignError] = useState<string | null>(null);
+  const [isAssigningDriver, setIsAssigningDriver] = useState(false);
+
+  const openDriverAssignModal = (b: BookingRow) => {
+    setAssigningDriverBooking(b);
+    setSelectedDriverId(b.driver_id ? String(b.driver_id) : "");
+    setDriverAssignNote("");
+    setDriverAssignError(null);
+  };
+
+  const handleAssignDriverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assigningDriverBooking) return;
+    setIsAssigningDriver(true);
+    setDriverAssignError(null);
+    try {
+      const res = await fetch(`/api/v1/admin/bookings/${assigningDriverBooking.id}/driver`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driverId: selectedDriverId ? Number(selectedDriverId) : null,
+          notes: driverAssignNote.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to assign chauffeur.");
+      }
+      setAssigningDriverBooking(null);
+      await refreshBookings();
+    } catch (err: any) {
+      setDriverAssignError(err.message || "Failed to update driver assignment.");
+    } finally {
+      setIsAssigningDriver(false);
+    }
+  };
 
   // Status Counts for Pill Badges
   const statusCounts = useMemo(() => {
@@ -876,8 +977,8 @@ export default function BookingsManager({
         description="Manage live trip reservations, handover verification gates, and customer inquiries."
         icon={<CalendarCheck className="w-5 h-5" />}
         actions={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 w-full min-w-0">
+            <ul className="nav nav-pills nav-pills-custom flex-wrap p-1 bg-light rounded-pill mb-0 max-w-full">
               <li className="nav-item">
                 <button
                   type="button"
@@ -904,7 +1005,7 @@ export default function BookingsManager({
               variant="primary"
               icon={<Plus className="w-4 h-4" />}
               onClick={openWalkinModal}
-              className="!h-9 !px-3.5 !text-xs font-semibold shadow-sm"
+              className="!h-9 !px-3.5 !text-xs font-semibold shadow-sm shrink-0"
             >
               + Walk-In / Office Booking
             </AdminButton>
@@ -938,17 +1039,21 @@ export default function BookingsManager({
 
       {/* VIEW 1: BOOKINGS TAB */}
       {activeTab === "bookings" && (
-        <div className="d-flex flex-column gap-4">
-          {/* 4 Luxury Pastel KPI Cards */}
+        <div className="d-flex flex-column gap-4 min-w-0 w-full">
+          {/* 4 Luxury KPI Cards */}
           <div className="row g-3">
             <div className="col-12 col-sm-6 col-xl-3">
-              <div className="card h-100 border pastel-card pastel-card-lavender">
+              <div className="card h-100 border pastel-card pastel-card-peach">
                 <div className="card-body p-3.5">
                   <div className="d-flex align-items-center justify-content-between mb-2">
-                    <div className="avatar avatar-md rounded-circle bg-purple-100 text-purple-700 d-flex align-items-center justify-content-center">
+                    <div className="avatar avatar-md rounded-circle bg-amber-100 text-amber-800 d-flex align-items-center justify-content-center">
                       <CalendarCheck className="w-5 h-5" />
                     </div>
-                    <TrendArrowBadge value="+18.5%" period="traffic" pastelTheme="lavender" />
+                    <TrendArrowBadge
+                      value={`${bookings.filter((b) => b.status === "pending" || b.status === "confirmed").length} open`}
+                      period="queue"
+                      pastelTheme="peach"
+                    />
                   </div>
                   <div className="text-muted text-xs font-semibold text-uppercase tracking-wider">
                     Total Bookings
@@ -1023,10 +1128,10 @@ export default function BookingsManager({
             </div>
           </div>
 
-          {/* Filter and Search Bar Card */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-3.5 mb-5 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
-            {/* Status Filter Tabs - Guaranteed Single Line (SSOT) */}
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl overflow-x-auto scrollbar-none shrink-0 max-w-full">
+          {/* Filter and Search Bar Card (2-Row Responsive Grid Prevents Overflow at All Breakpoints) */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-3.5 mb-2 flex flex-col gap-3 min-w-0 w-full">
+            {/* Row 1: Wrapping Status Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-xl w-full min-w-0">
               {getBookingFilterTabs().map((tab) => {
                 const count = statusCounts[tab.key] ?? 0;
                 const isSelected = statusFilter === tab.key;
@@ -1035,17 +1140,17 @@ export default function BookingsManager({
                     key={tab.key}
                     type="button"
                     onClick={() => setStatusFilter(tab.key)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                       isSelected
-                        ? "bg-white text-slate-900 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                        ? "bg-[#090e1a] text-[#f7d58b] shadow-xs"
+                        : "text-slate-700 hover:text-slate-900 hover:bg-white/70"
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
                         isSelected
-                          ? "bg-slate-900 text-white"
+                          ? "bg-[#c59b27] text-[#090e1a]"
                           : "bg-slate-200 text-slate-700"
                       }`}
                     >
@@ -1056,9 +1161,9 @@ export default function BookingsManager({
               })}
             </div>
 
-            {/* Search Box, Date Filters & Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-64">
+            {/* Row 2: Search Box, Date Filters & Refresh */}
+            <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-search-bookings"
@@ -1068,7 +1173,7 @@ export default function BookingsManager({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search code, customer, car..."
                   aria-label="Search bookings by code, customer, or car"
-                  className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-7 py-2 focus:bg-white focus:border-[#c59b27] focus:outline-none transition-all"
+                  className="w-full min-w-0 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-7 py-2 focus:bg-white focus:border-[#c59b27] focus:outline-none transition-all"
                 />
                 <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
                   {isSearching && (
@@ -1088,22 +1193,22 @@ export default function BookingsManager({
               </div>
 
               {/* Date Filters */}
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Dates</span>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 sm:px-3 py-1.5 w-full sm:w-auto min-w-0">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">Dates</span>
                 <input
                   type="date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
                   title="Pickup Date From"
-                  className="text-xs text-slate-700 bg-transparent border-none focus:outline-none cursor-pointer"
+                  className="min-w-0 flex-1 sm:flex-none text-xs text-slate-700 bg-transparent border-none focus:outline-none cursor-pointer"
                 />
-                <span className="text-slate-300 text-xs">—</span>
+                <span className="text-slate-400 text-xs shrink-0">—</span>
                 <input
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
                   title="Pickup Date To"
-                  className="text-xs text-slate-700 bg-transparent border-none focus:outline-none cursor-pointer"
+                  className="min-w-0 flex-1 sm:flex-none text-xs text-slate-700 bg-transparent border-none focus:outline-none cursor-pointer"
                 />
                 {(dateFrom || dateTo) && (
                   <button
@@ -1112,7 +1217,7 @@ export default function BookingsManager({
                       setDateFrom("");
                       setDateTo("");
                     }}
-                    className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                    className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer shrink-0"
                     title="Clear dates"
                   >
                     <X className="w-3 h-3" />
@@ -1125,11 +1230,11 @@ export default function BookingsManager({
                 type="button"
                 onClick={refreshBookings}
                 disabled={isSearching}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-all cursor-pointer shadow-2xs"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:text-[#090e1a] bg-slate-50 hover:bg-[#fdf5dd] border border-slate-200 hover:border-[#e6cf8b] transition-all cursor-pointer shadow-2xs w-full sm:w-auto shrink-0"
                 title="Refresh reservations from server"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSearching ? "animate-spin text-[#c59b27]" : "text-slate-500"}`} />
-                <span className="hidden sm:inline">Refresh</span>
+                <span>Refresh</span>
               </button>
             </div>
           </div>
@@ -1144,7 +1249,7 @@ export default function BookingsManager({
               </span>
               <button
                 onClick={() => { setSearchQuery(""); setStatusFilter("all"); setDateFrom(""); setDateTo(""); }}
-                className="text-[#c59b27] hover:underline font-bold cursor-pointer"
+                className="text-[#8d6910] hover:underline font-bold cursor-pointer"
               >
                 Reset All Filters
               </button>
@@ -1152,13 +1257,13 @@ export default function BookingsManager({
           )}
 
           {/* Bookings Table Container */}
-          <div className="card border mb-4 overflow-hidden shadow-2xs rounded-4">
-            <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">
-              <div>
+          <div className="card pr-admin-card border mb-4 overflow-hidden shadow-2xs min-w-0 w-full">
+            <div className="card-header py-3 px-4 bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div className="min-w-0">
                 <h5 className="card-title mb-0 fw-bold text-dark">Live Reservations Ledger</h5>
                 <small className="text-muted">Showing {filteredBookings.length} bookings matching active criteria</small>
               </div>
-              <span className="badge bg-purple-50 text-purple-700 border border-purple-200/80 rounded-pill px-3 py-1 font-bold text-xs">
+              <span className="badge bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-pill px-3 py-1 font-bold text-xs shrink-0">
                 {filteredBookings.length} Matches
               </span>
             </div>
@@ -1171,7 +1276,7 @@ export default function BookingsManager({
             ) : (
               <>
                 {/* Tablet Portrait & Mobile Responsive Card Fallback (< 1200px / xl) */}
-                <div className="block xl:hidden space-y-3.5">
+                <div className="block xl:hidden p-3 sm:p-4 space-y-3.5">
                   {filteredBookings.map((b) => {
                     const isProcessing = actionLoadingId === b.id;
                     const rentalDays = Math.max(
@@ -1191,7 +1296,7 @@ export default function BookingsManager({
                         {/* Header: Code + Badges */}
                         <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[#c59b27] font-extrabold text-xs tracking-wide select-all">
+                            <span className="font-mono text-[#8d6910] font-extrabold text-xs tracking-wide select-all">
                               {b.booking_code}
                             </span>
                             <button
@@ -1264,13 +1369,13 @@ export default function BookingsManager({
                               {b.car?.brand ? `${b.car.brand} ` : ""}{b.car_name || b.car?.name || "Luxury Vehicle"}
                             </p>
                             <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-[#fdfaf2] text-[#c59b27] border border-[#c59b27]/30 rounded-full">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
                                 <Car className="w-2.5 h-2.5 shrink-0" />
                                 <span>{b.location?.city || "Delhi NCR"} Hub</span>
                               </span>
                               {b.with_chauffeur ? (
-                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 rounded-full">
-                                  Chauffeur
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
+                                  {b.driver ? `Chauffeur: ${b.driver.name}` : "Chauffeur (Unassigned)"}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-[#e8edf2] rounded-full">
@@ -1399,13 +1504,25 @@ export default function BookingsManager({
                             Status
                           </AdminButton>
 
+                          {b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
+                            <AdminButton
+                              variant="secondary"
+                              size="sm"
+                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
+                              onClick={() => openDriverAssignModal(b)}
+                              title="Assign or change chauffeur"
+                            >
+                              {b.driver ? "Change Driver" : "Assign Driver"}
+                            </AdminButton>
+                          )}
+
                           <a
                             href={`/api/v1/bookings/${b.id}/invoice`}
                             download={`Invoice-${b.booking_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
                             className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] justify-center rounded-lg font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs transition-colors shrink-0"
                             title="Download official GST Tax Invoice (PDF)"
                           >
-                            <FileText className="w-3 h-3 text-purple-600 shrink-0" />
+                            <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
                             <span>Invoice</span>
                           </a>
 
@@ -1441,32 +1558,32 @@ export default function BookingsManager({
                 </div>
 
                 {/* Desktop Full Table View (>= 1200px / xl) */}
-                <div className="hidden xl:block overflow-x-auto min-w-0">
-                  <table className="table table-hover align-middle mb-0">
+                <div className="hidden xl:block w-full max-w-full overflow-x-auto min-w-0">
+                  <table className="table table-hover align-middle mb-0 w-full">
                   <thead className="table-light"><tr>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[160px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Booking Code</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Booking Code
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[210px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Customer</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Customer
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[180px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Vehicle &amp; Hub</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Vehicle &amp; Hub
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[170px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Rental Window</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Rental Window
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[160px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">KM Plan &amp; Total</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        KM Plan &amp; Total
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[135px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">KYC Status</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        KYC Status
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[115px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Status</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Status
                       </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[130px] text-right text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Actions</span>
+                      <th className="py-3 px-3 whitespace-nowrap text-right text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
+                        Actions
                       </th>
                     </tr>
                   </thead>
@@ -1480,7 +1597,7 @@ export default function BookingsManager({
                           className="align-middle"
                         >
                           {/* Booking Code */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono text-slate-900 font-bold text-xs tracking-wider select-all bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/90 shadow-2xs">
                                 {b.booking_code}
@@ -1501,23 +1618,23 @@ export default function BookingsManager({
                           </td>
 
                           {/* Customer */}
-                          <td className="py-3.5 px-4">
-                            <p className="font-bold text-slate-900 text-xs leading-tight">{b.full_name}</p>
-                            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-1 font-mono">
+                          <td className="py-3 px-3">
+                            <p className="font-bold text-slate-900 text-xs leading-tight mb-0">{b.full_name}</p>
+                            <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 mb-0 font-mono whitespace-nowrap">
                               <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                               <span>{b.phone}</span>
                             </p>
                             {b.email && (
-                              <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                              <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 mb-0 max-w-[175px]">
                                 <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="font-mono text-[11px] text-slate-600">{b.email}</span>
+                                <span className="font-mono text-[11px] text-slate-600 truncate">{b.email}</span>
                               </p>
                             )}
                           </td>
 
                           {/* Vehicle & Hub */}
-                          <td className="py-3.5 px-4">
-                            <p className="font-bold text-slate-900 text-xs leading-tight">
+                          <td className="py-3 px-3">
+                            <p className="font-bold text-slate-900 text-xs leading-tight mb-0">
                               {(() => {
                                 const name = b.car_name || b.car?.name || "Luxury Vehicle";
                                 const brand = b.car?.brand || "";
@@ -1527,23 +1644,17 @@ export default function BookingsManager({
                                 return name;
                               })()}
                             </p>
-                            <div className="flex items-center gap-1.5 mt-1">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-full">
+                            <div className="flex items-center gap-1 mt-1 flex-wrap">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-full whitespace-nowrap">
                                 <Car className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                 <span>{b.location?.city || "Delhi NCR"} Hub</span>
                               </span>
                               {b.with_chauffeur ? (
-                                <span
-                                  className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 rounded-full"
-                                  
-                                >
-                                  Chauffeur
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full whitespace-nowrap">
+                                  {b.driver ? `Driver: ${b.driver.name}` : "Chauffeur (Unassigned)"}
                                 </span>
                               ) : (
-                                <span
-                                  className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-slate-200 rounded-full"
-                                  
-                                >
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-slate-200 rounded-full whitespace-nowrap">
                                   Self-Drive
                                 </span>
                               )}
@@ -1551,7 +1662,7 @@ export default function BookingsManager({
                           </td>
 
                           {/* Rental Window */}
-                          <td className="py-4 px-4 align-middle whitespace-nowrap min-w-[170px] text-[11px] bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
+                          <td className="py-3 px-3 align-middle whitespace-nowrap text-[11px]">
                             <div className="flex items-center gap-1 text-[#1c274c] font-bold">
                               <span>{formatIstDate(b.start_date)}</span>
                               <span className="text-slate-400">→</span>
@@ -1570,7 +1681,7 @@ export default function BookingsManager({
                           </td>
 
                           {/* KM Plan & Total + Payment Status */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <span className="text-[#1c274c] font-black text-sm block tracking-tight">
                                 ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
@@ -1608,30 +1719,24 @@ export default function BookingsManager({
                           </td>
 
                           {/* KYC Status Badge */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             {b.hasVerifiedDL ? (
                               <div className="flex flex-col gap-0.5">
-                                <span
-                                  className="px-2.5 py-1 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shadow-sm w-fit"
-                                  
-                                >
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md inline-flex items-center gap-1 w-fit">
                                   <ShieldCheck className="w-3 h-3 text-emerald-600" />
                                   Verified DL
                                 </span>
-                                <span className="text-[9.5px] text-emerald-700/80 font-medium pl-1">
+                                <span className="text-[9.5px] text-emerald-700/80 font-medium pl-0.5">
                                   Ready for Handover
                                 </span>
                               </div>
                             ) : (
                               <div className="flex flex-col gap-0.5">
-                                <span
-                                  className="px-2.5 py-1 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1 shadow-sm w-fit"
-                                  
-                                >
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-md inline-flex items-center gap-1 w-fit">
                                   <ShieldAlert className="w-3 h-3 text-amber-600" />
                                   Unverified
                                 </span>
-                                <span className="text-[9.5px] text-amber-700/80 font-medium pl-1">
+                                <span className="text-[9.5px] text-amber-700/80 font-medium pl-0.5">
                                   DL Required
                                 </span>
                               </div>
@@ -1639,7 +1744,7 @@ export default function BookingsManager({
                           </td>
 
                           {/* Current Status (Clickable to Edit - SSOT) */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex flex-col gap-0.5">
                               <button
                                 type="button"
@@ -1662,7 +1767,7 @@ export default function BookingsManager({
                           </td>
 
                           {/* Action Controls — Vertically Stacked */}
-                          <td className="py-4 px-4 align-middle text-right whitespace-nowrap min-w-[130px] bg-white border-y border-r border-[#e8edf2] rounded-r-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
+                          <td className="py-3 px-3 align-middle text-right whitespace-nowrap">
                             <div className="flex flex-col items-end justify-center gap-1.5 w-full">
                               {/* Quick Transition Buttons */}
                               {b.status === "pending" && (
@@ -1730,6 +1835,20 @@ export default function BookingsManager({
                                 Status
                               </AdminButton>
 
+                              {/* Driver Assignment Action (Chauffeur bookings only) */}
+                              {b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
+                                <AdminButton
+                                  variant="secondary"
+                                  size="sm"
+                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
+                                  icon={<User className="w-3 h-3 text-[#8d6910]" />}
+                                  onClick={() => openDriverAssignModal(b)}
+                                  title="Assign or change chauffeur"
+                                >
+                                  {b.driver ? "Reassign" : "Assign Driver"}
+                                </AdminButton>
+                              )}
+
                               {/* Statutory GST Tax Invoice Action */}
                               <a
                                 href={`/api/v1/bookings/${b.id}/invoice`}
@@ -1737,7 +1856,7 @@ export default function BookingsManager({
                                 className="inline-flex items-center gap-1.5 w-[108px] h-7 px-2.5 text-[11px] justify-center rounded-lg font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs transition-colors shrink-0"
                                 title="Download official GST Tax Invoice (PDF)"
                               >
-                                <FileText className="w-3 h-3 text-purple-600 shrink-0" />
+                                <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
                                 <span>Invoice</span>
                               </a>
 
@@ -1824,7 +1943,7 @@ export default function BookingsManager({
                           <p className="font-bold text-[#1c274c] text-xs">{lead.name}</p>
                           <a
                             href={`tel:${lead.phone}`}
-                            className="text-[11px] text-[#c59b27] hover:underline font-mono mt-0.5 block"
+                            className="text-[11px] text-[#8d6910] hover:underline font-mono mt-0.5 block"
                           >
                             {lead.phone}
                           </a>
@@ -1915,7 +2034,7 @@ export default function BookingsManager({
                         </td>
                         <td className="py-3 px-4">
                           <p className="font-bold text-[#1c274c] text-xs">{lead.name}</p>
-                          <p className="text-[11px] text-[#c59b27] font-mono mt-0.5">{lead.phone}</p>
+                          <p className="text-[11px] text-[#8d6910] font-mono mt-0.5">{lead.phone}</p>
                           {lead.email && <p className="text-[10px] text-slate-500 font-mono mt-0.5">{lead.email}</p>}
                         </td>
                         <td className="py-3 px-4">
@@ -2942,16 +3061,29 @@ export default function BookingsManager({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 pt-0.5">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
-                    <input
-                      type="checkbox"
-                      checked={walkinWithChauffeur}
-                      onChange={(e) => setWalkinWithChauffeur(e.target.checked)}
-                      className="w-4 h-4 text-[#c59b27] rounded focus:ring-[#c59b27]"
-                    />
-                    <span>Add Professional Chauffeur (+₹1,000/day)</span>
-                  </label>
+                <div className="pt-0.5">
+                  {selectedCarRentalMode === "self_drive" ? (
+                    <div className="px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+                      This vehicle is configured for <strong>Self-Drive Only</strong>.
+                    </div>
+                  ) : selectedCarRentalMode === "chauffeur" ? (
+                    <div className="px-3 py-2 rounded-lg bg-[#fdf5dd] border border-[#e6cf8b] text-[11px] font-semibold text-[#78550d] flex items-center justify-between gap-2">
+                      <span>Chauffeur-Driven Only (Included)</span>
+                      <span className="font-mono">+₹{effectiveWalkinChauffeurRate.toLocaleString("en-IN")}/day</span>
+                    </div>
+                  ) : (
+                    <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={walkinWithChauffeur}
+                        onChange={(e) => setWalkinWithChauffeur(e.target.checked)}
+                        className="w-4 h-4 text-[#c59b27] rounded focus:ring-[#c59b27]"
+                      />
+                      <span>
+                        Add Professional Chauffeur (+₹{effectiveWalkinChauffeurRate.toLocaleString("en-IN")}/day)
+                      </span>
+                    </label>
+                  )}
                 </div>
               </div>
 
@@ -3276,6 +3408,97 @@ export default function BookingsManager({
               If the customer is ready to receive vehicle keys right now at the office counter, click <strong>"Proceed to Key Handover"</strong> to record starting odometer, starting fuel level, and release the car.
             </p>
           </div>
+        )}
+      </AdminModal>
+      {/* Assign Chauffeur Modal */}
+      <AdminModal
+        isOpen={!!assigningDriverBooking}
+        onClose={() => setAssigningDriverBooking(null)}
+        title={
+          assigningDriverBooking
+            ? `Assign Chauffeur — ${assigningDriverBooking.booking_code}`
+            : "Assign Chauffeur"
+        }
+        subtitle="Select an active chauffeur from your verified driver roster or unassign the current driver."
+        size="md"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <AdminButton
+              type="button"
+              variant="secondary"
+              onClick={() => setAssigningDriverBooking(null)}
+            >
+              Cancel
+            </AdminButton>
+            <AdminButton
+              type="submit"
+              form="assign-driver-form"
+              variant="primary"
+              isLoading={isAssigningDriver}
+            >
+              Save Assignment
+            </AdminButton>
+          </div>
+        }
+      >
+        {assigningDriverBooking && (
+          <form id="assign-driver-form" onSubmit={handleAssignDriverSubmit} className="space-y-3 text-xs">
+            {driverAssignError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                {driverAssignError}
+              </div>
+            )}
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="font-bold text-[#1c274c]">
+                {assigningDriverBooking.car_name || assigningDriverBooking.car?.name} • {assigningDriverBooking.full_name}
+              </div>
+              <div className="text-slate-500">
+                {formatIstDate(assigningDriverBooking.start_date)} → {formatIstDate(assigningDriverBooking.end_date)}
+              </div>
+              {assigningDriverBooking.driver && (
+                <div className="text-[#78550d] font-semibold">
+                  Currently assigned: {assigningDriverBooking.driver.name} ({assigningDriverBooking.driver.phone})
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                Chauffeur Selection
+              </label>
+              <select
+                value={selectedDriverId}
+                onChange={(e) => setSelectedDriverId(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-[#c59b27]"
+              >
+                <option value="">-- Unassigned / Clear Driver --</option>
+                {availableDrivers.map((drv) => (
+                  <option key={drv.id} value={drv.id}>
+                    {drv.name} ({drv.phone} • DL: {drv.license_number}){drv.is_available ? " [Available]" : " [Busy/Off-Duty]"}
+                  </option>
+                ))}
+              </select>
+              {availableDrivers.length === 0 && (
+                <p className="text-[11px] text-amber-700 mt-1 mb-0">
+                  No active drivers found. Add chauffeurs in Chauffeurs &amp; Drivers first.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                Dispatch Note (Optional)
+              </label>
+              <input
+                type="text"
+                value={driverAssignNote}
+                onChange={(e) => setDriverAssignNote(e.target.value)}
+                placeholder="e.g. Report at Terminal 3 Gate 4 15 mins before pickup"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#c59b27]"
+              />
+            </div>
+          </form>
         )}
       </AdminModal>
     </PageContainer>

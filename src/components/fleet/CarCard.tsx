@@ -86,8 +86,10 @@ export default function CarCard({
       : ""
   }`;
 
-  const availableUnits = car.available_units ?? car.fleet_count ?? 1;
-  const isSoldOut = car.is_sold_out || availableUnits <= 0;
+  // WS9: unknown availability must not fabricate scarcity — only a real
+  // count of 1 shows "1 Car Left"; unknown count shows no scarcity badge.
+  const availableUnits = car.available_units ?? car.fleet_count;
+  const isSoldOut = car.is_sold_out || (availableUnits !== undefined && availableUnits <= 0);
 
   return (
     <div className={`modern-car-card d-flex flex-column h-100 ${isSoldOut ? "opacity-75" : ""}`}>

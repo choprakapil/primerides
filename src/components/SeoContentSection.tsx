@@ -1,13 +1,51 @@
 "use client";
 
 import React, { useState } from "react";
-import { MotionIcon } from "motion-icons-react";
 import Link from "next/link";
 import { POPULAR_SEARCHES, ROAD_TRIP_ROUTES, TARIFF_TABLE_DATA } from "@/data";
-export default function SeoContentSection() {
+import { DEFAULT_HOMEPAGE_CONFIG, type HomepageConfig } from "@/types/siteSettings";
+
+export interface LiveTariffRow {
+  category: string;
+  popularModels: string;
+  seating: string;
+  startingTariff: string;
+  bestSuitedFor: string;
+}
+
+interface SeoContentSectionProps {
+  tariffRows?: LiveTariffRow[];
+  seoGuide?: HomepageConfig["seoGuide"];
+}
+
+export default function SeoContentSection({ tariffRows, seoGuide }: SeoContentSectionProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Loaded from microservice / data layer (seo.ts)
+  const fallbackGuide = DEFAULT_HOMEPAGE_CONFIG.seoGuide!;
+  const heading = seoGuide?.heading || fallbackGuide.heading;
+  const subtitle = seoGuide?.subtitle || fallbackGuide.subtitle;
+  const introHeading = seoGuide?.introHeading || fallbackGuide.introHeading;
+  const introBody = seoGuide?.introBody || fallbackGuide.introBody;
+  const airportHeading = seoGuide?.airportHeading || fallbackGuide.airportHeading;
+  const airportBody = seoGuide?.airportBody || fallbackGuide.airportBody;
+  const benefitsHeading = seoGuide?.benefitsHeading || fallbackGuide.benefitsHeading;
+  const benefits =
+    seoGuide?.benefits && seoGuide.benefits.length > 0
+      ? seoGuide.benefits
+      : fallbackGuide.benefits;
+  const routesHeading = seoGuide?.routesHeading || fallbackGuide.routesHeading;
+  const routesSubtext = seoGuide?.routesSubtext || fallbackGuide.routesSubtext;
+  const roadTripRoutes =
+    seoGuide?.roadTripRoutes && seoGuide.roadTripRoutes.length > 0
+      ? seoGuide.roadTripRoutes
+      : ROAD_TRIP_ROUTES;
+  const popularSearches =
+    seoGuide?.popularSearches && seoGuide.popularSearches.length > 0
+      ? seoGuide.popularSearches
+      : POPULAR_SEARCHES;
+
+  const displayTariffs =
+    Array.isArray(tariffRows) && tariffRows.length > 0 ? tariffRows : TARIFF_TABLE_DATA;
 
   return (
     <section className="seo-content-section position-relative overflow-hidden" id="seoContentSection">
@@ -20,17 +58,13 @@ export default function SeoContentSection() {
                 <i className="fa-solid fa-earth-americas text-gold"></i>
               </div>
               <div>
-                <h2 className="seo-main-heading mb-0">
-                  Self-Drive Car Rental in Delhi NCR &amp; Lucknow — <span>PrimeRides Guide</span>
-                </h2>
-                <small className="text-muted">Comprehensive Fleet Guide, Tariffs &amp; Booking Information</small>
+                <h2 className="seo-main-heading mb-0">{heading}</h2>
+                <small className="text-muted">{subtitle}</small>
               </div>
             </div>
-
-            
           </div>
 
-          {/* CKEditor-Rendered Rich SEO Content Container */}
+          {/* CMS-Editable Rich SEO Content Container */}
           <div
             className={`seo-prose-container position-relative ${
               isExpanded ? "expanded" : "collapsed"
@@ -38,54 +72,34 @@ export default function SeoContentSection() {
           >
             {/* SEO Content Section 1: Overview */}
             <div className="seo-content-block mb-4">
-              <h3 className="seo-subheading">
-                Premium Self-Drive Car Rentals in Delhi NCR, Gurugram, Noida &amp; Lucknow
-              </h3>
-              <p>
-                Welcome to <strong>PrimeRides</strong>, North India’s premier company-owned self-drive car rental platform. Whether you need a rugged <strong>Toyota Fortuner 4x4</strong> for high-altitude mountain expeditions to Himachal and Ladakh, a spacious <strong>Toyota Innova Crysta</strong> for family touring, or a fuel-efficient compact hatchback like the <strong>Maruti Suzuki Swift</strong> or <strong>Hyundai i20</strong> for daily city commutes, PrimeRides delivers immaculate vehicles directly to your doorstep.
-              </p>
+              <h3 className="seo-subheading">{introHeading}</h3>
+              <p>{introBody}</p>
             </div>
 
             {/* SEO Content Section 2: Airport Delivery */}
             <div className="seo-content-block mb-4">
-              <h3 className="seo-subheading">
-                Instant Airport Delivery at Delhi IGI Airport (T1, T2 &amp; T3) and Lucknow Airport
-              </h3>
-              <p>
-                Flying into Delhi or Lucknow? PrimeRides offers seamless <strong>15-minute airport curbside delivery</strong> at Indira Gandhi International Airport (Terminal 1, Terminal 2, and Terminal 3 Arrivals) as well as Chaudhary Charan Singh International Airport, Lucknow. With our 100% paperless digital KYC verification completed prior to your landing, you step directly off your flight, collect your sanitized car keys, and hit the expressway without waiting in rental queues or dealing with brokers.
-              </p>
+              <h3 className="seo-subheading">{airportHeading}</h3>
+              <p>{airportBody}</p>
             </div>
 
             {/* SEO Content Section 3: Key Benefits & Features */}
             <div className="seo-content-block mb-4">
-              <h3 className="seo-subheading">Why Rent Self-Drive Cars with PrimeRides?</h3>
+              <h3 className="seo-subheading">{benefitsHeading}</h3>
               <ul className="seo-feature-list">
-                <li>
-                  <strong>Unlimited Kilometers Plans:</strong> Drive without checking your odometer. Zero per-kilometer penalty fees on designated outstation journeys.
-                </li>
-                <li>
-                  <strong>Zero Security Deposit Options:</strong> Enjoy transparent bookings with verified KYC credentials and instant 24-hour deposit refund timelines.
-                </li>
-                <li>
-                  <strong>100% Company-Owned Vehicles:</strong> Every vehicle undergoes a 50-point mechanical check, AC sanitization, and tire depth inspection before dispatch.
-                </li>
-                <li>
-                  <strong>All-India Tourist Permits &amp; FASTag:</strong> Every SUV and sedan is equipped with an active national FASTag and valid interstate commercial permits.
-                </li>
-                <li>
-                  <strong>24x7 Roadside Assistance (RSA):</strong> Round-the-clock emergency support, towing services, and immediate mechanical assistance across India.
-                </li>
+                {benefits.map((b, idx) => (
+                  <li key={idx}>
+                    <strong>{b.title}:</strong> {b.desc}
+                  </li>
+                ))}
               </ul>
             </div>
 
             {/* SEO Content Section 4: Outstation Routes */}
             <div className="seo-content-block mb-4">
-              <h3 className="seo-subheading">Popular Self-Drive Road Trip Routes from Delhi NCR</h3>
-              <p>
-                PrimeRides is the preferred rental partner for adventurous road trips across North India:
-              </p>
+              <h3 className="seo-subheading">{routesHeading}</h3>
+              <p>{routesSubtext}</p>
               <div className="row g-3">
-                {ROAD_TRIP_ROUTES.map((item) => (
+                {roadTripRoutes.map((item) => (
                   <div key={item.id} className="col-md-6 col-12">
                     <div className="p-3 bg-light rounded-3 border h-100">
                       <h5 className="fw-bold mb-1" style={{ fontSize: "14.5px", color: "#111827" }}>
@@ -100,22 +114,22 @@ export default function SeoContentSection() {
               </div>
             </div>
 
-            {/* SEO Content Section 5: Tariffs & Pricing Table Summary */}
+            {/* SEO Content Section 5: Live DB Fleet Tariffs Summary */}
             <div className="seo-content-block mb-4">
-              <h3 className="seo-subheading">Transparent Self-Drive Car Rental Tariffs (Starting Rates)</h3>
+              <h3 className="seo-subheading">Live Fleet Starting Tariffs</h3>
               <div className="table-responsive">
                 <table className="table table-bordered table-sm seo-tariff-table">
                   <thead className="table-dark">
                     <tr>
                       <th>Car Category</th>
-                      <th>Popular Vehicle Models</th>
+                      <th>Available Vehicle Models</th>
                       <th>Seating</th>
-                      <th>Starting Tariff / Day</th>
+                      <th>Starting Package / Day</th>
                       <th>Best Suited For</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {TARIFF_TABLE_DATA.map((t, idx) => (
+                    {displayTariffs.map((t, idx) => (
                       <tr key={idx}>
                         <td><strong>{t.category}</strong></td>
                         <td>{t.popularModels}</td>
@@ -133,7 +147,7 @@ export default function SeoContentSection() {
             {!isExpanded && <div className="seo-fade-overlay position-absolute bottom-0 start-0 w-100"></div>}
           </div>
 
-          {/* Expand / Collapse Button for Mobile / Center */}
+          {/* Expand / Collapse Button */}
           <div className="text-center mt-3">
             <button
               type="button"
@@ -154,7 +168,7 @@ export default function SeoContentSection() {
               </strong>
             </div>
             <div className="d-flex flex-wrap gap-2">
-              {POPULAR_SEARCHES.map((keyword, idx) => (
+              {popularSearches.map((keyword, idx) => (
                 <Link
                   key={idx}
                   href="/cars"

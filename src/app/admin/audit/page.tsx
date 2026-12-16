@@ -13,11 +13,11 @@ export const metadata = {
 
 export default async function AdminAuditPage() {
   const admin = await getCurrentAdmin();
-  if (!admin) {
+  if (!admin || !hasAdminPermission(admin, ADMIN_PERMISSIONS.AUDIT_VIEW)) {
     return (
       <PageContainer>
         <ForbiddenCard
-          permissionRequired="admin session"
+          permissionRequired="audit.view"
           moduleName="System Audit Activity & Logs"
         />
       </PageContainer>

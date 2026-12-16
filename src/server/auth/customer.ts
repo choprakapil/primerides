@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { prisma } from "../db/client";
 import { verifyAccessToken } from "./jwt";
+import { extractBearerToken, extractCookieToken } from "./request-context";
 
 export interface CurrentCustomer {
   id: number;
@@ -23,16 +24,9 @@ export async function getCurrentCustomer(
   try {
     let token: string | undefined;
 
-    // A. Check Authorization Header from passed req or Next.js headers
-    if (req && "headers" in req && req.headers) {
-      const authHeader =
-        typeof (req.headers as any).get === "function"
-          ? (req.headers as any).get("authorization")
-          : (req.headers as any).authorization;
-      if (authHeader && authHeader.startsWith("Bearer ")) {
-        token = authHeader.substring(7);
-      }
-    }
+    // A. Bearer token — explicit request first (WS4-S5 trusted policy:
+    // Authorization/cookie only; X-Forwarded-*/Host never consulted).
+    token = extractBearerToken(req);
 
     if (!token) {
       try {
@@ -44,13 +38,9 @@ export async function getCurrentCustomer(
       } catch {}
     }
 
-    // B. Check HTTP-only Web Cookie
-    if (!token && req && "cookies" in req && req.cookies) {
-      if (typeof req.cookies.get === "function") {
-        token = req.cookies.get("primerides_customer_token")?.value;
-      } else if (typeof req.cookies === "object") {
-        token = (req.cookies as any).primerides_customer_token;
-      }
+    // B. HTTP-only Web Cookie from the explicit request
+    if (!token) {
+      token = extractCookieToken(req, "primerides_customer_token");
     }
 
     if (!token) {

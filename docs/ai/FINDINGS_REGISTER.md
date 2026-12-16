@@ -1,0 +1,93 @@
+# PrimeRides — Unified Security, Financial & Quality Findings Register
+
+**Workspace:** `/Users/apple/Downloads/Primerides/primerides-step2a` (`step2a/reconciled-payment-security` @ `4e8b4dd`)  
+**Rule:** Historical IDs and evidence classifications (`CONFIRMED DEFECT`, `CONTEXT-DEPENDENT TESTABILITY`, `LATENT DEFECT`, `FALSE POSITIVE / SERVER-MITIGATED`, `RUNTIME NOT VERIFIED`, `UNRESOLVED DEPENDENCY`) are strictly preserved per finding. Zero findings may be marked resolved without post-fix code + runtime verification evidence.
+
+---
+
+## 1. `PR-SEC-001` Core Findings (`C01–C03`, `H01–H06`, `M01–M04`, `L01`, `I01`)
+
+Primary report: [SECURITY_REVIEW_PR_SEC_001.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/SECURITY_REVIEW_PR_SEC_001.md) (`Verdict: BLOCK RELEASE`).
+
+| ID | Sev | Verified Summary & Primary Locations | Workstream | Individually Verified Code & Runtime Status |
+|---|---|---|---|---|
+| **`C01`** | **Critical** | `tbl_audit_logs.actor_id` FK points to `tbl_admin_users(id)`; `verify/route.ts:191,303` & `customer/payments/route.ts:225,293` write `customer.id`/`0`. | `WS1`, `WS5` | **CONFIRMED DEFECT — Unremediated** *(MySQL FK crash `RUNTIME NOT VERIFIED`)* |
+| **`C02`** | **Critical** | `cancelBookingForCustomer` (`booking/index.ts:1174,1235`) checks `!o.ok` only (ignores sync `mappedStatus === "failed"`); `admin/refund/route.ts:361-436` writes `"processed"` on failed chunks. | `WS2 + WS3` | **CONFIRMED DEFECT — Unremediated** |
+| **`C03`** | **Critical** | `allocateRefundAcrossCapturedPayments` (`accounting.ts:402-404,526-533`) passes `cash`/`admin_pos`/`upi`/`offline` refs to `createRazorpayRefund`. | `WS2 + WS3` | **CONFIRMED DEFECT — Unremediated** |
+| **`H01`** | **High** | `payments/verify/route.ts:62-107,158-272` retains optional `$queryRaw`/`findMany`, skips in-tx re-reads, omits `"failed"` exclusion, skips `total_amount <= 0`, uses `-0.01`. *(Sibling `webhook` hardened in Step 2F.1; `verify` unfixed.)* | `WS1` | **CONFIRMED DEFECT — Unremediated** |
+| **`H02`** | **High** | Refund Phase 3 (`admin/refund:265-359`, `booking/index.ts:1177-1259`) omits `FOR UPDATE`, overwrites `"failed"` back to `"pending"`, writes stale `refund_amount`. | `WS2 + WS3` | **CONFIRMED DEFECT — Unremediated** |
+| **`H03`** | **High** | `webhook/route.ts:653-666,736-781` (`refund.processed`) skips `tbl_cancellations` sync, matches pending rows without checking `gatewayRefundId`, transitions `"failed" -> "refunded"`. | `WS2 + WS3` | **CONFIRMED DEFECT — Unremediated** |
+| **`H04`** | **High** | Optional `if (typeof tx.$queryRaw === "function")` guards remain in `create-order:48`, `admin/refund:91`, `admin/status:140`, `cancelBookingForCustomer:905` *(whereas `webhook`, `manual`, `admin/verify`, `customer/payments` fail closed)*. | `WS1`, `WS2`, `WS4`, `WS5` | **CONFIRMED DEFECT (4 Remaining Paths) — Unremediated** *(InnoDB `RUNTIME NOT VERIFIED`)* |
+| **`H05`** | **High** | `create-order/route.ts:166-198,271-289` runs unconditional Phase 3 `payment.update` outside tx & skips prod `isMock` filter + `Q14` UTR block. | `WS1` | **CONFIRMED DEFECT — Unremediated** |
+| **`H06`** | **High** | `admin/bookings/[id]/status/route.ts:46,173-247,374-429` allows backward/arbitrary transitions, skips KYC when `customer_id=null`, checks KYC outside tx, ignores `total_amount <= 0`. *(Confirmed `manual/route.ts:16-132` has `FOR UPDATE`, `PAYMENTS_MANAGE`, `total_amount > 0`, integer paise, though it leaves open `order_*` rows — `GAP-SEC-003`.)* | `WS4`, `WS5` | **CONFIRMED DEFECT — Unremediated** |
+| **`M01`** | **Medium** | `admin/bookings/[id]/refund/route.ts:42-44` checks `BOOKINGS_MANAGE` instead of `PAYMENTS_MANAGE`. | `WS4`, `WS2`, `WS3` | **CONFIRMED DEFECT — Unremediated** |
+| **`M02`** | **Medium** | `admin/bookings/route.ts:110-120`, `admin/accounts/page.tsx:100-107`, `admin/payments/route.ts:66-74`, `dashboard/revenue/route.ts:10-86` miscompute balances/KPIs, drop dedupe fields, and inject fake floors. | `WS8`, `WS2` | **CONFIRMED DEFECT — Unremediated** |
+| **`M03`** | **Medium** | `webhook/route.ts:75-107,430,448,488` & `razorpay.ts:303-325` skip `orderEntity.id` check, touch `pending_verification` in `payment.failed`, allow float paise & `"placeholder"` webhook secret in prod, return `409`, dupe `notifyBookingConfirmed`. | `WS1`, `WS2`, `WS12` | **CONFIRMED DEFECT — Unremediated** |
+| **`M04`** | **Medium** | `PATCH /api/v1/bookings/[id]` (`bookings/[id]/route.ts:44-86`) drops GST/chauffeur_fee, omits `FOR UPDATE`, ignores payments & stale orders (`P1-SUP-008` alias). | `WS1`, `WS7` | **CONFIRMED DEFECT — Unremediated** |
+| **`L01`** | **Low** | `accounting.ts:68-71,225,362` float tolerance `-0.01`, `admin/verify:25` permissive `parseInt`, `razorpay.ts:83` missing integer `>0` guard. | `WS2`, `WS7` | **CONFIRMED DEFECT — Unremediated** |
+| **`I01`** | **Medium** | `cron/expire-pending/route.ts:26,37` fail-open `if (cronSecret && ...)` & `5–1440` min TTL clamp; `cleanup.ts:28-41` lacks `FOR UPDATE` and UTR/`handover_cod` exclusions (`P1-SUP-009` overlaps `I01`). | `WS12`, `WS5` | **CONFIRMED DEFECT — Unremediated** |
+
+---
+
+## 2. Supplementary Findings (`P1-SUP-001` Through `P1-SUP-013`)
+
+| ID | Sev | Verified Summary & Source Locations | Workstream | Individually Verified Code & Runtime Status |
+|---|---|---|---|---|
+| **`P1-SUP-001`** | **High** | Webhook terminal HTTP `400`/`409` on duplicate/cancelled/mismatched captures (`webhook/route.ts:151,231,430`) risks 24h retry storms. | `WS2`, `WS3` | **CONFIRMED DEFECT — Unremediated** *(Razorpay retry cadence `RUNTIME NOT VERIFIED`)* |
+| **`P1-SUP-002`** | **High** | Mobile hardcoded VPA `primerides@icici`, broken `"gateway"` hitting `400` on `/customer/payments`, prod fallback `primerides.in` (`apps/mobile/app/account/payments.tsx:46,108,372`, `api.ts:6-8`). | `WS11`, `WS9` | **CONFIRMED DEFECT — Unremediated** *(Mobile build/device `NOT VERIFIED`)* |
+| **`P1-SUP-003`** | **Low** | 10 API handlers call `getCurrentCustomer()` / `getCurrentAdmin()` without passing `req` (`verify:20-21`, `status:46`, `customer.ts:37-61`, `rbac.ts:139-164`). | `WS4`, `WS5` | **CONTEXT-DEPENDENT TESTABILITY / ROBUSTNESS DEFECT (Low) — Unremediated.** Live Next.js App Router web cookies & Bearer requests resolve via `AsyncLocalStorage` (`next/headers`); **no live production auth defect demonstrated**. Only direct unit tests / edge wrappers lacking `AsyncLocalStorage` fail without `req`. |
+| **`P1-SUP-004`** | **High** | `admin/bookings/[id]/status/route.ts:165,374-429` ignores `shared/domain/transitions.ts` (`canTransitionBooking`). | `WS4` | **CONFIRMED DEFECT (`H06` manifestation) — Unremediated** |
+| **`P1-SUP-005`** | **High** | Financial endpoints check `"cancelled"` but omit `"expired"` bookings (`create-order`, `verify`, `webhook`, `customer/payments`, `manual`, `admin/verify`, `status`). | `WS1`, `WS4` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-006`** | **High** | Walk-in `POST /api/v1/admin/bookings:239-347` splits creation, payment, KYC, and status outside one atomic transaction. | `WS5` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-007`** | **Medium** | Premature booking confirmation copy/notification on `pending` create + un-gated `notifyBookingConfirmed` (`bookings/route.ts:81`, `verify:352`, `webhook:448`). | `WS1`, `WS6` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-008`** | **Medium** | `PATCH /api/v1/bookings/[id]` coupon update drops GST, omits lock, leaves stale pending orders. | `WS1`, `WS7` | **CONFIRMED DEFECT (Alias of `M04`) — Unremediated** |
+| **`P1-SUP-009`** | **Medium** | `cron/expire-pending:26,37` fail-open `CRON_SECRET` & `5–1440m` TTL clamp vs `Q17` `10–180m`; `cleanup.ts` lacks locks & UTR/`handover_cod` exclusions. | `WS12`, `WS5` | **CONFIRMED DEFECT (Expands `I01`) — Unremediated** |
+| **`P1-SUP-010`** | **Medium** | `GET /api/v1/admin/dashboard/revenue:10-86` omits `PAYMENTS_VIEW` RBAC and returns hardcoded fake 7D/30D/12M numbers. | `WS8`, `WS4` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-011`** | **Low** | Invoice PDF (`pdf.ts:643-647`) queries `"successful"` only (blind to `"captured"`); Invoice page (`:339-352`) hardcodes `"PAYMENT SETTLED"`. | `WS8` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-012`** | **Medium** | `AccountsManager.tsx:455-502` CSV export lacks spreadsheet formula-injection neutralization. | `WS8` | **CONFIRMED DEFECT — Unremediated** |
+| **`P1-SUP-013`** | **Medium** | Webhook omits `x-razorpay-event-id` dedupe (`webhook:29-70`); `verifyWebhookSignature` allows `"placeholder"` in prod (`razorpay.ts:303-325`). | `WS2`, `WS12` | **CONFIRMED DEFECT — Unremediated** *(Prod env `RUNTIME NOT VERIFIED`)* |
+
+---
+
+## 3. `G-03` Inventory Audit Findings (`NEW-G03-01` Through `NEW-G03-09F`)
+
+Original 338-file audit classification: `334 FULL` + `4 BINARY_ASSET` (`0 PARTIAL`, `0 NOT INSPECTED`).
+
+| ID | Sev | Verified Summary & Source Locations | Workstream | Individually Verified Code & Runtime Status |
+|---|---|---|---|---|
+| **`NEW-G03-01`** | **Crit/High** | Missing RBAC on `admin/audit/page.tsx:15-25`, `api/v1/admin/audit/route.ts:12-17`, `admin/page.tsx`, `cms/{blogs,faqs,website}`, `admin/{leads,upload,cars,settings}`, logout CSRF, `adminLoginAction` `is_active`; vs SVG upload XSS on `AdminImageUpload.tsx`. | `WS4` | **SPLIT:** **(a)** RBAC & session/CSRF gaps = **CONFIRMED DEFECT — Unremediated**; **(b)** SVG upload XSS = **FALSE POSITIVE / SERVER-MITIGATED** (`admin/upload/route.ts:39-45` & `storage/index.ts:32-70` enforce `detectImageBinarySignature` JPEG/PNG/WebP magic bytes only; UI accept mismatch only). |
+| **`NEW-G03-02`** | **Critical** | `CarBookingCard.tsx` double-subtracts coupon & omits 18% GST/deposit from `"Total Payable Amount"`; lacks Razorpay checkout; `BookingsListClient` marks unpaid `pending` `"Confirmed"`. | `WS1`, `WS7` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-03`** | **High** | Dashboard telemetry/KPIs fabricate numbers, mismatch `{bookings}`/`{cars}` response shapes (`LiveFleetTelemetryCard` stuck on `18`), `NaN` crash. | `WS8`, `WS4` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-04`** | **High** | `customerRequestPasswordResetAction` exposes raw `resetToken` in redirect (`customer-auth.ts:221-246`) & `forgot-password/page.tsx:56-73`; `middleware.ts:69-74` blocks recovery routes; non-tx reset. *(Must remove token reflection in ALL envs.)* | `WS6` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-05`** | **High** | `/api/v1/auth/delete-account` runs outside `$transaction` & ignores active/confirmed/pending bookings and unsettled deposits/refunds (contradicting mobile `profile.tsx:20`). | `WS5`, `WS11` | **CONFIRMED DEFECT & UNRESOLVED OWNER POLICY DEPENDENCY — Unremediated** |
+| **`NEW-G03-06`** | **High** | `server/fleet/index.ts:295-322` `deleteCar(id)` bypasses `/api/v1/admin/cars/[id]` safety guards; `getFleetCarsWithAvailability` omits `deleted_at: null`; `/cars/[slug]` hardcodes `isAvailable={true}`. | `WS5`, `WS9` | **SPLIT:** **(a)** `deleteCar(id)` (`rg`: 0 callers in `src/`) = **LATENT DEFECT (No Live Caller Verified)**; **(b)** `/cars/[slug]` hardcoded availability & missing `deleted_at: null` = **CONFIRMED DEFECT — Unremediated**. |
+| **`NEW-G03-07`** | **High** | Stored XSS via `dangerouslySetInnerHTML` in `blogs/[slug]/page.tsx:225,242`; hardcoded fallback secret in `storage/index.ts:8`, `scripts/verify-admin-pages.mjs:5`, `seed.ts:9`. | `WS6`, `WS12` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-08`** | **High** | `BookingsManager` walk-in bugs, `FleetManager` tier/plan bugs, un-allowlisted `admin/settings`, & `safe-live-patch.ts` wrong `"site_config"` DB key. | `WS5`, `WS2`, `WS7` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-09`** | **Medium** | Parent umbrella decomposed into `NEW-G03-09A`..`09F` below. | Multi-WS | **PARENT UMBRELLA — Preserved** |
+| **`NEW-G03-09A`** | **Medium** | `src/lib/rateLimit.ts` uses single-process `Map` + untrusted `x-forwarded-for`/`x-real-ip`. | `WS12` | **CONFIRMED DEFECT — Unremediated** *(Multi-worker PM2 / Nginx `RUNTIME NOT VERIFIED`)* |
+| **`NEW-G03-09B`** | **Medium** | `coupons/validate:27` trusts client `customerId`/`phone`; `admin/coupons:42,54` aggregates `take: 10`. | `WS7` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-09C`** | **Medium** | `auth/register:56` sets `is_verified: true`; `Navbar.tsx:324,353` `"Kapil Chopra"` / `"Verified Customer"`; mobile `profile.tsx:71` `"Verified Prime Member"`. | `WS9`, `WS11`, `WS5` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-09D`** | **Medium** | `CustomerDashboardOverview` & `BookingsListClient` wrong `?selected=`/`?bookingId=`, un-scoped `Pay Now`, unpaid `"Tax Invoice"`, hardcoded `300 km` chart. | `WS1`, `WS8` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-09E`** | **Medium** | `FleetSearchResults` `"4x4"` vs `Footer` `"adventure"`, `HeroSection` Lucknow missing, `CarCard` false `"1 Car Left"` pulse. | `WS9` | **CONFIRMED DEFECT — Unremediated** |
+| **`NEW-G03-09F`** | **Medium** | `/terms`, `persistedPolicies.json`, placeholder GSTIN `07AABCP1234F1Z5`, `"Zero Security Deposit"`/`"Unlimited KMs"` copy, mobile `primerides.in` fallback. | `WS10`, `WS7`, `WS9`, `WS11` | **CONFIRMED DEFECT & UNRESOLVED LEGAL / BUSINESS DEPENDENCY — Unremediated** |
+
+---
+
+## 4. `PR-SEC-002` 55-Gap Index (`PR_SEC_002_GAP_REGISTER.md` & `TRACEABILITY_MATRIX`)
+
+All **55 gaps** (`12 GAP-SEC-001..012`, `12 GAP-DB-01..12`, `14 GAP-ACC-01..14`, `10 GAP-QA-01..10`, `7 GAP-ADV-001..007`) remain **unimplemented in code** at `4e8b4dd` (note `GAP-QA-01/04/06/07/08` had spec text updated on disk in Wave 2 docs while their test code remains `MISSING`; **`GAP-QA-06`** remains an **active P1 technical blocker** for `Q6 Option 6A`; **`GAP-QA-05`** reflects an active failing `test:layout` `13/28` run). Full row-by-row traceability resides in [PR_SEC_002_GAP_REGISTER.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/PR_SEC_002_GAP_REGISTER.md) and [PR_SEC_002_GAP_TRACEABILITY_MATRIX.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/PR_SEC_002_GAP_TRACEABILITY_MATRIX.md).
+
+---
+
+## 5. Governance & Documentation Follow-Up Findings *(Phase 2B / OpenCode Onboarding Observations — Non-App Defects)*
+
+The six distinct observations surfaced during read-only Phase 2B / fresh OpenCode (`ses_d95bcf3cbffeQwHkAmrk2CWKME`) repository inspection are **governance and documentation items** (NOT application code vulnerabilities). Documentation-only remediation (`2026-12-12`) and the [AGENTS.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/AGENTS.md) correction resolved `GOV-01`, `GOV-02`, `GOV-04`, and `GOV-05`, while `GOV-03` and `GOV-06` remain **PARTIALLY RESOLVED** pending separate Phase 2C authorization or live VPS/`PR-OPS-001` verification:
+
+| ID | Category | Observed Discrepancy & Remediation Evidence | Current Status |
+|---|---|---|---|
+| **`GOV-01`** | Architecture Terminology | Root [package.json](file:///Users/apple/Downloads/Primerides/primerides-step2a/package.json) & [package-lock.json](file:///Users/apple/Downloads/Primerides/primerides-step2a/package-lock.json) declare npm `"workspaces": ["apps/*"]` (`apps/mobile`), [.github/workflows/ci.yml](file:///Users/apple/Downloads/Primerides/primerides-step2a/.github/workflows/ci.yml) uses `npm` commands, and no `turbo.json` exists (`test -f turbo.json -> MISSING`). Verified facts recorded in [docs/ARCHITECTURE.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ARCHITECTURE.md) §1 and [AGENTS.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/AGENTS.md) (`line 158`) updated from `"Turborepo monorepo"` to `"npm workspaces monorepo"`. | **RESOLVED** *(Owner-approved wording fix applied in `AGENTS.md:158` & synchronized in trackers)* |
+| **`GOV-02`** | Git Baseline Clarity | All three Git baselines (`15` mod / `59` untracked pre-2A, `22` mod / `73` untracked post-2A/2B, `22` mod / `74` untracked post-GOV docs w/ `0` staged/deleted) explicitly tabulated and preserved in [PROJECT_STATE.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/PROJECT_STATE.md). | **RESOLVED** *(Verified via `git status -uall --porcelain=v1`)* |
+| **`GOV-03`** | Superseded Historical Documentation | Complete inventory of superseded trackers/directories (`.agents/{PROJECT_STATUS.json,STATUS.md,*_AUDIT*.md,LIVE_DEPLOYMENT_PLAYBOOK.md,SAFE_CORRECTION_PLAN.md}`, `docs/memory/*`, `docs/{DECISION_LOG,COMPLETED_WORK,TASK_REGISTRY}.md`, root October 2026 trackers, `primerides-ai-engineering-team/`, `PR_SEC_002_FINAL_BLOCKERS.md`) and explicit **Phase 2C** authorization gate documented in [docs/ai/START_HERE.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/START_HERE.md) §4 without deleting or moving files. | **PARTIALLY RESOLVED** *(Documentation complete; physical archiving/deletion remains blocked on separate Phase 2C owner authorization)* |
+| **`GOV-04`** | Verification Rubric Completeness | Explicit binary PASS/FAIL acceptance rubrics for `V-2B-01..V-2B-05` and Gates `G-04..G-16` added in [docs/ai/ACCEPTANCE_EVIDENCE.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/ACCEPTANCE_EVIDENCE.md) §4 and linked from [docs/ai/REMEDIATION_PLAN.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/REMEDIATION_PLAN.md) §5, using existing decisions & evidence only. | **RESOLVED** |
+| **`GOV-05`** | Individual Workstream Status Table | Individual 12-row `WS1`–`WS12` Status Ledger Table added in [docs/ai/REMEDIATION_PLAN.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/REMEDIATION_PLAN.md) §1.1 (preserving mandatory `WS2+WS3` release coupling and `NOT AUTHORIZED` status) and linked in [docs/ai/WORK_REGISTER.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/ai/WORK_REGISTER.md). | **RESOLVED** |
+| **`GOV-06`** | Written Rollback Runbook | Written draft deployment & rollback runbook created at [docs/OPS_ROLLBACK_RUNBOOK.md](file:///Users/apple/Downloads/Primerides/primerides-step2a/docs/OPS_ROLLBACK_RUNBOOK.md) grounded solely in verified infrastructure (`201.18.199.9` AlmaLinux 10.2, `/opt/primerides/app`, `primerides-web`, `https://new.primerides.in/`, `public/uploads`, `storage/documents`, `npx prisma migrate deploy`), explicitly marking 7 unverified VPS parameters (`NOT VERIFIED`), zero RTO/RPO guarantee, and required owner/`PR-OPS-001` approvals. | **PARTIALLY RESOLVED** *(Draft runbook exists; pre-flight VPS unknowns, `PR-OPS-001` restore validation, & owner release sign-off still required — `PR-REL-001` stays blocked)* |

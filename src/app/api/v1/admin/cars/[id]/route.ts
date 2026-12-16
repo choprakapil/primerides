@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { RENTAL_MODES } from "@/lib/pricing";
 
 /**
  * PUT /api/v1/admin/cars/[id]
@@ -50,8 +51,32 @@ export async function PUT(
       description,
       is_available,
       fleet_count,
+      rental_mode,
+      chauffeur_rate_per_day,
       rental_plans,
     } = body;
+
+    let nextRentalMode: string | undefined;
+    if (rental_mode !== undefined) {
+      const normalized = String(rental_mode).trim().toLowerCase();
+      if (!RENTAL_MODES.includes(normalized as any)) {
+        return apiError(`Invalid rental_mode. Allowed: ${RENTAL_MODES.join(", ")}.`, 400);
+      }
+      nextRentalMode = normalized;
+    }
+
+    let nextChauffeurRate: number | null | undefined;
+    if (chauffeur_rate_per_day !== undefined) {
+      if (chauffeur_rate_per_day === null || chauffeur_rate_per_day === "") {
+        nextChauffeurRate = null;
+      } else {
+        const rateNum = Number(chauffeur_rate_per_day);
+        if (!Number.isFinite(rateNum) || rateNum < 0) {
+          return apiError("chauffeur_rate_per_day must be a valid non-negative number.", 400);
+        }
+        nextChauffeurRate = rateNum;
+      }
+    }
 
     // Check slug uniqueness if changed
     if (slug && slug !== existingCar.slug) {
@@ -80,6 +105,8 @@ export async function PUT(
           description: description !== undefined ? description : existingCar.description,
           is_available: is_available !== undefined ? Boolean(is_available) : existingCar.is_available,
           ...(fleet_count !== undefined ? { fleet_count: parseInt(fleet_count, 10) || 1 } : {}),
+          ...(nextRentalMode !== undefined ? { rental_mode: nextRentalMode } : {}),
+          ...(nextChauffeurRate !== undefined ? { chauffeur_rate_per_day: nextChauffeurRate } : {}),
         },
       });
 
@@ -111,8 +138,18 @@ export async function PUT(
           action: "CAR_UPDATED",
           entity: "Car",
           entity_id: carId,
-          before_state: { name: existingCar.name, is_available: existingCar.is_available },
-          after_state: { name: car.name, is_available: car.is_available },
+          before_state: {
+            name: existingCar.name,
+            is_available: existingCar.is_available,
+            rental_mode: (existingCar as any).rental_mode,
+            chauffeur_rate_per_day: (existingCar as any).chauffeur_rate_per_day,
+          },
+          after_state: {
+            name: car.name,
+            is_available: car.is_available,
+            rental_mode: (car as any).rental_mode,
+            chauffeur_rate_per_day: (car as any).chauffeur_rate_per_day,
+          },
         },
       });
 

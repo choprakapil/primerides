@@ -7,6 +7,7 @@ import {
   Filter,
   RotateCcw,
   SlidersHorizontal,
+  ArrowUpDown,
   Fuel,
   Gauge,
   Users,
@@ -35,6 +36,8 @@ interface FleetSearchFilterProps {
   onReset: () => void;
   totalResults: number;
   isMobileModal?: boolean;
+  sortBy?: string;
+  onSortChange?: (sortBy: string) => void;
 }
 
 export default function FleetSearchFilter({
@@ -43,6 +46,8 @@ export default function FleetSearchFilter({
   onReset,
   totalResults,
   isMobileModal = false,
+  sortBy = "popular",
+  onSortChange,
 }: FleetSearchFilterProps) {
   const updateFilter = (key: keyof FilterState, value: any) => {
     onChange({
@@ -99,7 +104,8 @@ export default function FleetSearchFilter({
     filters.minPrice > 1500 ||
     filters.maxPrice < 15000 ||
     filters.startDate !== "" ||
-    filters.endDate !== "";
+    filters.endDate !== "" ||
+    sortBy !== "popular";
 
   const containerClasses = isMobileModal
     ? "bg-white p-1 space-y-4"
@@ -139,15 +145,42 @@ export default function FleetSearchFilter({
 
       {/* Grid container: 2 columns on tablet/desktop when in modal */}
       <div className={isMobileModal ? "grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8" : "space-y-4"}>
-        {/* Column 1: City Hub, Trip Dates, Daily Budget, Vehicle Category */}
-        <div className="space-y-3.5">
-          {/* 1. Location Selection - Smooth Segmented Capsule */}
+        {/* Column 1: Sort Order, City Hub, Trip Dates, Daily Budget, Vehicle Category */}
+        <div className="space-y-3.5 min-w-0">
+          {onSortChange && (
+            <div className="space-y-1.5 pb-2.5 border-b border-slate-100">
+              <label
+                htmlFor="fleet-filter-sort"
+                id="fleet-filter-sort-label"
+                className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
+                <span>Sort Vehicles By</span>
+              </label>
+              <select
+                id="fleet-filter-sort"
+                name="sortBy"
+                aria-label="Sort cars"
+                aria-labelledby="fleet-filter-sort-label"
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value)}
+                className="w-full text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-[#dfb34a] focus:outline-none transition-all cursor-pointer shadow-2xs"
+              >
+                <option value="popular">Popularity &amp; Stock</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="name_asc">Model Name (A-Z)</option>
+              </select>
+            </div>
+          )}
+
+          {/* 1. Location Selection - Clean Self-Sizing Pills (Zero Bar Overflow) */}
           <div className="space-y-1.5">
-            <div id="fleet-filter-city-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <MapPin className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div id="fleet-filter-city-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <MapPin className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Pickup City Hub</span>
             </div>
-            <div role="group" aria-labelledby="fleet-filter-city-label" className="flex items-center gap-1 p-0.5 bg-slate-100/70 rounded-full border border-slate-200/50">
+            <div role="group" aria-labelledby="fleet-filter-city-label" className="flex flex-wrap gap-1.5">
               {[
                 { label: "All Cities", value: "all" },
                 { label: "Delhi NCR", value: "delhi-ncr" },
@@ -160,10 +193,10 @@ export default function FleetSearchFilter({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateFilter("location", loc.value)}
-                    className={`flex-1 py-1 px-2 text-[10px] rounded-full transition-all duration-200 text-center whitespace-nowrap ${
+                    className={`py-1.5 px-3 text-[11px] rounded-full border transition-all duration-200 whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? "bg-[#fffbf0] text-[#936e16] border border-[#dfb34a] font-normal shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800 font-light hover:bg-white/60"
+                        ? "bg-[#fff8e6] text-[#855f13] border-[#c59b27] font-semibold shadow-2xs"
+                        : "bg-slate-50 hover:bg-white text-slate-700 border-slate-200 font-medium hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     {loc.label}
@@ -175,13 +208,13 @@ export default function FleetSearchFilter({
 
           {/* 2. Rental Trip Dates */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Calendar className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Calendar className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Trip Dates &amp; Availability</span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label htmlFor="fleet-filter-start-date" className="text-[9px] font-light uppercase tracking-wider text-slate-400 block mb-0.5">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
+              <div className="min-w-0">
+                <label htmlFor="fleet-filter-start-date" className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block mb-1">
                   Pickup Date
                 </label>
                 <input
@@ -191,11 +224,11 @@ export default function FleetSearchFilter({
                   type="date"
                   value={filters.startDate}
                   onChange={(e) => updateFilter("startDate", e.target.value)}
-                  className="w-full text-[10.5px] font-light text-slate-600 bg-slate-50/60 border border-slate-200/70 rounded-full px-3 py-1 focus:bg-white focus:border-amber-400 focus:ring-1 focus:ring-amber-400/20 focus:outline-none transition-all shadow-2xs"
+                  className="w-full min-w-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:border-[#c59b27] focus:outline-none transition-all shadow-2xs"
                 />
               </div>
-              <div>
-                <label htmlFor="fleet-filter-end-date" className="text-[9px] font-light uppercase tracking-wider text-slate-400 block mb-0.5">
+              <div className="min-w-0">
+                <label htmlFor="fleet-filter-end-date" className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block mb-1">
                   Return Date
                 </label>
                 <input
@@ -206,13 +239,13 @@ export default function FleetSearchFilter({
                   value={filters.endDate}
                   min={filters.startDate || undefined}
                   onChange={(e) => updateFilter("endDate", e.target.value)}
-                  className="w-full text-[10.5px] font-light text-slate-600 bg-slate-50/60 border border-slate-200/70 rounded-full px-3 py-1 focus:bg-white focus:border-amber-400 focus:ring-1 focus:ring-amber-400/20 focus:outline-none transition-all shadow-2xs"
+                  className="w-full min-w-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:border-[#c59b27] focus:outline-none transition-all shadow-2xs"
                 />
               </div>
             </div>
             {filters.startDate && filters.endDate && (
-              <p className="text-[9.5px] font-light text-emerald-700 bg-emerald-50/60 border border-emerald-200/50 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
-                <span className="font-normal text-emerald-600">✓</span>
+              <p className="text-[10.5px] font-medium text-emerald-700 bg-emerald-50/70 border border-emerald-200/70 px-2.5 py-1 rounded-xl flex items-center gap-1.5 m-0">
+                <span className="font-bold text-emerald-600">✓</span>
                 <span>Live unit stock verified for selected dates</span>
               </p>
             )}
@@ -220,11 +253,11 @@ export default function FleetSearchFilter({
 
           {/* 3. Price Range Slider */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <div className="flex items-center justify-between">
-              <label htmlFor="fleet-filter-budget" className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="fleet-filter-budget" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                 Daily Budget (Max)
               </label>
-              <span className="text-[11px] font-normal text-amber-700">
+              <span className="text-xs font-bold text-[#855f13] whitespace-nowrap">
                 ₹{filters.maxPrice.toLocaleString("en-IN")}/day
               </span>
             </div>
@@ -244,20 +277,20 @@ export default function FleetSearchFilter({
               onChange={(e) => updateFilter("maxPrice", Number(e.target.value))}
               className="w-full accent-amber-600 cursor-pointer h-1.5"
             />
-            <div className="flex justify-between text-[9.5px] font-light text-slate-400">
+            <div className="flex justify-between text-[10px] font-medium text-slate-400">
               <span>₹1,500</span>
               <span>₹7,500</span>
               <span>₹15,000+</span>
             </div>
           </div>
 
-          {/* 4. Car Category / Body Type - Smooth Wrapped Pills */}
+          {/* 4. Car Category / Body Type - Clean Wrapped Pills */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <div id="fleet-filter-category-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Car className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div id="fleet-filter-category-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Car className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Vehicle Category</span>
             </div>
-            <div role="group" aria-labelledby="fleet-filter-category-label" className="flex flex-wrap gap-1">
+            <div role="group" aria-labelledby="fleet-filter-category-label" className="flex flex-wrap gap-1.5">
               {categories.map((cat) => {
                 const isSelected = filters.category === cat.value;
                 return (
@@ -266,14 +299,14 @@ export default function FleetSearchFilter({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateFilter("category", cat.value)}
-                    className={`py-1 px-2.5 text-[10px] rounded-full border transition-all duration-200 inline-flex items-center gap-1.5 ${
+                    className={`py-1.5 px-3 text-[11px] rounded-full border transition-all duration-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? "bg-[#fffbf0] text-[#936e16] border-[#dfb34a] font-normal shadow-2xs"
-                        : "bg-slate-50/70 hover:bg-white text-slate-500 border-slate-200/60 font-light shadow-2xs hover:text-slate-800 hover:border-slate-300"
+                        ? "bg-[#fff8e6] text-[#855f13] border-[#c59b27] font-semibold shadow-2xs"
+                        : "bg-slate-50 hover:bg-white text-slate-700 border-slate-200 font-medium hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     <span>{cat.label}</span>
-                    {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />}
+                    {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#c59b27] flex-shrink-0" />}
                   </button>
                 );
               })}
@@ -282,14 +315,14 @@ export default function FleetSearchFilter({
         </div>
 
         {/* Column 2: Transmission, Fuel Type, Seating Capacity, Make / Brand */}
-        <div className="space-y-3.5">
-          {/* 5. Transmission - Smooth Segmented Capsule */}
+        <div className="space-y-3.5 min-w-0">
+          {/* 5. Transmission - Clean Self-Sizing Pills */}
           <div className="space-y-1.5 pt-2.5 md:pt-0 border-t border-slate-100 md:border-t-0">
-            <div id="fleet-filter-transmission-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Gauge className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div id="fleet-filter-transmission-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Gauge className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Transmission</span>
             </div>
-            <div role="group" aria-labelledby="fleet-filter-transmission-label" className="flex items-center gap-1 p-0.5 bg-slate-100/70 rounded-full border border-slate-200/50">
+            <div role="group" aria-labelledby="fleet-filter-transmission-label" className="flex flex-wrap gap-1.5">
               {transmissions.map((tr) => {
                 const isSelected = filters.transmission === tr.value;
                 return (
@@ -298,10 +331,10 @@ export default function FleetSearchFilter({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateFilter("transmission", tr.value)}
-                    className={`flex-1 py-1 px-2 text-[10px] rounded-full transition-all duration-200 text-center whitespace-nowrap ${
+                    className={`py-1.5 px-3 text-[11px] rounded-full border transition-all duration-200 whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? "bg-[#fffbf0] text-[#936e16] border border-[#dfb34a] font-normal shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800 font-light hover:bg-white/60"
+                        ? "bg-[#fff8e6] text-[#855f13] border-[#c59b27] font-semibold shadow-2xs"
+                        : "bg-slate-50 hover:bg-white text-slate-700 border-slate-200 font-medium hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     {tr.label}
@@ -311,13 +344,13 @@ export default function FleetSearchFilter({
             </div>
           </div>
 
-          {/* 6. Fuel Type - Smooth Wrapped Pills */}
+          {/* 6. Fuel Type - Clean Wrapped Pills */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <div id="fleet-filter-fuel-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Fuel className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div id="fleet-filter-fuel-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Fuel className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Fuel Type</span>
             </div>
-            <div role="group" aria-labelledby="fleet-filter-fuel-label" className="flex flex-wrap gap-1">
+            <div role="group" aria-labelledby="fleet-filter-fuel-label" className="flex flex-wrap gap-1.5">
               {fuelTypes.map((fuel) => {
                 const isSelected = filters.fuelType === fuel.value;
                 return (
@@ -326,10 +359,10 @@ export default function FleetSearchFilter({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateFilter("fuelType", fuel.value)}
-                    className={`py-1 px-2.5 text-[10px] rounded-full border transition-all duration-200 text-center ${
+                    className={`py-1.5 px-3 text-[11px] rounded-full border transition-all duration-200 whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? "bg-[#fffbf0] text-[#936e16] border-[#dfb34a] font-normal shadow-2xs"
-                        : "bg-slate-50/70 hover:bg-white text-slate-500 border-slate-200/60 font-light shadow-2xs hover:text-slate-800 hover:border-slate-300"
+                        ? "bg-[#fff8e6] text-[#855f13] border-[#c59b27] font-semibold shadow-2xs"
+                        : "bg-slate-50 hover:bg-white text-slate-700 border-slate-200 font-medium hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     {fuel.label}
@@ -339,13 +372,13 @@ export default function FleetSearchFilter({
             </div>
           </div>
 
-          {/* 7. Seating Capacity - Smooth Wrapped Pills */}
+          {/* 7. Seating Capacity - Clean Self-Sizing Pills */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <div id="fleet-filter-seats-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Users className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <div id="fleet-filter-seats-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Users className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Seating Capacity</span>
             </div>
-            <div role="group" aria-labelledby="fleet-filter-seats-label" className="flex flex-wrap gap-1">
+            <div role="group" aria-labelledby="fleet-filter-seats-label" className="flex flex-wrap gap-1.5">
               {seatingOptions.map((seat) => {
                 const isSelected = filters.seats === seat.value;
                 return (
@@ -354,10 +387,10 @@ export default function FleetSearchFilter({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => updateFilter("seats", seat.value)}
-                    className={`flex-1 min-w-[50px] py-1 px-2 text-[10px] rounded-full border transition-all duration-200 text-center ${
+                    className={`py-1.5 px-3 text-[11px] rounded-full border transition-all duration-200 whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? "bg-[#fffbf0] text-[#936e16] border-[#dfb34a] font-normal shadow-2xs"
-                        : "bg-slate-50/70 hover:bg-white text-slate-500 border-slate-200/60 font-light shadow-2xs hover:text-slate-800 hover:border-slate-300"
+                        ? "bg-[#fff8e6] text-[#855f13] border-[#c59b27] font-semibold shadow-2xs"
+                        : "bg-slate-50 hover:bg-white text-slate-700 border-slate-200 font-medium hover:text-slate-900 hover:border-slate-300"
                     }`}
                   >
                     {seat.label}
@@ -369,8 +402,8 @@ export default function FleetSearchFilter({
 
           {/* 8. Brand */}
           <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
-            <label htmlFor="fleet-filter-brand" id="fleet-filter-brand-label" className="text-[10px] font-medium uppercase tracking-wider text-slate-400 !flex items-center">
-              <Filter className="w-3.5 h-3.5 text-amber-600/70 flex-shrink-0 mr-2" />
+            <label htmlFor="fleet-filter-brand" id="fleet-filter-brand-label" className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 !flex items-center">
+              <Filter className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mr-2" />
               <span>Make / Manufacturer</span>
             </label>
             <select
@@ -380,7 +413,7 @@ export default function FleetSearchFilter({
               aria-labelledby="fleet-filter-brand-label"
               value={filters.brand}
               onChange={(e) => updateFilter("brand", e.target.value)}
-              className="w-full text-[10.5px] font-light text-slate-600 bg-white border border-slate-200/80 rounded-full px-3.5 py-1.5 focus:bg-white focus:border-amber-400 focus:outline-none transition-all cursor-pointer shadow-2xs"
+              className="w-full text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-[#dfb34a] focus:outline-none transition-all cursor-pointer shadow-2xs"
             >
               {brands.map((b) => (
                 <option key={b.value} value={b.value}>

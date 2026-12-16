@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import PageHeader from "@/components/PageHeader";
 import FleetSearchResults from "@/components/fleet/FleetSearchResults";
 import { getFleetCarsWithAvailability } from "@/server/fleet";
+import { getFleetConfigAsync } from "@/server/settings";
 
 export const metadata = {
   title: "Verified Fleet Inventory & Live Pricing - PrimeRides Delhi NCR & Lucknow",
@@ -19,6 +20,7 @@ export default async function CarsPage({
   const location = resolvedParams.location;
 
   let initialCars: any[] = [];
+  const fleetConfig = await getFleetConfigAsync();
   try {
     const rawCars = await getFleetCarsWithAvailability({
       categorySlug: category && category !== "all" ? category : undefined,
@@ -32,8 +34,9 @@ export default async function CarsPage({
   return (
     <>
       <PageHeader
-        title="Verified Car Rental Fleet"
+        title={fleetConfig.title}
         breadcrumb="Fleet Inventory"
+        containerClassName="pt-20 md:pt-28 pb-1.5"
       />
       <Suspense fallback={<div className="text-center py-12 text-slate-500 font-medium">Loading Live Fleet Inventory...</div>}>
         <FleetSearchResults initialCars={initialCars} />

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -12,7 +12,29 @@ export default function ConditionalLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const prevPathnameRef = useRef<string | null>(null);
   const isDashboard = pathname.startsWith("/admin") || pathname.startsWith("/account");
+
+  // Authoritative route-switch scroll reset: ensures switching pages always
+  // opens at the top on both mobile and desktop (even with Suspense or modals),
+  // without interfering with same-page anchor links.
+  useEffect(() => {
+    if (prevPathnameRef.current !== null && prevPathnameRef.current !== pathname) {
+      if (typeof window !== "undefined") {
+        document.body.style.overflow = "";
+        if (!window.location.hash) {
+          const scrollToTopInstant = () => {
+            window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+          };
+          scrollToTopInstant();
+          requestAnimationFrame(scrollToTopInstant);
+        }
+      }
+    }
+    prevPathnameRef.current = pathname;
+  }, [pathname]);
 
   if (isDashboard) {
     return (

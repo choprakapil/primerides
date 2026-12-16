@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Tag,
   Car,
+  FileText,
 } from "lucide-react";
 import {
   PageContainer,
@@ -48,7 +49,7 @@ export default function AdminCmsHomepage() {
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"hero" | "trust" | "hubs" | "offers" | "reviews">("hero");
+  const [activeTab, setActiveTab] = useState<"hero" | "trust" | "hubs" | "seoGuide" | "offers" | "reviews">("hero");
 
   // Form States
   const [heroData, setHeroData] = useState(DEFAULT_HOMEPAGE_CONFIG.heroData);
@@ -83,6 +84,7 @@ export default function AdminCmsHomepage() {
   );
   const [offers, setOffers] = useState<any[]>(DEFAULT_HOMEPAGE_CONFIG.offers);
   const [reviews, setReviews] = useState<any[]>(DEFAULT_HOMEPAGE_CONFIG.reviews);
+  const [seoGuide, setSeoGuide] = useState(DEFAULT_HOMEPAGE_CONFIG.seoGuide!);
 
   // Upload States
   const [isUploading, setIsUploading] = useState(false);
@@ -102,6 +104,12 @@ export default function AdminCmsHomepage() {
           }
           if (cfg.offers) setOffers(cfg.offers);
           if (cfg.reviews) setReviews(cfg.reviews);
+          if (cfg.seoGuide) {
+            setSeoGuide({
+              ...DEFAULT_HOMEPAGE_CONFIG.seoGuide!,
+              ...cfg.seoGuide,
+            });
+          }
         }
       })
       .catch((err) => console.error("Failed to load homepage config:", err))
@@ -152,6 +160,7 @@ export default function AdminCmsHomepage() {
         trustHighlights,
         offers,
         reviews,
+        seoGuide,
       };
 
       const res = await fetch("/api/v1/admin/cms/homepage", {
@@ -215,20 +224,20 @@ export default function AdminCmsHomepage() {
         {
           iconName: "Gauge",
           animation: "pulse",
-          title: "Unlimited Kilometers",
-          desc: "No per-km limits or hidden penalties",
+          title: "Flexible KM Packages",
+          desc: "Transparent 300 km, 450 km, 600 km & monthly plans",
         },
         {
           iconName: "MapPin",
           animation: "pulse",
           title: "Doorstep Delivery",
-          desc: "To any home, office, or airport terminal in NCR",
+          desc: "To any home, office, or airport hub in NCR & Lucknow",
         },
         {
           iconName: "ShieldCheck",
           animation: "pulse",
-          title: "Zero Hidden Fees",
-          desc: "100% transparent pricing & minimal security deposit",
+          title: "Transparent Tariff & GST",
+          desc: "Clear itemised breakdown with refundable security deposit",
         },
         {
           iconName: "Headphones",
@@ -318,6 +327,18 @@ export default function AdminCmsHomepage() {
             >
               <MapPin className="w-3.5 h-3.5" />
               City Hubs Spotlight
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              onClick={() => setActiveTab("seoGuide")}
+              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
+                activeTab === "seoGuide" ? "active bg-primary text-white shadow-sm" : "text-secondary"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              SEO Guide &amp; Routes
             </button>
           </li>
           <li className="nav-item">
@@ -572,14 +593,14 @@ export default function AdminCmsHomepage() {
                     {heroData.badgeText && (
                       <span
                         className="badge rounded-pill text-[10px] px-2.5 py-1 mb-2 fw-semibold"
-                        style={{ background: "rgba(197, 155, 39, 0.25)", color: "#c59b27" }}
+                        style={{ background: "rgba(197, 155, 39, 0.25)", color: "#f7d58b" }}
                       >
                         {heroData.badgeText}
                       </span>
                     )}
                     <h5 className="fw-bold text-white mb-1" style={{ fontSize: "15px" }}>
                       {heroData.titleLine1 || "Self-Drive Luxury Car"}{" "}
-                      <span style={{ color: "#c59b27" }}>
+                      <span style={{ color: "#f7d58b" }}>
                         {heroData.titleLine2 || "Rental in Delhi NCR & Lucknow"}
                       </span>
                     </h5>
@@ -835,6 +856,232 @@ export default function AdminCmsHomepage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Tab 3b: SEO Guide & Road Trip Routes */}
+      {activeTab === "seoGuide" && (
+        <div className="row g-4">
+          <div className="col-12">
+            <div className="card border pastel-card pastel-card-sky">
+              <div className="card-header bg-transparent border-bottom p-3.5">
+                <h6 className="mb-0 fw-bold text-dark">Homepage SEO Guide Prose &amp; Search Keywords</h6>
+              </div>
+              <div className="card-body p-4">
+                <div className="row g-3">
+                  <div className="col-12 col-md-7">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Guide Section Heading</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={seoGuide.heading}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, heading: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12 col-md-5">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Guide Subheading</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={seoGuide.subtitle}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, subtitle: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Overview Heading</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm mb-2"
+                      value={seoGuide.introHeading}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, introHeading: e.target.value })}
+                    />
+                    <textarea
+                      rows={3}
+                      className="form-control form-control-sm"
+                      value={seoGuide.introBody}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, introBody: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Airport &amp; Handover Heading</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm mb-2"
+                      value={seoGuide.airportHeading}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, airportHeading: e.target.value })}
+                    />
+                    <textarea
+                      rows={3}
+                      className="form-control form-control-sm"
+                      value={seoGuide.airportBody}
+                      onChange={(e) => setSeoGuide({ ...seoGuide, airportBody: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">
+                      Popular Search Keyword Chips (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={(seoGuide.popularSearches || []).join(", ")}
+                      onChange={(e) =>
+                        setSeoGuide({
+                          ...seoGuide,
+                          popularSearches: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Benefits List */}
+          <div className="col-12 col-lg-6">
+            <div className="card border pastel-card pastel-card-mint h-100">
+              <div className="card-header bg-transparent border-bottom p-3.5 d-flex align-items-center justify-content-between">
+                <h6 className="mb-0 fw-bold text-dark">Guide Benefit Bullets ({seoGuide.benefits.length})</h6>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-success rounded-pill text-xs fw-bold"
+                  onClick={() =>
+                    setSeoGuide({
+                      ...seoGuide,
+                      benefits: [...seoGuide.benefits, { title: "New Benefit", desc: "Describe benefit" }],
+                    })
+                  }
+                >
+                  + Add Bullet
+                </button>
+              </div>
+              <div className="card-body p-3 d-flex flex-column gap-2.5">
+                {seoGuide.benefits.map((b, idx) => (
+                  <div key={idx} className="p-2.5 rounded-3 bg-white border d-flex flex-column gap-1.5">
+                    <div className="d-flex gap-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm fw-bold"
+                        value={b.title}
+                        onChange={(e) => {
+                          const next = [...seoGuide.benefits];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setSeoGuide({ ...seoGuide, benefits: next });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() =>
+                          setSeoGuide({
+                            ...seoGuide,
+                            benefits: seoGuide.benefits.filter((_, i) => i !== idx),
+                          })
+                        }
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={b.desc}
+                      onChange={(e) => {
+                        const next = [...seoGuide.benefits];
+                        next[idx] = { ...next[idx], desc: e.target.value };
+                        setSeoGuide({ ...seoGuide, benefits: next });
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Road Trip Routes */}
+          <div className="col-12 col-lg-6">
+            <div className="card border pastel-card pastel-card-peach h-100">
+              <div className="card-header bg-transparent border-bottom p-3.5 d-flex align-items-center justify-content-between">
+                <h6 className="mb-0 fw-bold text-dark">Road Trip Routes ({seoGuide.roadTripRoutes.length})</h6>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary rounded-pill text-xs fw-bold"
+                  onClick={() =>
+                    setSeoGuide({
+                      ...seoGuide,
+                      roadTripRoutes: [
+                        ...seoGuide.roadTripRoutes,
+                        {
+                          id: `route-${Date.now()}`,
+                          title: "New Corridor",
+                          route: "Describe corridor cities",
+                          recommendedCars: "Toyota Fortuner 4x4",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  + Add Route
+                </button>
+              </div>
+              <div className="card-body p-3 d-flex flex-column gap-2.5">
+                {seoGuide.roadTripRoutes.map((r, idx) => (
+                  <div key={r.id || idx} className="p-2.5 rounded-3 bg-white border d-flex flex-column gap-1.5">
+                    <div className="d-flex gap-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm fw-bold"
+                        value={r.title}
+                        onChange={(e) => {
+                          const next = [...seoGuide.roadTripRoutes];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setSeoGuide({ ...seoGuide, roadTripRoutes: next });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger"
+                        onClick={() =>
+                          setSeoGuide({
+                            ...seoGuide,
+                            roadTripRoutes: seoGuide.roadTripRoutes.filter((_, i) => i !== idx),
+                          })
+                        }
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Corridor route description"
+                      value={r.route}
+                      onChange={(e) => {
+                        const next = [...seoGuide.roadTripRoutes];
+                        next[idx] = { ...next[idx], route: e.target.value };
+                        setSeoGuide({ ...seoGuide, roadTripRoutes: next });
+                      }}
+                    />
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Recommended vehicles"
+                      value={r.recommendedCars}
+                      onChange={(e) => {
+                        const next = [...seoGuide.roadTripRoutes];
+                        next[idx] = { ...next[idx], recommendedCars: e.target.value };
+                        setSeoGuide({ ...seoGuide, roadTripRoutes: next });
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

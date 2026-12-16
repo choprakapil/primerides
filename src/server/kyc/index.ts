@@ -14,8 +14,11 @@ export type DocumentType = (typeof ALLOWED_DOC_TYPES)[number];
  * Checks if a customer has at least one verified Driving License on record.
  * Required to pass the vehicle handover gate (confirmed -> active status).
  */
-export async function hasVerifiedDrivingLicense(customerId: number): Promise<boolean> {
-  const verifiedDL = await prisma.identityDocument.findFirst({
+export async function hasVerifiedDrivingLicense(
+  customerId: number,
+  client: { identityDocument: typeof prisma.identityDocument } = prisma
+): Promise<boolean> {
+  const verifiedDL = await client.identityDocument.findFirst({
     where: {
       customer_id: customerId,
       type: { in: ["driving_license_front", "driving_license_back"] },

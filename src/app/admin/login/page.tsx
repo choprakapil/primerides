@@ -13,10 +13,20 @@ export default async function AdminLoginPage({
       <div className="card card-body p-4 p-sm-5 rounded-4 border shadow-sm w-100" style={{ maxWidth: "440px" }}>
         <div className="mb-4 text-center">
           <div
-            className="avatar rounded-3 bg-primary text-white mx-auto mb-3 d-flex align-items-center justify-content-center fw-bold fs-4 shadow-sm"
-            style={{ width: "48px", height: "48px", background: "var(--primary-color, #c59b27)" }}
+            className="rounded-4 mx-auto mb-3 d-flex align-items-center justify-content-center shadow-sm overflow-hidden"
+            style={{
+              width: "56px",
+              height: "56px",
+              background: "#090e1a",
+              border: "1.5px solid rgba(197, 155, 39, 0.55)",
+              padding: "6px",
+            }}
           >
-            PR
+            <img
+              src="/assets/img/PRLogo.png"
+              alt="PrimeRides"
+              className="w-100 h-100 object-contain"
+            />
           </div>
           <h4 className="fw-bold text-dark mb-1">Operations Login</h4>
           <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
@@ -74,8 +84,7 @@ export default async function AdminLoginPage({
 
           <button
             type="submit"
-            className="btn btn-primary w-100 py-2.5 fw-semibold shadow-sm"
-            style={{ background: "var(--primary-color, #c59b27)", borderColor: "var(--primary-color, #c59b27)" }}
+            className="btn btn-primary w-100 py-2.5 fw-bold shadow-sm"
           >
             Sign In to Console
           </button>

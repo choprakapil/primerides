@@ -337,13 +337,38 @@ export interface RazorpayRefundResult {
   currency: string;
   paymentId: string;
   status: string;
+  mappedStatus: "refunded" | "pending" | "failed";
+  needsInvestigation: boolean;
   isMock: boolean;
+}
+
+export function mapRazorpayRefundStatus(gatewayStatus: unknown): {
+  mappedStatus: "refunded" | "pending" | "failed";
+  needsInvestigation: boolean;
+  rawStatus: string;
+} {
+  const normalized = typeof gatewayStatus === "string" ? gatewayStatus.trim().toLowerCase() : "";
+  if (normalized === "processed") {
+    return { mappedStatus: "refunded", needsInvestigation: false, rawStatus: normalized };
+  }
+  if (normalized === "pending") {
+    return { mappedStatus: "pending", needsInvestigation: false, rawStatus: normalized };
+  }
+  if (normalized === "failed") {
+    return { mappedStatus: "failed", needsInvestigation: false, rawStatus: normalized };
+  }
+  // Unknown/unsupported gateway states must remain pending reconciliation — never falsely refunded
+  return {
+    mappedStatus: "pending",
+    needsInvestigation: true,
+    rawStatus: normalized || "unknown",
+  };
 }
 
 /**
  * Executes a refund on a Razorpay payment.
- * If live keys are configured and payment is not a simulated mock ID, issues refund via Razorpay API.
- * Otherwise produces a simulated refund result for development/test environments.
+ * Maps gateway refund status strictly: processed -> refunded, pending -> pending, failed -> failed,
+ * and unknown statuses -> pending (needsInvestigation: true).
  */
 export async function createRazorpayRefund(params: CreateRefundParams): Promise<RazorpayRefundResult> {
   const { paymentId, amountInRupees, notes = {}, speed = "normal" } = params;
@@ -378,12 +403,16 @@ export async function createRazorpayRefund(params: CreateRefundParams): Promise<
       throw new Error("Razorpay returned an invalid refund response.");
     }
 
+    const mapped = mapRazorpayRefundStatus(refund.status);
+
     return {
       id: String(refund.id),
       amount: Number(refund.amount ?? amountInPaise),
       currency: String(refund.currency || "INR"),
       paymentId: String(refund.payment_id || trimmedPaymentId),
-      status: String(refund.status || "processed"),
+      status: mapped.rawStatus,
+      mappedStatus: mapped.mappedStatus,
+      needsInvestigation: mapped.needsInvestigation,
       isMock: false,
     };
   }
@@ -400,6 +429,8 @@ export async function createRazorpayRefund(params: CreateRefundParams): Promise<
     currency: "INR",
     paymentId: trimmedPaymentId,
     status: "processed",
+    mappedStatus: "refunded",
+    needsInvestigation: false,
     isMock: true,
   };
 }

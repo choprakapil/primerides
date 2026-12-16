@@ -12,6 +12,7 @@ export interface DbLocationItem {
   city: string;
   address?: string | null;
   slug: string;
+  cars?: Array<{ name: string; fleet_count: number }>;
 }
 
 interface LocationsPageClientProps {
@@ -36,12 +37,24 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
             dbLoc.name.toLowerCase().includes(loc.name.toLowerCase())
         );
 
+        const stationedModels =
+          Array.isArray(dbLoc.cars) && dbLoc.cars.length > 0
+            ? dbLoc.cars.map((c) => c.name).slice(0, 4)
+            : null;
+        const unitCount = Array.isArray(dbLoc.cars)
+          ? dbLoc.cars.reduce((sum, c) => sum + Number(c.fleet_count || 1), 0)
+          : null;
+
         if (staticMatch) {
           return {
             ...staticMatch,
             id: dbLoc.slug || staticMatch.id,
             name: dbLoc.city || dbLoc.name || staticMatch.name,
             landmark: dbLoc.address || staticMatch.landmark,
+            ...(unitCount !== null
+              ? { badge: `${unitCount} ${unitCount === 1 ? "Vehicle" : "Vehicles"} Stationed` }
+              : {}),
+            ...(stationedModels ? { popularCars: stationedModels } : {}),
           };
         }
 
@@ -49,15 +62,18 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
           id: dbLoc.slug || `hub-${dbLoc.id}`,
           name: dbLoc.city || dbLoc.name,
           tag: `${dbLoc.city} Mobility Hub`,
-          badge: "Active Station",
+          badge:
+            unitCount !== null
+              ? `${unitCount} ${unitCount === 1 ? "Vehicle" : "Vehicles"} Stationed`
+              : "Active Station",
           popular: true,
           image: "/assets/img/locations/delhi.jpg",
           landmark: dbLoc.address || `${dbLoc.name}, ${dbLoc.city}`,
-          heading: `Self Drive Car Rental in ${dbLoc.city}`,
+          heading: `Self-Drive & Chauffeur Car Rental in ${dbLoc.city}`,
           subtext: `Express doorstep delivery and airport curbside pickup across ${dbLoc.city} and surrounding hubs.`,
-          deliveryTime: "15-30 Mins Express Delivery",
-          hubs: [dbLoc.name, `${dbLoc.city} Airport Desk`, "Express Hub"],
-          popularCars: ["Toyota Fortuner 4x4", "Toyota Innova Crysta", "Mahindra Thar"],
+          deliveryTime: "Scheduled Airport & Doorstep Handover",
+          hubs: [dbLoc.name, `${dbLoc.city} Airport Desk`],
+          popularCars: stationedModels || ["View Fleet Inventory"],
         };
       });
     }
@@ -87,24 +103,31 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
       />
 
       {/* Quick Action Sub-Strip */}
-      <section style={{ background: "#0b1120", borderBottom: "1px solid rgba(255,255,255,0.08)", padding: "20px 0" }}>
+      <section className="py-4 md:py-5" style={{ background: "#0b1120", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
         <div className="container">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div className="d-flex align-items-center gap-2 text-white-50 fs-14">
-              <i className="fa-solid fa-clock text-warning"></i>
+          <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+            <div className="d-flex align-items-start align-items-sm-center gap-2 text-white-50 fs-14">
+              <i className="fa-solid fa-clock text-warning mt-1 mt-sm-0 flex-shrink-0"></i>
               <span>24/7 Doorstep Delivery &amp; Curbside Airport Handover across Delhi NCR &amp; Lucknow</span>
             </div>
-            <div className="d-flex align-items-center gap-2">
-              <Link href="/cars" className="btn-prime py-2 px-3 fs-13 rounded-3 text-decoration-none">
-                Browse Live Fleet &rarr;
+            <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+              <Link
+                href="/cars"
+                className="btn-prime d-inline-flex align-items-center gap-2 rounded-3 text-decoration-none text-nowrap"
+                style={{ padding: "9px 16px", fontSize: "12.5px", lineHeight: 1.2, whiteSpace: "nowrap" }}
+              >
+                <span>Browse Live Fleet</span>
+                <span aria-hidden="true">&rarr;</span>
               </Link>
               <a
                 href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}&text=Hi%20PrimeRides,%20I%20need%20a%20car%20rental%20delivery%20inquiry`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-outline-light py-2 px-3 fs-13 rounded-3 d-inline-flex align-items-center gap-2"
+                className="btn btn-outline-light d-inline-flex align-items-center gap-2 rounded-3 text-decoration-none text-nowrap"
+                style={{ padding: "9px 16px", fontSize: "12.5px", lineHeight: 1.2, whiteSpace: "nowrap" }}
               >
-                <i className="fa-brands fa-whatsapp text-success"></i> WhatsApp Concierge
+                <i className="fa-brands fa-whatsapp text-success flex-shrink-0"></i>
+                <span>WhatsApp Concierge</span>
               </a>
             </div>
           </div>
@@ -112,7 +135,7 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
       </section>
 
       {/* Locations Grid - Standardized to Homepage ChooseLocation location-city-card Design */}
-      <section style={{ padding: "60px 0 80px", background: "#f8fafc" }}>
+      <section className="py-10 sm:py-12 lg:py-16" style={{ background: "#f8fafc" }}>
         <div className="container">
           <div className="row g-4">
             {locationsList.map((loc) => {
@@ -168,11 +191,11 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
                       </div>
 
                       {/* Explore Cars Button */}
-                      <div className="d-flex align-items-center gap-2 mt-auto">
+                      <div className="d-flex flex-wrap align-items-center gap-2 mt-auto pt-2">
                         <Link
                           href={`/cars?location=${encodeURIComponent(loc.name)}`}
-                          className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none"
-                          style={{ padding: "8px 24px", fontSize: "13px", borderRadius: "30px", border: "none" }}
+                          className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none text-nowrap"
+                          style={{ padding: "9px 20px", fontSize: "12.5px", lineHeight: 1.2, borderRadius: "30px", border: "none", whiteSpace: "nowrap" }}
                         >
                           <span>Explore Cars</span>
                           <i className="fa-solid fa-arrow-right ms-1"></i>
@@ -181,8 +204,8 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
                           href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}&text=Hi%20PrimeRides,%20I%20need%20a%20car%20in%20${encodeURIComponent(loc.name)}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="btn btn-outline-secondary d-inline-flex align-items-center gap-1.5 text-decoration-none"
-                          style={{ padding: "7px 16px", fontSize: "12.5px", borderRadius: "30px" }}
+                          className="btn btn-outline-secondary d-inline-flex align-items-center gap-2 text-decoration-none text-nowrap"
+                          style={{ padding: "8px 16px", fontSize: "12.5px", lineHeight: 1.2, borderRadius: "30px", whiteSpace: "nowrap" }}
                         >
                           <i className="fa-brands fa-whatsapp text-success"></i>
                           <span>Concierge</span>
@@ -197,48 +220,45 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
 
           {/* Operational FAQ Strip */}
           <div
+            className="mt-10 sm:mt-12 lg:mt-14 p-4 sm:p-8 lg:p-10 bg-white border border-slate-200"
             style={{
-              marginTop: "60px",
-              background: "#fff",
               borderRadius: "20px",
-              padding: "40px",
-              border: "1px solid #e2e8f0",
               boxShadow: "0 10px 25px -5px rgba(0,0,0,0.05)",
             }}
           >
-            <div className="row g-4 align-items-center">
+            <div className="row g-4 g-lg-5 align-items-start align-items-lg-center">
               <div className="col-lg-5">
-                <span className="badge bg-primary-subtle text-primary text-uppercase px-3 py-2 fw-bold mb-3">
+                <span className="badge bg-primary-subtle text-primary text-uppercase px-3 py-2 fw-bold mb-3 d-inline-block">
                   Airport &amp; Intercity Assistance
                 </span>
-                <h3 style={{ fontSize: "28px", fontWeight: 800, color: "#0f172a", lineHeight: 1.3 }}>
+                <h3 className="mb-3" style={{ fontSize: "clamp(22px, 3vw, 28px)", fontWeight: 800, color: "#0f172a", lineHeight: 1.3 }}>
                   Curbside Handover at IGI T1/T2/T3 &amp; CCS Lucknow
                 </h3>
-                <p style={{ color: "#64748b", fontSize: "15px", lineHeight: 1.7, marginTop: "16px" }}>
+                <p className="mb-4" style={{ color: "#64748b", fontSize: "14.5px", lineHeight: 1.7 }}>
                   Fly in and drive out within 15 minutes. Our executive meets you right outside the arrivals gate with sanitized keys, pre-inspected condition video, and digital handover signature.
                 </p>
-                <div className="mt-4">
-                  <div className="d-flex align-items-center gap-3 mb-3">
-                    <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>
+                <div className="d-flex flex-column gap-3">
+                  <div className="d-flex align-items-start gap-3">
+                    <div className="flex-shrink-0" style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", marginTop: "2px" }}>
                       ✓
                     </div>
-                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155" }}>
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155", lineHeight: 1.5 }}>
                       Zero Airport Surcharge or Hidden Terminal Parking Fees
                     </span>
                   </div>
-                  <div className="d-flex align-items-center gap-3 mb-3">
-                    <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>
+                  <div className="d-flex align-items-start gap-3">
+                    <div className="flex-shrink-0" style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", marginTop: "2px" }}>
                       ✓
                     </div>
-                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155" }}>
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155", lineHeight: 1.5 }}>
                       Valid All-India Permits &amp; FASTag Auto-Toll Enabled
                     </span>
                   </div>
-                  <div className="d-flex align-items-center gap-3">
-                    <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}>
+                  <div className="d-flex align-items-start gap-3">
+                    <div className="flex-shrink-0" style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#ecfdf5", color: "#059669", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", marginTop: "2px" }}>
                       ✓
                     </div>
-                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155" }}>
+                    <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155", lineHeight: 1.5 }}>
                       24x7 Roadside Assistance &amp; Instant Replacement Guarantee
                     </span>
                   </div>
@@ -247,33 +267,33 @@ export default function LocationsPageClient({ dbLocations }: LocationsPageClient
               <div className="col-lg-7">
                 <div className="row g-3">
                   <div className="col-sm-6">
-                    <div style={{ padding: "20px", background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
-                      <h5 style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>Can I drive between Delhi &amp; Lucknow?</h5>
-                      <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0 0", lineHeight: 1.6 }}>
+                    <div className="h-100 p-4" style={{ background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
+                      <h5 className="mb-2" style={{ fontSize: "15.5px", fontWeight: 700, color: "#0f172a" }}>Can I drive between Delhi &amp; Lucknow?</h5>
+                      <p className="m-0" style={{ fontSize: "13px", color: "#64748b", lineHeight: 1.6 }}>
                         Yes! All PrimeRides vehicles are authorized commercial white-plate/yellow-number self-drive rentals with state toll taxes paid and full expressway clearance.
                       </p>
                     </div>
                   </div>
                   <div className="col-sm-6">
-                    <div style={{ padding: "20px", background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
-                      <h5 style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>How is security deposit refunded?</h5>
-                      <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0 0", lineHeight: 1.6 }}>
+                    <div className="h-100 p-4" style={{ background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
+                      <h5 className="mb-2" style={{ fontSize: "15.5px", fontWeight: 700, color: "#0f172a" }}>How is security deposit refunded?</h5>
+                      <p className="m-0" style={{ fontSize: "13px", color: "#64748b", lineHeight: 1.6 }}>
                         Zero-hassle instant automated refunds! Your ₹3,000 security deposit is credited back to your original payment method upon vehicle return inspection.
                       </p>
                     </div>
                   </div>
                   <div className="col-sm-6">
-                    <div style={{ padding: "20px", background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
-                      <h5 style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>What documents are required?</h5>
-                      <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0 0", lineHeight: 1.6 }}>
+                    <div className="h-100 p-4" style={{ background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
+                      <h5 className="mb-2" style={{ fontSize: "15.5px", fontWeight: 700, color: "#0f172a" }}>What documents are required?</h5>
+                      <p className="m-0" style={{ fontSize: "13px", color: "#64748b", lineHeight: 1.6 }}>
                         Original Driving License (valid for Light Motor Vehicle) and government identity proof (Aadhaar or Passport). Verification is instant via our portal.
                       </p>
                     </div>
                   </div>
                   <div className="col-sm-6">
-                    <div style={{ padding: "20px", background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
-                      <h5 style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>Is fuel included in rental?</h5>
-                      <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0 0", lineHeight: 1.6 }}>
+                    <div className="h-100 p-4" style={{ background: "#f8fafc", borderRadius: "14px", border: "1px solid #e2e8f0" }}>
+                      <h5 className="mb-2" style={{ fontSize: "15.5px", fontWeight: 700, color: "#0f172a" }}>Is fuel included in rental?</h5>
+                      <p className="m-0" style={{ fontSize: "13px", color: "#64748b", lineHeight: 1.6 }}>
                         Rentals are provided on a like-to-like fuel policy. Return the vehicle with the same fuel level as dispatched to avoid refuel service charges.
                       </p>
                     </div>

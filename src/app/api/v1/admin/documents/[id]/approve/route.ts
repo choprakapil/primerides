@@ -13,7 +13,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.DOCUMENTS_MANAGE)) {
@@ -71,6 +71,7 @@ export async function POST(
     // Notify customer asynchronously
     if (doc.customer) {
       notifyKycStatusChange({
+        customerId: doc.customer_id,
         customerName: doc.customer.full_name || "Valued Customer",
         customerEmail: doc.customer.email,
         customerPhone: doc.customer.phone,

@@ -6,21 +6,29 @@ import { OFFERS_DATA } from "@/data";
 
 interface OffersSectionProps {
   initialOffers?: any[];
+  cmsOffers?: any[];
 }
 
 const THEME_IDS = ["weekend", "first-ride", "monthly"];
 
-export default function OffersSection({ initialOffers }: OffersSectionProps) {
+export default function OffersSection({ initialOffers, cmsOffers }: OffersSectionProps) {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const offers = React.useMemo(() => {
-    if (Array.isArray(initialOffers) && initialOffers.length > 0) {
+    const sourceOffers =
+      Array.isArray(initialOffers) && initialOffers.length > 0
+        ? initialOffers
+        : Array.isArray(cmsOffers) && cmsOffers.length > 0
+        ? cmsOffers
+        : null;
+    if (sourceOffers) {
       const fallbackImages = [
         "/assets/img/cars/11.jpg",
         "/assets/img/cars/7.jpg",
         "/assets/img/cars/3.jpg",
       ];
-      return initialOffers.slice(0, 3).map((c, idx) => {
+      return sourceOffers.slice(0, 3).map((c, idx) => {
+        if (!c.discount_type) return c;
         const isPct = c.discount_type === "percentage";
         const discountLabel = isPct ? `${c.discount_value}% OFF` : `₹${Number(c.discount_value).toLocaleString("en-IN")} FLAT OFF`;
         const themeId = THEME_IDS[idx % THEME_IDS.length];
@@ -37,7 +45,7 @@ export default function OffersSection({ initialOffers }: OffersSectionProps) {
       });
     }
     return OFFERS_DATA;
-  }, [initialOffers]);
+  }, [cmsOffers, initialOffers]);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);

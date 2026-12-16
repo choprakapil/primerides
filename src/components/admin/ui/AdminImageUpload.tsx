@@ -106,7 +106,7 @@ export function AdminImageUpload({
         <button
           type="button"
           onClick={() => setShowUrlInput(!showUrlInput)}
-          className="text-[11px] text-[#c59b27] hover:text-[#4743BA] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+          className="text-[11px] text-[#8d6910] hover:text-[#78550d] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
         >
           <LinkIcon className="w-3 h-3" />
           <span>{showUrlInput ? "Use File Upload" : "Enter Image URL"}</span>
@@ -205,7 +205,7 @@ export function AdminImageUpload({
                   <span className="text-[#c59b27]">Uploading high-res image...</span>
                 ) : (
                   <>
-                    <span className="text-[#c59b27] underline decoration-[#c59b27]/50 underline-offset-2 hover:text-[#4743BA]">
+                    <span className="text-[#8d6910] underline decoration-[#c59b27]/60 underline-offset-2 hover:text-[#78550d]">
                       Click to upload
                     </span>{" "}
                     or drag &amp; drop vehicle image

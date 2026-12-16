@@ -11,7 +11,7 @@ interface CarsCategoryProps {
 
 export default function CarsCategory({ initialCars }: CarsCategoryProps) {
   const [cars, setCars] = useState<any[]>(
-    Array.isArray(initialCars) && initialCars.length > 0 ? initialCars : FLEET_CARS
+    Array.isArray(initialCars) ? initialCars : []
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [visibleCount, setVisibleCount] = useState(4);
@@ -21,19 +21,31 @@ export default function CarsCategory({ initialCars }: CarsCategoryProps) {
 
   // Sync with initialCars if passed or fetch from live database API
   useEffect(() => {
-    if (Array.isArray(initialCars) && initialCars.length > 0) {
+    if (Array.isArray(initialCars)) {
       setCars(initialCars);
-      return;
+      if (initialCars.length > 0) return;
     }
 
     fetch("/api/v1/cars")
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
-          setCars(json.data);
+        const liveCars = Array.isArray(json?.data)
+          ? json.data
+          : Array.isArray(json?.data?.cars)
+          ? json.data.cars
+          : null;
+        if (json?.success && Array.isArray(liveCars)) {
+          setCars(liveCars);
+        } else if (!Array.isArray(initialCars)) {
+          setCars(FLEET_CARS);
         }
       })
-      .catch((err) => console.error("Error loading live fleet for carousel:", err));
+      .catch((err) => {
+        console.error("Error loading live fleet for carousel:", err);
+        if (!Array.isArray(initialCars)) {
+          setCars(FLEET_CARS);
+        }
+      });
   }, [initialCars]);
 
   useEffect(() => {

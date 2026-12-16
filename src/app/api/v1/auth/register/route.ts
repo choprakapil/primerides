@@ -4,6 +4,7 @@ import { hashPassword } from "@/server/auth/passwords";
 import { createAccessToken, createRefreshTokenSession } from "@/server/auth/tokens";
 import { apiCreated, apiError } from "@/server/utils/api-response";
 import { authRateLimiter } from "@/lib/rateLimit";
+import { isValidNotificationChannel, setCustomerNotificationChannel } from "@/server/auth/preferences";
 
 export async function POST(req: NextRequest) {
   // Apply rate limiting (5 requests per minute per IP)
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   if (rateLimitResult) return rateLimitResult;
   try {
     const body = await req.json().catch(() => ({}));
-    const { phone, fullName, password, email, deviceType, fcmToken } = body;
+    const { phone, fullName, password, email, deviceType, fcmToken, notificationChannel } = body;
 
     // 1. Validation
     if (!phone?.trim() || !fullName?.trim() || !password) {
@@ -56,6 +57,10 @@ export async function POST(req: NextRequest) {
         is_verified: true,
       },
     });
+
+    if (isValidNotificationChannel(notificationChannel)) {
+      await setCustomerNotificationChannel(customer.id, notificationChannel).catch(() => {});
+    }
 
     // 6. Record Device if FCM token provided
     if (fcmToken) {

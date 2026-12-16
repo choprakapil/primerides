@@ -3,12 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { MotionIcon } from "motion-icons-react";
+import type { HomepageConfig } from "@/types/siteSettings";
 
 interface ChooseLocationProps {
   initialLocations?: any[];
+  homepageHubs?: HomepageConfig["hubs"];
 }
 
-export default function ChooseLocation({ initialLocations }: ChooseLocationProps) {
+export default function ChooseLocation({ initialLocations, homepageHubs }: ChooseLocationProps) {
   const fallbackLocations = [
     {
       id: "delhi",
@@ -16,7 +18,7 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
       subtitle: "Capital Region & Hub",
       desc: "IGI Airport T1/T2/T3, Aerocity, Gurugram Cyber Hub, Noida & 24/7 doorstep delivery across Delhi NCR.",
       img: "/assets/img/locations/delhi.jpg",
-      carsCount: "50+ Cars Available",
+      carsCount: "Verified Hub Fleet",
       highlight: "Airport Hub",
       badgeIcon: "fa-plane-arrival",
     },
@@ -24,9 +26,9 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
       id: "lucknow",
       city: "Lucknow",
       subtitle: "City of Nawabs & UP Hub",
-      desc: "Chaudhary Charan Singh Airport, Gomti Nagar, Hazratganj, and premium outstation self-drive rentals.",
+      desc: "Chaudhary Charan Singh Airport, Gomti Nagar, Hazratganj, and premium outstation rentals.",
       img: "/assets/img/locations/lucknow.jpg",
-      carsCount: "30+ Cars Available",
+      carsCount: "Verified Hub Fleet",
       highlight: "Doorstep Drop",
       badgeIcon: "fa-map-pin",
     },
@@ -36,20 +38,32 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
     if (Array.isArray(initialLocations) && initialLocations.length > 0) {
       return initialLocations.map((loc) => {
         const isLucknow = (loc.city || loc.name || "").toLowerCase().includes("luck");
+        const cmsHub = homepageHubs?.find((hub) =>
+          hub.city.toLowerCase().includes((loc.city || loc.name || "").toLowerCase().split(" ")[0])
+        );
+        const liveUnitCount =
+          typeof loc.unitsCount === "number"
+            ? loc.unitsCount
+            : typeof loc._count?.cars === "number"
+            ? loc._count.cars
+            : null;
         return {
           id: loc.slug || (loc.city || loc.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
           city: loc.city || loc.name,
           subtitle: `${loc.city || loc.name} Mobility Hub`,
-          desc: loc.address || `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${loc.city || loc.name}.`,
+          desc: cmsHub?.desc || loc.address || `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${loc.city || loc.name}.`,
           img: `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`,
-          carsCount: "Verified Fleet",
-          highlight: isLucknow ? "Express Delivery" : "Airport Terminal 3 Hub",
+          carsCount:
+            liveUnitCount !== null
+              ? `${liveUnitCount} ${liveUnitCount === 1 ? "Vehicle" : "Vehicles"} Available`
+              : cmsHub?.fleetCount || "Verified Hub Fleet",
+          highlight: cmsHub?.tag || (isLucknow ? "Express Delivery" : "Airport Terminal 3 Hub"),
           badgeIcon: isLucknow ? "fa-map-pin" : "fa-plane-arrival",
         };
       });
     }
     return fallbackLocations;
-  }, [initialLocations]);
+  }, [homepageHubs, initialLocations]);
 
   return (
     <section className="choose-location-section position-relative overflow-hidden">

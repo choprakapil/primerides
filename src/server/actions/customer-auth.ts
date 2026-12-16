@@ -8,10 +8,11 @@ import { createAccessToken, createRefreshTokenSession } from "../auth/tokens";
 import {
   createPasswordResetToken,
   validatePasswordResetToken,
-  markPasswordResetTokenUsed,
 } from "../auth/password-reset";
 import { getCurrentCustomer, getPhoneOrEmailCandidates } from "../auth/customer";
 import { notifyPasswordReset } from "../notifications";
+import { isValidNotificationChannel, setCustomerNotificationChannel } from "../auth/preferences";
+import { getPublicSiteUrl } from "@/lib/public-url";
 
 export async function customerRegisterAction(formData: FormData) {
   const fullName = (formData.get("fullName") as string)?.trim();
@@ -53,6 +54,11 @@ export async function customerRegisterAction(formData: FormData) {
         is_verified: true,
       },
     });
+
+    const prefChannel = formData.get("notificationChannel");
+    if (isValidNotificationChannel(prefChannel)) {
+      await setCustomerNotificationChannel(customer.id, prefChannel).catch(() => {});
+    }
 
     const headerList = await headers();
     const ipAddress = headerList.get("x-forwarded-for") || undefined;
@@ -204,7 +210,6 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
     redirect("/account/forgot-password?error=Please+enter+your+phone+number+or+email+address.");
   }
 
-  let resetToken = "";
   try {
     const { phoneCandidates, emailCandidate } = getPhoneOrEmailCandidates(identifier);
     const customer = await prisma.customerUser.findFirst({
@@ -219,16 +224,19 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
 
     if (customer) {
       const { rawToken } = await createPasswordResetToken(customer.id);
-      resetToken = rawToken;
-      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+      const siteUrl = getPublicSiteUrl();
       const resetUrl = `${siteUrl}/account/reset-password?token=${rawToken}`;
-      // Dispatch email & SMS notification
+      const rawChannel = formData.get("preferredChannel");
+      const preferredChannel = isValidNotificationChannel(rawChannel) ? rawChannel : undefined;
+      // Dispatch email / SMS / WhatsApp notification
       await notifyPasswordReset({
+        customerId: customer.id,
         customerName: customer.full_name || "Valued Guest",
         customerEmail: customer.email,
         customerPhone: customer.phone,
         resetUrl,
         expiresInMinutes: 60,
+        ...(preferredChannel ? { preferredChannel } : {}),
       }).catch((err) => console.error("[customerRequestPasswordResetAction] Notification dispatch error:", err));
     }
   } catch (err: any) {
@@ -236,11 +244,12 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
     redirect(`/account/forgot-password?error=${encodeURIComponent(err.message || "Failed to process password reset request")}`);
   }
 
-  // If in local dev or token generated, pass token in searchParams so testing simulation works effortlessly
+  // WS6.1: the raw reset token is delivered ONLY via the notification
+  // channel above (email/SMS). It must never appear in a redirect URL —
+  // the requester may not be the account owner.
   const query = new URLSearchParams({
     sent: "true",
     identifier,
-    ...(resetToken ? { token: resetToken } : {}),
   });
 
   redirect(`/account/forgot-password?${query.toString()}`);
@@ -255,44 +264,55 @@ export async function customerResetPasswordAction(formData: FormData) {
     redirect("/account/forgot-password?error=Password+reset+token+is+missing+or+invalid.");
   }
 
+  // WS6.1: never reflect the token in redirect URLs. Validation errors
+  // send the user back to request a fresh link via the secure channel.
   if (!password || password.length < 6) {
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Password+must+be+at+least+6+characters+long.`);
+    redirect("/account/forgot-password?error=Password+must+be+at+least+6+characters+long.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
   }
 
   if (password !== confirmPassword) {
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Passwords+do+not+match.`);
+    redirect("/account/forgot-password?error=Passwords+do+not+match.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
   }
 
   try {
     const validation = await validatePasswordResetToken(token);
     if (!validation.valid || !validation.userId || !validation.resetTokenId) {
-      redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=${encodeURIComponent(validation.error || "Invalid or expired reset token.")}`);
+      redirect("/account/forgot-password?error=This+reset+link+is+invalid+or+has+expired.+Please+request+a+new+one.");
     }
 
     // 1. Hash the new password with Argon2id
     const hashedPassword = await hashPassword(password);
 
-    // 2. Update user's password in database
-    await prisma.customerUser.update({
-      where: { id: validation.userId },
-      data: { password: hashedPassword },
+    // 2. Atomically consume the token (single-use, race-safe) and apply the
+    // reset in one transaction: conditional consume -> password update ->
+    // revoke all customer sessions. A concurrent replay loses the consume.
+    const consumed = await prisma.$transaction(async (tx) => {
+      const claim = await tx.passwordResetToken.updateMany({
+        where: { id: validation.resetTokenId, used_at: null },
+        data: { used_at: new Date() },
+      });
+      if (claim.count !== 1) return false;
+      await tx.customerUser.update({
+        where: { id: validation.userId },
+        data: { password: hashedPassword },
+      });
+      await tx.session.updateMany({
+        where: {
+          user_id: validation.userId,
+          user_type: "customer",
+          is_revoked: false,
+        },
+        data: { is_revoked: true },
+      });
+      return true;
     });
 
-    // 3. Mark the reset token as used (single-use protection)
-    await markPasswordResetTokenUsed(validation.resetTokenId);
-
-    // 4. Revoke any active sessions for this customer to force clean login
-    await prisma.session.updateMany({
-      where: {
-        user_id: validation.userId,
-        user_type: "customer",
-        is_revoked: false,
-      },
-      data: { is_revoked: true },
-    });
+    if (!consumed) {
+      redirect("/account/forgot-password?error=This+reset+link+has+already+been+used.+Please+request+a+new+one.");
+    }
   } catch (err: any) {
     if (err?.message?.includes("NEXT_REDIRECT")) throw err;
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=${encodeURIComponent(err.message || "Failed to reset password")}`);
+    redirect("/account/forgot-password?error=Failed+to+reset+password.+Please+request+a+new+reset+link.");
   }
 
   redirect("/account/login?success=Your+password+has+been+successfully+reset.+Please+sign+in+with+your+new+password.");

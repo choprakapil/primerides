@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { customerLoginAction } from "@/server/actions/customer-auth";
+import CustomerOtpAuthBox from "@/components/account/CustomerOtpAuthBox";
 
 export default async function CustomerLoginPage({
   searchParams,
@@ -10,14 +11,24 @@ export default async function CustomerLoginPage({
   const params = await searchParams;
 
   return (
-    <div className="auth-wrapper min-vh-100 px-3 d-flex align-items-center justify-content-center bg-light w-100">
+    <div className="auth-wrapper customer-auth-page min-vh-100 px-3 d-flex align-items-center justify-content-center bg-light w-100">
       <div className="card card-body p-4 p-sm-5 rounded-4 border shadow-sm w-100" style={{ maxWidth: "440px" }}>
         <div className="mb-4 text-center">
           <div
-            className="avatar rounded-3 bg-primary text-white mx-auto mb-3 d-flex align-items-center justify-content-center fw-bold fs-4 shadow-sm"
-            style={{ width: "48px", height: "48px" }}
+            className="rounded-4 mx-auto mb-3 d-flex align-items-center justify-content-center shadow-sm overflow-hidden"
+            style={{
+              width: "56px",
+              height: "56px",
+              background: "#090e1a",
+              border: "1.5px solid rgba(197, 155, 39, 0.55)",
+              padding: "6px",
+            }}
           >
-            PR
+            <img
+              src="/assets/img/PRLogo.png"
+              alt="PrimeRides"
+              className="w-100 h-100 object-contain"
+            />
           </div>
           <h4 className="fw-bold text-dark mb-1">Customer Portal</h4>
           <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
@@ -86,6 +97,10 @@ export default async function CustomerLoginPage({
             Sign In to Portal
           </button>
         </form>
+
+        <div className="my-3">
+          <CustomerOtpAuthBox purpose="login" callbackUrl={params.callbackUrl || "/account"} variant="light" />
+        </div>
 
         <div className="text-center mt-4 pt-3 border-top">
           <p className="text-muted mb-2" style={{ fontSize: "13px" }}>

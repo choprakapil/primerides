@@ -2,6 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { prisma } from "@/server/db/client";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import CustomerDashboardOverview from "@/components/account/CustomerDashboardOverview";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export default async function AccountDashboardPage() {
   }
 
   // Fetch real customer stats and bookings
-  const [bookings, verifiedDLCount] = await Promise.all([
+  const [bookings, verifiedDLCount, settledPaymentRows] = await Promise.all([
     prisma.booking.findMany({
       where: { customer_id: customer.id },
       include: {
@@ -29,9 +30,33 @@ export default async function AccountDashboardPage() {
         status: "verified",
       },
     }),
+    prisma.payment.findMany({
+      where: {
+        booking: {
+          customer_id: customer.id,
+          deleted_at: null,
+          // Expired/cancelled booking totals are not customer spend. Any
+          // captured money for those records is handled separately by the
+          // payment/refund workflows and must not inflate this dashboard card.
+          status: { notIn: ["expired", "cancelled"] },
+        },
+      },
+      select: {
+        id: true,
+        booking_id: true,
+        transaction_ref: true,
+        gateway: true,
+        amount: true,
+        currency: true,
+        status: true,
+        payment_method: true,
+        metadata: true,
+        created_at: true,
+      },
+    }),
   ]);
 
-  const totalSpent = bookings.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+  const totalSpent = computeBookingPaymentSummary(settledPaymentRows, 0).netPaid;
   const activeTrips = bookings.filter((b) => b.status === "active").length;
   const activeBooking = bookings.find((b) => b.status === "active") || null;
 
@@ -57,10 +82,12 @@ export default async function AccountDashboardPage() {
   } : null;
 
   return (
-    <div className="py-2">
+    <div className="pt-2 pt-md-3 pb-3">
       <div className="app-page-head mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div>
-          <h1 className="app-page-title mb-1">Welcome back, {customer.fullName}</h1>
+          <h1 className="app-page-title mb-1.5" style={{ fontSize: "clamp(20px, 2.2vw, 24px)", lineHeight: 1.25 }}>
+            Welcome back, {customer.fullName}
+          </h1>
           <p className="app-page-subtitle mb-0">
             Manage your luxury reservations, verify driving license, and monitor travel privileges.
           </p>

@@ -1,7 +1,15 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getSiteSettings, saveSiteSettings, saveSiteSettingsAsync } from "@/server/settings";
+import { getSiteSettings, saveSiteSettings, saveSiteSettingsAsync, DEFAULT_SITE_SETTINGS } from "@/server/settings";
+
+// WS7.2 strict allowlist: only canonical ExtendedSiteSettings keys (plus the
+// legacy `siteName` alias accepted by the saver) may be written. Unknown or
+// server-controlled keys are rejected — never silently persisted.
+const ALLOWED_SETTINGS_KEYS = new Set<string>([
+  ...Object.keys(DEFAULT_SITE_SETTINGS),
+  "siteName",
+]);
 
 /**
  * GET /api/v1/admin/settings
@@ -33,6 +41,12 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
+
+    // WS7.2 allowlist enforcement (before any persistence).
+    const unknownKeys = Object.keys(body).filter((k) => !ALLOWED_SETTINGS_KEYS.has(k));
+    if (unknownKeys.length > 0) {
+      return apiError(`Unknown setting(s): ${unknownKeys.join(", ")}`, 400);
+    }
 
     // Tax Settings Validation (Issue #15)
     if (body.gstRatePercentage !== undefined && body.gstRatePercentage !== null) {
@@ -81,6 +95,36 @@ export async function PUT(req: NextRequest) {
 
     if (body.legalCorporateName !== undefined && body.legalCorporateName !== null) {
       body.legalCorporateName = String(body.legalCorporateName).trim();
+    }
+
+    // WS7.2 type/range validation against canonical defaults.
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined || value === null) continue;
+      const defaultValue = (DEFAULT_SITE_SETTINGS as unknown as Record<string, unknown>)[key];
+      if (key === "siteName") {
+        if (typeof value !== "string") return apiError("siteName must be a string.", 400);
+        continue;
+      }
+      if (typeof defaultValue === "string" && typeof value !== "string") {
+        return apiError(`${key} must be a string.`, 400);
+      }
+      if (typeof defaultValue === "number") {
+        const num = Number(value);
+        if (!Number.isFinite(num) || num < 0) {
+          return apiError(`${key} must be a non-negative number.`, 400);
+        }
+        body[key] = num;
+      }
+      if (defaultValue !== null && typeof defaultValue === "object") {
+        if (typeof value !== "object" || Array.isArray(value)) {
+          return apiError(`${key} must be an object.`, 400);
+        }
+        for (const nested of Object.values(value as Record<string, unknown>)) {
+          if (typeof nested !== "string") {
+            return apiError(`${key} values must be strings.`, 400);
+          }
+        }
+      }
     }
 
     const updated = await saveSiteSettingsAsync(body);

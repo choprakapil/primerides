@@ -312,9 +312,9 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
               <h3 className="text-2xl font-bold text-gray-900 mt-1">
                 {metrics.totalRedemptions.toLocaleString("en-IN")}
               </h3>
-              <p className="text-xs text-indigo-600 font-medium mt-0.5">Times applied by clients</p>
+              <p className="text-xs text-sky-700 font-medium mt-0.5">Times applied by clients</p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
               <Ticket className="w-5 h-5" />
             </div>
           </div>
@@ -350,7 +350,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                 {metrics.mostPopularCount} successful bookings
               </p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#fdf5dd] text-[#8d6910] flex items-center justify-center">
               <Sparkles className="w-5 h-5" />
             </div>
           </div>
@@ -481,7 +481,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                         )}
                         <div className="flex flex-wrap items-center gap-1 mt-1.5">
                           {coupon.new_users_only && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 rounded">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded">
                               ✨ New Users Only
                             </span>
                           )}
@@ -496,7 +496,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                             </span>
                           ) : null}
                           {coupon.applicable_platforms && coupon.applicable_platforms !== "web,android,ios" && (
-                            <span className="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                            <span className="text-[10px] text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">
                               📱 {coupon.applicable_platforms.split(",").map(p => p === "web" ? "Web" : p === "android" ? "Android" : "iOS").join(" • ")}
                             </span>
                           )}
@@ -508,7 +508,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                         <div className="font-semibold text-gray-900 flex items-center gap-1.5">
                           {coupon.discount_type === "percentage" ? (
                             <>
-                              <Percent className="w-4 h-4 text-indigo-500" />
+                              <Percent className="w-4 h-4 text-[#8d6910]" />
                               <span>{coupon.discount_value}% OFF</span>
                             </>
                           ) : (
@@ -598,7 +598,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                           {/* Dossier Button */}
                           <button
                             onClick={() => setSelectedCouponForDossier(coupon)}
-                            className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                            className="p-1.5 text-gray-500 hover:text-[#78550d] hover:bg-[#fdf5dd] rounded-lg transition-colors"
                             title="View Redemptions Dossier"
                           >
                             <Eye className="w-4 h-4" />
@@ -954,7 +954,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                   <tbody className="divide-y divide-gray-100">
                     {selectedCouponForDossier.recent_redemptions.map((redemption) => (
                       <tr key={redemption.id} className="hover:bg-gray-50">
-                        <td className="py-2.5 px-3 font-mono font-semibold text-indigo-600">
+                        <td className="py-2.5 px-3 font-mono font-semibold text-[#8d6910]">
                           <Link
                             href={`/admin/bookings?search=${redemption.booking_code}`}
                             className="hover:underline flex items-center gap-1"

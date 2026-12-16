@@ -13,10 +13,12 @@ import {
   BadgePercent,
   Users,
   UserCheck,
+  IdCard,
   ShieldCheck,
   MessageSquare,
   Globe,
   Settings,
+  Bell,
   History,
   ChevronRight,
   LogOut,
@@ -40,13 +42,14 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { name: "Dashboard",        href: "/admin",              domain: "dashboard", icon: LayoutDashboard, iconBg: "bg-purple-100",  iconColor: "text-purple-600" },
+  { name: "Dashboard",        href: "/admin",              domain: "dashboard", icon: LayoutDashboard, iconBg: "bg-amber-100",   iconColor: "text-amber-800" },
   { name: "Fleet Inventory",  href: "/admin/cars",         domain: "fleet",     icon: Car,             iconBg: "bg-emerald-100", iconColor: "text-emerald-600" },
+  { name: "Chauffeurs & Drivers", href: "/admin/drivers",  domain: "drivers",   icon: IdCard,          iconBg: "bg-amber-100",   iconColor: "text-amber-700" },
   { name: "Rental Hubs",      href: "/admin/locations",    domain: "locations", icon: MapPin,          iconBg: "bg-sky-100",     iconColor: "text-sky-600" },
   { name: "Reservations",     href: "/admin/bookings",     domain: "bookings",  icon: CalendarCheck,   iconBg: "bg-rose-100",    iconColor: "text-rose-600" },
   { name: "Accounts & Reports", href: "/admin/accounts",   domain: "accounts",  icon: Receipt,         iconBg: "bg-amber-100",   iconColor: "text-amber-600" },
-  { name: "Coupons & Offers", href: "/admin/coupons",      domain: "coupons",   icon: BadgePercent,    iconBg: "bg-fuchsia-100", iconColor: "text-fuchsia-600" },
-  { name: "Customers",        href: "/admin/customers",    domain: "customers", icon: Users,           iconBg: "bg-indigo-100",  iconColor: "text-indigo-600" },
+  { name: "Coupons & Offers", href: "/admin/coupons",      domain: "coupons",   icon: BadgePercent,    iconBg: "bg-orange-100",  iconColor: "text-orange-700" },
+  { name: "Customers",        href: "/admin/customers",    domain: "customers", icon: Users,           iconBg: "bg-sky-100",     iconColor: "text-sky-700" },
   { name: "KYC Documents",    href: "/admin/documents",    domain: "kyc",       icon: ShieldCheck,     iconBg: "bg-teal-100",    iconColor: "text-teal-600" },
   { name: "Leads & CRM",      href: "/admin/leads",        domain: "leads",     icon: MessageSquare,   iconBg: "bg-cyan-100",    iconColor: "text-cyan-600" },
   {
@@ -67,6 +70,7 @@ const navItems: NavItem[] = [
     ],
   },
   { name: "Staff & RBAC",     href: "/admin/staff",        domain: "staff",    icon: UserCheck, iconBg: "bg-amber-100",  iconColor: "text-amber-700" },
+  { name: "Notifications & WA", href: "/admin/notifications", domain: "notifications", icon: Bell, iconBg: "bg-emerald-100", iconColor: "text-emerald-700" },
   { name: "Site Settings",    href: "/admin/settings",     domain: "settings", icon: Settings,  iconBg: "bg-slate-100",  iconColor: "text-slate-600" },
   { name: "Audit Activity",   href: "/admin/audit",        domain: "audit",    icon: History,   iconBg: "bg-orange-100", iconColor: "text-orange-600" },
 ];
@@ -107,8 +111,21 @@ export default function Sidebar() {
             className="sidebar-brand-logo"
             onClick={closeMobileDrawer}
           >
-            <div className="sidebar-brand-icon rounded-3 d-flex align-items-center justify-content-center" style={{ width: "32px", height: "32px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-              <Car className="w-4 h-4 text-amber-600" />
+            <div
+              className="sidebar-brand-icon rounded-3 d-flex align-items-center justify-content-center shrink-0 overflow-hidden"
+              style={{
+                width: "34px",
+                height: "34px",
+                background: "#090e1a",
+                border: "1px solid rgba(197, 155, 39, 0.45)",
+                padding: "3px",
+              }}
+            >
+              <img
+                src="/assets/img/PRLogo.png"
+                alt="PrimeRides"
+                className="w-100 h-100 object-contain"
+              />
             </div>
             <div className="sidebar-brand-text">
               <span className="sidebar-brand-name">PrimeRides</span>

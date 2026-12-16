@@ -104,6 +104,19 @@ describe("Risk #14 Audit: Missing Razorpay Webhook Reconciliation for Refunds", 
 
     const refundId = `rfnd_test_${Date.now()}`;
 
+    // Seed original captured payment (Step 2D requires validated captured payment association)
+    await prisma.payment.create({
+      data: {
+        booking_id: booking.id,
+        amount: 5000,
+        currency: "INR",
+        gateway: "razorpay",
+        transaction_ref: "pay_test_orig_123",
+        payment_method: "card_online",
+        status: "captured",
+      },
+    });
+
     // Create existing pending refund row
     const existingRefund = await prisma.payment.create({
       data: {
@@ -305,7 +318,7 @@ describe("Risk #14 Audit: Missing Razorpay Webhook Reconciliation for Refunds", 
         gateway: "razorpay",
         transaction_ref: failedRefundId,
         payment_method: "refund",
-        status: "refunded", // initially marked refunded
+        status: "pending", // Step 2D: in-flight refund fails at gateway (already 'refunded' is protected against late reversal)
       },
     });
 

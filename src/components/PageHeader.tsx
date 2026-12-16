@@ -18,6 +18,7 @@ export interface PageHeaderProps {
   isAvailable?: boolean;
   rightSlot?: React.ReactNode;
   containerClassName?: string;
+  flush?: boolean;
 }
 
 export default function PageHeader({
@@ -31,6 +32,7 @@ export default function PageHeader({
   isAvailable,
   rightSlot,
   containerClassName,
+  flush = false,
 }: PageHeaderProps) {
   const hasBgImage = Boolean(bgImage && bgImage.trim() !== "");
 
@@ -38,7 +40,7 @@ export default function PageHeader({
   if (hasBgImage) {
     return (
       <section
-        className="inner-header"
+        className="inner-header site-page-header site-page-header-hero"
         style={{
           backgroundImage: `url('${bgImage}')`,
           position: "relative",
@@ -78,7 +80,7 @@ export default function PageHeader({
           <h1 className="section-title-large text-white mb-2" style={{ fontSize: "48px" }}>
             {title}
           </h1>
-          <div className="d-flex justify-content-center align-items-center gap-2" style={{ fontSize: "14px", color: "#cbd5e1" }}>
+          <nav aria-label="Breadcrumb" className="site-page-header-breadcrumb d-flex justify-content-center align-items-center gap-2" style={{ fontSize: "14px", color: "#cbd5e1" }}>
             <Link href="/" className="text-white fw-bold text-decoration-none">
               Home
             </Link>{" "}
@@ -92,7 +94,7 @@ export default function PageHeader({
               </>
             )}
             <span style={{ color: "var(--primary-color)", fontWeight: 600 }}>{breadcrumb}</span>
-          </div>
+          </nav>
         </div>
       </section>
     );
@@ -100,11 +102,11 @@ export default function PageHeader({
 
   // When image is removed (Default Minimal Luxury Breadcrumb matching vehicle detail standard)
   return (
-    <div className={`w-full bg-[#f8fafc] text-slate-900 font-sans ${containerClassName || "pt-28 sm:pt-32 pb-3"}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+    <div className={`site-page-header w-full bg-[#f8fafc] text-slate-900 font-sans ${containerClassName || "pt-20 md:pt-28 pb-3"}`}>
+      <div className={`site-page-header-container ${flush ? "w-full px-0" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"}`}>
+        <div className="site-page-header-row flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
           {/* Breadcrumb Path */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-medium text-slate-500">
+          <nav aria-label="Breadcrumb" className="w-full sm:w-auto flex flex-wrap items-center justify-start gap-2 text-left text-xs font-medium text-slate-500">
             <Link
               href="/"
               className="hover:text-amber-700 transition-colors flex items-center gap-1"

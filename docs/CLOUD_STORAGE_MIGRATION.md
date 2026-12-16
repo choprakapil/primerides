@@ -528,8 +528,8 @@ AWS_CLOUDFRONT_URL=https://d1234567890.cloudfront.net
 
 #### 5.4 Update Documentation
 - Update `README.md` with S3 setup instructions
-- Update `docs/DEPLOYMENT.md` with AWS configuration
-- Update `PROJECT_CHECKLIST.md` - mark cloud storage as complete
+- Update `docs/ARCHITECTURE.md` with storage configuration
+- Update `PROJECT_STATE.md` - mark cloud storage migration status
 
 ---
 
