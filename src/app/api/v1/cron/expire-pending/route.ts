@@ -1,14 +1,28 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { expireStalePendingBookings } from "@/server/booking/cleanup";
+
+function isAuthorizedCronRequest(authHeader: string | null, expectedSecret: string): boolean {
+  if (!expectedSecret || !authHeader || !authHeader.startsWith("Bearer ")) {
+    return false;
+  }
+  const provided = authHeader.slice("Bearer ".length).trim();
+  const expectedBuf = Buffer.from(expectedSecret, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+  if (expectedBuf.length !== providedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
 
 /**
  * POST /api/v1/cron/expire-pending
  *
  * Cron-triggered endpoint to expire stale pending bookings.
- * Secured by a shared CRON_SECRET header to prevent unauthorized invocation.
+ * Secured by a mandatory shared CRON_SECRET header (fail-closed) to prevent unauthorized invocation.
  *
  * Designed to be called every 5 minutes via:
- *  - Vercel Cron Jobs (vercel.json)
+ *  - VPS system cron calling localhost with Authorization: Bearer <CRON_SECRET>
  *  - External cron service (e.g. cron-job.org, AWS EventBridge)
  *  - Kubernetes CronJob
  *
@@ -19,11 +33,11 @@ import { expireStalePendingBookings } from "@/server/booking/cleanup";
  *   ttl: (optional) Override TTL in minutes (default: 30)
  */
 export async function POST(request: NextRequest) {
-  // 1. Authenticate cron request
-  const cronSecret = process.env.CRON_SECRET;
+  // 1. Authenticate cron request (fail-closed if CRON_SECRET is missing)
+  const cronSecret = (process.env.CRON_SECRET || "").trim();
   const authHeader = request.headers.get("authorization");
 
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!isAuthorizedCronRequest(authHeader, cronSecret)) {
     return NextResponse.json(
       { error: "Unauthorized: invalid or missing CRON_SECRET." },
       { status: 401 }
