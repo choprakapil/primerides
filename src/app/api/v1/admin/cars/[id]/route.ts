@@ -123,7 +123,10 @@ export async function PUT(
               free_km: parseInt(p.free_km, 10),
               price: parseFloat(p.price),
               security_deposit: p.security_deposit ? parseFloat(p.security_deposit) : 5000,
-              extra_km_rate: p.extra_km_rate ? parseFloat(p.extra_km_rate) : 7,
+              extra_km_rate:
+                p.extra_km_rate !== undefined && p.extra_km_rate !== null && p.extra_km_rate !== "" && Number.isFinite(Number(p.extra_km_rate))
+                  ? Math.max(0, Number(p.extra_km_rate))
+                  : 7,
               duration_days: p.duration_days ? parseInt(p.duration_days, 10) : 1,
               is_active: true,
             },

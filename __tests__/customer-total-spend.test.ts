@@ -118,5 +118,8 @@ describe("Customer Total Spend accounting & Seating Capacity input guard", () =>
     expect(fleetManagerSrc).toContain('label="Seating Capacity"');
     expect(fleetManagerSrc).toContain('inputMode="numeric"');
     expect(fleetManagerSrc).toContain("Math.max(1, parseInt(formSeats, 10) || 5)");
+    expect(fleetManagerSrc).toContain('aria-label="300 KM Package Extra KM Rate"');
+    expect(fleetManagerSrc).toContain("extra_km_rate: parseExtraKmValue(plan300ExtraKm)");
+    expect(fleetManagerSrc).toContain("extra_km_rate: parseExtraKmValue(planMonthlyExtraKm)");
   });
 });

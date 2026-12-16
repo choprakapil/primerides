@@ -365,6 +365,10 @@ export default function FleetManager({
   const [plan450Price, setPlan450Price] = useState("3000");
   const [plan600Price, setPlan600Price] = useState("3750");
   const [planMonthlyPrice, setPlanMonthlyPrice] = useState("40000");
+  const [plan300ExtraKm, setPlan300ExtraKm] = useState("7");
+  const [plan450ExtraKm, setPlan450ExtraKm] = useState("7");
+  const [plan600ExtraKm, setPlan600ExtraKm] = useState("7");
+  const [planMonthlyExtraKm, setPlanMonthlyExtraKm] = useState("7");
 
   const openAddModal = () => {
     setEditingCar(null);
@@ -391,6 +395,10 @@ export default function FleetManager({
     setPlan450Price("3000");
     setPlan600Price("3750");
     setPlanMonthlyPrice("40000");
+    setPlan300ExtraKm("7");
+    setPlan450ExtraKm("7");
+    setPlan600ExtraKm("7");
+    setPlanMonthlyExtraKm("7");
 
     setErrorMessage(null);
     setIsModalOpen(true);
@@ -431,6 +439,11 @@ export default function FleetManager({
     setPlan450Price(String(p450?.price || Math.round(Number(car.price_per_day) * 1.2) || "3000"));
     setPlan600Price(String(p600?.price || Math.round(Number(car.price_per_day) * 1.5) || "3750"));
     setPlanMonthlyPrice(String(pMonthly?.price || "40000"));
+    const fallbackExtra = p300?.extra_km_rate ?? 7;
+    setPlan300ExtraKm(String(p300?.extra_km_rate ?? fallbackExtra));
+    setPlan450ExtraKm(String(p450?.extra_km_rate ?? fallbackExtra));
+    setPlan600ExtraKm(String(p600?.extra_km_rate ?? fallbackExtra));
+    setPlanMonthlyExtraKm(String(pMonthly?.extra_km_rate ?? fallbackExtra));
 
     setErrorMessage(null);
     setIsModalOpen(true);
@@ -459,6 +472,33 @@ export default function FleetManager({
       setPlan600Price(String(Math.round(p * 1.5)));
       setPlanMonthlyPrice(String(Math.round(p * 16)));
     }
+  };
+
+  const sanitizeExtraKmInput = (raw: string) => raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+
+  const handleBaseExtraKmChange = (raw: string) => {
+    const cleaned = sanitizeExtraKmInput(raw);
+    setPlan300ExtraKm(cleaned);
+    if (!editingCar) {
+      setPlan450ExtraKm(cleaned);
+      setPlan600ExtraKm(cleaned);
+      setPlanMonthlyExtraKm(cleaned);
+    }
+  };
+
+  const applyExtraKmToAll = () => {
+    const val = plan300ExtraKm.trim() === "" ? "7" : plan300ExtraKm;
+    setPlan300ExtraKm(val);
+    setPlan450ExtraKm(val);
+    setPlan600ExtraKm(val);
+    setPlanMonthlyExtraKm(val);
+  };
+
+  const parseExtraKmValue = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return 7;
+    const parsed = parseFloat(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 7;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -498,7 +538,7 @@ export default function FleetManager({
           plan_type: "km_package",
           free_km: 300,
           price: parseFloat(plan300Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan300ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -507,7 +547,7 @@ export default function FleetManager({
           plan_type: "km_package",
           free_km: 450,
           price: parseFloat(plan450Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan450ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -516,7 +556,7 @@ export default function FleetManager({
           plan_type: "km_package",
           free_km: 600,
           price: parseFloat(plan600Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan600ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -525,7 +565,7 @@ export default function FleetManager({
           plan_type: "monthly",
           free_km: 5000,
           price: parseFloat(planMonthlyPrice),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(planMonthlyExtraKm),
           security_deposit: deposit,
           duration_days: 30,
         },
@@ -1390,9 +1430,36 @@ export default function FleetManager({
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-amber-200/60">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200/60 text-[10px]">₹7 / km</span>
+                <div className="pt-1.5 border-t border-amber-200/60 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                    <div className="flex items-center h-7 w-24 rounded-lg border border-amber-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                      <span className="h-full px-1.5 bg-amber-50 border-r border-amber-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                        ₹
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="300 KM Package Extra KM Rate"
+                        value={plan300ExtraKm}
+                        onChange={(e) => handleBaseExtraKmChange(e.target.value)}
+                        placeholder="7"
+                        className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                      />
+                      <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                        /km
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={applyExtraKmToAll}
+                      className="text-[9.5px] font-bold text-[#8d6910] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                    >
+                      Apply ₹{plan300ExtraKm || "7"}/km to all
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1418,9 +1485,25 @@ export default function FleetManager({
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-slate-100">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60 text-[10px]">₹7 / km</span>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-slate-100">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-slate-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-slate-50 border-r border-slate-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="450 KM Package Extra KM Rate"
+                      value={plan450ExtraKm}
+                      onChange={(e) => setPlan450ExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1446,9 +1529,25 @@ export default function FleetManager({
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-slate-100">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60 text-[10px]">₹7 / km</span>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-slate-100">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-slate-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-slate-50 border-r border-slate-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="600 KM Package Extra KM Rate"
+                      value={plan600ExtraKm}
+                      onChange={(e) => setPlan600ExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1456,7 +1555,7 @@ export default function FleetManager({
               <div className="p-3 rounded-2xl border border-[#e6cf8b] bg-gradient-to-b from-[#fdf8ea] via-white to-white hover:border-[#c59b27] transition-all shadow-2xs hover:shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-black uppercase tracking-wider text-[#090e1a]">
-                    Monthly Plan
+                    Monthly (5,000 km)
                   </span>
                   <span className="text-[9px] font-extrabold text-[#78550d] bg-[#fdf5dd] border border-[#e6cf8b] px-2 py-0.5 rounded-full">
                     30 Days
@@ -1474,9 +1573,25 @@ export default function FleetManager({
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-[#ebd69b]/60">
-                  <span className="font-medium text-slate-500">Distance Limit:</span>
-                  <span className="font-black text-[#78550d] bg-[#fdf5dd] px-1.5 py-0.2 rounded border border-[#e6cf8b] text-[10px]">5,000 km</span>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-[#ebd69b]/60">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-[#e6cf8b] bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-[#fdf5dd] border-r border-[#e6cf8b] text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Monthly Package Extra KM Rate"
+                      value={planMonthlyExtraKm}
+                      onChange={(e) => setPlanMonthlyExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
