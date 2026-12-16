@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 /**
  * GET /api/v1/admin/customers
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest) {
           created_at: true,
           updated_at: true,
           bookings: {
+            where: { deleted_at: null },
             select: {
               id: true,
               booking_code: true,
@@ -72,6 +74,20 @@ export async function GET(req: NextRequest) {
                   brand: true,
                   name: true,
                   primary_image: true,
+                },
+              },
+              payments: {
+                select: {
+                  id: true,
+                  booking_id: true,
+                  transaction_ref: true,
+                  gateway: true,
+                  amount: true,
+                  currency: true,
+                  status: true,
+                  payment_method: true,
+                  metadata: true,
+                  created_at: true,
                 },
               },
             },
@@ -117,6 +133,18 @@ interface CustomerQueryResult {
     total_amount: any;
     created_at: Date;
     car: { id: number; brand: string; name: string; primary_image: string | null } | null;
+    payments: Array<{
+      id: number;
+      booking_id: number;
+      transaction_ref: string | null;
+      gateway: string;
+      amount: any;
+      currency: string;
+      status: string;
+      payment_method: string | null;
+      metadata: any;
+      created_at: Date;
+    }>;
   }>;
   documents: Array<{
     id: number;
@@ -150,10 +178,14 @@ interface CustomerQueryResult {
       const activeBookings = c.bookings.filter((b) => b.status === "active" || b.status === "confirmed");
       if (activeBookings.length > 0) activeRentersCount++;
 
-      const totalSpend = c.bookings.reduce((sum: number, b) => sum + Number(b.total_amount || 0), 0);
+      const settledPaymentRows = c.bookings
+        .filter((b) => b.status !== "expired" && b.status !== "cancelled")
+        .flatMap((b) => b.payments || []);
+      const totalSpend = computeBookingPaymentSummary(settledPaymentRows, 0).netPaid;
 
       return {
         ...c,
+        bookings: c.bookings.map(({ payments: _payments, ...b }) => b),
         computedKycStatus: isVerified ? "verified" : hasPendingDoc ? "pending" : "unverified",
         totalSpend,
         totalBookings: c.bookings.length,

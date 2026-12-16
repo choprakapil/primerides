@@ -477,7 +477,7 @@ export default function FleetManager({
       price_per_day: parseFloat(formPricePerDay),
       security_deposit: deposit,
       transmission: formTransmission,
-      seats: parseInt(formSeats, 10),
+      seats: Math.max(1, parseInt(formSeats, 10) || 5),
       fuel_type: formFuelType,
       engine_hp: parseInt(formEngineHp, 10) || 1498,
       primary_image: formImage.trim(),
@@ -1050,17 +1050,19 @@ export default function FleetManager({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <AdminInput
                 label="Seating Capacity"
-                type="number"
-                min="2"
-                max="10"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
                 required
+                placeholder="5"
                 icon={<Users className="w-3.5 h-3.5 text-indigo-500" />}
                 suffixAddon="Seats"
                 value={formSeats}
-                onChange={(e) => setFormSeats(e.target.value)}
+                onChange={(e) => setFormSeats(e.target.value.replace(/[^0-9]/g, ""))}
               />
 
               <AdminSelect

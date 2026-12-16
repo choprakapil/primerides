@@ -470,7 +470,7 @@ export default function CustomerDashboardOverview({
                 ₹{Number(stats.totalSpent || 0).toLocaleString("en-IN")}
               </div>
               <div className="text-[11px] text-muted mt-1">
-                Completed payments &amp; security deposits
+                Completed payments (net of refunds)
               </div>
             </div>
           </div>
