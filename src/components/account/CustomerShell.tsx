@@ -17,10 +17,19 @@ interface CustomerShellProps {
   } | null;
 }
 
+const AUTH_PATHS = [
+  "/account/login",
+  "/account/register",
+  "/account/forgot-password",
+  "/account/reset-password",
+];
+
 export default function CustomerShell({ children, customer }: CustomerShellProps) {
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const isLoginPage = pathname === "/account/login";
+  const isAuthPage = AUTH_PATHS.some(
+    (authPath) => pathname === authPath || pathname.startsWith(`${authPath}/`)
+  );
 
   useEffect(() => {
     if (!isSidebarOpen) return;
@@ -38,9 +47,10 @@ export default function CustomerShell({ children, customer }: CustomerShellProps
     };
   }, [isSidebarOpen]);
 
-  if (isLoginPage) {
+  // Clean standalone guest shell for login / register / password-recovery routes
+  if (isAuthPage) {
     return (
-      <div className="auth-wrapper min-vh-100 px-2 d-flex align-items-center justify-content-center bg-light">
+      <div className="min-vh-100 w-100" style={{ backgroundColor: "#f7f5f0" }}>
         {children}
       </div>
     );

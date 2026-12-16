@@ -29,6 +29,15 @@ export async function POST(req: NextRequest) {
     const bodyParams = Array.isArray(body.bodyParams)
       ? body.bodyParams.map((p: unknown) => String(p ?? ""))
       : [];
+    const customButtons = Array.isArray(body.buttons)
+      ? body.buttons
+          .filter((b: any) => b && typeof b.sub_type === "string" && b.text !== undefined)
+          .map((b: any) => ({ sub_type: String(b.sub_type), text: String(b.text) }))
+      : typeof body.buttonText === "string" && body.buttonText.trim()
+        ? [{ sub_type: "url", text: body.buttonText.trim() }]
+        : templateName.toLowerCase().includes("otp") && bodyParams.length > 0
+          ? [{ sub_type: "url", text: bodyParams[0] }]
+          : undefined;
 
     if (!phone || phone.replace(/[^0-9]/g, "").length < 10) {
       return apiError("Please enter a valid 10-digit WhatsApp number to test.", 400);
@@ -46,6 +55,7 @@ export async function POST(req: NextRequest) {
             name: templateName,
             language,
             bodyParams,
+            ...(customButtons && customButtons.length > 0 ? { buttons: customButtons } : {}),
           }
         : undefined
     );

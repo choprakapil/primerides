@@ -7,12 +7,14 @@ interface CustomerOtpAuthBoxProps {
   purpose: "login" | "reset_password";
   callbackUrl?: string;
   variant?: "light" | "dark";
+  hideHeader?: boolean;
 }
 
 export default function CustomerOtpAuthBox({
   purpose,
   callbackUrl = "/account",
   variant = "light",
+  hideHeader = false,
 }: CustomerOtpAuthBoxProps) {
   const router = useRouter();
   const [phone, setPhone] = useState("");
@@ -93,123 +95,222 @@ export default function CustomerOtpAuthBox({
     }
   };
 
+  const labelStyle: React.CSSProperties = {
+    fontSize: "12.5px",
+    fontWeight: 600,
+    color: isDark ? "#cbd5e1" : "#1e293b",
+    marginBottom: "6px",
+    display: "block",
+  };
+
+  const inputStyle: React.CSSProperties = isDark
+    ? {
+        width: "100%",
+        height: "46px",
+        borderRadius: "12px",
+        padding: "0 14px",
+        fontSize: "14px",
+        backgroundColor: "rgba(255,255,255,0.06)",
+        border: "1px solid rgba(255,255,255,0.14)",
+        color: "#ffffff",
+      }
+    : {
+        width: "100%",
+        height: "46px",
+        borderRadius: "12px",
+        padding: "0 14px",
+        fontSize: "14px",
+        backgroundColor: "#f8fafc",
+        border: "1px solid #e2e8f0",
+        color: "#090e1a",
+      };
+
   return (
     <div
-      className={
-        isDark
-          ? "p-4 rounded-3 border border-white/10 bg-white/5"
-          : "p-3 rounded-3 border bg-light"
+      style={
+        hideHeader
+          ? undefined
+          : isDark
+            ? {
+                padding: "16px",
+                borderRadius: "14px",
+                border: "1px solid rgba(255,255,255,0.1)",
+                backgroundColor: "rgba(255,255,255,0.04)",
+              }
+            : {
+                padding: "16px",
+                borderRadius: "14px",
+                border: "1px solid #e8e2d5",
+                backgroundColor: "#faf8f3",
+              }
       }
-      style={isDark ? undefined : { borderColor: "#e8edf2" }}
     >
-      <div className="d-flex align-items-center justify-content-between mb-2">
-        <span
-          className={`fw-bold ${isDark ? "text-white" : "text-dark"}`}
-          style={{ fontSize: "13px" }}
-        >
-          {purpose === "login"
-            ? "Quick Sign In via 6-Digit OTP"
-            : "Instant Reset via 6-Digit OTP"}
-        </span>
-        <span
-          className="badge"
+      {!hideHeader && (
+        <div
           style={{
-            background: "rgba(197, 155, 39, 0.16)",
-            color: isDark ? "#f7d58b" : "#8d6910",
-            fontSize: "10.5px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "12px",
+            gap: "8px",
           }}
         >
-          WhatsApp / SMS
-        </span>
-      </div>
+          <span
+            style={{
+              fontSize: "13px",
+              fontWeight: 700,
+              color: isDark ? "#ffffff" : "#090e1a",
+            }}
+          >
+            {purpose === "login"
+              ? "Quick Sign In via 6-Digit OTP"
+              : "Instant Reset via 6-Digit OTP"}
+          </span>
+          <span
+            style={{
+              backgroundColor: "rgba(197, 155, 39, 0.14)",
+              color: isDark ? "#f7d58b" : "#8d6910",
+              fontSize: "10.5px",
+              fontWeight: 700,
+              padding: "4px 9px",
+              borderRadius: "999px",
+              whiteSpace: "nowrap",
+            }}
+          >
+            WhatsApp / SMS
+          </span>
+        </div>
+      )}
 
       {msg && (
         <div
-          className={`py-2 px-3 rounded-2 mb-3 ${
-            msg.type === "success"
-              ? isDark
-                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                : "alert alert-success mb-2"
-              : isDark
-                ? "bg-red-500/15 text-red-300 border border-red-500/30"
-                : "alert alert-danger mb-2"
-          }`}
-          style={{ fontSize: "12px" }}
+          style={{
+            padding: "10px 12px",
+            borderRadius: "10px",
+            marginBottom: "14px",
+            fontSize: "12.5px",
+            fontWeight: 500,
+            lineHeight: 1.45,
+            backgroundColor:
+              msg.type === "success"
+                ? isDark
+                  ? "rgba(16, 185, 129, 0.16)"
+                  : "#ecfdf5"
+                : isDark
+                  ? "rgba(239, 68, 68, 0.16)"
+                  : "#fef2f2",
+            color:
+              msg.type === "success"
+                ? isDark
+                  ? "#6ee7b7"
+                  : "#065f46"
+                : isDark
+                  ? "#fca5a5"
+                  : "#991b1b",
+            border:
+              msg.type === "success"
+                ? isDark
+                  ? "1px solid rgba(16, 185, 129, 0.3)"
+                  : "1px solid #a7f3d0"
+                : isDark
+                  ? "1px solid rgba(239, 68, 68, 0.3)"
+                  : "1px solid #fecaca",
+          }}
         >
           {msg.text}
         </div>
       )}
 
       {step === "request" ? (
-        <form onSubmit={handleSendOtp} className="space-y-2">
-          <div className="mb-2">
-            <label
-              className={`d-block fw-semibold mb-1 ${isDark ? "text-neutral-300" : "text-dark"}`}
-              style={{ fontSize: "12px" }}
-            >
-              Registered Mobile Number
-            </label>
+        <form onSubmit={handleSendOtp}>
+          <div style={{ marginBottom: "14px" }}>
+            <label style={labelStyle}>Registered Mobile Number</label>
             <input
               type="tel"
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              className={
-                isDark
-                  ? "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400"
-                  : "form-control form-control-sm py-2"
-              }
+              style={inputStyle}
             />
           </div>
 
-          <div className="mb-3">
-            <label
-              className={`d-block fw-semibold mb-1 ${isDark ? "text-neutral-300" : "text-dark"}`}
-              style={{ fontSize: "12px" }}
-            >
-              Receive OTP Via
-            </label>
-            <div className="d-flex gap-2">
-              <button
-                type="button"
-                onClick={() => setChannel("whatsapp")}
-                className={`flex-1 py-2 px-3 rounded-2 fw-semibold border ${
-                  channel === "whatsapp"
-                    ? "border-warning bg-warning text-dark"
-                    : isDark
-                      ? "border-white/10 bg-white/5 text-white"
-                      : "border-secondary-subtle bg-white text-dark"
-                }`}
-                style={{ fontSize: "12px" }}
-              >
-                WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={() => setChannel("sms")}
-                className={`flex-1 py-2 px-3 rounded-2 fw-semibold border ${
-                  channel === "sms"
-                    ? "border-warning bg-warning text-dark"
-                    : isDark
-                      ? "border-white/10 bg-white/5 text-white"
-                      : "border-secondary-subtle bg-white text-dark"
-                }`}
-                style={{ fontSize: "12px" }}
-              >
-                SMS
-              </button>
+          <div style={{ marginBottom: "18px" }}>
+            <label style={labelStyle}>Receive OTP Via</label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              {[
+                { key: "whatsapp" as const, label: "WhatsApp" },
+                { key: "sms" as const, label: "SMS" },
+              ].map((opt) => {
+                const active = channel === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setChannel(opt.key)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "8px",
+                      height: "42px",
+                      borderRadius: "11px",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      transition: "all 150ms ease",
+                      border: active
+                        ? "1.5px solid #c59b27"
+                        : isDark
+                          ? "1px solid rgba(255,255,255,0.12)"
+                          : "1px solid #e2e8f0",
+                      backgroundColor: active
+                        ? isDark
+                          ? "rgba(197, 155, 39, 0.2)"
+                          : "#fdf7e3"
+                        : isDark
+                          ? "rgba(255,255,255,0.04)"
+                          : "#ffffff",
+                      color: active
+                        ? isDark
+                          ? "#f7d58b"
+                          : "#090e1a"
+                        : isDark
+                          ? "#cbd5e1"
+                          : "#475569",
+                      boxShadow: active ? "0 2px 8px rgba(197, 155, 39, 0.14)" : "none",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: "8px",
+                        height: "8px",
+                        borderRadius: "999px",
+                        backgroundColor: active ? "#c59b27" : "#cbd5e1",
+                      }}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-100 py-2.5 px-3 rounded-2 fw-bold border-0"
             style={{
-              background: "linear-gradient(135deg, #d8a834 0%, #c59b27 100%)",
+              width: "100%",
+              height: "46px",
+              borderRadius: "12px",
+              border: "none",
+              background: "linear-gradient(135deg, #d8a834 0%, #c59b27 55%, #b88d22 100%)",
               color: "#090e1a",
-              fontSize: "13px",
+              fontWeight: 700,
+              fontSize: "14px",
+              cursor: loading ? "wait" : "pointer",
+              boxShadow: "0 6px 18px rgba(197, 155, 39, 0.28)",
+              opacity: loading ? 0.75 : 1,
             }}
           >
             {loading
@@ -218,13 +319,10 @@ export default function CustomerOtpAuthBox({
           </button>
         </form>
       ) : (
-        <form onSubmit={handleVerifyOtp} className="space-y-2">
-          <div className="mb-2">
-            <label
-              className={`d-block fw-semibold mb-1 ${isDark ? "text-neutral-300" : "text-dark"}`}
-              style={{ fontSize: "12px" }}
-            >
-              Enter 6-Digit OTP sent to {phone}
+        <form onSubmit={handleVerifyOtp}>
+          <div style={{ marginBottom: "14px" }}>
+            <label style={labelStyle}>
+              Enter 6-Digit OTP sent to <span style={{ color: "#8d6910" }}>{phone}</span>
             </label>
             <input
               type="text"
@@ -235,43 +333,47 @@ export default function CustomerOtpAuthBox({
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ""))}
               placeholder="123456"
-              className={
-                isDark
-                  ? "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white tracking-widest font-mono"
-                  : "form-control form-control-sm py-2 font-monospace"
-              }
+              style={{
+                ...inputStyle,
+                letterSpacing: "0.28em",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                fontWeight: 700,
+                textAlign: "center",
+                fontSize: "16px",
+              }}
             />
           </div>
 
           {purpose === "reset_password" && (
-            <div className="mb-2">
-              <label
-                className={`d-block fw-semibold mb-1 ${isDark ? "text-neutral-300" : "text-dark"}`}
-                style={{ fontSize: "12px" }}
-              >
-                New Password (min 8 chars)
-              </label>
+            <div style={{ marginBottom: "14px" }}>
+              <label style={labelStyle}>New Password (min 8 characters)</label>
               <input
                 type="password"
                 minLength={8}
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white"
+                placeholder="Enter new strong password"
+                style={inputStyle}
               />
             </div>
           )}
 
-          <div className="d-flex gap-2 pt-1">
+          <div style={{ display: "flex", gap: "10px", paddingTop: "2px" }}>
             <button
               type="submit"
               disabled={loading}
-              className="flex-grow-1 py-2.5 px-3 rounded-2 fw-bold border-0"
               style={{
-                background: "linear-gradient(135deg, #d8a834 0%, #c59b27 100%)",
+                flex: 1,
+                height: "46px",
+                borderRadius: "12px",
+                border: "none",
+                background: "linear-gradient(135deg, #d8a834 0%, #c59b27 55%, #b88d22 100%)",
                 color: "#090e1a",
-                fontSize: "13px",
+                fontWeight: 700,
+                fontSize: "14px",
+                cursor: loading ? "wait" : "pointer",
+                boxShadow: "0 6px 18px rgba(197, 155, 39, 0.28)",
               }}
             >
               {loading
@@ -288,11 +390,17 @@ export default function CustomerOtpAuthBox({
                 setOtp("");
                 setMsg(null);
               }}
-              className={
-                isDark
-                  ? "px-3 py-2 rounded-2 border border-white/10 text-neutral-300 text-xs"
-                  : "btn btn-sm btn-outline-secondary"
-              }
+              style={{
+                height: "46px",
+                padding: "0 16px",
+                borderRadius: "12px",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+                backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#ffffff",
+                color: isDark ? "#e2e8f0" : "#475569",
+                border: isDark ? "1px solid rgba(255,255,255,0.14)" : "1px solid #cbd5e1",
+              }}
             >
               Back
             </button>

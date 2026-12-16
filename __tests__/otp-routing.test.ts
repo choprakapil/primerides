@@ -402,6 +402,45 @@ describe("Notification channel routing, Admin 7015312155 alerts & OTP flows", ()
     expect(replayRes.status).toBe(401);
   });
 
+  it("includes Veblika Copy Code button parameter when otpName template (primerides_otp_verify) is active", async () => {
+    mocks.customerFindFirst.mockResolvedValue({
+      id: 12,
+      full_name: "Kapil",
+      phone: "7015312155",
+      email: "kapil@example.com",
+      avatar_url: null,
+    });
+    mocks.notifSettingsAsync.mockResolvedValue(
+      makeNotifSettings({
+        veblikaTemplates: {
+          language: "en",
+          otpName: "primerides_otp_verify",
+        },
+      })
+    );
+    mocks.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "wamid.otp_tpl_1" }),
+    });
+
+    const res = await sendOtpRoute(
+      new NextRequest("http://localhost:3000/api/v1/auth/otp/send", {
+        method: "POST",
+        body: JSON.stringify({ phone: "7015312155", purpose: "login", channel: "whatsapp" }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const sentWaBody = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+    expect(sentWaBody.type).toBe("template");
+    expect(sentWaBody.name).toBe("primerides_otp_verify");
+    expect(sentWaBody.bodyParams).toHaveLength(1);
+    expect(sentWaBody.bodyParams[0]).toMatch(/^\d{6}$/);
+    expect(sentWaBody.buttons).toEqual([
+      { sub_type: "url", text: sentWaBody.bodyParams[0] },
+    ]);
+  });
+
   it("resets password via SMS OTP and revokes existing customer sessions", async () => {
     process.env.FAST2SMS_API_KEY = "fast2sms-test-key";
     mocks.customerFindFirst.mockResolvedValue({

@@ -167,6 +167,36 @@ describe("Veblika WhatsApp Business API integration", () => {
       });
     });
 
+    it("serializes Authentication Copy Code button payload (sub_type: 'url') when provided", async () => {
+      process.env.VEBLIKA_WHATSAPP_API_KEY = "test-veblika-key";
+      process.env.VEBLIKA_PHONE_NUMBER_ID = "1029384756";
+      mocks.fetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: "wamid.otp_btn_1" }),
+      });
+
+      const result = await dispatchWhatsAppViaVeblika("7015312155", "482910 is your code", {
+        name: "primerides_otp_verify",
+        language: "en",
+        bodyParams: ["482910"],
+        buttons: [{ sub_type: "url", text: "482910" }],
+      });
+
+      expect(result.sent).toBe(true);
+      expect(result.mode).toBe("template");
+      const sentPayload = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+      expect(sentPayload).toEqual({
+        to: "917015312155",
+        phoneNoId: "1029384756",
+        type: "template",
+        name: "primerides_otp_verify",
+        language: "en",
+        bodyParams: ["482910"],
+        buttons: [{ sub_type: "url", text: "482910" }],
+      });
+    });
+
     it("dispatches free-form text payload when templateOptions is omitted", async () => {
       process.env.VEBLIKA_WHATSAPP_API_KEY = "test-veblika-key";
       process.env.VEBLIKA_PHONE_NUMBER_ID = "1029384756";

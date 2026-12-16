@@ -426,6 +426,7 @@ export interface WhatsAppTemplateOptions {
   name?: string;
   language?: string;
   bodyParams?: string[];
+  buttons?: { sub_type: string; text: string }[];
   headerUrl?: string;
   headerFilename?: string;
 }
@@ -493,6 +494,14 @@ export async function dispatchWhatsAppViaVeblika(
 
     if (templateName) {
       const sanitizedParams = (templateOptions?.bodyParams || []).map(sanitizeTemplateParam);
+      const sanitizedButtons = Array.isArray(templateOptions?.buttons)
+        ? templateOptions.buttons
+            .filter((b) => b && b.sub_type && b.text !== undefined)
+            .map((b) => ({
+              sub_type: String(b.sub_type).trim(),
+              text: sanitizeTemplateParam(b.text),
+            }))
+        : [];
       payload = {
         to: `91${cleanPhone}`,
         phoneNoId,
@@ -500,6 +509,7 @@ export async function dispatchWhatsAppViaVeblika(
         name: templateName,
         language: templateLang,
         bodyParams: sanitizedParams,
+        ...(sanitizedButtons.length > 0 ? { buttons: sanitizedButtons } : {}),
         ...(templateOptions?.headerUrl
           ? {
               headerType: "document",
@@ -1202,6 +1212,7 @@ export async function sendCustomerOtpNotification(
               name: otpTpl,
               language: tplLang,
               bodyParams: [ctx.otp],
+              buttons: [{ sub_type: "url", text: ctx.otp }],
             }
           : undefined
       ).then((res) => {
