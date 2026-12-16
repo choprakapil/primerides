@@ -184,7 +184,11 @@ export default async function CarDetailPage({
 
               <div className="px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs hover:border-[#c59b27]/60 transition-all">
                 <div className="flex items-center gap-1.5 text-[#936e16] text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide whitespace-nowrap">
-                  <Zap className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+                  {car.model_year ? (
+                    <CarIcon className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+                  ) : (
+                    <Zap className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+                  )}
                   <span>{car.model_year ? "Engine / Model" : "Engine Capacity"}</span>
                 </div>
                 <p className="text-[13px] sm:text-sm font-extrabold text-[#0b0f19] mt-0.5 mb-0 leading-snug">

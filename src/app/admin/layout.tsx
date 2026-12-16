@@ -9,7 +9,6 @@ export default function AdminRootLayout({
 }) {
   return (
     <>
-      <link rel="stylesheet" href="/nexlink/libs/fontawesome/css/all.min.css" />
       <link rel="stylesheet" href="/nexlink/libs/flaticon/css/uicons-regular-rounded.css" />
       <link rel="stylesheet" href="/nexlink/css/styles.css" />
       <AdminLayoutProvider>

@@ -47,10 +47,9 @@ export default function ConditionalLayout({
           rel="stylesheet"
         />
 
-        {/* Nexlink CRM Authoritative Stylesheets & Icon Packs */}
+        {/* Nexlink CRM Authoritative Stylesheets (FontAwesome 6.5.1 is loaded cleanly in RootLayout) */}
         <link rel="stylesheet" href="/nexlink/libs/flaticon/css/all/all.css" />
         <link rel="stylesheet" href="/nexlink/libs/lucide/lucide.css" />
-        <link rel="stylesheet" href="/nexlink/libs/fontawesome/css/all.min.css" />
         <link rel="stylesheet" href="/nexlink/css/styles.css" />
 
         {children}

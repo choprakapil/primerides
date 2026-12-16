@@ -230,23 +230,23 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
             {car.name}
           </h3>
 
-          {/* Specs Row: Transmission, Fuel, Seats */}
+          {/* Specs Row: Transmission, Fuel, Seats, Car Model */}
           <div className="modern-car-specs d-flex align-items-center gap-3 mb-2">
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gear text-muted"></i>
+              <Gauge aria-hidden="true" />
               <span>{car.transmission}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gas-pump text-muted"></i>
+              <Fuel aria-hidden="true" />
               <span>{car.fuel_type}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-user-group text-muted"></i>
+              <Users aria-hidden="true" />
               <span>{car.seats} Seats</span>
             </span>
             {car.model_year && (
               <span className="spec-item d-flex align-items-center gap-1">
-                <i className="fa-regular fa-calendar text-muted"></i>
+                <CarIcon aria-hidden="true" />
                 <span>{car.model_year}</span>
               </span>
             )}
@@ -272,7 +272,7 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
                   onClick={() => setSelectedPlanIdx(idx)}
                 >
                   <span className={`km-checkbox ${isSelected ? "checked" : ""}`} aria-hidden="true">
-                    {isSelected && <i className="fa-solid fa-check" />}
+                    {isSelected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                   </span>
                   <span>{plan.free_km} KM</span>
                 </button>
