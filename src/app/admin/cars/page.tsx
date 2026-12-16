@@ -31,8 +31,15 @@ export default async function AdminCarsPage() {
       orderBy: { sort_order: "asc" },
     }),
     prisma.carCategory.findMany({
-      where: { is_active: true },
-      orderBy: { sort_order: "asc" },
+      where: { deleted_at: null },
+      include: {
+        _count: {
+          select: {
+            cars: { where: { deleted_at: null } },
+          },
+        },
+      },
+      orderBy: [{ sort_order: "asc" }, { id: "asc" }],
     }),
     prisma.location.findMany({
       where: { is_active: true },
@@ -85,7 +92,15 @@ export default async function AdminCarsPage() {
   return (
     <FleetManager
       initialCars={sanitizedCars}
-      categories={categories.map((cat) => ({ id: cat.id, name: cat.name, slug: cat.slug }))}
+      categories={categories.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        sort_order: cat.sort_order,
+        is_active: cat.is_active,
+        _count: cat._count,
+      }))}
       locations={locations.map((loc) => ({ id: loc.id, name: loc.name, city: loc.city, slug: loc.slug }))}
       defaultChauffeurRate={defaultChauffeurRate}
     />

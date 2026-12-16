@@ -30,6 +30,12 @@ export interface FilterState {
   brand: string;
 }
 
+interface DynamicCategoryOption {
+  id?: number;
+  name: string;
+  slug: string;
+}
+
 interface FleetSearchFilterProps {
   filters: FilterState;
   onChange: (filters: FilterState) => void;
@@ -38,6 +44,7 @@ interface FleetSearchFilterProps {
   isMobileModal?: boolean;
   sortBy?: string;
   onSortChange?: (sortBy: string) => void;
+  dynamicCategories?: DynamicCategoryOption[];
 }
 
 export default function FleetSearchFilter({
@@ -48,6 +55,7 @@ export default function FleetSearchFilter({
   isMobileModal = false,
   sortBy = "popular",
   onSortChange,
+  dynamicCategories = [],
 }: FleetSearchFilterProps) {
   const updateFilter = (key: keyof FilterState, value: any) => {
     onChange({
@@ -56,14 +64,20 @@ export default function FleetSearchFilter({
     });
   };
 
-  const categories = [
-    { label: "All Categories", value: "all" },
-    { label: "7-Seater SUVs", value: "suv" },
-    { label: "Compact SUVs", value: "compact-suv" },
-    { label: "4x4 & Adventure", value: "adventure" },
-    { label: "Hatchbacks", value: "hatchback" },
-    { label: "Luxury Sedans", value: "luxury" },
-  ];
+  const categories =
+    dynamicCategories.length > 0
+      ? [
+          { label: "All Categories", value: "all" },
+          ...dynamicCategories.map((c) => ({ label: c.name, value: c.slug })),
+        ]
+      : [
+          { label: "All Categories", value: "all" },
+          { label: "7-Seater SUVs", value: "suv" },
+          { label: "Compact SUVs", value: "compact-suv" },
+          { label: "4x4 & Adventure", value: "adventure" },
+          { label: "Hatchbacks", value: "hatchback" },
+          { label: "Luxury Sedans", value: "luxury" },
+        ];
 
   const transmissions = [
     { label: "All", value: "all" },

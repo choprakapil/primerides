@@ -16,8 +16,15 @@ import {
 } from "lucide-react";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 
+interface FleetCategoryOption {
+  id?: number;
+  name: string;
+  slug: string;
+}
+
 interface FleetSearchResultsProps {
   initialCars?: any[];
+  initialCategories?: FleetCategoryOption[];
 }
 
 function normalizeLocationParam(raw?: string | null): string {
@@ -42,6 +49,7 @@ function normalizeCategoryParam(raw?: string | null): string {
 
 export default function FleetSearchResults({
   initialCars = [],
+  initialCategories = [],
 }: FleetSearchResultsProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -72,7 +80,23 @@ export default function FleetSearchResults({
 
   const [sortBy, setSortBy] = useState<string>("popular");
   const [cars, setCars] = useState<any[]>(initialCars);
+  const [dynamicCategories, setDynamicCategories] = useState<FleetCategoryOption[]>(initialCategories);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (initialCategories.length > 0) {
+      setDynamicCategories(initialCategories);
+      return;
+    }
+    fetch("/api/v1/categories")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data?.categories)) {
+          setDynamicCategories(json.data.categories);
+        }
+      })
+      .catch(() => {});
+  }, [initialCategories]);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const filterModalRef = useFocusTrap({
     isOpen: isMobileDrawerOpen,
@@ -384,6 +408,7 @@ export default function FleetSearchResults({
                 isMobileModal={true}
                 sortBy={sortBy}
                 onSortChange={setSortBy}
+                dynamicCategories={dynamicCategories}
               />
             </div>
 

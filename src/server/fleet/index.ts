@@ -20,22 +20,37 @@ export function buildCategoryWhere(categoryId?: number, categorySlug?: string) {
     return {};
   }
   const slug = categorySlug.toLowerCase();
-  if (slug === "hatchback") {
+  if (slug === "hatchback" || slug === "hatchbacks" || slug === "premium-hatchbacks") {
     return { category: { slug: { in: ["hatchback", "premium-hatchbacks", "hatchbacks"] } } };
   }
-  if (slug === "suv") {
-    return { category: { slug: { in: ["suv", "suvs", "7-seater-suv"] } } };
+  if (slug === "suv" || slug === "suvs" || slug === "7-seater-suv" || slug === "7-seater-suvs") {
+    return { category: { slug: { in: ["suv", "suvs", "7-seater-suv", "7-seater-suvs"] } } };
   }
-  if (slug === "compact-suv") {
+  if (slug === "compact-suv" || slug === "compact-suvs") {
     return { category: { slug: { in: ["compact-suv", "compact-suvs"] } } };
   }
-  if (slug === "adventure" || slug === "4x4") {
+  if (slug === "adventure" || slug === "4x4" || slug === "adventure-4x4") {
     return { category: { slug: { in: ["adventure", "4x4", "adventure-4x4"] } } };
   }
-  if (slug === "luxury" || slug === "sedan") {
+  if (slug === "luxury" || slug === "sedan" || slug === "sedans" || slug === "luxury-sedans") {
     return { category: { slug: { in: ["luxury", "sedan", "sedans", "luxury-sedans"] } } };
   }
   return { category: { slug } };
+}
+
+export async function getPublicCategories(): Promise<
+  Array<{ id: number; name: string; slug: string }>
+> {
+  try {
+    return await prisma.carCategory.findMany({
+      where: { deleted_at: null, is_active: true },
+      select: { id: true, name: true, slug: true },
+      orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+    });
+  } catch (err) {
+    console.error("Failed to fetch public car categories:", err);
+    return [];
+  }
 }
 
 export interface GetCarsWithAvailabilityOptions extends GetCarsOptions {

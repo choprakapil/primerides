@@ -1,7 +1,7 @@
 import React, { Suspense } from "react";
 import PageHeader from "@/components/PageHeader";
 import FleetSearchResults from "@/components/fleet/FleetSearchResults";
-import { getFleetCarsWithAvailability } from "@/server/fleet";
+import { getFleetCarsWithAvailability, getPublicCategories } from "@/server/fleet";
 import { getFleetConfigAsync } from "@/server/settings";
 
 export const metadata = {
@@ -20,13 +20,18 @@ export default async function CarsPage({
   const location = resolvedParams.location;
 
   let initialCars: any[] = [];
+  let initialCategories: Array<{ id: number; name: string; slug: string }> = [];
   const fleetConfig = await getFleetConfigAsync();
   try {
-    const rawCars = await getFleetCarsWithAvailability({
-      categorySlug: category && category !== "all" ? category : undefined,
-      locationSlug: location && location !== "all" ? location : undefined,
-    });
+    const [rawCars, rawCategories] = await Promise.all([
+      getFleetCarsWithAvailability({
+        categorySlug: category && category !== "all" ? category : undefined,
+        locationSlug: location && location !== "all" ? location : undefined,
+      }),
+      getPublicCategories(),
+    ]);
     initialCars = JSON.parse(JSON.stringify(rawCars));
+    initialCategories = JSON.parse(JSON.stringify(rawCategories));
   } catch (err) {
     console.error("[CarsPage] Failed to load server-side fleet:", err);
   }
@@ -39,7 +44,7 @@ export default async function CarsPage({
         containerClassName="pt-20 md:pt-28 pb-1.5"
       />
       <Suspense fallback={<div className="text-center py-12 text-slate-500 font-medium">Loading Live Fleet Inventory...</div>}>
-        <FleetSearchResults initialCars={initialCars} />
+        <FleetSearchResults initialCars={initialCars} initialCategories={initialCategories} />
       </Suspense>
     </>
   );

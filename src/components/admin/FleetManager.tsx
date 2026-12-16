@@ -49,6 +49,10 @@ interface Category {
   id: number;
   name: string;
   slug: string;
+  description?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+  _count?: { cars: number };
 }
 
 interface Location {
@@ -332,6 +336,15 @@ export default function FleetManager({
   defaultChauffeurRate = 1500,
 }: FleetManagerProps) {
   const [cars, setCars] = useState<CarData[]>(initialCars);
+  const [categoriesState, setCategoriesState] = useState<Category[]>(categories);
+  const [isCatModalOpen, setIsCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catSlug, setCatSlug] = useState("");
+  const [catSortOrder, setCatSortOrder] = useState("0");
+  const [catIsActive, setCatIsActive] = useState(true);
+  const [catSaving, setCatSaving] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCar, setEditingCar] = useState<CarData | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -384,7 +397,7 @@ export default function FleetManager({
     setFormName("");
     setFormSlug("");
     setFormBrand("");
-    setFormCategoryId(categories[0]?.id || 1);
+    setFormCategoryId(categoriesState[0]?.id || 1);
     setFormLocationId(locations[0]?.id || 1);
     setFormPricePerDay("2500");
     setFormSecurityDeposit("5000");
@@ -731,6 +744,121 @@ export default function FleetManager({
     return Boolean(nameMatch || brandMatch || catMatch || fuelMatch || cityMatch || badgeMatch);
   });
 
+    const resetCategoryForm = () => {
+      setEditingCat(null);
+      setCatName("");
+      setCatSlug("");
+      setCatSortOrder(String(categoriesState.length + 1));
+      setCatIsActive(true);
+      setCatError(null);
+    };
+
+    const openCategoriesModal = () => {
+      resetCategoryForm();
+      setIsCatModalOpen(true);
+    };
+
+    const startEditCategory = (cat: Category) => {
+      setEditingCat(cat);
+      setCatName(cat.name);
+      setCatSlug(cat.slug);
+      setCatSortOrder(String(cat.sort_order ?? 0));
+      setCatIsActive(cat.is_active !== false);
+      setCatError(null);
+    };
+
+    const refreshCategories = async () => {
+      const res = await fetch("/api/v1/admin/categories");
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.data?.categories)) {
+        setCategoriesState(json.data.categories);
+      }
+    };
+
+    const handleSaveCategory = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setCatSaving(true);
+      setCatError(null);
+      try {
+        const url = editingCat
+          ? `/api/v1/admin/categories/${editingCat.id}`
+          : "/api/v1/admin/categories";
+        const method = editingCat ? "PUT" : "POST";
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: catName.trim(),
+            slug: catSlug.trim() || undefined,
+            sort_order: parseInt(catSortOrder, 10) || 0,
+            is_active: catIsActive,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to save category.");
+        }
+        await refreshCategories();
+        if (editingCat) {
+          setCars((prev) =>
+            prev.map((c) =>
+              c.category_id === editingCat.id
+                ? {
+                    ...c,
+                    category: {
+                      id: editingCat.id,
+                      name: json.data.name,
+                      slug: json.data.slug,
+                    },
+                  }
+                : c
+            )
+          );
+        }
+        resetCategoryForm();
+      } catch (err: any) {
+        setCatError(err.message || "Error saving category.");
+      } finally {
+        setCatSaving(false);
+      }
+    };
+
+    const handleToggleCategoryActive = async (cat: Category) => {
+      setCatError(null);
+      try {
+        const res = await fetch(`/api/v1/admin/categories/${cat.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_active: !(cat.is_active !== false) }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to toggle category status.");
+        }
+        await refreshCategories();
+      } catch (err: any) {
+        setCatError(err.message || "Failed to update category.");
+      }
+    };
+
+    const handleDeleteCategory = async (cat: Category) => {
+      if (!confirm(`Delete fleet category "${cat.name}"?`)) return;
+      setCatError(null);
+      try {
+        const res = await fetch(`/api/v1/admin/categories/${cat.id}`, {
+          method: "DELETE",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to delete category.");
+        }
+        if (editingCat?.id === cat.id) resetCategoryForm();
+        await refreshCategories();
+      } catch (err: any) {
+        setCatError(err.message || "Failed to delete category.");
+      }
+    };
+
   return (
     <PageContainer>
       {/* Canonical Page Header */}
@@ -740,14 +868,24 @@ export default function FleetManager({
         description="Configure multi-city luxury inventory, KM rental tiers, and vehicle availability."
         icon={<CarIcon className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <AdminButton
-            variant="primary"
-            size="md"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={openAddModal}
-          >
-            Add Luxury Vehicle
-          </AdminButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminButton
+              variant="secondary"
+              size="md"
+              icon={<Tag className="w-4 h-4 text-[#c59b27]" />}
+              onClick={openCategoriesModal}
+            >
+              Manage Categories ({categoriesState.length})
+            </AdminButton>
+            <AdminButton
+              variant="primary"
+              size="md"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={openAddModal}
+            >
+              Add Luxury Vehicle
+            </AdminButton>
+          </div>
         }
       />
 
@@ -1046,11 +1184,13 @@ export default function FleetManager({
                 value={formCategoryId}
                 onChange={(e) => setFormCategoryId(parseInt(e.target.value, 10))}
               >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
+                {categoriesState
+                  .filter((cat) => cat.is_active !== false || cat.id === formCategoryId)
+                  .map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}{cat.is_active === false ? " (Hidden)" : ""}
+                    </option>
+                  ))}
               </AdminSelect>
 
               <AdminSelect
@@ -1320,7 +1460,7 @@ export default function FleetManager({
 
                     <div className="absolute bottom-1.5 left-2 right-2 z-10 flex items-center justify-between text-white pointer-events-none">
                       <span className="text-[9px] font-black uppercase tracking-widest text-[#f7d58b] drop-shadow-md">
-                        {formBrand || "Brand"} &bull; {categories.find((c) => c.id === formCategoryId)?.name || "Luxury"}
+                        {formBrand || "Brand"} &bull; {categoriesState.find((c) => c.id === formCategoryId)?.name || "Luxury"}
                       </span>
                       {formEngineHp ? (
                         <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold shadow-2xs">
@@ -1921,6 +2061,161 @@ export default function FleetManager({
           </form>
         </AdminModal>
       )}
+
+      {/* Manage Fleet Categories Modal */}
+      <AdminModal
+        isOpen={isCatModalOpen}
+        onClose={() => setIsCatModalOpen(false)}
+        title="Manage Fleet Categories"
+        subtitle="Create, rename, reorder, or hide categories across Admin Fleet and public /cars filters."
+        size="lg"
+      >
+        {catError && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2 mb-3">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{catError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveCategory} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 mb-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c] m-0">
+              {editingCat ? `Edit Category: ${editingCat.name}` : "Add New Category"}
+            </h4>
+            {editingCat && (
+              <button
+                type="button"
+                onClick={resetCategoryForm}
+                className="text-xs font-bold text-[#8d6910] hover:underline bg-transparent border-0 cursor-pointer"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <AdminInput
+              label="Category Name"
+              required
+              value={catName}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCatName(v);
+                if (!editingCat) {
+                  setCatSlug(
+                    v
+                      .toLowerCase()
+                      .trim()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-|-$/g, "")
+                  );
+                }
+              }}
+              placeholder="e.g. Electric SUVs"
+            />
+            <AdminInput
+              label="URL Slug"
+              required
+              value={catSlug}
+              onChange={(e) => setCatSlug(e.target.value)}
+              placeholder="e.g. electric-suvs"
+              className="font-mono text-xs"
+            />
+            <AdminInput
+              label="Sort Order"
+              type="number"
+              value={catSortOrder}
+              onChange={(e) => setCatSortOrder(e.target.value)}
+              placeholder="0"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <AdminCheckbox
+              label="Active & visible in public /cars filter"
+              checked={catIsActive}
+              onChange={(e) => setCatIsActive(e.target.checked)}
+            />
+            <AdminButton
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={catSaving}
+              isLoading={catSaving}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              {editingCat ? "Update Category" : "Create Category"}
+            </AdminButton>
+          </div>
+        </form>
+
+        <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+          {categoriesState.map((cat) => {
+            const carCount = cat._count?.cars ?? 0;
+            const active = cat.is_active !== false;
+            return (
+              <div
+                key={cat.id}
+                className="p-3 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-[#1c274c]">{cat.name}</span>
+                    <code className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+                      {cat.slug}
+                    </code>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        active
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-slate-100 text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {active ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 mb-0">
+                    {carCount} {carCount === 1 ? "vehicle" : "vehicles"} assigned • Order #{cat.sort_order ?? 0}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => startEditCategory(cat)}
+                  >
+                    Edit
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleToggleCategoryActive(cat)}
+                  >
+                    {active ? "Hide" : "Show"}
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={carCount > 0}
+                    title={
+                      carCount > 0
+                        ? "Reassign vehicles before deleting this category"
+                        : "Delete category"
+                    }
+                    onClick={() => handleDeleteCategory(cat)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                  </AdminButton>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </AdminModal>
     </PageContainer>
   );
 }
