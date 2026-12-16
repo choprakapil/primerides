@@ -459,7 +459,9 @@ export default function FleetManager({
     const p600 = car.rental_plans?.find((p) => p.free_km === 600);
     const pMonthly = car.rental_plans?.find((p) => p.free_km === 5000);
 
-    setPlan300Price(String(p300?.price || car.price_per_day || "2500"));
+    const resolvedBasePrice = String(p300?.price || car.price_per_day || "2500");
+    setFormPricePerDay(resolvedBasePrice);
+    setPlan300Price(resolvedBasePrice);
     setPlan450Price(String(p450?.price || Math.round(Number(car.price_per_day) * 1.2) || "3000"));
     setPlan600Price(String(p600?.price || Math.round(Number(car.price_per_day) * 1.5) || "3750"));
     setPlanMonthlyPrice(String(pMonthly?.price || "40000"));
@@ -487,18 +489,23 @@ export default function FleetManager({
     }
   };
 
+  const sanitizeNumericInput = (raw: string) => raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+
   const handleBasePriceChange = (priceStr: string) => {
-    setFormPricePerDay(priceStr);
-    const p = parseFloat(priceStr) || 0;
+    const cleaned = sanitizeNumericInput(priceStr);
+    setFormPricePerDay(cleaned);
+    setPlan300Price(cleaned);
     if (!editingCar) {
-      setPlan300Price(String(p));
-      setPlan450Price(String(Math.round(p * 1.2)));
-      setPlan600Price(String(Math.round(p * 1.5)));
-      setPlanMonthlyPrice(String(Math.round(p * 16)));
+      const p = parseFloat(cleaned);
+      if (Number.isFinite(p) && p > 0) {
+        setPlan450Price(String(Math.round(p * 1.2)));
+        setPlan600Price(String(Math.round(p * 1.5)));
+        setPlanMonthlyPrice(String(Math.round(p * 16)));
+      }
     }
   };
 
-  const sanitizeExtraKmInput = (raw: string) => raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+  const sanitizeExtraKmInput = sanitizeNumericInput;
 
   const handleBaseExtraKmChange = (raw: string) => {
     const cleaned = sanitizeExtraKmInput(raw);
@@ -530,6 +537,21 @@ export default function FleetManager({
     setIsSubmitting(true);
     setErrorMessage(null);
 
+    const p300Num = parseFloat(plan300Price);
+    const p450Num = parseFloat(plan450Price);
+    const p600Num = parseFloat(plan600Price);
+    const pMonthlyNum = parseFloat(planMonthlyPrice);
+    if (
+      !Number.isFinite(p300Num) || p300Num <= 0 ||
+      !Number.isFinite(p450Num) || p450Num <= 0 ||
+      !Number.isFinite(p600Num) || p600Num <= 0 ||
+      !Number.isFinite(pMonthlyNum) || pMonthlyNum <= 0
+    ) {
+      setErrorMessage("Please enter valid package prices greater than ₹0 for all 4 tiers.");
+      setIsSubmitting(false);
+      return;
+    }
+
     const deposit = parseFloat(formSecurityDeposit) || 5000;
 
     const payload = {
@@ -538,7 +560,7 @@ export default function FleetManager({
       brand: formBrand.trim(),
       category_id: formCategoryId,
       location_id: formLocationId,
-      price_per_day: parseFloat(formPricePerDay),
+      price_per_day: p300Num,
       security_deposit: deposit,
       transmission: formTransmission,
       seats: Math.max(1, parseInt(formSeats, 10) || 5),
@@ -1598,10 +1620,13 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="300 KM Base Plan Price"
                     value={plan300Price}
                     onChange={(e) => handleBasePriceChange(e.target.value)}
+                    placeholder="2500"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
@@ -1653,10 +1678,13 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="450 KM Package Price"
                     value={plan450Price}
-                    onChange={(e) => setPlan450Price(e.target.value)}
+                    onChange={(e) => setPlan450Price(sanitizeNumericInput(e.target.value))}
+                    placeholder="3000"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
@@ -1697,10 +1725,13 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="600 KM Package Price"
                     value={plan600Price}
-                    onChange={(e) => setPlan600Price(e.target.value)}
+                    onChange={(e) => setPlan600Price(sanitizeNumericInput(e.target.value))}
+                    placeholder="3750"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
@@ -1741,10 +1772,13 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="Monthly Package Price"
                     value={planMonthlyPrice}
-                    onChange={(e) => setPlanMonthlyPrice(e.target.value)}
+                    onChange={(e) => setPlanMonthlyPrice(sanitizeNumericInput(e.target.value))}
+                    placeholder="40000"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
