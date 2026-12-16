@@ -121,5 +121,12 @@ describe("Customer Total Spend accounting & Seating Capacity input guard", () =>
     expect(fleetManagerSrc).toContain('aria-label="300 KM Package Extra KM Rate"');
     expect(fleetManagerSrc).toContain("extra_km_rate: parseExtraKmValue(plan300ExtraKm)");
     expect(fleetManagerSrc).toContain("extra_km_rate: parseExtraKmValue(planMonthlyExtraKm)");
+    expect(fleetManagerSrc).toContain('label="Car Model / Year Label (Optional)"');
+
+    const carCardSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/components/fleet/CarCard.tsx"),
+      "utf-8"
+    );
+    expect(carCardSrc).toContain("car.model_year");
   });
 });

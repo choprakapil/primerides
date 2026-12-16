@@ -21,6 +21,7 @@ export interface VehicleDetailData {
   doors?: number | null;
   fuel_type: string;
   engine_hp?: number | null;
+  model_year?: string | null;
   badge?: string | null;
   description?: string | null;
   features?: string[] | null;

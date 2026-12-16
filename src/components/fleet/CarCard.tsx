@@ -38,6 +38,10 @@ export default function CarCard({
   const city = car.location?.city || (typeof car.location === "string" ? car.location : "Delhi NCR");
   const fuel = car.fuel_type || car.fuel || "Petrol";
   const transmissionText = (car.transmission || "Automatic").toLowerCase().includes("auto") ? "Auto" : "Manual";
+  const modelYear =
+    typeof car.model_year === "string" && car.model_year.trim()
+      ? car.model_year.trim()
+      : null;
 
   let seatsText = "5 Seats";
   if (typeof car.seats === "number") {
@@ -167,6 +171,12 @@ export default function CarCard({
               <i className="fa-solid fa-user-group text-muted"></i>
               <span>{seatsText}</span>
             </span>
+            {modelYear && (
+              <span className="spec-item d-flex align-items-center gap-1">
+                <i className="fa-regular fa-calendar text-muted"></i>
+                <span>{modelYear}</span>
+              </span>
+            )}
           </div>
 
           {/* Price Line */}

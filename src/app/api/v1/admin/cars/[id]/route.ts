@@ -46,6 +46,7 @@ export async function PUT(
       doors,
       fuel_type,
       engine_hp,
+      model_year,
       primary_image,
       badge,
       description,
@@ -100,6 +101,9 @@ export async function PUT(
           ...(doors ? { doors: parseInt(doors, 10) } : {}),
           ...(fuel_type ? { fuel_type } : {}),
           ...(engine_hp ? { engine_hp: parseInt(engine_hp, 10) } : {}),
+          ...(model_year !== undefined
+            ? { model_year: typeof model_year === "string" ? model_year.trim().slice(0, 50) || null : null }
+            : {}),
           ...(primary_image ? { primary_image } : {}),
           badge: badge !== undefined ? badge : existingCar.badge,
           description: description !== undefined ? description : existingCar.description,

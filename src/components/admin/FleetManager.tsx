@@ -21,6 +21,7 @@ import {
   Tag,
   Globe,
   Zap,
+  Calendar,
   Image as ImageIcon,
   Layers,
   Award,
@@ -83,6 +84,7 @@ interface CarData {
   seats: number;
   fuel_type: string;
   engine_hp?: number | null;
+  model_year?: string | null;
   primary_image: string;
   badge?: string | null;
   description?: string | null;
@@ -238,6 +240,12 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
               <i className="fa-solid fa-user-group text-muted"></i>
               <span>{car.seats} Seats</span>
             </span>
+            {car.model_year && (
+              <span className="spec-item d-flex align-items-center gap-1">
+                <i className="fa-regular fa-calendar text-muted"></i>
+                <span>{car.model_year}</span>
+              </span>
+            )}
           </div>
 
           {/* Price Line */}
@@ -353,6 +361,7 @@ export default function FleetManager({
   const [formSeats, setFormSeats] = useState("5");
   const [formFuelType, setFormFuelType] = useState("Petrol");
   const [formEngineHp, setFormEngineHp] = useState("1498");
+  const [formModelYear, setFormModelYear] = useState("");
   const [formImage, setFormImage] = useState("/assets/img/cars/1.jpg");
   const [formBadge, setFormBadge] = useState("");
   const [formDescription, setFormDescription] = useState("");
@@ -383,6 +392,7 @@ export default function FleetManager({
     setFormSeats("5");
     setFormFuelType("Petrol");
     setFormEngineHp("1498");
+    setFormModelYear("");
     setFormImage("/assets/img/cars/1.jpg");
     setFormBadge("");
     setFormDescription("");
@@ -417,6 +427,7 @@ export default function FleetManager({
     setFormSeats(String(car.seats));
     setFormFuelType(car.fuel_type);
     setFormEngineHp(String(car.engine_hp || 1498));
+    setFormModelYear(car.model_year || "");
     setFormImage(car.primary_image);
     setFormBadge(car.badge || "");
     setFormDescription(car.description || "");
@@ -520,6 +531,7 @@ export default function FleetManager({
       seats: Math.max(1, parseInt(formSeats, 10) || 5),
       fuel_type: formFuelType,
       engine_hp: parseInt(formEngineHp, 10) || 1498,
+      model_year: formModelYear.trim() || null,
       primary_image: formImage.trim(),
       badge: formBadge.trim() || null,
       description: formDescription.trim() || null,
@@ -654,6 +666,7 @@ export default function FleetManager({
         seats: cloningCar.seats,
         fuel_type: cloningCar.fuel_type,
         engine_hp: cloningCar.engine_hp || 1498,
+        model_year: cloningCar.model_year || null,
         primary_image: cloningCar.primary_image,
         badge: cloningCar.badge || null,
         description: cloningCar.description || null,
@@ -1090,7 +1103,7 @@ export default function FleetManager({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <AdminInput
                 label="Seating Capacity"
                 type="text"
@@ -1133,6 +1146,19 @@ export default function FleetManager({
                 value={formEngineHp}
                 onChange={(e) => setFormEngineHp(e.target.value)}
               />
+
+              <div className="sm:col-span-2 lg:col-span-2">
+                <AdminInput
+                  label="Car Model / Year Label (Optional)"
+                  type="text"
+                  maxLength={50}
+                  icon={<Calendar className="w-3.5 h-3.5 text-[#c59b27]" />}
+                  placeholder="e.g. 2025, 2025 Model, or Alpha AT"
+                  helperText="Displayed beside Seats on public fleet cards."
+                  value={formModelYear}
+                  onChange={(e) => setFormModelYear(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
@@ -1311,7 +1337,7 @@ export default function FleetManager({
                     </h4>
 
                     {/* Horizontal Specs Bar */}
-                    <div className="bg-slate-50 border border-slate-200/90 rounded-lg px-2 py-1 flex items-center justify-between text-[10.5px] text-slate-700">
+                    <div className="bg-slate-50 border border-slate-200/90 rounded-lg px-2 py-1 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-700">
                       <span className="flex items-center gap-1 font-semibold whitespace-nowrap">
                         <Users className="w-3 h-3 text-indigo-500 shrink-0" />
                         <span>{formSeats} Seats</span>
@@ -1326,6 +1352,15 @@ export default function FleetManager({
                         <Fuel className="w-3 h-3 text-emerald-500 shrink-0" />
                         <span>{formFuelType}</span>
                       </span>
+                      {formModelYear.trim() && (
+                        <>
+                          <span className="text-slate-300">•</span>
+                          <span className="flex items-center gap-1 font-semibold whitespace-nowrap text-[#78550d]">
+                            <Calendar className="w-3 h-3 text-[#c59b27] shrink-0" />
+                            <span>{formModelYear.trim()}</span>
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     {/* Price & Deposit Box */}

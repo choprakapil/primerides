@@ -61,6 +61,7 @@ export default async function AdminCarsPage() {
     seats: c.seats,
     fuel_type: c.fuel_type,
     engine_hp: c.engine_hp,
+    model_year: c.model_year ?? null,
     primary_image: c.primary_image,
     badge: c.badge,
     description: c.description,
