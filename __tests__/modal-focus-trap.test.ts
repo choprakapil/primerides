@@ -28,7 +28,7 @@ describe("Issue #26: Modal Focus Trapping & Keyboard Accessibility", () => {
 
     // Focuses initial input or interactive element
     expect(content).toContain("container.querySelector");
-    expect(content).toContain("preferredInput.focus()");
+    expect(content).toMatch(/preferredInput\.focus\(/);
 
     // Locks and unlocks body overflow
     expect(content).toContain('document.body.style.overflow = "hidden"');

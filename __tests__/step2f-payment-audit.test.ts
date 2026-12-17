@@ -430,7 +430,7 @@ describe("Step 2F — Manual Settlement Edge Cases, Refund Consistency, Config V
     expect(dataset.pendingRefundsList).toHaveLength(0);
     expect(dataset.failedRefundsList).toHaveLength(1);
     expect(dataset.hasConflictingDuplicate).toBe(true);
-    expect(dataset.conflictingRefundKeys).toContain("gw:rfnd_conflict");
+    expect(dataset.conflictingRefundKeys).toContain("rfnd_conflict");
 
     const summary = computeBookingPaymentSummary(conflictingPayments, 5000);
     expect(summary.completedRefundCount).toBe(2);

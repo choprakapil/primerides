@@ -32,6 +32,7 @@ vi.mock("@/server/settings", () => ({
   getNotificationSettings: mocks.getNotificationSettings,
   getNotificationSettingsAsync: mocks.getNotificationSettingsAsync,
   saveNotificationSettings: mocks.saveNotificationSettings,
+  saveNotificationSettingsAsync: mocks.saveNotificationSettings,
 }));
 
 import {
