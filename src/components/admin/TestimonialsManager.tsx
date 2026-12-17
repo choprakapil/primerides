@@ -14,6 +14,7 @@ import {
   ExternalLink,
   ShieldCheck,
   User,
+  FolderOpen,
 } from "lucide-react";
 import {
   PageContainer,
@@ -24,6 +25,7 @@ import {
   AdminBadge,
   AdminTextarea,
   AdminEmptyState,
+  MediaPickerModal,
 } from "@/components/admin/ui";
 
 export interface TestimonialItem {
@@ -69,6 +71,7 @@ export default function TestimonialsManager({
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
   // Delete State
   const [deletingItem, setDeletingItem] = useState<TestimonialItem | null>(null);
@@ -508,13 +511,25 @@ export default function TestimonialsManager({
             <label className="block text-xs font-bold text-slate-700 mb-1">
               Avatar Image URL
             </label>
-            <input
-              type="text"
-              value={formData.avatar_url}
-              onChange={(e) => setFormData({ ...formData, avatar_url: e.target.value })}
-              placeholder="/assets/img/team/1.jpg or https://..."
-              className="w-full h-[40px] px-3.5 rounded-xl border border-slate-300 text-xs text-[#1c274c] focus:outline-none focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20"
-            />
+            <div className="flex flex-wrap sm:flex-nowrap gap-2">
+              <input
+                type="text"
+                value={formData.avatar_url}
+                onChange={(e) => setFormData({ ...formData, avatar_url: e.target.value })}
+                placeholder="/assets/img/team/1.jpg or https://..."
+                className="flex-1 min-w-0 h-[40px] px-3.5 rounded-xl border border-slate-300 text-xs text-[#1c274c] focus:outline-none focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20"
+              />
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<FolderOpen className="w-3.5 h-3.5" />}
+                onClick={() => setIsMediaPickerOpen(true)}
+                className="h-[40px] shrink-0"
+              >
+                Media Library
+              </AdminButton>
+            </div>
           </div>
 
           <div>
@@ -576,6 +591,13 @@ export default function TestimonialsManager({
           </div>
         </div>
       </AdminModal>
+      <MediaPickerModal
+        isOpen={isMediaPickerOpen}
+        onClose={() => setIsMediaPickerOpen(false)}
+        defaultFolder="cms"
+        currentUrl={formData.avatar_url || undefined}
+        onSelect={(url) => setFormData((prev) => ({ ...prev, avatar_url: url }))}
+      />
     </PageContainer>
   );
 }

@@ -122,6 +122,34 @@ export default function AdminCmsPoliciesPage() {
     });
   };
 
+  const addClause = () => {
+    const newId = `clause-${Date.now()}`;
+    const newClause: PolicyClause = {
+      id: newId,
+      title: "New Rental Policy Clause",
+      revision: "Rev 1.0",
+      category: "Compliance",
+      content: "Describe the customer compliance or rental rule summary here.",
+      points: ["Enter specification rule 1..."],
+      lastUpdated: new Date().toISOString().slice(0, 10),
+      isActive: true,
+    };
+    setPolicies((prev) => ({
+      ...prev,
+      clauses: [...prev.clauses, newClause],
+    }));
+    setExpandedId(newId);
+  };
+
+  const deleteClause = (clauseId: string) => {
+    if (!confirm("Remove this policy clause? Click Save Policies to persist removal.")) return;
+    setPolicies((prev) => ({
+      ...prev,
+      clauses: prev.clauses.filter((c) => c.id !== clauseId),
+    }));
+    if (expandedId === clauseId) setExpandedId(null);
+  };
+
   return (
     <PageContainer>
       <PageHeader
@@ -207,12 +235,18 @@ export default function AdminCmsPoliciesPage() {
 
       {/* Policy Clauses Registry */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Registered Policy Clauses ({policies.clauses.length})</h3>
             <p className="text-xs text-slate-500">Edit clause text, revisions, active status, and itemized binding points.</p>
           </div>
-          <AdminBadge variant="success">Legal Sync Active</AdminBadge>
+          <div className="flex items-center gap-2">
+            <AdminButton type="button" variant="secondary" size="sm" onClick={addClause}>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Policy Clause</span>
+            </AdminButton>
+            <AdminBadge variant="success">Legal Sync Active</AdminBadge>
+          </div>
         </div>
 
         {policies.clauses.map((clause, cIdx) => {
@@ -330,17 +364,27 @@ export default function AdminCmsPoliciesPage() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                     <span>Last audited: {clause.lastUpdated}</span>
-                    <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={clause.isActive}
-                        onChange={(e) => updateClause(clause.id, { isActive: e.target.checked })}
-                        className="w-4 h-4 text-[#c59b27] rounded accent-[#c59b27]"
-                      />
-                      <span>Active in Customer Disclosures</span>
-                    </label>
+                    <div className="flex items-center gap-4">
+                      <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={clause.isActive}
+                          onChange={(e) => updateClause(clause.id, { isActive: e.target.checked })}
+                          className="w-4 h-4 text-[#c59b27] rounded accent-[#c59b27]"
+                        />
+                        <span>Active in Customer Disclosures</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => deleteClause(clause.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Clause</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

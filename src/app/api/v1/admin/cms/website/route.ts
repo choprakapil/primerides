@@ -4,9 +4,9 @@ import { prisma } from "@/server/db/client";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import {
   getNotificationSettingsAsync,
-  saveNotificationSettings,
+  saveNotificationSettingsAsync,
   getHomepageConfigAsync,
-  saveHomepageConfig,
+  saveHomepageConfigAsync,
 } from "@/server/settings";
 
 /**
@@ -62,7 +62,7 @@ export async function PUT(req: NextRequest) {
 
     // 1. Update notification settings (announcement bar)
     const currentNotif = await getNotificationSettingsAsync();
-    const updatedNotif = saveNotificationSettings({
+    const updatedNotif = await saveNotificationSettingsAsync({
       announcementBar: {
         ...currentNotif.announcementBar,
         enabled: promoBarActive !== undefined ? !!promoBarActive : currentNotif.announcementBar.enabled,
@@ -72,7 +72,7 @@ export async function PUT(req: NextRequest) {
 
     // 2. Update homepage config (hero title & subtitle in heroData)
     const currentHome = await getHomepageConfigAsync();
-    const updatedHome = saveHomepageConfig({
+    const updatedHome = await saveHomepageConfigAsync({
       heroData: {
         ...currentHome.heroData,
         titleLine1: typeof heroTitle === "string" ? heroTitle.trim() : currentHome.heroData?.titleLine1,

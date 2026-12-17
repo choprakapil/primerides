@@ -58,6 +58,9 @@ export default async function AdminCmsWebsitePage() {
     category: { name: b.category?.name || "General" },
     author_name: b.author_name,
     read_time: b.read_time,
+    summary: b.summary,
+    content: b.content,
+    featured_image: b.featured_image,
     published_at: b.published_at ? b.published_at.toISOString() : null,
     is_published: b.is_published,
   }));

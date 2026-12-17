@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getFleetConfig, saveFleetConfig } from "@/server/settings";
+import { getFleetConfigAsync, saveFleetConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/fleet
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getFleetConfig();
+    const config = await getFleetConfigAsync();
     return apiSuccess(config);
   } catch (error: any) {
     console.error("[API Admin Fleet CMS GET] Error:", error);
@@ -36,7 +36,7 @@ export async function PUT(req: NextRequest) {
     const body = await req.json().catch(() => null);
     if (!body) return apiError("Invalid request body.", 400);
 
-    const updated = saveFleetConfig({
+    const updated = await saveFleetConfigAsync({
       eyebrow: body.eyebrow,
       title: body.title,
       subtitle: body.subtitle,

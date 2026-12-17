@@ -182,6 +182,16 @@ export default function AdminCmsContactPage() {
                 className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
               />
             </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700">Concierge Hours / Timings</label>
+              <input
+                type="text"
+                value={contactData.timings}
+                onChange={(e) => setContactData({ ...contactData, timings: e.target.value })}
+                placeholder="e.g. 24/7 Dispatch · Desk 8:00 AM – 11:00 PM"
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
+              />
+            </div>
           </AdminCard>
 
           <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">

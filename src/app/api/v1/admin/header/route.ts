@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getHeaderConfig, saveHeaderConfig } from "@/server/settings";
+import { getHeaderConfigAsync, saveHeaderConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/header
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getHeaderConfig();
+    const config = await getHeaderConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch header configuration", 500);
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveHeaderConfig(body);
+    const updated = await saveHeaderConfigAsync(body);
 
     return apiSuccess(updated, "Header buttons and menu navigation saved successfully.");
   } catch (err: any) {

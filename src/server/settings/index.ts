@@ -81,6 +81,22 @@ function writeConfigFileAndDb<T extends object>(key: string, filePath: string, d
   return updated;
 }
 
+async function writeConfigFileAndDbAsync<T extends object>(
+  key: string,
+  filePath: string,
+  data: Partial<T>,
+  current: T
+): Promise<T> {
+  const updated = { ...current, ...data };
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(updated, null, 2), "utf8");
+  } catch (err) {
+    console.error(`Error saving config ${key}:`, err);
+  }
+  await persistToDb(key, updated);
+  return updated;
+}
+
 export async function getSiteSettingsAsync(): Promise<ExtendedSiteSettings> {
   return readConfigDbOrFile<ExtendedSiteSettings>("site_settings", SETTINGS_FILE, DEFAULT_SITE_SETTINGS);
 }
@@ -179,6 +195,8 @@ export const getHeaderConfig = (): HeaderConfig =>
   readConfigFile<HeaderConfig>(HEADER_FILE, DEFAULT_HEADER_CONFIG);
 export const saveHeaderConfig = (data: Partial<HeaderConfig>): HeaderConfig =>
   writeConfigFileAndDb<HeaderConfig>("header", HEADER_FILE, data, getHeaderConfig());
+export const saveHeaderConfigAsync = async (data: Partial<HeaderConfig>): Promise<HeaderConfig> =>
+  writeConfigFileAndDbAsync<HeaderConfig>("header", HEADER_FILE, data, await getHeaderConfigAsync());
 
 // Footer
 export const getFooterConfigAsync = (): Promise<FooterConfig> =>
@@ -187,6 +205,8 @@ export const getFooterConfig = (): FooterConfig =>
   readConfigFile<FooterConfig>(FOOTER_FILE, DEFAULT_FOOTER_CONFIG);
 export const saveFooterConfig = (data: Partial<FooterConfig>): FooterConfig =>
   writeConfigFileAndDb<FooterConfig>("footer", FOOTER_FILE, data, getFooterConfig());
+export const saveFooterConfigAsync = async (data: Partial<FooterConfig>): Promise<FooterConfig> =>
+  writeConfigFileAndDbAsync<FooterConfig>("footer", FOOTER_FILE, data, await getFooterConfigAsync());
 
 function mergeNotificationSettings(raw: Partial<NotificationSettings> | null | undefined): NotificationSettings {
   const input = raw || {};
@@ -265,6 +285,37 @@ export const saveNotificationSettings = (data: Partial<NotificationSettings>): N
   return writeConfigFileAndDb<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, getNotificationSettings());
 };
 
+export const saveNotificationSettingsAsync = async (
+  data: Partial<NotificationSettings>
+): Promise<NotificationSettings> => {
+  const current = await getNotificationSettingsAsync();
+  const merged = mergeNotificationSettings({
+    ...current,
+    ...data,
+    adminAlerts: {
+      ...current.adminAlerts,
+      ...(data.adminAlerts || {}),
+      events: {
+        ...(current.adminAlerts.events || ({} as any)),
+        ...(data.adminAlerts?.events || {}),
+      },
+    },
+    customerRouting: {
+      ...(current.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
+      ...(data.customerRouting || {}),
+      events: {
+        ...(current.customerRouting?.events || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!.events),
+        ...(data.customerRouting?.events || {}),
+      },
+    },
+    veblikaTemplates: {
+      ...(current.veblikaTemplates || DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!),
+      ...(data.veblikaTemplates || {}),
+    },
+  });
+  return writeConfigFileAndDbAsync<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, current);
+};
+
 // Homepage
 export const getHomepageConfigAsync = (): Promise<HomepageConfig> =>
   readConfigDbOrFile<HomepageConfig>("homepage", HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG);
@@ -272,6 +323,8 @@ export const getHomepageConfig = (): HomepageConfig =>
   readConfigFile<HomepageConfig>(HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG);
 export const saveHomepageConfig = (data: Partial<HomepageConfig>): HomepageConfig =>
   writeConfigFileAndDb<HomepageConfig>("homepage", HOMEPAGE_FILE, data, getHomepageConfig());
+export const saveHomepageConfigAsync = async (data: Partial<HomepageConfig>): Promise<HomepageConfig> =>
+  writeConfigFileAndDbAsync<HomepageConfig>("homepage", HOMEPAGE_FILE, data, await getHomepageConfigAsync());
 
 // About
 export const getAboutConfigAsync = (): Promise<AboutConfig> =>
@@ -280,6 +333,8 @@ export const getAboutConfig = (): AboutConfig =>
   readConfigFile<AboutConfig>(ABOUT_FILE, DEFAULT_ABOUT_CONFIG);
 export const saveAboutConfig = (data: Partial<AboutConfig>): AboutConfig =>
   writeConfigFileAndDb<AboutConfig>("about", ABOUT_FILE, data, getAboutConfig());
+export const saveAboutConfigAsync = async (data: Partial<AboutConfig>): Promise<AboutConfig> =>
+  writeConfigFileAndDbAsync<AboutConfig>("about", ABOUT_FILE, data, await getAboutConfigAsync());
 
 // Policies
 export const getPoliciesConfigAsync = (): Promise<PoliciesConfig> =>
@@ -288,6 +343,8 @@ export const getPoliciesConfig = (): PoliciesConfig =>
   readConfigFile<PoliciesConfig>(POLICIES_FILE, DEFAULT_POLICIES_CONFIG);
 export const savePoliciesConfig = (data: Partial<PoliciesConfig>): PoliciesConfig =>
   writeConfigFileAndDb<PoliciesConfig>("policies", POLICIES_FILE, data, getPoliciesConfig());
+export const savePoliciesConfigAsync = async (data: Partial<PoliciesConfig>): Promise<PoliciesConfig> =>
+  writeConfigFileAndDbAsync<PoliciesConfig>("policies", POLICIES_FILE, data, await getPoliciesConfigAsync());
 
 // Contact
 export const getContactConfigAsync = (): Promise<ContactConfig> =>
@@ -296,6 +353,8 @@ export const getContactConfig = (): ContactConfig =>
   readConfigFile<ContactConfig>(CONTACT_FILE, DEFAULT_CONTACT_CONFIG);
 export const saveContactConfig = (data: Partial<ContactConfig>): ContactConfig =>
   writeConfigFileAndDb<ContactConfig>("contact", CONTACT_FILE, data, getContactConfig());
+export const saveContactConfigAsync = async (data: Partial<ContactConfig>): Promise<ContactConfig> =>
+  writeConfigFileAndDbAsync<ContactConfig>("contact", CONTACT_FILE, data, await getContactConfigAsync());
 
 // Fleet
 export const getFleetConfigAsync = (): Promise<FleetCmsConfig> =>
@@ -304,3 +363,5 @@ export const getFleetConfig = (): FleetCmsConfig =>
   readConfigFile<FleetCmsConfig>(FLEET_FILE, DEFAULT_FLEET_CMS_CONFIG);
 export const saveFleetConfig = (data: Partial<FleetCmsConfig>): FleetCmsConfig =>
   writeConfigFileAndDb<FleetCmsConfig>("fleet", FLEET_FILE, data, getFleetConfig());
+export const saveFleetConfigAsync = async (data: Partial<FleetCmsConfig>): Promise<FleetCmsConfig> =>
+  writeConfigFileAndDbAsync<FleetCmsConfig>("fleet", FLEET_FILE, data, await getFleetConfigAsync());

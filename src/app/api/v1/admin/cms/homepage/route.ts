@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getHomepageConfigAsync, saveHomepageConfig } from "@/server/settings";
+import { getHomepageConfigAsync, saveHomepageConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/homepage
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveHomepageConfig(body);
+    const updated = await saveHomepageConfigAsync(body);
 
     return apiSuccess(updated, "Homepage content and propositions saved successfully.");
   } catch (err: any) {

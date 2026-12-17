@@ -15,6 +15,7 @@ import {
   AlertCircle,
   FileCode,
   Tag,
+  FolderOpen,
 } from "lucide-react";
 import {
   AdminCard,
@@ -22,6 +23,7 @@ import {
   AdminBadge,
   PageContainer,
   PageHeader,
+  MediaPickerModal,
 } from "@/components/admin/ui";
 
 interface PageMetaItem {
@@ -68,6 +70,7 @@ export default function AdminCmsSeoPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
   // Load all metadata from API
   useEffect(() => {
@@ -328,13 +331,23 @@ export default function AdminCmsSeoPage() {
                   <label className="form-label fw-bold small text-muted text-uppercase">
                     OG Social Banner Image Path / URL
                   </label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={formData.og_image || ""}
-                    onChange={(e) => setFormData({ ...formData, og_image: e.target.value })}
-                    placeholder="/og-image.jpg or https://primerides.in/assets/img/slider/1.jpg"
-                  />
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={formData.og_image || ""}
+                      onChange={(e) => setFormData({ ...formData, og_image: e.target.value })}
+                      placeholder="/og-image.jpg or https://primerides.in/assets/img/slider/1.jpg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsMediaPickerOpen(true)}
+                      className="btn btn-outline-secondary btn-sm px-3 d-inline-flex align-items-center gap-1.5 shrink-0"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>Media Library</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -409,6 +422,14 @@ export default function AdminCmsSeoPage() {
           </div>
         </div>
       </div>
+
+      <MediaPickerModal
+        isOpen={isMediaPickerOpen}
+        onClose={() => setIsMediaPickerOpen(false)}
+        defaultFolder="cms"
+        currentUrl={formData.og_image || undefined}
+        onSelect={(url) => setFormData((prev) => ({ ...prev, og_image: url }))}
+      />
     </PageContainer>
   );
 }

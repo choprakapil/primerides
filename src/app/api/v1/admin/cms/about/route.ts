@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getAboutConfig, saveAboutConfig } from "@/server/settings";
+import { getAboutConfigAsync, saveAboutConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/about
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getAboutConfig();
+    const config = await getAboutConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch about page configuration", 500);
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveAboutConfig(body);
+    const updated = await saveAboutConfigAsync(body);
 
     return apiSuccess(updated, "About us narrative and company stats saved successfully.");
   } catch (err: any) {

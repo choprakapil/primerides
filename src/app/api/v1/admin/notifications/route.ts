@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getNotificationSettingsAsync, saveNotificationSettings } from "@/server/settings";
+import { getNotificationSettingsAsync, saveNotificationSettingsAsync } from "@/server/settings";
 
 function getVeblikaRuntimeStatus() {
   return {
@@ -65,7 +65,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveNotificationSettings(body);
+    const updated = await saveNotificationSettingsAsync(body);
 
     return apiSuccess(
       {
