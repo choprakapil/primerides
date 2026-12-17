@@ -1139,6 +1139,37 @@ export default function FleetManager({
         title={editingCar ? `Edit ${editingCar.name}` : "Add New Luxury Vehicle"}
         subtitle="Configure vehicle specifications, operational hub placement, and KM pricing tiers."
         size="xl"
+        footer={
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold shadow-2xs w-fit">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span>Catalog changes synchronize automatically to web &amp; mobile views</span>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="h-9 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs shadow-2xs transition-all duration-150 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="fleet-vehicle-form"
+                disabled={isSubmitting}
+                className="h-9 px-5 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4af37] to-[#c59b27] hover:brightness-105 active:scale-[0.99] text-[#090e1a] font-extrabold text-xs shadow-md shadow-amber-500/25 flex items-center gap-2 cursor-pointer transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isSubmitting ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#090e1a]" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[#090e1a]" />
+                )}
+                <span>{editingCar ? "Save Changes" : "Create Vehicle & KM Plans"}</span>
+              </button>
+            </div>
+          </div>
+        }
       >
         {errorMessage && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5 mb-4">
@@ -1147,7 +1178,7 @@ export default function FleetManager({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form id="fleet-vehicle-form" onSubmit={handleSubmit} className="space-y-3">
           {/* SECTION 1: Identity & Categorization */}
           <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-[#c59b27]/40 hover:shadow-xs transition-all duration-200 space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -1160,7 +1191,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Vehicle Identity &amp; Placement
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Essential
                     </span>
                   </div>
@@ -1254,7 +1285,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Engineering &amp; Drivetrain Specifications
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Hardware
                     </span>
                   </div>
@@ -1336,7 +1367,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Visual Identity &amp; Fleet Status
                     </h4>
-                    <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded">
                       Showcase
                     </span>
                   </div>
@@ -1392,7 +1423,7 @@ export default function FleetManager({
                           {formIsAvailable ? "Active in Fleet (Publicly Bookable)" : "Inactive / Maintenance (Hidden)"}
                         </span>
                         <span
-                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                             formIsAvailable ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
                           }`}
                         >
@@ -1432,7 +1463,7 @@ export default function FleetManager({
                     <Sparkles className="w-3 h-3 text-[#c59b27]" />
                     Live Catalog Preview
                   </span>
-                  <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.2 rounded-full border border-emerald-200/60">
+                  <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200/60">
                     Live Mirror
                   </span>
                 </div>
@@ -1485,7 +1516,7 @@ export default function FleetManager({
                         {formBrand || "Brand"} &bull; {categoriesState.find((c) => c.id === formCategoryId)?.name || "Luxury"}
                       </span>
                       {formEngineHp ? (
-                        <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold shadow-2xs">
+                        <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold shadow-2xs">
                           {formEngineHp} CC
                         </span>
                       ) : null}
@@ -1569,7 +1600,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       KM Rental Packages &amp; Security Deposit
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Pricing Architecture
                     </span>
                   </div>
@@ -1892,7 +1923,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Vehicle Overview &amp; Policies
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Customer Experience
                     </span>
                   </div>
@@ -1962,35 +1993,6 @@ export default function FleetManager({
             />
           </div>
 
-          {/* Action Footer */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-200">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold shadow-2xs w-fit">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span>Catalog changes synchronize automatically to web &amp; mobile views</span>
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="h-9 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs shadow-2xs transition-all duration-150 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-9 px-5 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4af37] to-[#c59b27] hover:brightness-105 active:scale-[0.99] text-white font-extrabold text-xs shadow-md shadow-amber-500/25 flex items-center gap-2 cursor-pointer transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isSubmitting ? (
-                  <RefreshCw className="w-4 h-4 animate-spin text-white" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4 text-white" />
-                )}
-                <span>{editingCar ? "Save Changes" : "Create Vehicle & KM Plans"}</span>
-              </button>
-            </div>
-          </div>
         </form>
       </AdminModal>
 
@@ -2005,6 +2007,32 @@ export default function FleetManager({
           title={`Publish ${cloningCar.name} to Another Hub`}
           subtitle="Deploy an independent regional fleet instance with its own quantity and inventory controls."
           size="md"
+          footer={
+            <div className="flex items-center justify-end gap-2.5 w-full">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setIsCloneModalOpen(false);
+                  setCloningCar(null);
+                }}
+              >
+                Cancel
+              </AdminButton>
+              <AdminButton
+                type="submit"
+                form="fleet-clone-form"
+                variant="primary"
+                size="md"
+                disabled={isCloning}
+                isLoading={isCloning}
+                icon={<Copy className="w-3.5 h-3.5" />}
+              >
+                Publish to Hub
+              </AdminButton>
+            </div>
+          }
         >
           {cloneError && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2 mb-4">
@@ -2013,7 +2041,7 @@ export default function FleetManager({
             </div>
           )}
 
-          <form onSubmit={handlePublishToHubSubmit} className="space-y-4">
+          <form id="fleet-clone-form" onSubmit={handlePublishToHubSubmit} className="space-y-4">
             {/* Source Vehicle Summary Card */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center gap-3.5">
               <img
@@ -2067,30 +2095,6 @@ export default function FleetManager({
               <code className="text-xs font-mono font-bold text-[#1c274c] block break-all">
                 {cloningCar.slug.replace(/-(delhi-ncr|delhi|gurgaon|lucknow|noida|airport)$/i, "")}-{locations.find((l) => l.id === targetHubId)?.slug || `hub-${targetHubId}`}
               </code>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  setIsCloneModalOpen(false);
-                  setCloningCar(null);
-                }}
-              >
-                Cancel
-              </AdminButton>
-              <AdminButton
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={isCloning}
-                isLoading={isCloning}
-                icon={<Copy className="w-3.5 h-3.5" />}
-              >
-                Publish to Hub
-              </AdminButton>
             </div>
           </form>
         </AdminModal>

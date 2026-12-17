@@ -323,7 +323,7 @@ export default function AdminCmsFooterPage() {
 
           {/* Quick Links Preview */}
           <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-light text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
+            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
               Quick Links ({footerConfig.quickLinks.length})
             </h6>
             <div className="d-flex flex-wrap gap-2">
@@ -340,7 +340,7 @@ export default function AdminCmsFooterPage() {
 
           {/* Hubs & Contact */}
           <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-light text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
+            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
               Operating Hubs & Support
             </h6>
             <div className="text-xs text-light opacity-75 space-y-1 mb-2">

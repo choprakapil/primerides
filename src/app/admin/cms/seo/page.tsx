@@ -379,7 +379,7 @@ export default function AdminCmsSeoPage() {
               </div>
 
               <h5
-                className="mb-1 text-primary fw-medium text-decoration-none"
+                className="mb-1 fw-medium text-decoration-none"
                 style={{ fontSize: "18px", color: "#1a0dab", cursor: "pointer", lineHeight: "1.3" }}
               >
                 {formData.meta_title || "PrimeRides Luxury Self-Drive Cars"}

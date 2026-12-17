@@ -205,7 +205,7 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
 
         {/* Authorized Actors */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card h-100 border pastel-card pastel-card-blue">
+          <div className="card h-100 border pastel-card pastel-card-sky">
             <div className="card-body p-3.5">
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <div className="avatar avatar-md rounded-circle bg-blue-100 text-blue-700 d-flex align-items-center justify-content-center">
@@ -226,7 +226,7 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
 
         {/* Ledger Integrity */}
         <div className="col-12 col-sm-6 col-xl-3">
-          <div className="card h-100 border pastel-card pastel-card-amber">
+          <div className="card h-100 border pastel-card pastel-card-peach">
             <div className="card-body p-3.5">
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <div className="avatar avatar-md rounded-circle bg-amber-100 text-amber-700 d-flex align-items-center justify-content-center">
@@ -472,7 +472,7 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
                     </span>
                   </div>
                   <div className="card-body p-3 bg-dark text-light font-monospace text-xs overflow-auto" style={{ maxHeight: "320px" }}>
-                    <pre className="mb-0 text-success-emphasis text-white" style={{ fontSize: "11px" }}>
+                    <pre className="mb-0 text-white" style={{ fontSize: "11px" }}>
                       {inspectingItem.beforeState
                         ? JSON.stringify(inspectingItem.beforeState, null, 2)
                         : "// No previous state recorded (Initial Record / Creation)"}

@@ -82,21 +82,26 @@ export default function Sidebar() {
   const closeMobileDrawer = () => { if (isMobileDrawerOpen) toggleMobileDrawer(); };
 
   const [openSubmenu, setOpenSubmenu] = useState<string | null>(
-    pathname.startsWith("/admin/cms") ? "cms" : null
+    pathname.startsWith("/admin/cms") ||
+      pathname.startsWith("/admin/locations") ||
+      pathname.startsWith("/admin/testimonials")
+      ? "cms"
+      : null
   );
 
   const toggleSubmenu = (domain: string, e: React.MouseEvent) => {
     e.preventDefault();
-    if (isCollapsed) return; // don't open submenu when collapsed
+    if (isCollapsed && !isMobileDrawerOpen) return;
     setOpenSubmenu(openSubmenu === domain ? null : domain);
   };
 
   return (
     <>
-      {/* Mobile Backdrop */}
+      {/* Mobile Backdrop (above topbar z-150, below sidebar z-200) */}
       {isMobileDrawerOpen && (
         <div
-          className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 z-3 d-xl-none"
+          className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-xl-none"
+          style={{ zIndex: 195 }}
           onClick={closeMobileDrawer}
         />
       )}
@@ -194,7 +199,7 @@ export default function Sidebar() {
                   )}
 
                   {/* Submenu */}
-                  {hasChildren && !isCollapsed && (
+                  {hasChildren && (!isCollapsed || isMobileDrawerOpen) && (
                     <ul className={`sidebar-submenu ${isSubmenuOpen ? "open" : ""}`}>
                       {item.children!.map((child) => {
                         const childActive = pathname === child.href;

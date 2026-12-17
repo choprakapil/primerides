@@ -149,6 +149,7 @@ export function MediaPickerModal({
       title="Select from Media Library"
       subtitle="Reuse uploaded images or upload a new lossless file without creating duplicates."
       size="xl"
+      zIndex={1075}
     >
       <div className="space-y-4">
         {/* Toolbar: Search + Direct Upload */}

@@ -665,6 +665,7 @@ export default function AdminDocumentsReviewPage() {
             : undefined
         }
         size="md"
+        zIndex={1075}
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-600">

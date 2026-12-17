@@ -646,8 +646,18 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
         onClose={() => setIsCreateModalOpen(false)}
         title="Create Promotional Coupon"
         size="md"
+        footer={
+          <div className="flex items-center justify-end gap-3 w-full">
+            <AdminButton type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+              Cancel
+            </AdminButton>
+            <AdminButton type="submit" form="coupon-create-form" variant="primary" isLoading={isSubmitting}>
+              Launch Coupon
+            </AdminButton>
+          </div>
+        }
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
+        <form id="coupon-create-form" onSubmit={handleCreateSubmit} className="space-y-4">
           {actionError && (
             <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -883,15 +893,6 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                   : `₹${formData.discount_value} FLAT OFF`}
               </span>
             </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-            <AdminButton variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
-              Cancel
-            </AdminButton>
-            <AdminButton variant="primary" type="submit" isLoading={isSubmitting}>
-              Launch Coupon
-            </AdminButton>
           </div>
         </form>
       </AdminModal>

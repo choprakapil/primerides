@@ -74,8 +74,14 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>({
       hasFocusedRef.current = true;
     }
 
-    // 3. Keydown listener for Escape and Tab trapping
+    // 3. Keydown listener for Escape and Tab trapping (only the topmost dialog handles keys)
     const handleKeyDown = (e: KeyboardEvent) => {
+      const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'));
+      const ownDialog = container.closest('[role="dialog"]') || container;
+      if (dialogs.length > 1 && dialogs[dialogs.length - 1] !== ownDialog) {
+        return;
+      }
+
       if (e.key === "Escape") {
         const onClose = onCloseRef.current;
         if (onClose) {

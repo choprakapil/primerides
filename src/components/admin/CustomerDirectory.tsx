@@ -395,7 +395,7 @@ export default function CustomerDirectory({
                           setInspectingCustomer(cust);
                           setActiveDossierTab("overview");
                         }}
-                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-[#c59b27] text-white font-semibold text-xs transition-all shadow-sm hover:shadow-sm"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-[#c59b27] text-white hover:text-[#090e1a] font-semibold text-xs transition-all shadow-sm hover:shadow-sm"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Inspect Dossier</span>

@@ -480,7 +480,7 @@ export default function CmsManager({
             >
               <FileText className="w-3.5 h-3.5 me-1.5 text-primary" />
               <span>Articles &amp; Journal</span>
-              <span className="badge rounded-pill bg-info text-dark ms-2">
+              <span className="badge rounded-pill bg-amber-100 text-amber-900 border border-amber-200 ms-2">
                 {blogs.length}
               </span>
             </button>
@@ -649,7 +649,7 @@ export default function CmsManager({
                     setSearchQuery("");
                     setSelectedCategory("all");
                   }}
-                  className="mt-4 px-4 py-1.5 rounded-full text-xs font-bold bg-[#c59b27] text-white hover:bg-[#a68019] transition-colors"
+                  className="mt-4 px-4 py-1.5 rounded-full text-xs font-bold bg-[#c59b27] text-[#090e1a] hover:bg-[#a68019] transition-colors"
                 >
                   Reset Filters
                 </button>
@@ -1054,7 +1054,7 @@ export default function CmsManager({
       <AdminModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Create &amp; Publish New FAQ"
+        title="Create & Publish New FAQ"
         subtitle="This entry will be immediately indexed and published live to the PrimeRides customer knowledge base."
         size="lg"
       >

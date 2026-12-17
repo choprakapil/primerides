@@ -1149,7 +1149,7 @@ export default function AdminCmsHomepage() {
                       ))}
                     </div>
                   </div>
-                  <p className="text-secondary text-xs fst-italic mb-3">\"{rev.text}\"</p>
+                  <p className="text-secondary text-xs fst-italic mb-3">&ldquo;{rev.text}&rdquo;</p>
                   <div className="d-flex align-items-center justify-content-between text-[11px] border-top pt-2">
                     <span className="text-muted">Car: {rev.car}</span>
                     <span className="text-emerald-600 fw-semibold d-flex align-items-center gap-1">

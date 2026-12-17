@@ -516,8 +516,18 @@ export default function DriversManager({ initialDrivers, canManage }: DriversMan
         onClose={() => setIsModalOpen(false)}
         title={editingDriver ? `Edit Chauffeur — ${editingDriver.name}` : "Register New Chauffeur"}
         subtitle="Verified commercial drivers eligible for Chauffeur-Driven luxury bookings."
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <AdminButton type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Cancel
+            </AdminButton>
+            <AdminButton type="submit" form="driver-roster-form" variant="primary" isLoading={isSubmitting} icon={<UserCheck className="w-4 h-4" />}>
+              {editingDriver ? "Save Changes" : "Register Chauffeur"}
+            </AdminButton>
+          </div>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form id="driver-roster-form" onSubmit={handleSubmit} className="space-y-3.5">
           {formError && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
               {formError}
@@ -577,15 +587,6 @@ export default function DriversManager({ initialDrivers, canManage }: DriversMan
               />
               <span>Active Roster Account</span>
             </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-            <AdminButton type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
-              Cancel
-            </AdminButton>
-            <AdminButton type="submit" variant="primary" isLoading={isSubmitting} icon={<UserCheck className="w-4 h-4" />}>
-              {editingDriver ? "Save Changes" : "Register Chauffeur"}
-            </AdminButton>
           </div>
         </form>
       </AdminModal>

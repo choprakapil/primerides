@@ -283,7 +283,7 @@ export default function TestimonialsManager({
                 <small className="text-muted text-uppercase fw-semibold d-block" style={{ fontSize: "11px" }}>Average Rating</small>
                 <h3 className="fw-bold text-warning mb-0 mt-1 d-flex align-items-center gap-1.5">
                   <span>{stats.averageRating}</span>
-                  <Star className="w-4 h-4 fill-warning text-warning" />
+                  <Star className="w-4 h-4 fill-[#c59b27] text-[#c59b27]" />
                 </h3>
               </div>
               <div className="avatar rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
