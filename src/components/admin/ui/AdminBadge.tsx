@@ -34,10 +34,10 @@ export default function AdminBadge({
     neutral: "bg-slate-100 text-slate-700 border border-slate-300",
   };
 
-  const sizeClass = size === "sm" ? "px-2 py-0.5 text-2xs" : "px-2.5 py-1 text-xs";
+  const sizeClass = size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs";
 
   return (
-    <span className={`badge rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5 ${variantMap[variant]} ${sizeClass} ${className}`}>
+    <span className={`badge rounded-pill font-semibold d-inline-flex align-items-center gap-1.5 ${variantMap[variant]} ${sizeClass} ${className}`}>
       {dot && (
         <span
           className="rounded-circle shrink-0"

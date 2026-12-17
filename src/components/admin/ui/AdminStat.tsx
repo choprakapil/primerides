@@ -58,15 +58,12 @@ export default function AdminStat({
 
       <div className="card-body d-flex align-items-end pt-3 px-4 pb-4">
         <div className="clearfix me-auto">
-          <p
-            className="text-muted mb-1 text-uppercase fw-semibold"
-            style={{ fontSize: "11.5px", letterSpacing: "0.5px" }}
-          >
+          <p className="dash-kpi-label mb-1">
             {label}
           </p>
-          <h2 className="mb-0 fw-bold text-dark">{value}</h2>
+          <h2 className="dash-kpi-value mb-0">{value}</h2>
           {subtitle && (
-            <small className="text-muted d-block mt-1" style={{ fontSize: "12px" }}>
+            <small className="dash-kpi-sub d-block mt-1">
               {subtitle}
             </small>
           )}

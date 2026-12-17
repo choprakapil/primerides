@@ -70,11 +70,11 @@ export default function AdminDrawer({
         {/* Header */}
         <div className="flex items-start justify-between p-4 sm:p-5 border-b border-slate-100 bg-white shrink-0">
           <div className="pr-3 min-w-0">
-            <h3 id={titleId} className="font-heading text-base sm:text-lg font-bold text-[#1c274c] tracking-tight truncate">
+            <h3 id={titleId} className="font-heading text-lg font-bold text-[#1c274c] tracking-tight truncate">
               {title}
             </h3>
             {subtitle && (
-              <p id={subtitleId} className="text-xs text-slate-500 mt-0.5 font-medium truncate">{subtitle}</p>
+              <p id={subtitleId} className="text-xs text-slate-500 mt-0.5 font-normal truncate">{subtitle}</p>
             )}
           </div>
           <button

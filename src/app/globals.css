@@ -9,9 +9,20 @@
   --color-gold-700: #936e16;
 }
 
-/* Nexlink CRM Dashboard Design System (Authoritative Operations & Customer Portal) */
+/* PrimeRides Operations & Customer Portal Design Tokens (Unified with Main Website Fonts) */
 :root {
-  --font-dashboard: 'Instrument Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-dashboard: var(--font-body);
+
+  /* Unified 5-Step Admin Typography Hierarchy */
+  --admin-font-heading: var(--font-heading);
+  --admin-font-body: var(--font-body);
+  --admin-text-kpi: 24px;
+  --admin-text-h2: 18px;
+  --admin-text-title: 15px;
+  --admin-text-body: 13.5px;
+  --admin-text-meta: 11.5px;
 
   /* Layout Dimensions */
   --admin-sidebar-width: 256px;
@@ -97,10 +108,16 @@
   border-radius: 9999px !important;
 }
 
-/* Nexlink CRM Dashboard Theme (Admin & Customer Portal) */
+/* Nexlink CRM Dashboard Theme (Admin & Customer Portal) — Unified with Website Typography */
 .admin-theme,
-.customer-portal-theme {
-  font-family: var(--font-dashboard);
+.customer-portal-theme,
+.page-layout,
+.auth-wrapper {
+  --bs-body-font-family: var(--admin-font-body) !important;
+  --bs-heading-font-family: var(--admin-font-heading) !important;
+  --bs-body-font-size: var(--admin-text-body);
+  --bs-body-font-weight: 400;
+  font-family: var(--admin-font-body) !important;
   background-color: var(--admin-surface-muted);
   color: var(--admin-text);
   min-height: 100vh;
@@ -1672,20 +1689,22 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 }
 
 .sidebar-brand-name {
-  font-size: 15px;
-  font-weight: 800;
+  font-family: var(--admin-font-heading);
+  font-size: 16px;
+  font-weight: 700;
   color: #0f172a;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
 }
 
 .sidebar-brand-sub {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: #94a3b8;
+  font-family: var(--admin-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 /* Collapse toggle button */
@@ -2147,8 +2166,9 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 .kpi-icon-sky     { background: #f0f9ff; color: #0284c7; }
 
 .dash-kpi-label {
-  font-size: 10.5px;
-  font-weight: 500;
+  font-family: var(--admin-font-body);
+  font-size: var(--admin-text-meta);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #64748b;
@@ -2156,16 +2176,19 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 }
 
 .dash-kpi-value {
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--admin-font-heading);
+  font-size: var(--admin-text-kpi);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: #1e293b;
-  line-height: 1.1;
-  letter-spacing: -0.015em;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   margin-bottom: 4px;
 }
 
 .dash-kpi-sub {
-  font-size: 11.5px;
+  font-family: var(--admin-font-body);
+  font-size: var(--admin-text-meta);
   font-weight: 400;
   color: #64748b;
   line-height: 1.4;
@@ -2192,16 +2215,18 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 }
 
 .dash-table-title {
-  font-size: 15px;
-  font-weight: 800;
+  font-family: var(--admin-font-heading);
+  font-size: var(--admin-text-title);
+  font-weight: 600;
   color: #0f172a;
   margin: 0 0 2px;
   letter-spacing: -0.01em;
 }
 
 .dash-table-sub {
-  font-size: 12px;
-  color: #94a3b8;
+  font-family: var(--admin-font-body);
+  font-size: var(--admin-text-meta);
+  color: #64748b;
   margin: 0;
 }
 
@@ -2274,31 +2299,34 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 
 /* Table cell styles */
 .dash-booking-id {
-  font-family: 'ui-monospace', 'SFMono-Regular', monospace;
+  font-family: var(--admin-font-body);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   color: #8d6910;
   text-decoration: none;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.01em;
 }
 .dash-booking-id:hover { color: #78550d; text-decoration: underline; }
 
 .dash-cell-primary {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-family: var(--admin-font-body);
+  font-size: var(--admin-text-body);
+  font-weight: 600;
   color: #0f172a;
-  line-height: 1.2;
+  line-height: 1.3;
 }
 .dash-cell-secondary {
-  font-size: 11.5px;
-  color: #94a3b8;
+  font-family: var(--admin-font-body);
+  font-size: var(--admin-text-meta);
+  color: #64748b;
   margin-top: 2px;
 }
 
 .dash-hub-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 11.5px;
+  font-size: var(--admin-text-meta);
   font-weight: 600;
   color: #475569;
   background: #f1f5f9;
@@ -2309,8 +2337,10 @@ body:has(.admin-sidebar.collapsed) .app-wrapper {
 }
 
 .dash-amount {
-  font-size: 13.5px;
-  font-weight: 800;
+  font-family: var(--admin-font-heading);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 700;
   color: #0f172a;
   letter-spacing: -0.01em;
 }
@@ -2668,79 +2698,160 @@ body:has(.admin-sidebar.collapsed) .topbar {
 }
 
 /* ==========================================================================
-   PRIME RIDES: REFINED MINIMALIST ADMIN WORKSPACE TYPOGRAPHY
-   Replaces dark, heavy, oversized fonts with thin, light, elegant hierarchy:
-   Style 1: Primary Titles/Metrics (font-size: 13-16px / 20-22px, weight: 500-600, color: #334155)
-   Style 2: Body / Data (font-size: 12-13px, weight: 400-500, color: #475569)
-   Style 3: Muted Metadata / Subtitles (font-size: 11-12px, weight: 400, color: #64748b)
+   PRIME RIDES: UNIFIED WEBSITE-MATCHED ADMIN TYPOGRAPHY & HIERARCHY
+   Strictly uses main website variables (--font-heading 'Outfit' & --font-body 'Plus Jakarta Sans')
+   across 5 clear levels with clean balanced weights (400 / 500 / 600 / 700):
+   1. KPI Numerals:       24px / 700 / Outfit
+   2. Section & Modals:   18px / 700 / Outfit
+   3. Card & Item Titles: 15px / 600 / Outfit
+   4. Body & Table Data:  13.5px / 400-600 / Plus Jakarta Sans
+   5. Meta, th & Badges:  11.5px / 500-600 / Plus Jakarta Sans
    ========================================================================== */
+
+.page-layout,
+.page-layout .app-wrapper,
+.page-layout .admin-sidebar,
+.page-layout .topbar,
+.page-layout .modal,
+.auth-wrapper {
+  font-family: var(--admin-font-body) !important;
+}
 
 .app-wrapper {
   color: #334155;
-  font-size: 13px;
+  font-size: var(--admin-text-body);
   font-weight: 400;
   line-height: 1.5;
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
 }
 
-/* Card titles across admin (never clobber explicit light text or dark cards) */
+/* Uniform Heading Font Family & Clear Scale Hierarchy across all Admin sections & modals */
+.page-layout :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .card-title, .dash-table-title, .modal-title, .font-heading),
+.auth-wrapper :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .card-title, .modal-title, .font-heading) {
+  font-family: var(--admin-font-heading) !important;
+  letter-spacing: -0.015em;
+}
+
 .app-wrapper :is(.card-title, .dash-table-title, h1, h2, h3, h4, h5, h6):not(.text-white):not(.text-light):not(.hub-card-title):not(.pr-portal-hero__title):not([class*="text-amber"]):not([class*="text-slate-1"]):not([class*="text-slate-2"]):not([class*="text-slate-3"]) {
-  font-weight: 600 !important;
   color: #1e293b !important;
-  letter-spacing: -0.01em;
 }
 
-.app-wrapper .card-title,
-.app-wrapper .dash-table-title {
-  font-size: 14px !important;
-  margin-bottom: 2px !important;
+.app-wrapper :is(h1, .h1),
+.page-layout .modal-title {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+}
+
+.app-wrapper :is(h2, h3) {
+  font-size: var(--admin-text-h2) !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+}
+
+.app-wrapper :is(h4, h5, h6, .h4, .h5, .h6, .card-title, .dash-table-title) {
+  font-size: var(--admin-text-title) !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  margin-bottom: 2px;
+}
+
+/* KPI Value Numerals */
+.app-wrapper :is(.dash-kpi-value, .h2, .h3, .fs-4):not(.text-white):not(.text-light):not([class*="text-amber"]),
+.app-wrapper .pastel-card :is(.text-2xl, .text-3xl, .fs-5) {
+  font-family: var(--admin-font-heading) !important;
+  font-size: var(--admin-text-kpi) !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15 !important;
+  letter-spacing: -0.02em !important;
+}
+
+/* Clamp extreme weights (thin 300 or heavy 800/900) so nothing looks ragged or bloated */
+.page-layout :is(.font-light, .fw-light, .lead, .display-1, .display-2, .display-3, .display-4, .display-5, .display-6),
+.auth-wrapper :is(.font-light, .fw-light, .lead) {
+  font-weight: 400 !important;
+}
+
+.page-layout :is(.font-black, .font-extrabold),
+.auth-wrapper :is(.font-black, .font-extrabold) {
+  font-weight: 700 !important;
+}
+
+/* Eliminate jarring monospace switches on IDs, phones, emails & badges (keep only inside <pre> raw logs) */
+.page-layout :is(.font-mono, .font-monospace, code):not(pre):not(pre *),
+.auth-wrapper :is(.font-mono, .font-monospace, code):not(pre):not(pre *) {
+  font-family: var(--admin-font-body) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clamp unreadably tiny micro sizes (<11px) to crisp readable 11.5px meta baseline */
+.page-layout :is(.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\]),
+.auth-wrapper :is(.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\]) {
+  font-size: 11px !important;
+  line-height: 1.35 !important;
 }
 
 /* Descriptions & Subtitles */
 .app-wrapper :is(.card-subtitle, .dash-table-sub, .text-muted, small):not(.text-white):not(.text-light):not([class*="text-slate-1"]):not([class*="text-slate-2"]):not([class*="text-slate-3"]) {
-  font-size: 11.5px !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-meta) !important;
   font-weight: 400 !important;
   color: #64748b !important;
 }
 
-/* KPI value typography */
-.app-wrapper :is(.dash-kpi-value, .h2, .h3):not(.text-white):not(.text-light):not([class*="text-amber"]) {
-  font-size: 22px !important;
-  font-weight: 600 !important;
-  color: #1e293b !important;
-  letter-spacing: -0.02em !important;
-}
-
 .app-wrapper .dash-kpi-label {
-  font-size: 10.5px !important;
-  font-weight: 500 !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-meta) !important;
+  font-weight: 600 !important;
   letter-spacing: 0.05em !important;
   color: #64748b !important;
   text-transform: uppercase !important;
 }
 
 .app-wrapper .dash-kpi-sub {
-  font-size: 11.5px !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-meta) !important;
   font-weight: 400 !important;
   color: #64748b !important;
 }
 
 /* Table typography */
 .app-wrapper table th {
-  font-size: 11px !important;
-  font-weight: 500 !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-meta) !important;
+  font-weight: 600 !important;
   color: #64748b !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
+  letter-spacing: 0.04em !important;
   border-bottom: 1px solid #f1f5f9 !important;
   padding: 10px 14px !important;
 }
 
 .app-wrapper table td {
-  font-size: 12.5px !important;
-  font-weight: 400 !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-body) !important;
   color: #334155 !important;
-  padding: 10px 14px !important;
+  padding: 11px 14px !important;
+}
+
+/* Buttons & Form Labels */
+.app-wrapper .btn,
+.page-layout .modal .btn {
+  font-family: var(--admin-font-body) !important;
+  font-weight: 600 !important;
+}
+
+.app-wrapper :is(input, select, textarea, .form-control, .form-select) {
+  font-family: var(--admin-font-body) !important;
+  font-size: var(--admin-text-body) !important;
+}
+
+.app-wrapper label.form-label {
+  font-family: var(--admin-font-body) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #334155 !important;
 }
 
 /* Unify text colors - prevent rainbow text on body copy */

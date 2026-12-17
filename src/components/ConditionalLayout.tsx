@@ -40,15 +40,7 @@ export default function ConditionalLayout({
   if (isDashboard) {
     return (
       <>
-        {/* Nexlink CRM Google Fonts */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap"
-          rel="stylesheet"
-        />
-
-        {/* Nexlink CRM Authoritative Stylesheets (FontAwesome 6.5.1 is loaded cleanly in RootLayout) */}
+        {/* Nexlink CRM Authoritative Stylesheets (uses main website Outfit + Plus Jakarta Sans fonts) */}
         <link rel="stylesheet" href="/nexlink/libs/flaticon/css/all/all.css" />
         <link rel="stylesheet" href="/nexlink/libs/lucide/lucide.css" />
         <link rel="stylesheet" href="/nexlink/css/styles.css" />

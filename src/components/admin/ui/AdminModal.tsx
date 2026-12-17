@@ -65,11 +65,11 @@ export default function AdminModal({
 
           <div className="modal-header py-4 px-6 border-bottom border-slate-100 bg-gradient-to-r from-white via-slate-50/40 to-white d-flex align-items-center justify-content-between">
             <div className="min-w-0 pr-4">
-              <h5 className="modal-title font-heading font-black text-[#1c274c] mb-0 tracking-tight fs-5">
+              <h5 className="modal-title font-heading font-bold text-[#1c274c] mb-0 tracking-tight">
                 {title}
               </h5>
               {subtitle && (
-                <p className="text-slate-500 text-xs mb-0 mt-1 font-medium">
+                <p className="text-slate-500 text-xs mb-0 mt-1 font-normal">
                   {subtitle}
                 </p>
               )}
