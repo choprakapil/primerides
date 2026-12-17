@@ -14,23 +14,58 @@ import {
 
 /* ── Search route map ─────────────────────────────── */
 const searchRoutes = [
-  { label: "Dashboard",           href: "/admin",              keywords: ["dashboard", "home", "overview"] },
-  { label: "Fleet Inventory",     href: "/admin/cars",         keywords: ["car", "fleet", "vehicle", "inventory"] },
-  { label: "Rental Hubs",         href: "/admin/locations",    keywords: ["location", "hub", "branch", "city"] },
-  { label: "Reservations",        href: "/admin/bookings",     keywords: ["booking", "reservation", "trip"] },
-  { label: "Accounts & Reports",  href: "/admin/accounts",     keywords: ["account", "report", "revenue", "finance"] },
-  { label: "Coupons & Offers",    href: "/admin/coupons",      keywords: ["coupon", "offer", "discount", "promo"] },
-  { label: "Customers",           href: "/admin/customers",    keywords: ["customer", "member", "user"] },
-  { label: "KYC Documents",       href: "/admin/documents",    keywords: ["kyc", "document", "identity", "license"] },
-  { label: "Leads & CRM",         href: "/admin/leads",        keywords: ["lead", "crm", "contact", "enquiry"] },
-  { label: "CMS & Content",       href: "/admin/cms/homepage", keywords: ["cms", "content", "page", "blog", "seo"] },
-  { label: "Staff & RBAC",        href: "/admin/staff",        keywords: ["staff", "rbac", "role", "permission"] },
-  { label: "Site Settings",       href: "/admin/settings",     keywords: ["setting", "config", "smtp", "payment"] },
-  { label: "Audit Activity",      href: "/admin/audit",        keywords: ["audit", "log", "activity", "history"] },
+  { label: "Dashboard",                  href: "/admin",                 keywords: ["dashboard", "home", "overview"] },
+  { label: "Fleet Inventory",            href: "/admin/cars",            keywords: ["car", "fleet", "vehicle", "inventory", "categories"] },
+  { label: "Chauffeurs & Drivers",       href: "/admin/drivers",         keywords: ["driver", "chauffeur", "roster"] },
+  { label: "Rental Hubs",                href: "/admin/locations",       keywords: ["location", "hub", "branch", "city"] },
+  { label: "Reservations",               href: "/admin/bookings",        keywords: ["booking", "reservation", "trip", "handover"] },
+  { label: "Accounts & Reports",         href: "/admin/accounts",        keywords: ["account", "report", "revenue", "finance", "payment"] },
+  { label: "Coupons & Offers",           href: "/admin/coupons",         keywords: ["coupon", "offer", "discount", "promo"] },
+  { label: "Customers",                  href: "/admin/customers",       keywords: ["customer", "member", "user"] },
+  { label: "KYC Documents",              href: "/admin/documents",       keywords: ["kyc", "document", "identity", "license"] },
+  { label: "Leads & CRM",                href: "/admin/leads",           keywords: ["lead", "crm", "contact", "enquiry"] },
+  { label: "Media Library",              href: "/admin/cms/media",       keywords: ["media", "image", "upload", "gallery"] },
+  { label: "Homepage CMS",               href: "/admin/cms/homepage",    keywords: ["cms", "homepage", "hero", "banner"] },
+  { label: "Website Sections & Banners", href: "/admin/cms/website",     keywords: ["website", "promo", "announcement", "cms"] },
+  { label: "Header & Navigation CMS",    href: "/admin/cms/header",      keywords: ["header", "menu", "logo", "navbar"] },
+  { label: "Footer CMS",                 href: "/admin/cms/footer",      keywords: ["footer", "links", "cms"] },
+  { label: "About Page CMS",             href: "/admin/cms/about",       keywords: ["about", "mission", "vision", "cms"] },
+  { label: "Contact Page CMS",           href: "/admin/cms/contact",     keywords: ["contact", "support", "cms"] },
+  { label: "Fleet Page CMS",             href: "/admin/cms/fleet",       keywords: ["fleet cms", "cms"] },
+  { label: "FAQs & Knowledge Base",      href: "/admin/cms/faqs",        keywords: ["faq", "question", "cms"] },
+  { label: "Blogs & Journal",            href: "/admin/cms/blogs",       keywords: ["blog", "article", "journal", "cms"] },
+  { label: "Policies & Legal",           href: "/admin/cms/policies",    keywords: ["policy", "terms", "privacy", "legal"] },
+  { label: "SEO Metadata Manager",       href: "/admin/cms/seo",         keywords: ["seo", "meta", "canonical", "title"] },
+  { label: "Testimonials & Reviews",     href: "/admin/testimonials",    keywords: ["testimonial", "review", "rating"] },
+  { label: "Notifications & WhatsApp",   href: "/admin/notifications",   keywords: ["notification", "whatsapp", "veblika", "sms", "otp"] },
+  { label: "Staff & RBAC",               href: "/admin/staff",           keywords: ["staff", "rbac", "role", "permission"] },
+  { label: "Site Settings",              href: "/admin/settings",        keywords: ["setting", "config", "gst", "tax", "payment"] },
+  { label: "Audit Activity",             href: "/admin/audit",           keywords: ["audit", "log", "activity", "history"] },
 ];
 
-export default function AdminHeader() {
+interface AdminHeaderProps {
+  adminProfile?: {
+    name: string;
+    role: string;
+    username: string;
+  } | null;
+}
+
+export default function AdminHeader({ adminProfile }: AdminHeaderProps) {
   const router = useRouter();
+  const displayName = adminProfile?.name || "Operations Staff";
+  const displayRole =
+    adminProfile?.role === "superadmin"
+      ? "Superadmin"
+      : adminProfile?.role
+      ? `${adminProfile.role.charAt(0).toUpperCase()}${adminProfile.role.slice(1)}`
+      : "Admin";
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join("") || "OP";
   const { toggleMobileDrawer, isMobileDrawerOpen } = useAdminLayout();
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -141,10 +176,10 @@ export default function AdminHeader() {
 
           <div className="topbar-profile">
             <div className="topbar-profile-text">
-              <span className="topbar-profile-name">Master Operations</span>
-              <span className="topbar-profile-role">Superadmin</span>
+              <span className="topbar-profile-name">{displayName}</span>
+              <span className="topbar-profile-role">{displayRole}</span>
             </div>
-            <div className="topbar-avatar">OP</div>
+            <div className="topbar-avatar">{initials}</div>
           </div>
         </div>
       </div>

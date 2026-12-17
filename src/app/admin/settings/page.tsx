@@ -374,7 +374,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">15-digit statutory GSTIN identifier for invoice compliance.</div>
               </div>
 
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label fw-bold small text-dark mb-1">
                   SAC Classification Code *
                 </label>
@@ -389,7 +389,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">996601: Motor vehicle passenger rental service</div>
               </div>
 
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label fw-bold small text-dark mb-1">
                   Standard GST Rate (%) *
                 </label>
@@ -417,7 +417,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Applied to base rental fees across all bookings</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   CGST Rate (%)
                 </label>
@@ -434,7 +434,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Intra-state Central</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   SGST Rate (%)
                 </label>
@@ -451,7 +451,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Intra-state State</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   IGST Rate (%)
                 </label>
@@ -821,7 +821,7 @@ export default function AdminSettingsPage() {
         </div>
 
         {/* Bottom Sticky Action Bar */}
-        <div className="p-3 bg-white border rounded-4 shadow-2xs d-flex align-items-center justify-content-between">
+        <div className="sticky bottom-3 z-20 p-3 bg-white/95 backdrop-blur-sm border rounded-4 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div className="text-xs text-muted">
             All updates synchronize instantly with customer booking receipts and email templates.
           </div>

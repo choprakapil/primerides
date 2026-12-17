@@ -25,7 +25,7 @@ export function AdminPageHeader({
 
   return (
     <div className={`dash-page-actions-bar mb-3 d-flex justify-content-end align-items-center ${className}`}>
-      <div className="dash-page-actions d-flex align-items-center gap-2">
+      <div className="dash-page-actions d-flex flex-wrap align-items-center justify-content-end gap-2">
         {actions}
       </div>
     </div>

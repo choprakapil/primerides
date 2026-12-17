@@ -817,7 +817,7 @@ export default function AccountsManager({
             </div>
             {metrics.refunded > 0 && (
               <div className="d-flex align-items-center gap-2">
-                <span className="badge bg-purple rounded-circle p-1" style={{ width: "8px", height: "8px" }}></span>
+                <span className="badge bg-purple-600 rounded-circle p-1" style={{ width: "8px", height: "8px" }}></span>
                 <span className="text-muted">Refund Disbursements:</span>
                 <strong className="text-purple-700">₹{metrics.refunded.toLocaleString("en-IN")} ({metrics.refundedCount})</strong>
               </div>
@@ -831,7 +831,7 @@ export default function AccountsManager({
         <div className="card-body p-3">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
             {/* Authentic Nexlink Nav Pills */}
-            <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+            <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full" role="tablist">
               <li className="nav-item">
                 <button
                   className={`nav-link rounded-pill ${statusFilter === "all" ? "active" : ""}`}
@@ -906,7 +906,7 @@ export default function AccountsManager({
                 <option value="lucknow">Lucknow</option>
               </select>
 
-              <div className="position-relative" style={{ minWidth: "220px" }}>
+              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "min(220px, 100%)" }}>
                 <input
                   id="admin-search-accounts"
                   name="admin-search-accounts"

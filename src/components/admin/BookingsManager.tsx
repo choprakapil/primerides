@@ -2569,7 +2569,7 @@ export default function BookingsManager({
         size="md"
         footer={
           inspectingLead ? (
-            <div className="flex items-center justify-between w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
               <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full border ${
                 inspectingLead.status === "contacted"
                   ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -2577,7 +2577,7 @@ export default function BookingsManager({
               }`}>
                 Status: {inspectingLead.status}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <AdminButton
                   href={`https://api.whatsapp.com/send?phone=${inspectingLead.phone.replace(/[^0-9]/g, "")}&text=${encodeURIComponent(`Hello ${inspectingLead.name}, regarding your PrimeRides inquiry...`)}`}
                   variant="success"
@@ -2661,7 +2661,7 @@ export default function BookingsManager({
         size="lg"
         footer={
           handoverBooking ? (
-            <div className="flex items-center justify-between w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
               <div className="text-[11px] text-slate-500">
                 {!handoverBooking.hasVerifiedDL ? (
                   <span className="text-red-600 font-bold flex items-center gap-1">
@@ -2677,7 +2677,7 @@ export default function BookingsManager({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <AdminButton
                   variant="secondary"
                   size="sm"

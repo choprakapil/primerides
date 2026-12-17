@@ -818,7 +818,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
             <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
               Eligible Platforms
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
                 { id: "web", label: "Website", icon: "🌐" },
                 { id: "android", label: "Android App", icon: "🤖" },
@@ -907,7 +907,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
         >
           <div className="space-y-4">
             {/* Header summary */}
-            <div className="grid grid-cols-3 gap-3 p-3 bg-gray-50 rounded-xl text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-gray-50 rounded-xl text-xs">
               <div>
                 <span className="text-gray-400 block">Offer Structure</span>
                 <span className="font-bold text-gray-800">
@@ -940,7 +940,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                 No customer bookings have applied this coupon yet.
               </div>
             ) : (
-              <div className="max-h-80 overflow-y-auto border border-gray-100 rounded-lg">
+              <div className="max-h-80 overflow-auto border border-gray-100 rounded-lg">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-gray-50 text-gray-500 font-semibold border-b border-gray-100 sticky top-0">
                     <tr>

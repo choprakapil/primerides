@@ -130,7 +130,7 @@ export default function AdminCmsPoliciesPage() {
         description="Configure mandatory self-drive agreements, security deposit refund terms, cancellation windows, and FASTag rules."
         icon={<Shield className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/faq"
               target="_blank"

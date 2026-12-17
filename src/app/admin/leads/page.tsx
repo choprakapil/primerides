@@ -130,7 +130,7 @@ export default function AdminLeadsPage() {
       />
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <AdminCard className="p-4 bg-white border border-[#e8edf2] rounded-xl">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Inquiries</span>
           <span className="text-2xl font-extrabold text-slate-900 mt-1 block">{leads.length}</span>

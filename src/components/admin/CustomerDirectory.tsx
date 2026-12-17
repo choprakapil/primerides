@@ -466,7 +466,7 @@ export default function CustomerDirectory({
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
               <button
                 onClick={() => setActiveDossierTab("overview")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${

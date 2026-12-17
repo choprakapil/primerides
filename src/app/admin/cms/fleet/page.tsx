@@ -113,7 +113,7 @@ export default function AdminCmsFleetPage() {
         description="Configure the public fleet catalog page headlines, vehicle category spotlights, and KM plan rules."
         icon={<Car className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/cars"
               target="_blank"

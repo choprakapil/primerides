@@ -370,7 +370,7 @@ export default function AdminCmsFooterPage() {
 
       {/* Navigation Sub-Tabs Pills */}
       <div className="card border-0 shadow-sm rounded-4 p-1.5 mb-4 bg-white">
-        <ul className="nav nav-pills nav-pills-custom gap-1">
+        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1">
           <li className="nav-item">
             <button
               type="button"

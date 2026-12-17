@@ -74,7 +74,7 @@ export default function AdminCmsContactPage() {
         description="Configure contact telephone numbers, WhatsApp concierge details, hub desk addresses, and support hours displayed at /contact."
         icon={<PhoneCall className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/contact"
               target="_blank"

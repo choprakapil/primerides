@@ -457,14 +457,14 @@ export default function CmsManager({
 
       {/* Navigation Pill Bar & Controls — Authentic Nexlink Nav Pills */}
       <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4 border-bottom pb-4">
-        <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0">
+        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => handleTabChange("faqs")}
               className={`nav-link ${activeTab === "faqs" ? "active" : ""}`}
             >
-              <HelpCircle className="w-3.5 h-3.5 me-1.5 text-primary" />
+              <HelpCircle className="w-3.5 h-3.5 me-1.5 opacity-85" />
               <span>FAQs &amp; Knowledge Base</span>
               <span className="badge rounded-pill bg-warning text-dark ms-2">
                 {faqs.length}
@@ -478,7 +478,7 @@ export default function CmsManager({
               onClick={() => handleTabChange("blogs")}
               className={`nav-link ${activeTab === "blogs" ? "active" : ""}`}
             >
-              <FileText className="w-3.5 h-3.5 me-1.5 text-primary" />
+              <FileText className="w-3.5 h-3.5 me-1.5 opacity-85" />
               <span>Articles &amp; Journal</span>
               <span className="badge rounded-pill bg-amber-100 text-amber-900 border border-amber-200 ms-2">
                 {blogs.length}
@@ -492,7 +492,7 @@ export default function CmsManager({
               onClick={() => handleTabChange("website")}
               className={`nav-link ${activeTab === "website" ? "active" : ""}`}
             >
-              <Layout className="w-3.5 h-3.5 me-1.5 text-primary" />
+              <Layout className="w-3.5 h-3.5 me-1.5 opacity-85" />
               <span>Website Sections &amp; Banners</span>
               <span className="badge rounded-pill bg-light border text-muted ms-2">
                 CMS v2
@@ -506,7 +506,7 @@ export default function CmsManager({
               onClick={() => handleTabChange("policies")}
               className={`nav-link ${activeTab === "policies" ? "active" : ""}`}
             >
-              <Shield className="w-3.5 h-3.5 me-1.5 text-primary" />
+              <Shield className="w-3.5 h-3.5 me-1.5 opacity-85" />
               <span>Policies &amp; Legal</span>
             </button>
           </li>

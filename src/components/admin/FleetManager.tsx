@@ -967,7 +967,7 @@ export default function FleetManager({
         {/* Hub Filter Tabs & Status Toggle */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Hub Pills */}
-          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-full border border-slate-200/60">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-2xl sm:rounded-full border border-slate-200/60">
             <button
               type="button"
               onClick={() => setSelectedLocationFilter("all")}
@@ -1001,7 +1001,7 @@ export default function FleetManager({
           </div>
 
           {/* Status Quick Toggle */}
-          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-full border border-slate-200/60">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-2xl sm:rounded-full border border-slate-200/60">
             <button
               type="button"
               onClick={() => setStatusFilter("all")}
@@ -1040,8 +1040,8 @@ export default function FleetManager({
         </div>
 
         {/* Right side: Search Bar */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative min-w-[240px] sm:min-w-[280px]">
+        <div className="flex items-center gap-2.5 w-full lg:w-auto">
+          <div className="relative w-full lg:w-auto lg:min-w-[260px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="admin-search-fleet"
@@ -1635,7 +1635,7 @@ export default function FleetManager({
             </div>
 
             {/* 4 Interactive Luxury Pricing Cards Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {/* Plan 1: 300 km (Base Tier) */}
               <div className="p-3 rounded-2xl border-2 border-[#c59b27] bg-gradient-to-b from-amber-50/70 via-white to-white shadow-xs space-y-2 ring-2 ring-[#c59b27]/15">
                 <div className="flex items-center justify-between">

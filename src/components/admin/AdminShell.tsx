@@ -7,7 +7,20 @@ import AdminHeader from "./AdminHeader";
 import SlideToast from "./SlideToast";
 import { useAdminLayout } from "./AdminLayoutContext";
 
-export default function AdminShell({ children }: { children: React.ReactNode }) {
+export interface AdminShellProfile {
+  name: string;
+  role: string;
+  username: string;
+  permissions: string[];
+}
+
+export default function AdminShell({
+  children,
+  adminProfile = null,
+}: {
+  children: React.ReactNode;
+  adminProfile?: AdminShellProfile | null;
+}) {
   const pathname = usePathname();
   const { isCollapsed } = useAdminLayout();
   const isLoginPage = pathname === "/admin/login";
@@ -23,7 +36,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   return (
     <div className="page-layout" data-app-sidebar={isCollapsed ? "mini" : "full"}>
       <SlideToast />
-      <AdminHeader />
+      <AdminHeader adminProfile={adminProfile} />
       <Sidebar />
       <main className={`app-wrapper${isCollapsed ? " sidebar-collapsed" : ""}`}>
           {children}

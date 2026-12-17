@@ -268,7 +268,7 @@ export default function StaffManager({
 
       {/* Navigation Switcher Bar — Authentic Nexlink Nav Pills */}
       <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3 pt-1">
-        <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0">
+        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full">
           <li className="nav-item">
             <button
               type="button"
@@ -330,7 +330,7 @@ export default function StaffManager({
           {/* Search & Role Filter Sub-bar */}
           <div className="card border mb-4">
             <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-              <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+              <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full" role="tablist">
                 <li className="nav-item">
                   <button
                     type="button"
@@ -360,7 +360,7 @@ export default function StaffManager({
                 </li>
               </ul>
 
-              <div className="position-relative" style={{ minWidth: "260px" }}>
+              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "min(260px, 100%)" }}>
                 <input
                   id="admin-search-staff"
                   name="admin-search-staff"
@@ -442,10 +442,10 @@ export default function StaffManager({
                       return (
                         <tr
                           key={user.id}
-                          className="align-middle"
+                          className="group align-middle"
                         >
                           {/* Admin Identity */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 bg-white border-y border-l border-[#e8edf2] rounded-l-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
                             <div className="flex items-center gap-3">
                               <div
                                 className={`w-9 h-9 rounded-full flex items-center justify-center font-heading font-black text-xs shadow-sm shrink-0 ${
@@ -475,7 +475,7 @@ export default function StaffManager({
                           </td>
 
                           {/* Work Email */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
                             <div className="flex items-center gap-1.5">
                               <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span className="font-mono text-[11px] text-slate-600">
@@ -497,7 +497,7 @@ export default function StaffManager({
                           </td>
 
                           {/* Role Tier */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
                             {isSuper ? (
                               <span
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm"
@@ -518,7 +518,7 @@ export default function StaffManager({
                           </td>
 
                           {/* Granted Access Scope */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
                             {isSuper ? (
                               <span className="text-[11px] font-semibold text-[#8d6910] flex items-center gap-1">
                                 <Sparkles className="w-3 h-3 text-[#c59b27]" />
@@ -1146,7 +1146,7 @@ export default function StaffManager({
             </div>
 
             {/* Security Metadata Strip */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="p-2.5 rounded-xl bg-slate-50 border border-[#e8edf2]/80 text-center">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Security Status</span>
                 <span className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1 mt-0.5">

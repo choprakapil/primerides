@@ -380,7 +380,7 @@ export default function LocationsManager({
           ))}
         </div>
 
-        <div className="relative min-w-[260px] sm:min-w-[300px]">
+        <div className="relative w-full sm:w-auto sm:min-w-[280px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             id="admin-search-locations"
