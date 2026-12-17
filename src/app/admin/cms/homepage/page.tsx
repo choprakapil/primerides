@@ -23,6 +23,7 @@ import {
   Tag,
   Car,
   FileText,
+  FolderOpen,
 } from "lucide-react";
 import {
   PageContainer,
@@ -30,6 +31,7 @@ import {
   AdminButton,
   AdminCard,
   AdminBadge,
+  MediaPickerModal,
 } from "@/components/admin/ui";
 import { HomepageConfig, DEFAULT_HOMEPAGE_CONFIG } from "@/types/siteSettings";
 
@@ -89,6 +91,7 @@ export default function AdminCmsHomepage() {
   // Upload States
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isMediaOpen, setIsMediaOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -561,6 +564,15 @@ export default function AdminCmsHomepage() {
                       onChange={(e) => setHeroData({ ...heroData, bgImage: e.target.value })}
                       placeholder="/assets/img/banner_1.png or /uploads/hero/..."
                     />
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary"
+                      onClick={() => setIsMediaOpen(true)}
+                      title="Pick an uploaded image from Media Library"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 me-1 d-inline" />
+                      Media Library
+                    </button>
                     <button
                       type="button"
                       className="btn btn-outline-secondary"
@@ -1150,6 +1162,13 @@ export default function AdminCmsHomepage() {
           ))}
         </div>
       )}
+      <MediaPickerModal
+        isOpen={isMediaOpen}
+        onClose={() => setIsMediaOpen(false)}
+        defaultFolder="hero"
+        currentUrl={heroData.bgImage}
+        onSelect={(url) => setHeroData((prev) => ({ ...prev, bgImage: url }))}
+      />
     </PageContainer>
   );
 }

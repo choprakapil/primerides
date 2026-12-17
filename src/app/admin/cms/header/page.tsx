@@ -29,12 +29,14 @@ import {
   Sliders,
   Radio,
   ArrowRight,
+  FolderOpen,
 } from "lucide-react";
 import {
   PageContainer,
   PageHeader,
   AdminButton,
   AdminBadge,
+  MediaPickerModal,
 } from "@/components/admin/ui";
 import TrendArrowBadge from "@/components/admin/ui/TrendArrowBadge";
 import { DEFAULT_HEADER_CONFIG, HeaderConfig, HeaderMenuItem } from "@/types/siteSettings";
@@ -111,6 +113,9 @@ export default function AdminCmsHeaderPage() {
   // Upload States
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<
+    null | { type: "logo" } | { type: "banner"; route: string }
+  >(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   // New Link State
@@ -833,6 +838,15 @@ export default function AdminCmsHeaderPage() {
                     />
                     <button
                       type="button"
+                      className="btn btn-outline-primary"
+                      onClick={() => setMediaPickerTarget({ type: "logo" })}
+                      title="Pick an uploaded image from Media Library"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 me-1 d-inline" />
+                      Media Library
+                    </button>
+                    <button
+                      type="button"
                       className="btn btn-outline-secondary"
                       onClick={() => setHeaderConfig({ ...headerConfig, logoUrl: "/assets/img/PRLogo.png" })}
                       title="Reset to original PrimeRides logo"
@@ -1261,6 +1275,15 @@ export default function AdminCmsHeaderPage() {
                             />
                           </label>
 
+                          <button
+                            type="button"
+                            onClick={() => setMediaPickerTarget({ type: "banner", route: page.route })}
+                            className="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1.5 text-xs"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                            <span>Choose from Media Library</span>
+                          </button>
+
                           {hasImage && (
                             <button
                               type="button"
@@ -1281,6 +1304,32 @@ export default function AdminCmsHeaderPage() {
           </div>
         </div>
       )}
+      <MediaPickerModal
+        isOpen={Boolean(mediaPickerTarget)}
+        onClose={() => setMediaPickerTarget(null)}
+        defaultFolder={mediaPickerTarget?.type === "logo" ? "logo" : "banners"}
+        currentUrl={
+          mediaPickerTarget?.type === "logo"
+            ? headerConfig.logoUrl
+            : mediaPickerTarget?.type === "banner"
+              ? headerConfig.pageBanners?.[mediaPickerTarget.route]
+              : undefined
+        }
+        onSelect={(url) => {
+          if (!mediaPickerTarget) return;
+          if (mediaPickerTarget.type === "logo") {
+            setHeaderConfig((prev) => ({ ...prev, logoUrl: url }));
+          } else {
+            setHeaderConfig((prev) => ({
+              ...prev,
+              pageBanners: {
+                ...(prev.pageBanners || {}),
+                [mediaPickerTarget.route]: url,
+              },
+            }));
+          }
+        }}
+      />
     </PageContainer>
   );
 }

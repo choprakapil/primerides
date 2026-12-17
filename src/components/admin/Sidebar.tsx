@@ -67,6 +67,7 @@ const navItems: NavItem[] = [
       { name: "Terms & Policies",       href: "/admin/cms/policies" },
       { name: "Contact & Concierge",    href: "/admin/cms/contact" },
       { name: "Footer & Legal Strip",   href: "/admin/cms/footer" },
+      { name: "Media Library",          href: "/admin/cms/media" },
     ],
   },
   { name: "Staff & RBAC",     href: "/admin/staff",        domain: "staff",    icon: UserCheck, iconBg: "bg-amber-100",  iconColor: "text-amber-700" },

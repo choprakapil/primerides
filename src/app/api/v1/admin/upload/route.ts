@@ -2,6 +2,10 @@ import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiSuccess, apiCreated, apiError, apiUnauthorized } from "@/server/utils/api-response";
 import { detectImageBinarySignature } from "@/server/storage";
+import {
+  findExistingDuplicateUpload,
+  optimizeUploadedImageLossless,
+} from "@/server/storage/media-library";
 import fs from "fs/promises";
 import path from "path";
 
@@ -72,8 +76,30 @@ export async function POST(req: NextRequest) {
     // Ensure directory exists
     await fs.mkdir(uploadDir, { recursive: true });
 
-    // Derive canonical safe extension strictly from verified binary signature
-    const safeExt = verifiedFormat.extension;
+    // Lossless optimization (0% quality loss) with strict size guard (never larger than original)
+    const optResult = await optimizeUploadedImageLossless(buffer, verifiedFormat);
+
+    // Content-hash deduplication: reuse existing file if identical bytes already exist in folder
+    const existingUrl = await findExistingDuplicateUpload(optResult.sha256, safeFolder);
+    if (existingUrl) {
+      return apiSuccess(
+        {
+          url: existingUrl,
+          fileName: path.basename(existingUrl),
+          originalName: file.name,
+          format: optResult.formatName,
+          mimeType: optResult.mimeType,
+          size: optResult.finalBytes,
+          originalSize: optResult.originalBytes,
+          optimized: optResult.optimized,
+          deduplicated: true,
+        },
+        "Identical image already exists in Media Library — reused without duplicating disk space."
+      );
+    }
+
+    // Derive canonical safe extension strictly from verified final bytes
+    const safeExt = optResult.extension;
     const baseName = path
       .basename(file.name, path.extname(file.name))
       .replace(/[^a-zA-Z0-9_-]/g, "_")
@@ -81,8 +107,8 @@ export async function POST(req: NextRequest) {
     const uniqueFileName = `${Date.now()}_${baseName}${safeExt}`;
     const fullPath = path.join(uploadDir, uniqueFileName);
 
-    // Write verified buffer to disk
-    await fs.writeFile(fullPath, buffer);
+    // Write final buffer to disk
+    await fs.writeFile(fullPath, optResult.buffer);
 
     const publicUrl = `/uploads/${safeFolder}/${uniqueFileName}`;
 
@@ -91,11 +117,16 @@ export async function POST(req: NextRequest) {
         url: publicUrl,
         fileName: uniqueFileName,
         originalName: file.name,
-        format: verifiedFormat.formatName,
-        mimeType: verifiedFormat.mimeType,
-        size: buffer.length,
+        format: optResult.formatName,
+        mimeType: optResult.mimeType,
+        size: optResult.finalBytes,
+        originalSize: optResult.originalBytes,
+        optimized: optResult.optimized,
+        deduplicated: false,
       },
-      "File uploaded and validated successfully."
+      optResult.optimized
+        ? "File losslessly optimized and saved to Media Library."
+        : "File uploaded and validated successfully."
     );
   } catch (err: any) {
     console.error("Admin image upload failed:", err);
