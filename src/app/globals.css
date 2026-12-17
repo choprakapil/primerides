@@ -2700,12 +2700,12 @@ body:has(.admin-sidebar.collapsed) .topbar {
 /* ==========================================================================
    PRIME RIDES: UNIFIED WEBSITE-MATCHED ADMIN TYPOGRAPHY & HIERARCHY
    Strictly uses main website variables (--font-heading 'Outfit' & --font-body 'Plus Jakarta Sans')
-   across 5 clear levels with clean balanced weights (400 / 500 / 600 / 700):
-   1. KPI Numerals:       24px / 700 / Outfit
-   2. Section & Modals:   18px / 700 / Outfit
-   3. Card & Item Titles: 15px / 600 / Outfit
-   4. Body & Table Data:  13.5px / 400-600 / Plus Jakarta Sans
-   5. Meta, th & Badges:  11.5px / 500-600 / Plus Jakarta Sans
+   with clean balanced weights (400 regular / max 500 medium emphasis — never >500):
+   1. KPI Numerals:       24px / 500 / Outfit
+   2. Section & Modals:   18px / 500 / Outfit
+   3. Card & Item Titles: 15px / 500 / Outfit
+   4. Body & Table Data:  13.5px / 400-500 / Plus Jakarta Sans
+   5. Meta, th & Badges:  11.5px / 400-500 / Plus Jakarta Sans
    ========================================================================== */
 
 .page-layout,
@@ -2739,19 +2739,19 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper :is(h1, .h1),
 .page-layout .modal-title {
   font-size: 20px !important;
-  font-weight: 700 !important;
+  font-weight: 500 !important;
   line-height: 1.25 !important;
 }
 
 .app-wrapper :is(h2, h3) {
   font-size: var(--admin-text-h2) !important;
-  font-weight: 700 !important;
+  font-weight: 500 !important;
   line-height: 1.3 !important;
 }
 
 .app-wrapper :is(h4, h5, h6, .h4, .h5, .h6, .card-title, .dash-table-title) {
   font-size: var(--admin-text-title) !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   line-height: 1.35 !important;
   margin-bottom: 2px;
 }
@@ -2761,21 +2761,30 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper .pastel-card :is(.text-2xl, .text-3xl, .fs-5) {
   font-family: var(--admin-font-heading) !important;
   font-size: var(--admin-text-kpi) !important;
-  font-weight: 700 !important;
+  font-weight: 500 !important;
   font-variant-numeric: tabular-nums;
   line-height: 1.15 !important;
   letter-spacing: -0.02em !important;
 }
 
-/* Clamp extreme weights (thin 300 or heavy 800/900) so nothing looks ragged or bloated */
+/* Enforce strictly max 500 weight across entire Admin Panel (headings, labels, buttons, badges, tables, sidebar, topbar) */
+.admin-panel-shell :is(
+  h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6,
+  strong, b, th, label, .btn, .admin-btn, .badge, .nav-link,
+  .font-medium, .font-semibold, .font-bold, .font-extrabold, .font-black,
+  .fw-medium, .fw-semibold, .fw-bold, .fw-bolder,
+  .sidebar-brand-name, .sidebar-brand-sub, .sidebar-section-label, .sidebar-link, .sidebar-sublink.active,
+  .sidebar-avatar, .sidebar-profile-name, .topbar-profile-name, .topbar-avatar, .topbar-btn, .topbar-live-badge, .topbar-search-result,
+  .dash-kpi-label, .dash-kpi-value, .dash-table-title, .dash-table-view-all, .dash-cell-primary,
+  .dash-booking-id, .dash-hub-badge, .dash-amount, .dash-status, .dash-workspace-badge, .dash-page-eyebrow, .dash-page-title
+) {
+  font-weight: 500 !important;
+}
+
+/* Clamp extreme thin weights (300) to crisp regular 400 */
 .page-layout :is(.font-light, .fw-light, .lead, .display-1, .display-2, .display-3, .display-4, .display-5, .display-6),
 .auth-wrapper :is(.font-light, .fw-light, .lead) {
   font-weight: 400 !important;
-}
-
-.page-layout :is(.font-black, .font-extrabold),
-.auth-wrapper :is(.font-black, .font-extrabold) {
-  font-weight: 700 !important;
 }
 
 /* Eliminate jarring monospace switches on IDs, phones, emails & badges (keep only inside <pre> raw logs) */
@@ -2785,7 +2794,7 @@ body:has(.admin-sidebar.collapsed) .topbar {
   font-variant-numeric: tabular-nums;
 }
 
-/* Clamp unreadably tiny micro sizes (<11px) to crisp readable 11.5px meta baseline */
+/* Clamp unreadably tiny micro sizes (<11px) to crisp readable 11px+ meta baseline */
 .page-layout :is(.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\]),
 .auth-wrapper :is(.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\]) {
   font-size: 11px !important;
@@ -2803,7 +2812,7 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper .dash-kpi-label {
   font-family: var(--admin-font-body) !important;
   font-size: var(--admin-text-meta) !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   letter-spacing: 0.05em !important;
   color: #64748b !important;
   text-transform: uppercase !important;
@@ -2820,7 +2829,7 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper table th {
   font-family: var(--admin-font-body) !important;
   font-size: var(--admin-text-meta) !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   color: #64748b !important;
   text-transform: uppercase !important;
   letter-spacing: 0.04em !important;
@@ -2839,7 +2848,7 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper .btn,
 .page-layout .modal .btn {
   font-family: var(--admin-font-body) !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
 }
 
 .app-wrapper :is(input, select, textarea, .form-control, .form-select) {
@@ -2850,7 +2859,7 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .app-wrapper label.form-label {
   font-family: var(--admin-font-body) !important;
   font-size: 12px !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   color: #334155 !important;
 }
 

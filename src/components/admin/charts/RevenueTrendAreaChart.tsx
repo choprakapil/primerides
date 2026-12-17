@@ -291,7 +291,7 @@ export default function RevenueTrendAreaChart({
                       y={height - 8}
                       textAnchor="middle"
                       fontSize="11"
-                      fontWeight={isCurrent ? "700" : "500"}
+                      fontWeight={isCurrent ? "500" : "400"}
                       fill={isCurrent ? "#090e1a" : "#94a3b8"}
                     >
                       {pt.data.label}

@@ -27,14 +27,14 @@ export default function AdminShell({
 
   if (isLoginPage) {
     return (
-      <div className="auth-wrapper min-vh-100 px-2 d-flex align-items-center justify-content-center bg-light">
+      <div className="auth-wrapper admin-panel-shell min-vh-100 px-2 d-flex align-items-center justify-content-center bg-light">
         {children}
       </div>
     );
   }
 
   return (
-    <div className="page-layout" data-app-sidebar={isCollapsed ? "mini" : "full"}>
+    <div className="page-layout admin-panel-shell" data-app-sidebar={isCollapsed ? "mini" : "full"}>
       <SlideToast />
       <AdminHeader adminProfile={adminProfile} />
       <Sidebar adminProfile={adminProfile} />
