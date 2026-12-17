@@ -1,15 +1,39 @@
 import React from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import CustomerLoginClient from "@/components/account/CustomerLoginClient";
+import {
+  maskPhoneForDisplay,
+  PENDING_VERIFY_COOKIE_NAME,
+  verifyPendingVerifyToken,
+} from "@/server/auth/otp";
+
+export const dynamic = "force-dynamic";
 
 export default async function CustomerLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    callbackUrl?: string;
+    registered?: string;
+    identifier?: string;
+    verifyPhone?: string;
+  }>;
 }) {
   const params = await searchParams;
   const callbackUrl = params.callbackUrl || "/account";
+
+  let pendingPhoneMasked: string | undefined;
+  if (params.verifyPhone === "1") {
+    const cookieStore = await cookies();
+    const pendingToken = cookieStore.get(PENDING_VERIFY_COOKIE_NAME)?.value;
+    const pending = verifyPendingVerifyToken(pendingToken);
+    if (pending) {
+      pendingPhoneMasked = maskPhoneForDisplay(pending.phone);
+    }
+  }
 
   return (
     <div
@@ -78,11 +102,19 @@ export default async function CustomerLoginPage({
                 lineHeight: 1.5,
               }}
             >
-              Sign in or create your account instantly with mobile OTP.
+              {pendingPhoneMasked
+                ? "Verify your mobile number via OTP to complete your first sign-in."
+                : "Sign in to manage your luxury reservations and KYC."}
             </p>
           </div>
 
-          <CustomerLoginClient error={params.error} callbackUrl={callbackUrl} />
+          <CustomerLoginClient
+            error={params.error}
+            callbackUrl={callbackUrl}
+            registered={params.registered === "1"}
+            initialIdentifier={params.identifier || ""}
+            pendingPhoneMasked={pendingPhoneMasked}
+          />
 
           {/* Card Footer */}
           <div

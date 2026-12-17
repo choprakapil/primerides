@@ -2,8 +2,82 @@ import crypto from "crypto";
 import { prisma } from "@/server/db/client";
 import { getJwtSecret } from "@/server/auth/jwt";
 
-export type OtpPurpose = "login" | "register" | "reset_password";
+export type OtpPurpose = "login" | "register" | "reset_password" | "first_login_verify";
 export type OtpChannel = "whatsapp" | "sms";
+
+export const PENDING_VERIFY_COOKIE_NAME = "primerides_pending_verify";
+
+export function maskPhoneForDisplay(phone: string): string {
+  const digits = normalizeOtpPhone10(phone);
+  if (digits.length === 10) {
+    return `+91 ******${digits.slice(-4)}`;
+  }
+  return "your registered mobile";
+}
+
+export function createPendingVerifyToken(params: {
+  customerId: number;
+  phone: string;
+  ttlSeconds?: number;
+}): string {
+  const ttl = params.ttlSeconds ?? 600;
+  const payload = {
+    sub: params.customerId,
+    phone: normalizeOtpPhone10(params.phone),
+    type: "first_login_verify",
+    exp: Math.floor(Date.now() / 1000) + ttl,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getJwtSecret())
+    .update(`pending_verify:${encoded}`)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyPendingVerifyToken(token: string | undefined | null): {
+  customerId: number;
+  phone: string;
+} | null {
+  if (!token || typeof token !== "string") return null;
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0) return null;
+  const encoded = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", getJwtSecret())
+    .update(`pending_verify:${encoded}`)
+    .digest("base64url");
+
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (
+      parsed?.type !== "first_login_verify" ||
+      typeof parsed?.sub !== "number" ||
+      typeof parsed?.phone !== "string" ||
+      typeof parsed?.exp !== "number"
+    ) {
+      return null;
+    }
+    if (parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return {
+      customerId: parsed.sub,
+      phone: parsed.phone,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const OTP_EXPIRY_MINUTES = 10;
 export const OTP_MAX_ATTEMPTS = 5;

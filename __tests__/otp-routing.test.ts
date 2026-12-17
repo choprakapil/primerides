@@ -89,6 +89,7 @@ vi.mock("@/lib/rateLimit", () => ({
 import { GET as getCustomerPrefRoute, PUT as putCustomerPrefRoute } from "@/app/api/v1/customer/preferences/route";
 import { POST as sendOtpRoute } from "@/app/api/v1/auth/otp/send/route";
 import { POST as verifyOtpRoute } from "@/app/api/v1/auth/otp/verify/route";
+import { createPendingVerifyToken, PENDING_VERIFY_COOKIE_NAME } from "@/server/auth/otp";
 import { getPublicSiteUrl, resolveSafeRedirectUrl } from "@/lib/public-url";
 import {
   notifyBookingConfirmed,
@@ -506,31 +507,52 @@ describe("Notification channel routing, Admin 7015312155 alerts & OTP flows", ()
     expect(safeUrl).toBe("https://new.primerides.in/admin/login");
   });
 
-  it("allows first-time sign-in on /account/login via mobile OTP and auto-creates a verified customer", async () => {
+  it("keeps Quick OTP login restricted to registered customers (404 when unregistered)", async () => {
     mocks.customerFindFirst.mockResolvedValue(null);
-    mocks.customerCreate.mockResolvedValue({
-      id: 42,
-      full_name: "Aarav Mehta",
-      phone: "9876598765",
-      email: null,
-      avatar_url: null,
-      is_verified: true,
-    });
-    mocks.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ messageId: "wamid.new_user_otp" }),
-    });
-
-    const sendRes = await sendOtpRoute(
+    const res = await sendOtpRoute(
       new NextRequest("http://localhost:3000/api/v1/auth/otp/send", {
         method: "POST",
         body: JSON.stringify({ phone: "9876598765", purpose: "login", channel: "whatsapp" }),
       })
     );
+    expect(res.status).toBe(404);
+  });
+
+  it("verifies first-time password login via signed pending cookie + OTP and sets is_verified=true permanently", async () => {
+    // Missing pending verification cookie -> 401
+    const unauthSend = await sendOtpRoute(
+      new NextRequest("http://localhost:3000/api/v1/auth/otp/send", {
+        method: "POST",
+        body: JSON.stringify({ purpose: "first_login_verify", channel: "whatsapp" }),
+      })
+    );
+    expect(unauthSend.status).toBe(401);
+
+    mocks.customerFindFirst.mockResolvedValue({
+      id: 42,
+      full_name: "Aarav Mehta",
+      phone: "9876598765",
+      email: null,
+      avatar_url: null,
+      is_verified: false,
+    });
+    mocks.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ messageId: "wamid.first_login_otp" }),
+    });
+
+    const pendingToken = createPendingVerifyToken({ customerId: 42, phone: "9876598765" });
+    const sendRes = await sendOtpRoute(
+      new NextRequest("http://localhost:3000/api/v1/auth/otp/send", {
+        method: "POST",
+        headers: {
+          cookie: `${PENDING_VERIFY_COOKIE_NAME}=${pendingToken}`,
+        },
+        body: JSON.stringify({ purpose: "first_login_verify", channel: "whatsapp" }),
+      })
+    );
     expect(sendRes.status).toBe(200);
-    const sendJson = await sendRes.json();
-    expect(sendJson.data.isNewUser).toBe(true);
 
     const sentWaBody = JSON.parse(mocks.fetch.mock.calls[0][1].body);
     const realOtp = sentWaBody.text.match(/\b(\d{6})\b/)![1];
@@ -538,26 +560,24 @@ describe("Notification channel routing, Admin 7015312155 alerts & OTP flows", ()
     const verifyRes = await verifyOtpRoute(
       new NextRequest("http://localhost:3000/api/v1/auth/otp/verify", {
         method: "POST",
+        headers: {
+          cookie: `${PENDING_VERIFY_COOKIE_NAME}=${pendingToken}`,
+        },
         body: JSON.stringify({
-          phone: "9876598765",
-          purpose: "login",
+          purpose: "first_login_verify",
           otp: realOtp,
-          fullName: "Aarav Mehta",
         }),
       })
     );
     expect(verifyRes.status).toBe(200);
     const verifyJson = await verifyRes.json();
-    expect(verifyJson.data.isNewAccount).toBe(true);
-    expect(verifyJson.data.customer.fullName).toBe("Aarav Mehta");
-    expect(mocks.customerCreate).toHaveBeenCalledWith({
-      data: {
-        phone: "9876598765",
-        full_name: "Aarav Mehta",
-        password: null,
-        is_verified: true,
-      },
+    expect(verifyJson.data.verified).toBe(true);
+    expect(mocks.customerUpdate).toHaveBeenCalledWith({
+      where: { id: 42 },
+      data: { is_verified: true },
     });
-    expect(verifyRes.headers.get("set-cookie")).toContain("primerides_customer_token");
+    const setCookies = verifyRes.headers.get("set-cookie") || "";
+    expect(setCookies).toContain("primerides_customer_token");
+    expect(setCookies).toContain(`${PENDING_VERIFY_COOKIE_NAME}=;`);
   });
 });

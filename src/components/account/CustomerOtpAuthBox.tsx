@@ -20,8 +20,6 @@ export default function CustomerOtpAuthBox({
   const [phone, setPhone] = useState("");
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [otp, setOtp] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [isNewUser, setIsNewUser] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [step, setStep] = useState<"request" | "verify">("request");
   const [loading, setLoading] = useState(false);
@@ -43,15 +41,12 @@ export default function CustomerOtpAuthBox({
       if (!res.ok || !json.success) {
         setMsg({ type: "error", text: json.error || "Failed to send OTP." });
       } else {
-        const newUserFlag = Boolean(json.data?.isNewUser) && purpose === "login";
-        setIsNewUser(newUserFlag);
         setStep("verify");
         setMsg({
           type: "success",
-          text: newUserFlag
-            ? `Welcome to PrimeRides! 6-digit OTP sent via ${channel === "whatsapp" ? "WhatsApp" : "SMS"}. Enter your name and OTP to continue.`
-            : json.message ||
-              `6-digit OTP sent via ${channel === "whatsapp" ? "WhatsApp" : "SMS"}.`,
+          text:
+            json.message ||
+            `6-digit OTP sent via ${channel === "whatsapp" ? "WhatsApp" : "SMS"}.`,
         });
       }
     } catch {
@@ -73,7 +68,6 @@ export default function CustomerOtpAuthBox({
           phone,
           purpose,
           otp,
-          ...(purpose === "login" && isNewUser ? { fullName } : {}),
           ...(purpose === "reset_password" ? { newPassword } : {}),
         }),
       });
@@ -81,10 +75,7 @@ export default function CustomerOtpAuthBox({
       if (!res.ok || !json.success) {
         setMsg({ type: "error", text: json.error || "Invalid or expired OTP." });
       } else if (purpose === "login") {
-        setMsg({
-          type: "success",
-          text: isNewUser ? "Account created! Signing you in..." : "Verified! Signing you in...",
-        });
+        setMsg({ type: "success", text: "Verified! Signing you in..." });
         const safeTarget = callbackUrl.startsWith("/") ? callbackUrl : "/account";
         router.push(safeTarget);
         router.refresh();
@@ -233,9 +224,7 @@ export default function CustomerOtpAuthBox({
       {step === "request" ? (
         <form onSubmit={handleSendOtp}>
           <div style={{ marginBottom: "14px" }}>
-            <label style={labelStyle}>
-              {purpose === "login" ? "Mobile Number" : "Registered Mobile Number"}
-            </label>
+            <label style={labelStyle}>Registered Mobile Number</label>
             <input
               type="tel"
               required
@@ -244,17 +233,6 @@ export default function CustomerOtpAuthBox({
               placeholder="+91 98765 43210"
               style={inputStyle}
             />
-            {purpose === "login" && (
-              <p
-                style={{
-                  fontSize: "11.5px",
-                  color: isDark ? "#94a3b8" : "#64748b",
-                  margin: "6px 0 0 0",
-                }}
-              >
-                New to PrimeRides? Enter your mobile number — we&apos;ll create your account automatically.
-              </p>
-            )}
           </div>
 
           <div style={{ marginBottom: "18px" }}>
@@ -366,21 +344,6 @@ export default function CustomerOtpAuthBox({
             />
           </div>
 
-          {purpose === "login" && isNewUser && (
-            <div style={{ marginBottom: "14px" }}>
-              <label style={labelStyle}>Your Full Name</label>
-              <input
-                type="text"
-                minLength={2}
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Kapil Chopra"
-                style={inputStyle}
-              />
-            </div>
-          )}
-
           {purpose === "reset_password" && (
             <div style={{ marginBottom: "14px" }}>
               <label style={labelStyle}>New Password (min 8 characters)</label>
@@ -416,9 +379,7 @@ export default function CustomerOtpAuthBox({
               {loading
                 ? "Verifying..."
                 : purpose === "login"
-                  ? isNewUser
-                    ? "Verify OTP & Create Account"
-                    : "Verify OTP & Sign In"
+                  ? "Verify OTP & Sign In"
                   : "Verify OTP & Update Password"}
             </button>
             <button
@@ -427,8 +388,6 @@ export default function CustomerOtpAuthBox({
               onClick={() => {
                 setStep("request");
                 setOtp("");
-                setFullName("");
-                setIsNewUser(false);
                 setMsg(null);
               }}
               style={{

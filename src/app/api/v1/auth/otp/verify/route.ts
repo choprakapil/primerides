@@ -3,7 +3,12 @@ import { prisma } from "@/server/db/client";
 import { hashPassword } from "@/server/auth/passwords";
 import { createAccessToken, createRefreshTokenSession } from "@/server/auth/tokens";
 import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
-import { verifyOtpChallenge, type OtpPurpose } from "@/server/auth/otp";
+import {
+  PENDING_VERIFY_COOKIE_NAME,
+  verifyOtpChallenge,
+  verifyPendingVerifyToken,
+  type OtpPurpose,
+} from "@/server/auth/otp";
 import {
   normalizeNotificationChannel,
   setCustomerNotificationChannel,
@@ -11,7 +16,12 @@ import {
 import { authRateLimiter } from "@/lib/rateLimit";
 import { apiCreated, apiError, apiSuccess } from "@/server/utils/api-response";
 
-const ALLOWED_PURPOSES: readonly OtpPurpose[] = ["login", "register", "reset_password"];
+const ALLOWED_PURPOSES: readonly OtpPurpose[] = [
+  "login",
+  "register",
+  "reset_password",
+  "first_login_verify",
+];
 
 /**
  * POST /api/v1/auth/otp/verify
@@ -179,6 +189,93 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
+    if (purpose === "first_login_verify") {
+      const pendingToken = req.cookies.get(PENDING_VERIFY_COOKIE_NAME)?.value;
+      const pending = verifyPendingVerifyToken(pendingToken);
+      if (!pending) {
+        return apiError(
+          "Your verification session expired. Please sign in with your password again.",
+          401
+        );
+      }
+
+      const customer = await prisma.customerUser.findFirst({
+        where: { id: pending.customerId, deleted_at: null },
+      });
+      if (!customer) {
+        return apiError("Account not found.", 404);
+      }
+
+      const check = await verifyOtpChallenge({
+        phone: customer.phone,
+        purpose: "first_login_verify",
+        otp: rawOtp,
+      });
+      if (!check.valid || !check.phone10) {
+        return apiError(check.error || "Invalid OTP.", 401);
+      }
+
+      if (!customer.is_verified) {
+        await prisma.customerUser.update({
+          where: { id: customer.id },
+          data: { is_verified: true },
+        });
+      }
+
+      const ipAddress = req.headers.get("x-forwarded-for") || undefined;
+      const userAgent = req.headers.get("user-agent") || undefined;
+      const session = await createRefreshTokenSession({
+        userId: customer.id,
+        userType: "customer",
+        ipAddress,
+        userAgent,
+      });
+      const accessToken = await createAccessToken(
+        {
+          id: customer.id,
+          phone: customer.phone,
+          name: customer.full_name,
+          type: "customer",
+          sessionId: session.sessionId,
+        },
+        900
+      );
+
+      const res = apiSuccess(
+        {
+          verified: true,
+          accessToken,
+          refreshToken: session.refreshToken,
+          tokenType: "Bearer",
+          expiresIn: 900,
+          customer: {
+            id: customer.id,
+            fullName: customer.full_name,
+            phone: customer.phone,
+            email: customer.email,
+            avatarUrl: customer.avatar_url,
+          },
+        },
+        "Mobile number verified! Signing you in..."
+      );
+      res.cookies.delete(PENDING_VERIFY_COOKIE_NAME);
+      res.cookies.set("primerides_customer_token", accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 900,
+        path: "/",
+      });
+      res.cookies.set("primerides_customer_refresh", session.refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 60 * 60 * 24 * 30,
+        path: "/",
+      });
+      return res;
+    }
+
     // purpose === "login"
     const check = await verifyOtpChallenge({ phone: rawPhone, purpose: "login", otp: rawOtp });
     if (!check.valid || !check.phone10) {
@@ -186,48 +283,17 @@ export async function POST(req: NextRequest) {
     }
 
     const { phoneCandidates } = getPhoneOrEmailCandidates(check.phone10);
-    let customer = await prisma.customerUser.findFirst({
+    const customer = await prisma.customerUser.findFirst({
       where: {
         OR: phoneCandidates.map((p) => ({ phone: p })),
         deleted_at: null,
       },
     });
-
-    let isNewAccount = false;
     if (!customer) {
-      const rawName = typeof body.fullName === "string" ? body.fullName.trim().slice(0, 100) : "";
-      const resolvedName = rawName.length >= 2 ? rawName : "PrimeRides Guest";
-      try {
-        customer = await prisma.customerUser.create({
-          data: {
-            phone: check.phone10,
-            full_name: resolvedName,
-            password: null,
-            is_verified: true,
-          },
-        });
-        isNewAccount = true;
-        const preferredChannel = normalizeNotificationChannel(check.channel, "both");
-        await setCustomerNotificationChannel(customer.id, preferredChannel).catch(() => {});
-      } catch (createErr: any) {
-        if (createErr?.code === "P2002") {
-          customer = await prisma.customerUser.findFirst({
-            where: {
-              OR: phoneCandidates.map((p) => ({ phone: p })),
-              deleted_at: null,
-            },
-          });
-          if (!customer) {
-            return apiError(
-              "This mobile number is linked to a closed account. Please contact support.",
-              409
-            );
-          }
-        } else {
-          throw createErr;
-        }
-      }
-    } else if (customer.is_verified === false) {
+      return apiError("Account not found.", 404);
+    }
+
+    if (customer.is_verified === false) {
       await prisma.customerUser.update({
         where: { id: customer.id },
         data: { is_verified: true },
@@ -259,7 +325,6 @@ export async function POST(req: NextRequest) {
         refreshToken: session.refreshToken,
         tokenType: "Bearer",
         expiresIn: 900,
-        isNewAccount,
         customer: {
           id: customer.id,
           fullName: customer.full_name,
@@ -268,9 +333,7 @@ export async function POST(req: NextRequest) {
           avatarUrl: customer.avatar_url,
         },
       },
-      isNewAccount
-        ? "Account created and verified via OTP."
-        : "Signed in via OTP successfully."
+      "Signed in via OTP successfully."
     );
     res.cookies.set("primerides_customer_token", accessToken, {
       httpOnly: true,

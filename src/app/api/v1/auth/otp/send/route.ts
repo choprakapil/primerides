@@ -4,6 +4,8 @@ import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
 import {
   createOtpChallenge,
   normalizeOtpPhone10,
+  PENDING_VERIFY_COOKIE_NAME,
+  verifyPendingVerifyToken,
   type OtpChannel,
   type OtpPurpose,
 } from "@/server/auth/otp";
@@ -12,7 +14,12 @@ import { getNotificationSettingsAsync } from "@/server/settings";
 import { authRateLimiter } from "@/lib/rateLimit";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
-const ALLOWED_PURPOSES: readonly OtpPurpose[] = ["login", "register", "reset_password"];
+const ALLOWED_PURPOSES: readonly OtpPurpose[] = [
+  "login",
+  "register",
+  "reset_password",
+  "first_login_verify",
+];
 
 /**
  * POST /api/v1/auth/otp/send
@@ -29,7 +36,7 @@ export async function POST(req: NextRequest) {
     const rawChannel = typeof body.channel === "string" ? body.channel.trim().toLowerCase() : "whatsapp";
 
     if (!ALLOWED_PURPOSES.includes(rawPurpose as OtpPurpose)) {
-      return apiError("Invalid OTP purpose. Allowed: login, register, reset_password.", 400);
+      return apiError("Invalid OTP purpose. Allowed: login, register, reset_password, first_login_verify.", 400);
     }
     const purpose = rawPurpose as OtpPurpose;
 
@@ -37,11 +44,6 @@ export async function POST(req: NextRequest) {
       return apiError("Invalid OTP channel. Select either whatsapp or sms.", 400);
     }
     const requestedChannel: OtpChannel = rawChannel;
-
-    const phone10 = normalizeOtpPhone10(rawPhone);
-    if (!/^[6-9]\d{9}$/.test(phone10)) {
-      return apiError("Please enter a valid 10-digit Indian mobile number.", 400);
-    }
 
     const notifSettings = await getNotificationSettingsAsync();
     const otpRule = notifSettings.customerRouting?.events?.otp ?? {
@@ -57,6 +59,76 @@ export async function POST(req: NextRequest) {
       return apiError("SMS OTP delivery is currently disabled by administrator.", 400);
     }
 
+    if (purpose === "first_login_verify") {
+      const pendingToken = req.cookies.get(PENDING_VERIFY_COOKIE_NAME)?.value;
+      const pending = verifyPendingVerifyToken(pendingToken);
+      if (!pending) {
+        return apiError(
+          "Your verification session expired. Please sign in with your password again.",
+          401
+        );
+      }
+
+      const customer = await prisma.customerUser.findFirst({
+        where: { id: pending.customerId, deleted_at: null },
+        select: { id: true, full_name: true, phone: true, is_verified: true },
+      });
+      if (!customer) {
+        return apiError("Customer account not found.", 404);
+      }
+      if (customer.is_verified) {
+        return apiError("Your mobile number is already verified. Please sign in normally.", 400);
+      }
+
+      const challenge = await createOtpChallenge({
+        phone: customer.phone,
+        purpose: "first_login_verify",
+        channel: requestedChannel,
+      });
+      if (!challenge.ok || !challenge.otp) {
+        return apiError(challenge.error || "Unable to generate OTP.", 429);
+      }
+
+      const dispatch = await sendCustomerOtpNotification({
+        customerId: customer.id,
+        customerName: customer.full_name || undefined,
+        phone: customer.phone,
+        otp: challenge.otp,
+        purpose: "login",
+        channel: requestedChannel,
+      });
+
+      if (
+        requestedChannel === "whatsapp" &&
+        dispatch.whatsappResult &&
+        !dispatch.whatsappResult.sent &&
+        dispatch.whatsappResult.mode !== "stub"
+      ) {
+        const hint =
+          dispatch.whatsappResult.errorType === "ConversationExpiredError"
+            ? "WhatsApp 24-hour window closed and OTP Meta template is not yet approved. Select SMS or message our WhatsApp number first."
+            : dispatch.whatsappResult.error || "WhatsApp OTP dispatch could not complete.";
+        return apiError(hint, 502);
+      }
+
+      return apiSuccess(
+        {
+          sent: true,
+          channelUsed: dispatch.channelUsed,
+          whatsappMode: dispatch.whatsappResult?.mode || null,
+          whatsappSent: Boolean(dispatch.whatsappResult?.sent),
+          smsDispatched: dispatch.smsDispatched,
+          expiresInSeconds: 600,
+        },
+        `6-digit verification OTP sent via ${dispatch.channelUsed.toUpperCase()}.`
+      );
+    }
+
+    const phone10 = normalizeOtpPhone10(rawPhone);
+    if (!/^[6-9]\d{9}$/.test(phone10)) {
+      return apiError("Please enter a valid 10-digit Indian mobile number.", 400);
+    }
+
     const { phoneCandidates } = getPhoneOrEmailCandidates(phone10);
     const existingCustomer = await prisma.customerUser.findFirst({
       where: {
@@ -65,6 +137,10 @@ export async function POST(req: NextRequest) {
       },
       select: { id: true, full_name: true, phone: true },
     });
+
+    if (purpose === "login" && !existingCustomer) {
+      return apiError("No registered customer account found for this mobile number. Please sign up first.", 404);
+    }
 
     if (purpose === "register" && existingCustomer) {
       return apiError("An account with this mobile number already exists. Please sign in.", 409);
@@ -117,7 +193,6 @@ export async function POST(req: NextRequest) {
     return apiSuccess(
       {
         sent: true,
-        isNewUser: !existingCustomer,
         channelUsed: dispatch.channelUsed,
         whatsappMode: dispatch.whatsappResult?.mode || null,
         whatsappSent: Boolean(dispatch.whatsappResult?.sent),

@@ -129,6 +129,7 @@ export default async function CustomerRegisterPage({
           )}
 
           <form action={customerRegisterAction}>
+            <input type="hidden" name="callbackUrl" value={params?.callbackUrl || "/account"} />
             <div style={{ marginBottom: "14px" }}>
               <label htmlFor="register-fullName" style={labelStyle}>
                 Full Name <span style={{ color: "#c59b27" }}>*</span>

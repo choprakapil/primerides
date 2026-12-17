@@ -13,45 +13,62 @@ import { getCurrentCustomer, getPhoneOrEmailCandidates } from "../auth/customer"
 import { notifyPasswordReset } from "../notifications";
 import { isValidNotificationChannel, setCustomerNotificationChannel } from "../auth/preferences";
 import { getPublicSiteUrl } from "@/lib/public-url";
+import {
+  createPendingVerifyToken,
+  normalizeOtpPhone10,
+  PENDING_VERIFY_COOKIE_NAME,
+} from "../auth/otp";
 
 export async function customerRegisterAction(formData: FormData) {
   const fullName = (formData.get("fullName") as string)?.trim();
-  const phone = (formData.get("phone") as string)?.trim();
+  const rawPhone = (formData.get("phone") as string)?.trim();
   const email = (formData.get("email") as string)?.trim()?.toLowerCase() || undefined;
   const password = formData.get("password") as string;
+  const rawCallback = (formData.get("callbackUrl") as string)?.trim() || "/account";
+  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
 
-  if (!fullName || !phone || !password) {
-    redirect("/account/register?error=Full+name,+phone+number,+and+password+are+required.");
+  if (!fullName || !rawPhone || !password) {
+    redirect(`/account/register?error=Full+name,+phone+number,+and+password+are+required.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  }
+
+  const phone10 = normalizeOtpPhone10(rawPhone);
+  if (!/^[6-9]\d{9}$/.test(phone10)) {
+    redirect(`/account/register?error=Please+enter+a+valid+10-digit+Indian+mobile+number.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
   if (password.length < 6) {
-    redirect("/account/register?error=Password+must+be+at+least+6+characters+long.");
+    redirect(`/account/register?error=Password+must+be+at+least+6+characters+long.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  let success = false;
+  let registeredSuccess = false;
   try {
+    const { phoneCandidates } = getPhoneOrEmailCandidates(phone10);
     const existing = await prisma.customerUser.findFirst({
       where: {
-        OR: [{ phone }, ...(email ? [{ email }] : [])],
+        OR: [
+          ...phoneCandidates.map((p) => ({ phone: p })),
+          ...(email ? [{ email }] : []),
+        ],
         deleted_at: null,
       },
     });
 
     if (existing) {
-      const msg = existing.phone === phone
+      const matchedPhone = phoneCandidates.includes(existing.phone);
+      const msg = matchedPhone
         ? "An account with this phone number already exists."
         : "An account with this email already exists.";
-      redirect(`/account/register?error=${encodeURIComponent(msg)}`);
+      redirect(`/account/register?error=${encodeURIComponent(msg)}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
 
     const hashedPassword = await hashPassword(password);
     const customer = await prisma.customerUser.create({
       data: {
         full_name: fullName,
-        phone,
+        phone: phone10,
         email: email || null,
         password: hashedPassword,
-        is_verified: true,
+        is_verified: false,
       },
     });
 
@@ -60,50 +77,16 @@ export async function customerRegisterAction(formData: FormData) {
       await setCustomerNotificationChannel(customer.id, prefChannel).catch(() => {});
     }
 
-    const headerList = await headers();
-    const ipAddress = headerList.get("x-forwarded-for") || undefined;
-    const userAgent = headerList.get("user-agent") || undefined;
-
-    const session = await createRefreshTokenSession({
-      userId: customer.id,
-      userType: "customer",
-      ipAddress,
-      userAgent,
-    });
-
-    const accessToken = await createAccessToken({
-      id: customer.id,
-      phone: customer.phone,
-      name: customer.full_name,
-      type: "customer",
-      sessionId: session.sessionId,
-    }, 900); // 15 min
-
-    const cookieStore = await cookies();
-    cookieStore.set("primerides_customer_token", accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 900,
-      path: "/",
-    });
-
-    cookieStore.set("primerides_customer_refresh", session.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 30, // 30 days
-      path: "/",
-    });
-
-    success = true;
+    registeredSuccess = true;
   } catch (err: any) {
     if (err?.message?.includes("NEXT_REDIRECT")) throw err;
-    redirect(`/account/register?error=${encodeURIComponent(err.message || "Registration failed")}`);
+    redirect(`/account/register?error=${encodeURIComponent(err.message || "Registration failed")}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  if (success) {
-    redirect("/account");
+  if (registeredSuccess) {
+    redirect(
+      `/account/login?registered=1&identifier=${encodeURIComponent(phone10)}&callbackUrl=${encodeURIComponent(callbackUrl)}`
+    );
   }
 }
 
@@ -142,6 +125,25 @@ export async function customerLoginAction(formData: FormData) {
     const isValid = await verifyPassword(password, customer.password);
     if (!isValid) {
       redirect(`/account/login?error=Invalid+credentials.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+    }
+
+    // First-time password login requires one-time phone OTP verification
+    if (!customer.is_verified) {
+      const pendingToken = createPendingVerifyToken({
+        customerId: customer.id,
+        phone: customer.phone,
+        ttlSeconds: 600,
+      });
+      const cookieStore = await cookies();
+      cookieStore.set(PENDING_VERIFY_COOKIE_NAME, pendingToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 600,
+        path: "/",
+      });
+      const safeCb = callbackUrl.startsWith("/") ? callbackUrl : "/account";
+      redirect(`/account/login?verifyPhone=1&callbackUrl=${encodeURIComponent(safeCb)}`);
     }
 
     const headerList = await headers();
@@ -195,7 +197,16 @@ export async function customerLogoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete("primerides_customer_token");
   cookieStore.delete("primerides_customer_refresh");
+  cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
   redirect("/account/login");
+}
+
+export async function customerClearPendingVerifyAction(formData?: FormData) {
+  const cookieStore = await cookies();
+  cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
+  const rawCallback = (formData?.get("callbackUrl") as string)?.trim() || "/account";
+  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
+  redirect(`/account/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
 }
 
 export async function customerRequestPasswordResetAction(formData: FormData) {
