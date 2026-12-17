@@ -142,6 +142,18 @@ export interface NewLeadNotificationContext {
   message?: string;
 }
 
+export interface PaymentPendingReminderContext {
+  customerId?: number;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone: string;
+  bookingId: number;
+  bookingCode: string;
+  carName: string;
+  amountDue: number;
+  expiresInMinutes?: number;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Luxury Gold Email Template Builder
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1509,4 +1521,86 @@ export async function notifyNewLead(ctx: NewLeadNotificationContext): Promise<vo
       amountLabel: ctx.pickupCity || "Web Lead",
     },
   });
+}
+
+/**
+ * Sends a one-time payment reminder to a customer whose booking is still pending
+ * after closing checkout or leaving the site without completing payment.
+ */
+export async function notifyPaymentPendingReminder(
+  ctx: PaymentPendingReminderContext
+): Promise<void> {
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const siteUrl = getPublicSiteUrl();
+  const amountText = `Rs.${Math.max(0, Math.round(ctx.amountDue)).toLocaleString("en-IN")}`;
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "bookingPending",
+    ctx.customerId
+  );
+
+  const expiryHint =
+    ctx.expiresInMinutes && ctx.expiresInMinutes > 0
+      ? ` within ${ctx.expiresInMinutes} minutes`
+      : " soon";
+
+  const customerMsg =
+    `Hi ${ctx.customerName}, your PrimeRides booking ${ctx.bookingCode} (${ctx.carName}) ` +
+    `is awaiting payment of ${amountText}. Please pay your amount${expiryHint} to confirm your booking before the hold expires: ${siteUrl}/account/payments`;
+
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const reminderTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_PAYMENT_REMINDER",
+    notifSettings.veblikaTemplates?.paymentReminderName
+  );
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) {
+    promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  }
+  if (channels.sendWhatsapp && ctx.customerPhone) {
+    promises.push(
+      sendWhatsAppNotification(
+        ctx.customerPhone,
+        customerMsg,
+        reminderTpl
+          ? {
+              name: reminderTpl,
+              language: tplLang,
+              bodyParams: [ctx.customerName, ctx.bookingCode, ctx.carName, amountText],
+            }
+          : undefined
+      )
+    );
+  }
+  if (channels.sendEmail && ctx.customerEmail) {
+    const htmlBody = renderBrandEmailTemplate({
+      title: "Complete Payment to Confirm Your Booking",
+      badgeText: "Payment Pending",
+      badgeVariant: "gold",
+      recipientName: ctx.customerName,
+      introText: `Your reservation ${ctx.bookingCode} for ${ctx.carName} is temporarily held for you. Complete your payment of ${amountText}${expiryHint} so your vehicle stays reserved.`,
+      items: [
+        { label: "Booking Reference", value: ctx.bookingCode },
+        { label: "Vehicle", value: ctx.carName },
+        { label: "Amount Due", value: amountText, isHighlight: true },
+      ],
+      ctaText: "Complete Payment Now",
+      ctaUrl: `${siteUrl}/account/payments`,
+      footerNote: "Unpaid pending holds automatically release after 30 minutes.",
+    });
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Complete payment to confirm booking ${ctx.bookingCode} — PrimeRides`,
+        body: customerMsg,
+        htmlBody,
+      })
+    );
+  }
+
+  await Promise.allSettled(promises);
 }

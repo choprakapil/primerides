@@ -18,6 +18,7 @@ function getVeblikaRuntimeStatus() {
       passwordResetName: process.env.VEBLIKA_TEMPLATE_PASSWORD_RESET?.trim() || null,
       adminAlertName: process.env.VEBLIKA_TEMPLATE_ADMIN_ALERT?.trim() || null,
       otpName: process.env.VEBLIKA_TEMPLATE_OTP?.trim() || null,
+      paymentReminderName: process.env.VEBLIKA_TEMPLATE_PAYMENT_REMINDER?.trim() || null,
     },
   };
 }

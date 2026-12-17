@@ -1,30 +1,139 @@
 import { prisma } from "../db/client";
+import { notifyPaymentPendingReminder } from "../notifications";
+
+const REMINDER_KEY_PREFIX = "cust_pay_rem:";
+const REMINDER_DELAY_MINUTES = 5;
+
+/**
+ * Atomically claims the one-time pending-payment WhatsApp/notification reminder
+ * for a booking so concurrent checkout dismiss + cron runs never duplicate messages.
+ */
+export async function claimPaymentPendingReminderOnce(bookingId: number): Promise<boolean> {
+  const key = `${REMINDER_KEY_PREFIX}${bookingId}`;
+  try {
+    await prisma.siteSetting.create({
+      data: {
+        key,
+        value: {
+          bookingId,
+          sentAt: new Date().toISOString(),
+        },
+      },
+    });
+    return true;
+  } catch (err: any) {
+    if (err?.code === "P2002") {
+      return false;
+    }
+    return false;
+  }
+}
+
+export function computeUnpaidBalanceForPendingBooking(booking: {
+  total_amount: unknown;
+  payments?: { status: string; amount: unknown; gateway?: string | null }[];
+}): { amountDue: number; hasManualPendingSettlement: boolean } {
+  const totalAmount = Number(booking.total_amount || 0);
+  const payments = Array.isArray(booking.payments) ? booking.payments : [];
+  const capturedSum = payments
+    .filter((p) => p.status === "successful" || p.status === "captured")
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const hasManualPendingSettlement = payments.some(
+    (p) => p.status === "pending" && (p.gateway === "manual_upi" || p.gateway === "cash")
+  );
+  return {
+    amountDue: Math.max(0, totalAmount - capturedSum),
+    hasManualPendingSettlement,
+  };
+}
 
 /**
  * expireStalePendingBookings
  *
- * Finds all bookings in "pending" status that were created more than
- * `PENDING_TTL_MINUTES` minutes ago (default: 30 minutes) and transitions
- * them to "expired" status. This releases locked vehicle inventory so
- * that other customers can book the same car for overlapping dates.
- *
- * Each expired booking gets:
- *  - Status updated to "expired"
- *  - A BookingStatusHistory audit trail record
- *  - A Cancellation record (cancelled_by: "system")
- *
- * This function is designed to be called periodically (e.g. every 5 minutes)
- * via a cron endpoint or a background worker.
- *
- * @param ttlMinutes - Number of minutes after which a pending booking expires (default: 30)
- * @returns Object with count of expired bookings and their booking codes
+ * 1. Sends a one-time payment reminder to customers whose pending booking is
+ *    between 5 and `ttlMinutes` old and still unpaid (e.g. closed checkout/tab).
+ * 2. Finds all bookings in "pending" status created more than `ttlMinutes` ago
+ *    (default: 30 minutes) and transitions them to "expired" to release inventory.
  */
 export async function expireStalePendingBookings(
   ttlMinutes: number = 30
-): Promise<{ expiredCount: number; expiredBookingCodes: string[] }> {
-  const cutoff = new Date(Date.now() - ttlMinutes * 60 * 1000);
+): Promise<{
+  expiredCount: number;
+  expiredBookingCodes: string[];
+  remindedCount: number;
+  remindedBookingCodes: string[];
+}> {
+  const now = Date.now();
+  const cutoff = new Date(now - ttlMinutes * 60 * 1000);
+  const reminderCutoff = new Date(now - REMINDER_DELAY_MINUTES * 60 * 1000);
 
-  // 1. Find all stale pending bookings
+  // 1. Send one-time payment reminder for recent unpaid pending bookings (5..ttlMinutes old)
+  const remindedCodes: string[] = [];
+  if (ttlMinutes > REMINDER_DELAY_MINUTES) {
+    const remindCandidates = await prisma.booking.findMany({
+      where: {
+        status: "pending",
+        deleted_at: null,
+        created_at: {
+          lt: reminderCutoff,
+          gte: cutoff,
+        },
+      },
+      select: {
+        id: true,
+        booking_code: true,
+        customer_id: true,
+        full_name: true,
+        phone: true,
+        email: true,
+        car_name: true,
+        total_amount: true,
+        created_at: true,
+        payments: {
+          select: {
+            status: true,
+            amount: true,
+            gateway: true,
+          },
+        },
+      },
+    });
+
+    for (const booking of remindCandidates) {
+      if (!booking.phone) continue;
+      const { amountDue, hasManualPendingSettlement } =
+        computeUnpaidBalanceForPendingBooking(booking);
+      if (amountDue <= 0 || hasManualPendingSettlement) continue;
+
+      const claimed = await claimPaymentPendingReminderOnce(booking.id);
+      if (!claimed) continue;
+
+      const elapsedMin = Math.floor((now - booking.created_at.getTime()) / 60000);
+      const remainingMin = Math.max(1, ttlMinutes - elapsedMin);
+
+      try {
+        await notifyPaymentPendingReminder({
+          customerId: booking.customer_id ?? undefined,
+          customerName: booking.full_name || "Valued Customer",
+          customerEmail: booking.email || null,
+          customerPhone: booking.phone,
+          bookingId: booking.id,
+          bookingCode: booking.booking_code,
+          carName: booking.car_name || "Vehicle",
+          amountDue,
+          expiresInMinutes: remainingMin,
+        });
+        remindedCodes.push(booking.booking_code);
+      } catch (err: any) {
+        console.error(
+          `[Cleanup:PaymentReminder] Failed for booking ${booking.booking_code}:`,
+          err?.message || err
+        );
+      }
+    }
+  }
+
+  // 2. Find all stale pending bookings older than ttlMinutes
   const staleBookings = await prisma.booking.findMany({
     where: {
       status: "pending",
@@ -41,12 +150,17 @@ export async function expireStalePendingBookings(
   });
 
   if (staleBookings.length === 0) {
-    return { expiredCount: 0, expiredBookingCodes: [] };
+    return {
+      expiredCount: 0,
+      expiredBookingCodes: [],
+      remindedCount: remindedCodes.length,
+      remindedBookingCodes: remindedCodes,
+    };
   }
 
   const expiredCodes: string[] = [];
 
-  // 2. Expire each booking in its own transaction for isolation
+  // 3. Expire each booking in its own transaction for isolation
   for (const booking of staleBookings) {
     try {
       await prisma.$transaction(async (tx) => {
@@ -87,6 +201,11 @@ export async function expireStalePendingBookings(
             reason: `System auto-expiry: booking ${booking.booking_code} was pending for more than ${ttlMinutes} minutes without payment completion. Inventory released.`,
           },
         });
+
+        // Clean up temporary reminder lock key if present
+        await tx.siteSetting.deleteMany({
+          where: { key: `${REMINDER_KEY_PREFIX}${booking.id}` },
+        });
       });
 
       expiredCodes.push(booking.booking_code);
@@ -103,11 +222,13 @@ export async function expireStalePendingBookings(
   }
 
   console.log(
-    `[Cleanup:PendingExpiry] Completed: ${expiredCodes.length}/${staleBookings.length} bookings expired.`
+    `[Cleanup:PendingExpiry] Completed: ${expiredCodes.length}/${staleBookings.length} bookings expired, ${remindedCodes.length} reminded.`
   );
 
   return {
     expiredCount: expiredCodes.length,
     expiredBookingCodes: expiredCodes,
+    remindedCount: remindedCodes.length,
+    remindedBookingCodes: remindedCodes,
   };
 }

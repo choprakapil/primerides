@@ -55,9 +55,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Expired ${result.expiredCount} stale pending booking(s).`,
+      message: `Expired ${result.expiredCount} stale pending booking(s), sent ${result.remindedCount} payment reminder(s).`,
       expiredCount: result.expiredCount,
       expiredBookingCodes: result.expiredBookingCodes,
+      remindedCount: result.remindedCount,
+      remindedBookingCodes: result.remindedBookingCodes,
       ttlMinutes,
       executedAt: new Date().toISOString(),
     });

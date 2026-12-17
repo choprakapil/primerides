@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { trackPaymentInitiated, trackPaymentCompleted } from "@/lib/analytics";
@@ -222,6 +222,40 @@ export default function PaymentsLedgerClient({
     return true;
   });
 
+  const activeCheckoutRef = useRef<{ bookingId: number; completed: boolean } | null>(null);
+
+  const sendAbandonedReminder = useCallback((bookingId: number) => {
+    try {
+      const payload = JSON.stringify({ bookingId });
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        const blob = new Blob([payload], { type: "application/json" });
+        if (navigator.sendBeacon("/api/v1/payments/abandoned-reminder", blob)) {
+          return;
+        }
+      }
+      fetch("/api/v1/payments/abandoned-reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // ignore client beacon errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      const active = activeCheckoutRef.current;
+      if (active && !active.completed) {
+        activeCheckoutRef.current = { ...active, completed: true };
+        sendAbandonedReminder(active.bookingId);
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [sendAbandonedReminder]);
+
   const loadRazorpayScript = (): Promise<boolean> => {
     return new Promise((resolve) => {
       if (typeof window === "undefined") return resolve(false);
@@ -301,6 +335,9 @@ export default function PaymentsLedgerClient({
           },
           theme: { color: "#c59b27" },
           handler: async function (response: any) {
+            if (activeCheckoutRef.current) {
+              activeCheckoutRef.current.completed = true;
+            }
             try {
               const verifyRes = await fetch("/api/v1/payments/verify", {
                 method: "POST",
@@ -342,6 +379,11 @@ export default function PaymentsLedgerClient({
           modal: {
             ondismiss: function () {
               setIsProcessing(false);
+              const active = activeCheckoutRef.current;
+              if (active && !active.completed) {
+                activeCheckoutRef.current = { ...active, completed: true };
+                sendAbandonedReminder(active.bookingId);
+              }
             },
           },
         };
@@ -353,6 +395,7 @@ export default function PaymentsLedgerClient({
           orderId,
         });
 
+        activeCheckoutRef.current = { bookingId: selectedBooking.id, completed: false };
         const rzp = new (window as any).Razorpay(options);
         rzp.open();
         return;

@@ -149,6 +149,7 @@ export interface NotificationSettings {
     passwordResetName: string;
     adminAlertName: string;
     otpName?: string;
+    paymentReminderName?: string;
   };
 }
 
@@ -303,6 +304,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     passwordResetName: "",
     adminAlertName: "primerides_admin_alert",
     otpName: "primerides_otp_verify",
+    paymentReminderName: "",
   },
 };
 

@@ -38,6 +38,7 @@ interface VeblikaStatus {
     passwordResetName: string | null;
     adminAlertName: string | null;
     otpName?: string | null;
+    paymentReminderName?: string | null;
   };
 }
 
@@ -50,6 +51,7 @@ const DEFAULT_VEBLIKA_TEMPLATES = {
   passwordResetName: "",
   adminAlertName: "",
   otpName: "",
+  paymentReminderName: "",
 };
 
 const ADMIN_EVENT_ROWS: { key: AdminNotificationEventKey; label: string; hint: string }[] = [
@@ -429,6 +431,22 @@ export default function AdminNotificationsPage() {
               />
               <span className="text-[11px] text-slate-500">
                 Vars: <code>{"{{1}}"}</code> 6-digit OTP code (Authentication template)
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                8. Payment Pending Reminder Template (Optional)
+              </label>
+              <input
+                type="text"
+                value={tpl.paymentReminderName || ""}
+                onChange={(e) => updateVeblikaTemplate("paymentReminderName", e.target.value)}
+                placeholder={veblikaStatus?.envTemplates.paymentReminderName || "e.g. primerides_payment_reminder"}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+              />
+              <span className="text-[11px] text-slate-500">
+                Vars: <code>{"{{1}}"}</code> Name, <code>{"{{2}}"}</code> Code, <code>{"{{3}}"}</code> Car, <code>{"{{4}}"}</code> Amount Due
               </span>
             </div>
           </div>
