@@ -41,13 +41,5 @@
   "sgstRatePercentage": 9,
   "igstRatePercentage": 18,
   "taxInvoiceAddress": "Indira Gandhi International Airport, Terminal 3 VIP Valet, New Delhi 110037",
-  "taxInvoiceState": "07 - Delhi",
-  "siteName": "PrimeRides Self-Drive Mobility",
-  "mobileApps": {
-    "iosMinVersion": "1.0.0",
-    "androidMinVersion": "1.0.0",
-    "appStoreUrl": "https://apps.apple.com/app/primerides",
-    "playStoreUrl": "https://play.google.com/store/apps/details?id=in.primerides.app",
-    "maintenanceMode": false
-  }
+  "taxInvoiceState": "07 - Delhi"
 }

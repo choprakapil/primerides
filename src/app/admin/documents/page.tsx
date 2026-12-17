@@ -409,88 +409,6 @@ export default function AdminDocumentsReviewPage() {
         </div>
       )}
 
-      {/* Reject Modal */}
-      <AdminModal
-        isOpen={Boolean(rejectingDoc)}
-        onClose={() => setRejectingDoc(null)}
-        title="Reject Identity Document"
-        subtitle={
-          rejectingDoc
-            ? `Customer: ${rejectingDoc.customer?.full_name || "Customer"} • ${getDocTypeLabel(rejectingDoc.type)}`
-            : undefined
-        }
-        size="md"
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-slate-600">
-            Please select or specify a reason for declining this identity document. The customer will be prompted to re-upload.
-          </p>
-
-          {rejectError && (
-            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg border border-red-200">
-              {rejectError}
-            </p>
-          )}
-
-          {/* Quick Decline Reason Chips */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-2">
-              Common Decline Reasons (Click to Apply)
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_DECLINE_REASONS.map((reason) => {
-                const isSelected = rejectionReason === reason;
-                return (
-                  <button
-                    key={reason}
-                    type="button"
-                    onClick={() => setRejectionReason(reason)}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#fdfaf2] text-[#b0871d] border-[#c59b27]/60 font-semibold shadow-sm"
-                        : "bg-slate-50 text-slate-600 border-[#e8edf2] hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    {reason}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <form onSubmit={handleRejectSubmit} className="space-y-4 pt-1">
-            <AdminTextarea
-              label="Rejection Reason (Required)"
-              required
-              rows={3}
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g. Document image is blurred and license number is illegible. Please re-upload a clear photo."
-              helperText="This reason is recorded in the compliance audit trail and shown to the customer."
-            />
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setRejectingDoc(null)}
-              >
-                Cancel
-              </AdminButton>
-              <AdminButton
-                type="submit"
-                variant="danger"
-                size="sm"
-                isLoading={rejectingDoc ? actionLoadingId === rejectingDoc.id : false}
-              >
-                Confirm Rejection
-              </AdminButton>
-            </div>
-          </form>
-        </div>
-      </AdminModal>
-
       {/* Unified Customer Documents Inspection Modal */}
       <AdminModal
         isOpen={Boolean(previewDoc)}
@@ -611,11 +529,20 @@ export default function AdminDocumentsReviewPage() {
               {/* Main Document Inspection Canvas */}
               <div className="relative w-full h-[400px] bg-[#1c274c] rounded-3 overflow-hidden flex items-center justify-center border border-[#e8edf2] shadow-inner">
                 {activeDoc.viewUrl ? (
-                  <img
-                    src={activeDoc.viewUrl}
-                    alt={`${getDocTypeLabel(activeDoc.type)} Inspection Preview`}
-                    className="max-w-full max-h-full object-contain p-2"
-                  />
+                  activeDoc.mime_type?.toLowerCase().includes("pdf") ||
+                  activeDoc.viewUrl.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                    <iframe
+                      src={activeDoc.viewUrl}
+                      title={`${getDocTypeLabel(activeDoc.type)} PDF Preview`}
+                      className="w-full h-full border-0 bg-white"
+                    />
+                  ) : (
+                    <img
+                      src={activeDoc.viewUrl}
+                      alt={`${getDocTypeLabel(activeDoc.type)} Inspection Preview`}
+                      className="max-w-full max-h-full object-contain p-2"
+                    />
+                  )
                 ) : (
                   <div className="flex flex-col items-center justify-center text-slate-400 gap-2">
                     <FileText className="w-12 h-12 text-[#c59b27]" />
@@ -698,7 +625,11 @@ export default function AdminDocumentsReviewPage() {
                     <AdminButton
                       variant="danger"
                       size="sm"
-                      onClick={() => setRejectingDoc(activeDoc)}
+                      onClick={() => {
+                        setRejectingDoc(activeDoc);
+                        setRejectionReason(activeDoc.rejection_reason || "");
+                        setRejectError(null);
+                      }}
                       icon={<XCircle className="w-3.5 h-3.5" />}
                     >
                       Decline / Re-upload
@@ -721,6 +652,88 @@ export default function AdminDocumentsReviewPage() {
             </div>
           );
         })()}
+      </AdminModal>
+
+      {/* Reject Modal (rendered after Inspection modal so it stacks cleanly above it) */}
+      <AdminModal
+        isOpen={Boolean(rejectingDoc)}
+        onClose={() => setRejectingDoc(null)}
+        title="Reject Identity Document"
+        subtitle={
+          rejectingDoc
+            ? `Customer: ${rejectingDoc.customer?.full_name || "Customer"} • ${getDocTypeLabel(rejectingDoc.type)}`
+            : undefined
+        }
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Please select or specify a reason for declining this identity document. The customer will be prompted to re-upload.
+          </p>
+
+          {rejectError && (
+            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg border border-red-200">
+              {rejectError}
+            </p>
+          )}
+
+          {/* Quick Decline Reason Chips */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-2">
+              Common Decline Reasons (Click to Apply)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_DECLINE_REASONS.map((reason) => {
+                const isSelected = rejectionReason === reason;
+                return (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => setRejectionReason(reason)}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-[#fdfaf2] text-[#b0871d] border-[#c59b27]/60 font-semibold shadow-sm"
+                        : "bg-slate-50 text-slate-600 border-[#e8edf2] hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <form onSubmit={handleRejectSubmit} className="space-y-4 pt-1">
+            <AdminTextarea
+              label="Rejection Reason (Required)"
+              required
+              rows={3}
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="e.g. Document image is blurred and license number is illegible. Please re-upload a clear photo."
+              helperText="This reason is recorded in the compliance audit trail and shown to the customer."
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setRejectingDoc(null)}
+              >
+                Cancel
+              </AdminButton>
+              <AdminButton
+                type="submit"
+                variant="danger"
+                size="sm"
+                isLoading={rejectingDoc ? actionLoadingId === rejectingDoc.id : false}
+              >
+                Confirm Rejection
+              </AdminButton>
+            </div>
+          </form>
+        </div>
       </AdminModal>
     </PageContainer>
   );

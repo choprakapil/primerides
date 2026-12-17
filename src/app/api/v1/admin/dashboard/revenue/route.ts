@@ -44,7 +44,9 @@ export async function GET(req: NextRequest) {
     ]);
 
     const payments = (rawPayments[0] || []).filter((p: any) => p.payment_method !== "refund");
-    const bookings = (rawPayments[1] || []).filter((b: any) => !b.deleted_at);
+    const bookings = (rawPayments[1] || []).filter(
+      (b: any) => !b.deleted_at && b.status !== "cancelled"
+    );
 
     // Calculate dynamic 7D
     const now = new Date();
@@ -91,10 +93,10 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Calculate dynamic 12M (last 6 calendar months from records)
+    // Calculate dynamic 12M (last 12 calendar months from records)
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const months: { label: string; revenue: number; trips: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
+    for (let i = 11; i >= 0; i--) {
       const m = new Date();
       m.setDate(1);
       m.setMonth(m.getMonth() - i);

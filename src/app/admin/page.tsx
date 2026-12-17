@@ -155,7 +155,7 @@ export default async function AdminDashboardPage() {
 
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const data12M = [];
-  for (let i = 5; i >= 0; i--) {
+  for (let i = 11; i >= 0; i--) {
     const m = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const monthStart = new Date(m.getFullYear(), m.getMonth(), 1);
     const monthEnd = new Date(m.getFullYear(), m.getMonth() + 1, 1);

@@ -640,7 +640,7 @@ export default function FleetManager({
       }
 
       // Refresh list
-      const updatedRes = await fetch("/api/v1/admin/cars");
+      const updatedRes = await fetch("/api/v1/admin/cars?limit=100");
       const updatedData = await updatedRes.json();
       const freshCars = Array.isArray(updatedData.data)
         ? updatedData.data
@@ -723,7 +723,7 @@ export default function FleetManager({
       }
 
       // Refresh fleet
-      const updatedRes = await fetch("/api/v1/admin/cars");
+      const updatedRes = await fetch("/api/v1/admin/cars?limit=100");
       const updatedData = await updatedRes.json();
       const freshCars = Array.isArray(updatedData.data)
         ? updatedData.data

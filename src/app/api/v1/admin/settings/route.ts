@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getSiteSettings, saveSiteSettings, saveSiteSettingsAsync, DEFAULT_SITE_SETTINGS } from "@/server/settings";
+import { getSiteSettingsAsync, saveSiteSettingsAsync, DEFAULT_SITE_SETTINGS } from "@/server/settings";
 
 // WS7.2 strict allowlist: only canonical ExtendedSiteSettings keys (plus the
 // legacy `siteName` alias accepted by the saver) may be written. Unknown or
@@ -20,8 +20,18 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const settings = getSiteSettings();
-    return apiSuccess(settings);
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
+      return apiError("Insufficient permission to view site settings.", 403);
+    }
+
+    const rawSettings = (await getSiteSettingsAsync()) as unknown as Record<string, unknown>;
+    const sanitized: Record<string, unknown> = {};
+    for (const key of Object.keys(DEFAULT_SITE_SETTINGS)) {
+      if (rawSettings[key] !== undefined) {
+        sanitized[key] = rawSettings[key];
+      }
+    }
+    return apiSuccess(sanitized);
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch settings", 500);
   }

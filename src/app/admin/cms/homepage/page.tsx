@@ -518,7 +518,7 @@ export default function AdminCmsHomepage() {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileUpload}
-                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    accept="image/jpeg,image/png,image/webp"
                     className="d-none"
                   />
 

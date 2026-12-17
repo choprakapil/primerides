@@ -317,7 +317,22 @@ export default function BookingsManager({
   const [editingStatusBooking, setEditingStatusBooking] = useState<BookingRow | null>(null);
   const [selectedNewStatus, setSelectedNewStatus] = useState<string>("");
   const [statusUpdateNote, setStatusUpdateNote] = useState<string>("");
+  const [statusUpdateError, setStatusUpdateError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const openStatusModal = (b: BookingRow, targetStatus?: string) => {
+    const nextStatus = targetStatus || b.status;
+    setEditingStatusBooking(b);
+    setSelectedNewStatus(nextStatus);
+    setStatusUpdateError(null);
+    if (targetStatus === "confirmed") {
+      setStatusUpdateNote(b.admin_notes?.trim().length && b.admin_notes.trim().length >= 10 ? b.admin_notes : "Booking verified and confirmed by operations desk.");
+    } else if (targetStatus === "completed") {
+      setStatusUpdateNote(b.admin_notes?.trim().length && b.admin_notes.trim().length >= 10 ? b.admin_notes : "Vehicle returned and post-trip inspection completed.");
+    } else {
+      setStatusUpdateNote(b.admin_notes || "");
+    }
+  };
 
   // Handover Blocked Modal / Alert
   const [handoverBlockedMessage, setHandoverBlockedMessage] = useState<string | null>(null);
@@ -800,9 +815,14 @@ export default function BookingsManager({
     setTimeout(() => setCopiedCode(null), 1800);
   };
 
-  const handleStatusChange = async (bookingId: number, newStatus: string, notes?: string) => {
+  const handleStatusChange = async (
+    bookingId: number,
+    newStatus: string,
+    notes?: string
+  ): Promise<boolean> => {
     setActionLoadingId(bookingId);
     setHandoverBlockedMessage(null);
+    setStatusUpdateError(null);
 
     try {
       const res = await fetch(`/api/v1/admin/bookings/${bookingId}/status`, {
@@ -814,28 +834,40 @@ export default function BookingsManager({
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        if (json.error?.includes("license") || res.status === 400) {
-          setHandoverBlockedMessage(
-            json.error || "Handover Blocked: Customer Driving License is not verified! Please review documents first."
-          );
+        const errMsg = json.error || "Failed to update booking status.";
+        const isHandoverGateError =
+          /handover blocked|license|kyc|odometer|fuel/i.test(errMsg);
+        if (isHandoverGateError) {
+          setHandoverBlockedMessage(errMsg);
+          setStatusUpdateError(errMsg);
         } else {
-          alert(json.error || "Failed to update booking status.");
+          setStatusUpdateError(errMsg);
+          if (!editingStatusBooking || editingStatusBooking.id !== bookingId) {
+            setHandoverBlockedMessage(errMsg);
+          }
         }
         setActionLoadingId(null);
-        return;
+        return false;
       }
 
-      // Update local state
+      // Update local state including audit note
       setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: newStatus } : b))
+        prev.map((b) =>
+          b.id === bookingId
+            ? { ...b, status: newStatus, ...(notes !== undefined ? { admin_notes: notes } : {}) }
+            : b
+        )
       );
 
       if (cancellingBooking?.id === bookingId) {
         setCancellingBooking(null);
         setCancelReason("");
       }
+      return true;
     } catch (err: any) {
-      alert(err.message || "Network error occurred.");
+      const netErr = err.message || "Network error occurred.";
+      setStatusUpdateError(netErr);
+      return false;
     } finally {
       setActionLoadingId(null);
     }
@@ -1446,7 +1478,7 @@ export default function BookingsManager({
                               size="sm"
                               className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
                               isLoading={isProcessing}
-                              onClick={() => handleStatusChange(b.id, "confirmed")}
+                              onClick={() => openStatusModal(b, "confirmed")}
                             >
                               Confirm
                             </AdminButton>
@@ -1483,7 +1515,7 @@ export default function BookingsManager({
                               size="sm"
                               className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm whitespace-nowrap"
                               isLoading={isProcessing}
-                              onClick={() => handleStatusChange(b.id, "completed")}
+                              onClick={() => openStatusModal(b, "completed")}
                             >
                               Complete Trip
                             </AdminButton>
@@ -1494,11 +1526,7 @@ export default function BookingsManager({
                             size="sm"
                             className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
                             icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                            onClick={() => {
-                              setEditingStatusBooking(b);
-                              setSelectedNewStatus(b.status);
-                              setStatusUpdateNote(b.admin_notes || "");
-                            }}
+                            onClick={() => openStatusModal(b)}
                             title="Change status or add internal admin notes"
                           >
                             Status
@@ -1776,7 +1804,7 @@ export default function BookingsManager({
                                   size="sm"
                                   className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
                                   isLoading={isProcessing}
-                                  onClick={() => handleStatusChange(b.id, "confirmed")}
+                                  onClick={() => openStatusModal(b, "confirmed")}
                                 >
                                   Confirm
                                 </AdminButton>
@@ -1813,7 +1841,7 @@ export default function BookingsManager({
                                   size="sm"
                                   className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm whitespace-nowrap"
                                   isLoading={isProcessing}
-                                  onClick={() => handleStatusChange(b.id, "completed")}
+                                  onClick={() => openStatusModal(b, "completed")}
                                 >
                                   Complete Trip
                                 </AdminButton>
@@ -1825,11 +1853,7 @@ export default function BookingsManager({
                                 size="sm"
                                 className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
                                 icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                                onClick={() => {
-                                  setEditingStatusBooking(b);
-                                  setSelectedNewStatus(b.status);
-                                  setStatusUpdateNote(b.admin_notes || "");
-                                }}
+                                onClick={() => openStatusModal(b)}
                                 title="Change status or add internal admin notes"
                               >
                                 Status
@@ -2383,8 +2407,22 @@ export default function BookingsManager({
               isLoading={Boolean(actionLoadingId)}
               onClick={async () => {
                 if (!editingStatusBooking || !selectedNewStatus) return;
-                await handleStatusChange(editingStatusBooking.id, selectedNewStatus, statusUpdateNote);
-                setEditingStatusBooking(null);
+                const cleanNote = statusUpdateNote.trim();
+                if (cleanNote.length < 10) {
+                  setStatusUpdateError(
+                    "Please enter an audit reason of at least 10 characters before saving."
+                  );
+                  return;
+                }
+                const ok = await handleStatusChange(
+                  editingStatusBooking.id,
+                  selectedNewStatus,
+                  cleanNote
+                );
+                if (ok) {
+                  setEditingStatusBooking(null);
+                  setStatusUpdateError(null);
+                }
               }}
             >
               Save Status Change
@@ -2499,12 +2537,23 @@ export default function BookingsManager({
               </div>
             </div>
 
+            {statusUpdateError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{statusUpdateError}</span>
+              </div>
+            )}
+
             <AdminTextarea
-              label="Admin Audit Note / Reason (Optional)"
+              label="Admin Audit Note / Reason (Required, min 10 chars)"
+              required
               rows={2}
               value={statusUpdateNote}
-              onChange={(e) => setStatusUpdateNote(e.target.value)}
-              placeholder="Record reason or operational note for this status adjustment..."
+              onChange={(e) => {
+                setStatusUpdateNote(e.target.value);
+                if (statusUpdateError) setStatusUpdateError(null);
+              }}
+              placeholder="Record reason or operational note for this status adjustment (min 10 characters)..."
               helperText="Saved in tbl_audit_logs for compliance and audit trail."
             />
           </div>

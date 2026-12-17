@@ -114,27 +114,85 @@ export async function PUT(
         },
       });
 
-      // Update rental plans if provided
+      // Update rental plans non-destructively so cars with historical bookings
+      // or price snapshots never fail FK constraint checks (P2003).
       if (Array.isArray(rental_plans) && rental_plans.length > 0) {
-        // Delete old plans and re-create updated plans
-        await tx.rentalPlan.deleteMany({ where: { car_id: carId } });
-        for (const p of rental_plans) {
-          await tx.rentalPlan.create({
-            data: {
-              car_id: carId,
-              name: p.name,
-              plan_type: p.plan_type || "km_package",
-              free_km: parseInt(p.free_km, 10),
-              price: parseFloat(p.price),
-              security_deposit: p.security_deposit ? parseFloat(p.security_deposit) : 5000,
-              extra_km_rate:
-                p.extra_km_rate !== undefined && p.extra_km_rate !== null && p.extra_km_rate !== "" && Number.isFinite(Number(p.extra_km_rate))
-                  ? Math.max(0, Number(p.extra_km_rate))
-                  : 7,
-              duration_days: p.duration_days ? parseInt(p.duration_days, 10) : 1,
-              is_active: true,
+        const existingPlans = await tx.rentalPlan.findMany({
+          where: { car_id: carId },
+          include: {
+            _count: {
+              select: { bookings: true, price_snapshots: true },
             },
-          });
+          },
+        });
+
+        const matchedIds = new Set<number>();
+        for (const p of rental_plans) {
+          const parsedFreeKm = parseInt(p.free_km, 10);
+          const parsedPlanType = p.plan_type || "km_package";
+          const parsedPrice = parseFloat(p.price);
+          const parsedDeposit = p.security_deposit ? parseFloat(p.security_deposit) : 5000;
+          const parsedExtraKm =
+            p.extra_km_rate !== undefined &&
+            p.extra_km_rate !== null &&
+            p.extra_km_rate !== "" &&
+            Number.isFinite(Number(p.extra_km_rate))
+              ? Math.max(0, Number(p.extra_km_rate))
+              : 7;
+          const parsedDuration = p.duration_days ? parseInt(p.duration_days, 10) : 1;
+
+          const existingMatch =
+            existingPlans.find((ep) => p.id && ep.id === Number(p.id)) ||
+            existingPlans.find(
+              (ep) =>
+                !matchedIds.has(ep.id) &&
+                ep.plan_type === parsedPlanType &&
+                ep.free_km === parsedFreeKm
+            );
+
+          if (existingMatch) {
+            matchedIds.add(existingMatch.id);
+            await tx.rentalPlan.update({
+              where: { id: existingMatch.id },
+              data: {
+                name: p.name,
+                plan_type: parsedPlanType,
+                free_km: parsedFreeKm,
+                price: parsedPrice,
+                security_deposit: parsedDeposit,
+                extra_km_rate: parsedExtraKm,
+                duration_days: parsedDuration,
+                is_active: true,
+              },
+            });
+          } else {
+            await tx.rentalPlan.create({
+              data: {
+                car_id: carId,
+                name: p.name,
+                plan_type: parsedPlanType,
+                free_km: parsedFreeKm,
+                price: parsedPrice,
+                security_deposit: parsedDeposit,
+                extra_km_rate: parsedExtraKm,
+                duration_days: parsedDuration,
+                is_active: true,
+              },
+            });
+          }
+        }
+
+        // Safely remove unused unreferenced plans or deactivate referenced ones
+        for (const ep of existingPlans) {
+          if (matchedIds.has(ep.id)) continue;
+          if (ep._count.bookings === 0 && ep._count.price_snapshots === 0) {
+            await tx.rentalPlan.delete({ where: { id: ep.id } });
+          } else {
+            await tx.rentalPlan.update({
+              where: { id: ep.id },
+              data: { is_active: false },
+            });
+          }
         }
       }
 

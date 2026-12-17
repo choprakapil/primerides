@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Sparkles,
   Globe,
-  Smartphone,
   Info,
 } from "lucide-react";
 import {
@@ -30,7 +29,7 @@ import TrendArrowBadge from "@/components/admin/ui/TrendArrowBadge";
 
 export default function AdminSettingsPage() {
   const [settings, setSettings] = useState({
-    siteName: "PrimeRides Luxury Car Rentals",
+    brandName: "PrimeRides",
     tagline: "Ultra-Luxury & Self-Drive Fleet in Delhi NCR & Lucknow",
     phone: "+91 99999 99999",
     email: "concierge@primerides.in",
@@ -56,13 +55,7 @@ export default function AdminSettingsPage() {
       facebook: "https://facebook.com/primerides",
       twitter: "https://x.com/primerides",
       youtube: "https://youtube.com/@primerides",
-    },
-    mobileApps: {
-      iosMinVersion: "1.0.0",
-      androidMinVersion: "1.0.0",
-      appStoreUrl: "https://apps.apple.com/app/primerides",
-      playStoreUrl: "https://play.google.com/store/apps/details?id=in.primerides.app",
-      maintenanceMode: false,
+      linkedin: "https://linkedin.com/company/primerides",
     },
   });
 
@@ -78,7 +71,29 @@ export default function AdminSettingsPage() {
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.data) {
-            setSettings((prev) => ({ ...prev, ...json.data }));
+            const incoming = json.data;
+            setSettings((prev) => ({
+              ...prev,
+              brandName: incoming.brandName || incoming.siteName || prev.brandName,
+              tagline: incoming.tagline ?? prev.tagline,
+              phone: incoming.phone ?? prev.phone,
+              email: incoming.email ?? prev.email,
+              supportEmail: incoming.supportEmail ?? prev.supportEmail,
+              businessHours: incoming.businessHours ?? prev.businessHours,
+              defaultChauffeurRatePerDay:
+                incoming.defaultChauffeurRatePerDay ?? prev.defaultChauffeurRatePerDay,
+              gstNumber: incoming.gstNumber ?? prev.gstNumber,
+              legalCorporateName: incoming.legalCorporateName ?? prev.legalCorporateName,
+              sacCode: incoming.sacCode ?? prev.sacCode,
+              gstRatePercentage: incoming.gstRatePercentage ?? prev.gstRatePercentage,
+              cgstRatePercentage: incoming.cgstRatePercentage ?? prev.cgstRatePercentage,
+              sgstRatePercentage: incoming.sgstRatePercentage ?? prev.sgstRatePercentage,
+              igstRatePercentage: incoming.igstRatePercentage ?? prev.igstRatePercentage,
+              taxInvoiceAddress: incoming.taxInvoiceAddress ?? prev.taxInvoiceAddress,
+              taxInvoiceState: incoming.taxInvoiceState ?? prev.taxInvoiceState,
+              addresses: { ...prev.addresses, ...(incoming.addresses || {}) },
+              socialLinks: { ...prev.socialLinks, ...(incoming.socialLinks || {}) },
+            }));
           }
         }
       } catch {
@@ -97,10 +112,30 @@ export default function AdminSettingsPage() {
     setSaveSuccess(false);
 
     try {
+      const payload = {
+        brandName: settings.brandName,
+        tagline: settings.tagline,
+        phone: settings.phone,
+        email: settings.email,
+        supportEmail: settings.supportEmail,
+        businessHours: settings.businessHours,
+        defaultChauffeurRatePerDay: settings.defaultChauffeurRatePerDay,
+        gstNumber: settings.gstNumber,
+        legalCorporateName: settings.legalCorporateName,
+        sacCode: settings.sacCode,
+        gstRatePercentage: settings.gstRatePercentage,
+        cgstRatePercentage: settings.cgstRatePercentage,
+        sgstRatePercentage: settings.sgstRatePercentage,
+        igstRatePercentage: settings.igstRatePercentage,
+        taxInvoiceAddress: settings.taxInvoiceAddress,
+        taxInvoiceState: settings.taxInvoiceState,
+        addresses: settings.addresses,
+        socialLinks: settings.socialLinks,
+      };
       const res = await fetch("/api/v1/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -186,8 +221,8 @@ export default function AdminSettingsPage() {
                   <input
                     type="text"
                     required
-                    value={settings.siteName}
-                    onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
+                    value={settings.brandName}
+                    onChange={(e) => setSettings({ ...settings, brandName: e.target.value })}
                     className="form-control"
                     placeholder="PrimeRides"
                   />
@@ -756,158 +791,6 @@ export default function AdminSettingsPage() {
                     className="form-control"
                     placeholder="https://youtube.com/@primerides"
                   />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Section 5: Mobile Apps & Store Distribution */}
-        <div className="card border pastel-card pastel-card-peach rounded-4 shadow-2xs overflow-hidden">
-          <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">
-            <div className="d-flex align-items-center gap-2.5">
-              <div className="avatar avatar-sm rounded-circle bg-amber-100 text-amber-700 d-flex align-items-center justify-content-center">
-                <Smartphone className="w-4 h-4" />
-              </div>
-              <div>
-                <h6 className="card-title mb-0 fw-bold text-dark">Mobile Apps &amp; Store Distribution</h6>
-                <small className="text-muted">iOS &amp; Android version governance, store links, and emergency maintenance toggle</small>
-              </div>
-            </div>
-            <TrendArrowBadge value="iOS &amp; Android" period="v1.0.0" pastelTheme="peach" />
-          </div>
-
-          <div className="card-body p-4">
-            <div className="row g-3">
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  iOS Minimum Supported Version
-                </label>
-                <input
-                  type="text"
-                  value={settings.mobileApps?.iosMinVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        iosMinVersion: e.target.value,
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="1.0.0"
-                />
-                <div className="form-text text-xs text-muted">Older iOS builds will prompt user to update from the App Store.</div>
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Android Minimum Supported Version
-                </label>
-                <input
-                  type="text"
-                  value={settings.mobileApps?.androidMinVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        androidMinVersion: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="1.0.0"
-                />
-                <div className="form-text text-xs text-muted">Older Android builds will prompt user to update from Google Play.</div>
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Apple App Store URL
-                </label>
-                <input
-                  type="url"
-                  value={settings.mobileApps?.appStoreUrl || ""}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        appStoreUrl: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="https://apps.apple.com/app/primerides"
-                />
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Google Play Store URL
-                </label>
-                <input
-                  type="url"
-                  value={settings.mobileApps?.playStoreUrl || ""}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        playStoreUrl: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
-                />
-              </div>
-
-              <div className="col-12">
-                <div className="form-check form-switch pt-2">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="mobileMaintenanceMode"
-                    checked={!!settings.mobileApps?.maintenanceMode}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        mobileApps: {
-                          ...(settings.mobileApps || {}),
-                          maintenanceMode: e.target.checked,
-                          iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                          androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                          appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                          playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        },
-                      })
-                    }
-                  />
-                  <label className="form-check-label fw-bold small text-dark ms-2" htmlFor="mobileMaintenanceMode">
-                    Enable Mobile App Maintenance Mode
-                  </label>
-                  <div className="form-text text-xs text-muted">
-                    When active, mobile apps display an emergency maintenance banner and temporarily suspend vehicle reservations.
-                  </div>
                 </div>
               </div>
             </div>

@@ -792,7 +792,7 @@ export default function AdminCmsHeaderPage() {
                     type="file"
                     ref={logoInputRef}
                     onChange={handleLogoUpload}
-                    accept="image/png,image/svg+xml,image/webp,image/jpeg"
+                    accept="image/jpeg,image/png,image/webp"
                     className="d-none"
                   />
 
@@ -807,7 +807,7 @@ export default function AdminCmsHeaderPage() {
                       <UploadCloud className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
                       <h6 className="fw-bold text-dark text-sm mb-1">Click to Upload New Logo File</h6>
                       <p className="text-muted text-xs mb-2">
-                        Supports transparent PNG, SVG, or WebP formats (Max 8MB).
+                        Supports PNG, JPG, or WebP formats (Max 8MB).
                       </p>
                       <span className="btn btn-sm btn-outline-primary rounded-pill px-3.5 text-xs fw-semibold">
                         Browse Local Files
@@ -1265,7 +1265,7 @@ export default function AdminCmsHeaderPage() {
                             <span>{hasImage ? "Replace Image" : "Upload Banner Image"}</span>
                             <input
                               type="file"
-                              accept="image/*"
+                              accept="image/jpeg,image/png,image/webp"
                               className="d-none"
                               disabled={isUploading}
                               onChange={(e) => {
