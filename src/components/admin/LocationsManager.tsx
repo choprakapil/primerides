@@ -54,11 +54,13 @@ interface LocationsManagerProps {
     totalVehiclesAssigned: number;
     totalReservations: number;
   };
+  canManage?: boolean;
 }
 
 export default function LocationsManager({
   initialLocations,
   stats: initialStats,
+  canManage = true,
 }: LocationsManagerProps) {
   const [locations, setLocations] = useState<LocationItem[]>(initialLocations);
   const [stats, setStats] = useState(initialStats);
@@ -122,6 +124,7 @@ export default function LocationsManager({
   };
 
   const handleOpenCreate = () => {
+    if (!canManage) return;
     setEditingItem(null);
     setFormData({
       city: "Delhi NCR",
@@ -136,6 +139,7 @@ export default function LocationsManager({
   };
 
   const handleOpenEdit = (item: LocationItem) => {
+    if (!canManage) return;
     setEditingItem(item);
     setFormData({
       city: item.city,
@@ -150,6 +154,7 @@ export default function LocationsManager({
   };
 
   const handleToggleActive = async (item: LocationItem) => {
+    if (!canManage) return;
     try {
       const newStatus = !item.is_active;
       const res = await fetch(`/api/v1/admin/locations/${item.id}`, {
@@ -248,13 +253,15 @@ export default function LocationsManager({
             >
               Refresh
             </AdminButton>
-            <AdminButton
-              variant="primary"
-              onClick={handleOpenCreate}
-              icon={<Plus className="w-4 h-4" />}
-            >
-              Add New Hub
-            </AdminButton>
+            {canManage && (
+              <AdminButton
+                variant="primary"
+                onClick={handleOpenCreate}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                Add New Hub
+              </AdminButton>
+            )}
           </div>
         }
       />
@@ -402,9 +409,11 @@ export default function LocationsManager({
           title="No rental hubs found"
           description="Create your first regional operations hub to assign fleet vehicles and enable city-specific reservations."
           action={
-            <AdminButton variant="primary" onClick={handleOpenCreate} icon={<Plus className="w-4 h-4" />}>
-              Add Rental Hub
-            </AdminButton>
+            canManage ? (
+              <AdminButton variant="primary" onClick={handleOpenCreate} icon={<Plus className="w-4 h-4" />}>
+                Add Rental Hub
+              </AdminButton>
+            ) : undefined
           }
         />
       ) : (
@@ -537,25 +546,29 @@ export default function LocationsManager({
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(hub)}
-                      className="w-9 h-9 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                      title="Edit Hub Details"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeletingItem(hub);
-                        setDeleteError(null);
-                      }}
-                      className="w-9 h-9 rounded-xl border border-rose-200 hover:border-rose-400 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                      title="Remove Hub"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(hub)}
+                          className="w-9 h-9 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+                          title="Edit Hub Details"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingItem(hub);
+                            setDeleteError(null);
+                          }}
+                          className="w-9 h-9 rounded-xl border border-rose-200 hover:border-rose-400 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+                          title="Remove Hub"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

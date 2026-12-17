@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.COUPONS_VIEW, ADMIN_PERMISSIONS.COUPONS_MANAGE])) {
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.COUPONS_VIEW, ADMIN_PERMISSIONS.COUPONS_MANAGE, ADMIN_PERMISSIONS.PRICING_MANAGE])) {
       return apiError("Forbidden: You lack permissions to view discount coupons.", 403);
     }
 
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.COUPONS_MANAGE)) {
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.COUPONS_MANAGE, ADMIN_PERMISSIONS.PRICING_MANAGE])) {
       return apiError("Forbidden: You lack coupons.manage permission.", 403);
     }
 
@@ -184,7 +184,7 @@ export async function PATCH(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.COUPONS_MANAGE)) {
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.COUPONS_MANAGE, ADMIN_PERMISSIONS.PRICING_MANAGE])) {
       return apiError("Forbidden: You lack coupons.manage permission.", 403);
     }
 
@@ -193,6 +193,8 @@ export async function PATCH(req: NextRequest) {
       id,
       is_active,
       description,
+      discount_type,
+      discount_value,
       usage_limit,
       per_user_limit,
       new_users_only,
@@ -216,6 +218,25 @@ export async function PATCH(req: NextRequest) {
     const updateData: any = {};
     if (is_active !== undefined) updateData.is_active = !!is_active;
     if (description !== undefined) updateData.description = description ? description.trim() : null;
+    const nextType = discount_type !== undefined ? String(discount_type) : current.discount_type;
+    if (discount_type !== undefined) {
+      if (!["percentage", "fixed"].includes(nextType)) {
+        return apiError("discount_type must be 'percentage' or 'fixed'.", 400);
+      }
+      updateData.discount_type = nextType;
+    }
+    if (discount_value !== undefined) {
+      const parsedVal = Number(discount_value);
+      if (!Number.isFinite(parsedVal) || parsedVal <= 0) {
+        return apiError("Discount value must be greater than 0.", 400);
+      }
+      if (nextType === "percentage" && parsedVal > 100) {
+        return apiError("Percentage discount cannot exceed 100%.", 400);
+      }
+      updateData.discount_value = parsedVal;
+    } else if (discount_type !== undefined && nextType === "percentage" && Number(current.discount_value) > 100) {
+      return apiError("Percentage discount cannot exceed 100%.", 400);
+    }
     if (usage_limit !== undefined) updateData.usage_limit = usage_limit ? parseInt(usage_limit, 10) : null;
     if (per_user_limit !== undefined) updateData.per_user_limit = per_user_limit !== null ? parseInt(per_user_limit, 10) : null;
     if (new_users_only !== undefined) updateData.new_users_only = !!new_users_only;
@@ -263,7 +284,7 @@ export async function DELETE(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.COUPONS_MANAGE)) {
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.COUPONS_MANAGE, ADMIN_PERMISSIONS.PRICING_MANAGE])) {
       return apiError("Forbidden: You lack coupons.manage permission.", 403);
     }
 

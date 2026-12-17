@@ -215,6 +215,10 @@ export default async function AdminBookingsPage() {
     created_at: l.created_at.toISOString(),
   }));
 
+  const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE);
+  const canManagePayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_MANAGE);
+  const canManageLeads = hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE);
+
   return (
     <BookingsManager
       initialBookings={sanitizedBookings}
@@ -223,6 +227,9 @@ export default async function AdminBookingsPage() {
       availableLocations={sanitizedLocations}
       availableDrivers={availableDrivers}
       defaultChauffeurRate={defaultChauffeurRate}
+      canManage={canManage}
+      canManagePayments={canManagePayments}
+      canManageLeads={canManageLeads}
     />
   );
 }

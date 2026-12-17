@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Users,
   Shield,
@@ -30,6 +30,9 @@ import {
   Eye,
   EyeOff,
   Info,
+  Edit2,
+  Trash2,
+  Power,
 } from "lucide-react";
 import {
   AdminButton,
@@ -45,6 +48,7 @@ export interface StaffUser {
   email: string;
   role: string;
   permissions: string[];
+  is_active: boolean;
   created_at: string;
 }
 
@@ -58,6 +62,7 @@ interface StaffManagerProps {
   staffList: StaffUser[];
   allPermissions: PermissionItem[];
   currentAdminEmail?: string;
+  currentAdminRole?: string;
   paramsError?: string;
   paramsSuccess?: string;
 }
@@ -66,9 +71,15 @@ export default function StaffManager({
   staffList,
   allPermissions,
   currentAdminEmail,
+  currentAdminRole = "staff",
   paramsError,
   paramsSuccess,
 }: StaffManagerProps) {
+  const [staff, setStaff] = useState<StaffUser[]>(staffList);
+  useEffect(() => {
+    setStaff(staffList);
+  }, [staffList]);
+
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<"directory" | "provision" | "matrix" | "security">("directory");
 
@@ -77,8 +88,17 @@ export default function StaffManager({
   const [roleFilter, setRoleFilter] = useState<"all" | "superadmin" | "staff">("all");
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
-  // Inspector Modal
+  // Inspector & Edit Modals
   const [inspectingUser, setInspectingUser] = useState<StaffUser | null>(null);
+  const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editRole, setEditRole] = useState<"staff" | "superadmin">("staff");
+  const [editIsActive, setEditIsActive] = useState(true);
+  const [editPermissions, setEditPermissions] = useState<Record<string, boolean>>({});
+  const [editPassword, setEditPassword] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [actionToast, setActionToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Provision Form State
   const [selectedRole, setSelectedRole] = useState<"staff" | "superadmin">("staff");
@@ -116,7 +136,97 @@ export default function StaffManager({
     setSelectedPermissions({});
   };
 
-  const filteredStaff = staffList.filter((user) => {
+  const openEditModal = (user: StaffUser) => {
+    setEditingUser(user);
+    setEditName(user.name);
+    setEditRole(user.role === "superadmin" ? "superadmin" : "staff");
+    setEditIsActive(user.is_active !== false);
+    setEditPassword("");
+    setEditError(null);
+    const permMap: Record<string, boolean> = {};
+    allPermissions.forEach((p) => {
+      permMap[p.key] = Array.isArray(user.permissions) && user.permissions.includes(p.key);
+    });
+    setEditPermissions(permMap);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setIsSavingEdit(true);
+    setEditError(null);
+
+    try {
+      const nextPerms = allPermissions.filter((p) => editPermissions[p.key]).map((p) => p.key);
+      const payload: Record<string, any> = {
+        name: editName.trim(),
+        role: currentAdminRole === "superadmin" ? editRole : "staff",
+        is_active: editIsActive,
+        permissions: nextPerms,
+      };
+      if (editPassword.trim().length > 0) {
+        payload.password = editPassword.trim();
+      }
+
+      const res = await fetch(`/api/v1/admin/staff/${editingUser.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to update staff account.");
+      }
+
+      const updated: StaffUser = json.data;
+      setStaff((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setEditingUser(null);
+      setActionToast({ type: "success", message: json.message || "Staff updated." });
+    } catch (err: any) {
+      setEditError(err?.message || "Failed to update staff account.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleToggleStaffActive = async (user: StaffUser) => {
+    try {
+      const res = await fetch(`/api/v1/admin/staff/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: !user.is_active }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to toggle staff status.");
+      }
+      setStaff((prev) => prev.map((u) => (u.id === user.id ? json.data : u)));
+      setActionToast({ type: "success", message: json.message || "Staff status updated." });
+    } catch (err: any) {
+      setActionToast({ type: "error", message: err?.message || "Failed to toggle status." });
+    }
+  };
+
+  const handleDeleteStaff = async (user: StaffUser) => {
+    if (!confirm(`Remove administrator '${user.name}' (${user.username})? This revokes dashboard access permanently.`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/admin/staff/${user.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to remove staff account.");
+      }
+      setStaff((prev) => prev.filter((u) => u.id !== user.id));
+      setActionToast({ type: "success", message: json.message || "Staff account removed." });
+    } catch (err: any) {
+      setActionToast({ type: "error", message: err?.message || "Failed to remove staff." });
+    }
+  };
+
+  const filteredStaff = staff.filter((user) => {
     const matchesRole = roleFilter === "all" || user.role === roleFilter;
     const q = searchQuery.toLowerCase();
     const matchesSearch =
@@ -129,8 +239,8 @@ export default function StaffManager({
     return matchesRole && matchesSearch;
   });
 
-  const superadminCount = staffList.filter((u) => u.role === "superadmin").length;
-  const staffCount = staffList.filter((u) => u.role !== "superadmin").length;
+  const superadminCount = staff.filter((u) => u.role === "superadmin").length;
+  const staffCount = staff.filter((u) => u.role !== "superadmin").length;
 
   const getDomainIcon = (key: string) => {
     if (key.startsWith("fleet")) return <Car className="w-3.5 h-3.5 text-[#c59b27]" />;
@@ -174,7 +284,7 @@ export default function StaffManager({
           </div>
           <div className="mt-3">
             <div className="font-heading text-2xl font-black text-[#1c274c]">
-              {staffList.length}
+              {staff.length}
             </div>
             <div className="text-[11.5px] text-slate-500 mt-1 font-medium flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
@@ -276,7 +386,7 @@ export default function StaffManager({
               className={`nav-link ${activeTab === "directory" ? "active" : ""}`}
             >
               <Users className="w-3.5 h-3.5 me-1.5" />
-              <span>Team Directory ({staffList.length})</span>
+              <span>Team Directory ({staff.length})</span>
             </button>
           </li>
           <li className="nav-item">
@@ -337,7 +447,7 @@ export default function StaffManager({
                     onClick={() => setRoleFilter("all")}
                     className={`nav-link rounded-pill ${roleFilter === "all" ? "active" : ""}`}
                   >
-                    All ({staffList.length})
+                    All ({staff.length})
                   </button>
                 </li>
                 <li className="nav-item">
@@ -384,6 +494,26 @@ export default function StaffManager({
               </div>
             </div>
           </div>
+
+          {/* Toast for live Edit / Deactivate / Delete actions */}
+          {actionToast && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
+                actionToast.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-red-50 border-red-200 text-red-700"
+              }`}
+            >
+              <span>{actionToast.message}</span>
+              <button
+                type="button"
+                onClick={() => setActionToast(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Directory Floating Card Rows Table */}
           <div
@@ -498,23 +628,24 @@ export default function StaffManager({
 
                           {/* Role Tier */}
                           <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            {isSuper ? (
-                              <span
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm"
-                                
-                              >
-                                <Sparkles className="w-3 h-3 text-[#c59b27]" />
-                                <span>Superadmin</span>
-                              </span>
-                            ) : (
-                              <span
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-800 border border-sky-200/80 shadow-sm"
-                                
-                              >
-                                <Shield className="w-3 h-3 text-sky-600" />
-                                <span>Staff Admin</span>
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {isSuper ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm">
+                                  <Sparkles className="w-3 h-3 text-[#c59b27]" />
+                                  <span>Superadmin</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-800 border border-sky-200/80 shadow-sm">
+                                  <Shield className="w-3 h-3 text-sky-600" />
+                                  <span>Staff Admin</span>
+                                </span>
+                              )}
+                              {user.is_active === false && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                  Disabled
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Granted Access Scope */}
@@ -551,16 +682,55 @@ export default function StaffManager({
                           </td>
 
                           {/* Actions */}
-                          <td className="py-4 px-4 align-middle text-right whitespace-nowrap min-w-[130px] bg-white border-y border-r border-[#e8edf2] rounded-r-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <AdminButton
-                              variant="secondary"
-                              size="sm"
-                              icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              onClick={() => setInspectingUser(user)}
-                            >
-                              Inspect Scope
-                            </AdminButton>
+                          <td className="py-4 px-4 align-middle text-right whitespace-nowrap min-w-[190px] bg-white border-y border-r border-[#e8edf2] rounded-r-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <AdminButton
+                                variant="secondary"
+                                size="sm"
+                                icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
+                                className="!h-7 !px-2 !text-[11px] justify-center shadow-sm"
+                                onClick={() => setInspectingUser(user)}
+                                title="Inspect Scope"
+                              >
+                                Inspect
+                              </AdminButton>
+                              {(!isSuper || currentAdminRole === "superadmin") && (
+                                <AdminButton
+                                  variant="secondary"
+                                  size="sm"
+                                  icon={<Edit2 className="w-3 h-3 text-slate-700" />}
+                                  className="!h-7 !px-2 !text-[11px] justify-center shadow-sm"
+                                  onClick={() => openEditModal(user)}
+                                  title="Edit Staff Account & Permissions"
+                                >
+                                  Edit
+                                </AdminButton>
+                              )}
+                              {!isCurrent && (!isSuper || currentAdminRole === "superadmin") && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleStaffActive(user)}
+                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                      user.is_active !== false
+                                        ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                        : "border-slate-200 text-slate-500 hover:bg-slate-100"
+                                    }`}
+                                    title={user.is_active !== false ? "Disable Staff Access" : "Enable Staff Access"}
+                                  >
+                                    <Power className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStaff(user)}
+                                    className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                    title="Remove Staff Account"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -776,12 +946,22 @@ export default function StaffManager({
                       {/* Superadmin Card */}
                       <button
                         type="button"
-                        onClick={() => setSelectedRole("superadmin")}
-                        className={`p-4 rounded-xl border text-left transition-all duration-200 cursor-pointer relative overflow-hidden group ${
-                          selectedRole === "superadmin"
-                            ? "bg-[#1c274c] border-[#1c274c] text-white shadow-[0_6px_22px_rgba(0,0,0,0.22)] ring-1 ring-[#c59b27]/40"
-                            : "bg-white border-[#e8edf2] hover:border-slate-300 text-slate-600 hover:bg-slate-50/60 shadow-sm"
+                        disabled={currentAdminRole !== "superadmin"}
+                        onClick={() => {
+                          if (currentAdminRole === "superadmin") setSelectedRole("superadmin");
+                        }}
+                        className={`p-4 rounded-xl border text-left transition-all duration-200 relative overflow-hidden group ${
+                          currentAdminRole !== "superadmin"
+                            ? "opacity-50 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400"
+                            : selectedRole === "superadmin"
+                            ? "bg-[#1c274c] border-[#1c274c] text-white shadow-[0_6px_22px_rgba(0,0,0,0.22)] ring-1 ring-[#c59b27]/40 cursor-pointer"
+                            : "bg-white border-[#e8edf2] hover:border-slate-300 text-slate-600 hover:bg-slate-50/60 shadow-sm cursor-pointer"
                         }`}
+                        title={
+                          currentAdminRole !== "superadmin"
+                            ? "Only a Superadmin can provision another Superadmin"
+                            : "Assign full Superadmin privileges"
+                        }
                       >
                         <div className="flex items-start justify-between">
                           <div
@@ -1226,7 +1406,22 @@ export default function StaffManager({
             </div>
 
             {/* Action Footer */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              {inspectingUser && (inspectingUser.role !== "superadmin" || currentAdminRole === "superadmin") && (
+                <AdminButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  icon={<Edit2 className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    const target = inspectingUser;
+                    setInspectingUser(null);
+                    openEditModal(target);
+                  }}
+                >
+                  Edit Account
+                </AdminButton>
+              )}
               <AdminButton
                 type="button"
                 variant="secondary"
@@ -1237,6 +1432,141 @@ export default function StaffManager({
               </AdminButton>
             </div>
           </div>
+        )}
+      </AdminModal>
+
+      {/* EDIT STAFF MODAL */}
+      <AdminModal
+        isOpen={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        title={editingUser ? `Edit Staff: ${editingUser.name}` : "Edit Staff"}
+        subtitle={editingUser ? `@${editingUser.username} · ${editingUser.email}` : undefined}
+        size="lg"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <AdminButton type="button" variant="secondary" onClick={() => setEditingUser(null)}>
+              Cancel
+            </AdminButton>
+            <AdminButton type="submit" form="staff-edit-form" variant="primary" isLoading={isSavingEdit}>
+              Save Changes
+            </AdminButton>
+          </div>
+        }
+      >
+        {editingUser && (
+          <form id="staff-edit-form" onSubmit={handleSaveEdit} className="space-y-4">
+            {editError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#c59b27]/40"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Role Tier
+                </label>
+                <select
+                  value={editRole}
+                  disabled={
+                    currentAdminRole !== "superadmin" ||
+                    currentAdminEmail === editingUser.email
+                  }
+                  onChange={(e) =>
+                    setEditRole(e.target.value === "superadmin" ? "superadmin" : "staff")
+                  }
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white disabled:bg-slate-50"
+                >
+                  <option value="staff">Scoped Staff</option>
+                  {currentAdminRole === "superadmin" && (
+                    <option value="superadmin">Superadmin (*)</option>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Reset Password (Optional)
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  placeholder="Leave blank to keep existing"
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#c59b27]/40"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer mt-4 sm:mt-0">
+                <input
+                  type="checkbox"
+                  disabled={currentAdminEmail === editingUser.email}
+                  checked={editIsActive}
+                  onChange={(e) => setEditIsActive(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <div>
+                  <div className="text-xs font-bold text-slate-800">Account Active</div>
+                  <div className="text-[11px] text-slate-500">
+                    Uncheck to temporarily block admin sign-in
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            {editRole !== "superadmin" && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  Scoped Permissions
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1">
+                  {allPermissions.map((p) => {
+                    const checked = Boolean(editPermissions[p.key]);
+                    return (
+                      <label
+                        key={p.key}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                          checked
+                            ? "bg-amber-50/60 border-[#c59b27]/50"
+                            : "bg-white border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setEditPermissions((prev) => ({ ...prev, [p.key]: e.target.checked }))
+                          }
+                          className="mt-0.5 rounded border-slate-300"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800">{p.label}</div>
+                          <div className="text-[10.5px] font-mono text-slate-500">{p.key}</div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </form>
         )}
       </AdminModal>
     </div>

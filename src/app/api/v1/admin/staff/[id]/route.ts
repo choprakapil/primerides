@@ -1,0 +1,247 @@
+import { NextRequest } from "next/server";
+import { prisma } from "@/server/db/client";
+import {
+  getCurrentAdmin,
+  hasAdminPermission,
+  ADMIN_PERMISSIONS,
+} from "@/server/auth/rbac";
+import { hashPassword } from "@/server/auth/passwords";
+import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+
+const ALLOWED_PERMISSION_SET = new Set<string>(Object.values(ADMIN_PERMISSIONS));
+
+function parseStaffId(raw: string): number | null {
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/**
+ * PATCH /api/v1/admin/staff/[id]
+ * Updates an admin staff account's name, role, scoped permissions, active status, or password.
+ */
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const admin = await getCurrentAdmin(req);
+    if (!admin) return apiUnauthorized("Admin authentication required.");
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
+      return apiError("Forbidden: You lack admins.manage permission.", 403);
+    }
+
+    const { id: rawId } = await context.params;
+    const targetId = parseStaffId(rawId);
+    if (!targetId) {
+      return apiError("Valid staff user ID is required.", 400);
+    }
+
+    const target = await prisma.adminUser.findFirst({
+      where: { id: targetId, deleted_at: null },
+    });
+    if (!target) {
+      return apiError("Staff user not found.", 404);
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const { name, role, permissions, is_active, password } = body;
+
+    if (target.role === "superadmin" && admin.role !== "superadmin") {
+      return apiError("Forbidden: Only a Superadmin can modify another Superadmin account.", 403);
+    }
+
+    const updateData: Record<string, any> = {};
+
+    if (name !== undefined) {
+      const trimmedName = String(name).trim();
+      if (!trimmedName) {
+        return apiError("Full name cannot be empty.", 400);
+      }
+      updateData.name = trimmedName;
+    }
+
+    if (role !== undefined) {
+      const requestedRole = String(role).trim().toLowerCase();
+      if (requestedRole !== "staff" && requestedRole !== "superadmin") {
+        return apiError("Role must be 'staff' or 'superadmin'.", 400);
+      }
+      if (requestedRole === "superadmin" && admin.role !== "superadmin") {
+        return apiError("Forbidden: Only a Superadmin can assign the Superadmin role.", 403);
+      }
+      if (target.id === admin.id && target.role === "superadmin" && requestedRole !== "superadmin") {
+        return apiError("You cannot demote your own Superadmin account.", 400);
+      }
+      updateData.role = requestedRole;
+    }
+
+    if (permissions !== undefined) {
+      if (!Array.isArray(permissions)) {
+        return apiError("Permissions must be an array of permission keys.", 400);
+      }
+      const validPermissions = Array.from(
+        new Set(
+          permissions
+            .filter((p): p is string => typeof p === "string")
+            .filter((p) => ALLOWED_PERMISSION_SET.has(p))
+        )
+      );
+      if (validPermissions.length !== permissions.length) {
+        return apiError("One or more invalid permission keys were provided.", 400);
+      }
+      updateData.permissions = validPermissions;
+    }
+
+    if (is_active !== undefined) {
+      const nextActive = Boolean(is_active);
+      if (target.id === admin.id && !nextActive) {
+        return apiError("You cannot deactivate your own currently active admin session.", 400);
+      }
+      updateData.is_active = nextActive;
+    }
+
+    if (password !== undefined && String(password).length > 0) {
+      const rawPassword = String(password);
+      if (rawPassword.length < 8) {
+        return apiError("Replacement password must be at least 8 characters.", 400);
+      }
+      updateData.password = await hashPassword(rawPassword);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return apiError("No valid fields provided for update.", 400);
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.adminUser.update({
+        where: { id: targetId },
+        data: updateData,
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          email: true,
+          role: true,
+          permissions: true,
+          is_active: true,
+          created_at: true,
+        },
+      });
+
+      const auditAfter = { ...updateData };
+      if ("password" in auditAfter) {
+        auditAfter.password = "[REDACTED_HASH]";
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actor_id: admin.id,
+          actor_type: "admin",
+          action: "STAFF_UPDATED",
+          entity: "AdminUser",
+          entity_id: targetId,
+          before_state: {
+            name: target.name,
+            role: target.role,
+            permissions: target.permissions,
+            is_active: target.is_active,
+          },
+          after_state: auditAfter,
+        },
+      });
+
+      return row;
+    });
+
+    return apiSuccess(
+      {
+        id: updated.id,
+        name: updated.name,
+        username: updated.username,
+        email: updated.email,
+        role: updated.role,
+        permissions: Array.isArray(updated.permissions) ? (updated.permissions as string[]) : [],
+        is_active: updated.is_active,
+        created_at: updated.created_at.toISOString(),
+      },
+      `Staff account '${updated.username}' updated successfully.`
+    );
+  } catch (err: any) {
+    console.error("Update staff error:", err);
+    return apiError(err?.message || "Failed to update staff account.", 500);
+  }
+}
+
+/**
+ * DELETE /api/v1/admin/staff/[id]
+ * Soft-deletes a staff admin account and disables login access.
+ */
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const admin = await getCurrentAdmin(req);
+    if (!admin) return apiUnauthorized("Admin authentication required.");
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
+      return apiError("Forbidden: You lack admins.manage permission.", 403);
+    }
+
+    const { id: rawId } = await context.params;
+    const targetId = parseStaffId(rawId);
+    if (!targetId) {
+      return apiError("Valid staff user ID is required.", 400);
+    }
+
+    if (targetId === admin.id) {
+      return apiError("You cannot delete your own administrator account.", 400);
+    }
+
+    const target = await prisma.adminUser.findFirst({
+      where: { id: targetId, deleted_at: null },
+    });
+    if (!target) {
+      return apiError("Staff user not found.", 404);
+    }
+
+    if (target.role === "superadmin" && admin.role !== "superadmin") {
+      return apiError("Forbidden: Only a Superadmin can remove another Superadmin account.", 403);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.adminUser.update({
+        where: { id: targetId },
+        data: {
+          is_active: false,
+          deleted_at: new Date(),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actor_id: admin.id,
+          actor_type: "admin",
+          action: "STAFF_DELETED",
+          entity: "AdminUser",
+          entity_id: targetId,
+          before_state: {
+            username: target.username,
+            email: target.email,
+            role: target.role,
+            is_active: target.is_active,
+          },
+          after_state: {
+            is_active: false,
+            deleted_at: new Date().toISOString(),
+          },
+        },
+      });
+    });
+
+    return apiSuccess({ id: targetId }, `Staff account '${target.username}' removed.`);
+  } catch (err: any) {
+    console.error("Delete staff error:", err);
+    return apiError(err?.message || "Failed to delete staff account.", 500);
+  }
+}

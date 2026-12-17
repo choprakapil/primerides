@@ -86,6 +86,7 @@ export default async function AdminCustomersPage() {
         orderBy: { created_at: "desc" },
       },
       documents: {
+        where: { deleted_at: null },
         select: {
           id: true,
           type: true,
@@ -158,7 +159,7 @@ export default async function AdminCustomersPage() {
     const hasVerifiedLicense = c.documents.some(
       (d) => d.status === "verified" && d.type.startsWith("driving_license")
     );
-    const isVerified = c.is_verified || hasVerifiedLicense;
+    const isVerified = hasVerifiedLicense;
 
     if (isVerified) verifiedKycCount++;
     if (hasPendingDoc) pendingKycCount++;

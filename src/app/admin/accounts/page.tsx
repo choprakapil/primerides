@@ -115,12 +115,17 @@ export default async function AdminAccountsPage() {
   const sanitizedBookings = JSON.parse(JSON.stringify(bookings));
 
   const canManagePayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_MANAGE);
+  const canViewPayments = hasAdminPermission(admin, [
+    ADMIN_PERMISSIONS.PAYMENTS_VIEW,
+    ADMIN_PERMISSIONS.PAYMENTS_MANAGE,
+  ]);
 
   return (
     <AccountsManager
       initialPayments={sanitizedPayments}
       initialBookings={sanitizedBookings}
       canManagePayments={canManagePayments}
+      canViewPayments={canViewPayments}
       currentAdmin={{
         username: admin.username,
         role: admin.role,

@@ -233,6 +233,9 @@ interface BookingsManagerProps {
   availableLocations?: AvailableLocation[];
   availableDrivers?: AvailableDriver[];
   defaultChauffeurRate?: number;
+  canManage?: boolean;
+  canManagePayments?: boolean;
+  canManageLeads?: boolean;
 }
 
 export default function BookingsManager({
@@ -242,6 +245,9 @@ export default function BookingsManager({
   availableLocations = [],
   availableDrivers = [],
   defaultChauffeurRate = 1500,
+  canManage = true,
+  canManagePayments = true,
+  canManageLeads = true,
 }: BookingsManagerProps) {
   const [activeTab, setActiveTab] = useState<"bookings" | "leads">("bookings");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -254,6 +260,43 @@ export default function BookingsManager({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const isInitialMount = useRef(true);
+
+  // Hydrate deep-linked filters (?status=, ?search=, ?selected=) on client mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("status")?.trim()?.toLowerCase();
+    const searchParam = params.get("search")?.trim();
+    const selectedParam = params.get("selected")?.trim();
+
+    if (statusParam === "leads") {
+      setActiveTab("leads");
+    } else if (
+      statusParam &&
+      ["all", "pending", "confirmed", "active", "completed", "cancelled"].includes(statusParam)
+    ) {
+      setStatusFilter(statusParam);
+    }
+
+    if (searchParam) {
+      setSearchQuery(searchParam);
+    }
+
+    if (selectedParam) {
+      const matched = initialBookings.find(
+        (b) => String(b.id) === selectedParam || b.booking_code === selectedParam
+      );
+      if (matched) {
+        setSearchQuery(matched.booking_code);
+        if (canManage) {
+          openStatusModal(matched);
+        }
+      } else {
+        setSearchQuery(selectedParam);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Debounced server-side search & filtering
   useEffect(() => {
@@ -1033,14 +1076,16 @@ export default function BookingsManager({
               </li>
             </ul>
 
-            <AdminButton
-              variant="primary"
-              icon={<Plus className="w-4 h-4" />}
-              onClick={openWalkinModal}
-              className="!h-9 !px-3.5 !text-xs font-semibold shadow-sm shrink-0"
-            >
-              + Walk-In / Office Booking
-            </AdminButton>
+            {canManage && (
+              <AdminButton
+                variant="primary"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={openWalkinModal}
+                className="!h-9 !px-3.5 !text-xs font-semibold shadow-sm shrink-0"
+              >
+                + Walk-In / Office Booking
+              </AdminButton>
+            )}
           </div>
         }
       />
@@ -1472,7 +1517,7 @@ export default function BookingsManager({
 
                         {/* Actions Strip */}
                         <div className="pt-3 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-                          {b.status === "pending" && (
+                          {canManage && b.status === "pending" && (
                             <AdminButton
                               variant="primary"
                               size="sm"
@@ -1484,7 +1529,7 @@ export default function BookingsManager({
                             </AdminButton>
                           )}
 
-                          {b.status === "confirmed" && (
+                          {canManage && b.status === "confirmed" && (
                             <AdminButton
                               variant="success"
                               size="sm"
@@ -1509,7 +1554,7 @@ export default function BookingsManager({
                             </AdminButton>
                           )}
 
-                          {b.status === "active" && (
+                          {canManage && b.status === "active" && (
                             <AdminButton
                               variant="secondary"
                               size="sm"
@@ -1521,22 +1566,25 @@ export default function BookingsManager({
                             </AdminButton>
                           )}
 
-                          <AdminButton
-                            variant="secondary"
-                            size="sm"
-                            className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                            icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                            onClick={() => openStatusModal(b)}
-                            title="Change status or add internal admin notes"
-                          >
-                            Status
-                          </AdminButton>
-
-                          {b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
+                          {canManage && (
                             <AdminButton
                               variant="secondary"
                               size="sm"
                               className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
+                              icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
+                              onClick={() => openStatusModal(b)}
+                              title="Change status or add internal admin notes"
+                            >
+                              Status
+                            </AdminButton>
+                          )}
+
+                          {canManage && b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
+                            <AdminButton
+                              variant="secondary"
+                              size="sm"
+                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
+                              icon={<User className="w-3 h-3 text-[#8d6910]" />}
                               onClick={() => openDriverAssignModal(b)}
                               title="Assign or change chauffeur"
                             >
@@ -1554,7 +1602,7 @@ export default function BookingsManager({
                             <span>Invoice</span>
                           </a>
 
-                          {canRefund && (
+                          {canManagePayments && canRefund && (
                             <AdminButton
                               variant="secondary"
                               size="sm"
@@ -1567,7 +1615,7 @@ export default function BookingsManager({
                             </AdminButton>
                           )}
 
-                          {b.status !== "completed" && b.status !== "cancelled" && (
+                          {canManage && b.status !== "completed" && b.status !== "cancelled" && (
                             <AdminButton
                               variant="danger"
                               size="sm"
@@ -1798,7 +1846,7 @@ export default function BookingsManager({
                           <td className="py-3 px-3 align-middle text-right whitespace-nowrap">
                             <div className="flex flex-col items-end justify-center gap-1.5 w-full">
                               {/* Quick Transition Buttons */}
-                              {b.status === "pending" && (
+                              {canManage && b.status === "pending" && (
                                 <AdminButton
                                   variant="primary"
                                   size="sm"
@@ -1810,7 +1858,7 @@ export default function BookingsManager({
                                 </AdminButton>
                               )}
 
-                              {b.status === "confirmed" && (
+                              {canManage && b.status === "confirmed" && (
                                 <AdminButton
                                   variant="success"
                                   size="sm"
@@ -1835,7 +1883,7 @@ export default function BookingsManager({
                                 </AdminButton>
                               )}
 
-                              {b.status === "active" && (
+                              {canManage && b.status === "active" && (
                                 <AdminButton
                                   variant="secondary"
                                   size="sm"
@@ -1848,19 +1896,21 @@ export default function BookingsManager({
                               )}
 
                               {/* Direct Edit Status Action */}
-                              <AdminButton
-                                variant="secondary"
-                                size="sm"
-                                className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                                onClick={() => openStatusModal(b)}
-                                title="Change status or add internal admin notes"
-                              >
-                                Status
-                              </AdminButton>
+                              {canManage && (
+                                <AdminButton
+                                  variant="secondary"
+                                  size="sm"
+                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
+                                  icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
+                                  onClick={() => openStatusModal(b)}
+                                  title="Change status or add internal admin notes"
+                                >
+                                  Status
+                                </AdminButton>
+                              )}
 
                               {/* Driver Assignment Action (Chauffeur bookings only) */}
-                              {b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
+                              {canManage && b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
                                 <AdminButton
                                   variant="secondary"
                                   size="sm"
@@ -1885,7 +1935,7 @@ export default function BookingsManager({
                               </a>
 
                               {/* Gateway Refund Action (for bookings with captured payments) */}
-                              {((b.refundableBalance !== undefined ? b.refundableBalance > 0 : (b.totalPaid && b.totalPaid > 0))) && (
+                              {canManagePayments && ((b.refundableBalance !== undefined ? b.refundableBalance > 0 : (b.totalPaid && b.totalPaid > 0))) && (
                                 <AdminButton
                                   variant="secondary"
                                   size="sm"
@@ -1899,7 +1949,7 @@ export default function BookingsManager({
                               )}
 
                               {/* Cancel Button */}
-                              {b.status !== "completed" && b.status !== "cancelled" && (
+                              {canManage && b.status !== "completed" && b.status !== "cancelled" && (
                                 <AdminButton
                                   variant="danger"
                                   size="sm"
@@ -2007,7 +2057,7 @@ export default function BookingsManager({
                         >
                           WhatsApp
                         </AdminButton>
-                        {lead.status === "new" && (
+                        {canManageLeads && lead.status === "new" && (
                           <AdminButton
                             variant="secondary"
                             size="sm"
@@ -2100,7 +2150,7 @@ export default function BookingsManager({
                             >
                               WhatsApp
                             </AdminButton>
-                            {lead.status === "new" && (
+                            {canManageLeads && lead.status === "new" && (
                               <AdminButton
                                 variant="secondary"
                                 size="sm"
@@ -2594,7 +2644,7 @@ export default function BookingsManager({
                 >
                   Call Phone
                 </AdminButton>
-                {inspectingLead.status === "new" && (
+                {canManageLeads && inspectingLead.status === "new" && (
                   <AdminButton
                     variant="primary"
                     size="sm"

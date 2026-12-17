@@ -132,6 +132,7 @@ interface AccountsManagerProps {
   initialPayments: PaymentRecord[];
   initialBookings: BookingSummaryItem[];
   canManagePayments?: boolean;
+  canViewPayments?: boolean;
   currentAdmin: {
     username: string;
     role: string;
@@ -155,6 +156,7 @@ export default function AccountsManager({
   initialPayments,
   initialBookings,
   canManagePayments,
+  canViewPayments,
   currentAdmin,
 }: AccountsManagerProps) {
   const router = useRouter();
@@ -260,7 +262,7 @@ export default function AccountsManager({
     });
 
     const uncollectedBalance = bookings
-      .filter((b) => b.status === "pending" || b.status === "confirmed")
+      .filter((b) => b.status === "pending" || b.status === "confirmed" || b.status === "active")
       .reduce((sum, b) => {
         const bSummary = computeBookingPaymentSummary((b.payments || []) as any[], b.total_amount);
         return sum + bSummary.outstandingBalance;
@@ -321,15 +323,19 @@ export default function AccountsManager({
         if (methodFilter === "online" && p.gateway !== "razorpay" && p.payment_method !== "card_online") {
           return false;
         }
-        if (methodFilter === "upi" && p.gateway !== "upi" && p.payment_method !== "upi") {
+        if (methodFilter === "upi" && p.gateway !== "upi" && p.payment_method !== "upi" && p.payment_method !== "upi_pos") {
           return false;
         }
         if (
           methodFilter === "curbside" &&
           p.gateway !== "cash" &&
           p.gateway !== "admin_pos" &&
+          p.gateway !== "bank_transfer" &&
+          p.gateway !== "cheque" &&
           p.payment_method !== "cash" &&
-          p.payment_method !== "card_pos"
+          p.payment_method !== "card_pos" &&
+          p.payment_method !== "bank_transfer" &&
+          p.payment_method !== "cheque"
         ) {
           return false;
         }
@@ -499,13 +505,11 @@ export default function AccountsManager({
       ];
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
+    const csvBody = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob(["\uFEFF" + csvBody], { type: "text/csv;charset=utf-8;" });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", blobUrl);
     link.setAttribute(
       "download",
       `primerides_financial_ledger_${new Date().toISOString().slice(0, 10)}.csv`
@@ -513,6 +517,7 @@ export default function AccountsManager({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   const getMethodBadge = (method?: string | null, gateway?: string) => {
@@ -521,7 +526,7 @@ export default function AccountsManager({
 
     if (m === "refund" || g === "refund") {
       return (
-        <span className="badge bg-purple-subtle text-purple border border-purple-subtle rounded-pill d-inline-flex align-items-center gap-1">
+        <span className="badge bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-pill d-inline-flex align-items-center gap-1">
           <RotateCcw className="w-3 h-3" />
           <span>Refund Disbursement</span>
         </span>
@@ -548,6 +553,14 @@ export default function AccountsManager({
         <span className="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill d-inline-flex align-items-center gap-1">
           <QrCode className="w-3 h-3" />
           <span>UPI QR</span>
+        </span>
+      );
+    }
+    if (m === "bank_transfer" || g === "bank_transfer" || m === "cheque" || g === "cheque") {
+      return (
+        <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill d-inline-flex align-items-center gap-1">
+          <Banknote className="w-3 h-3" />
+          <span>{m === "cheque" || g === "cheque" ? "Cheque" : "Bank Transfer"}</span>
         </span>
       );
     }
@@ -599,7 +612,7 @@ export default function AccountsManager({
         );
       case "refunded":
         return (
-          <span className="badge bg-purple-subtle text-purple border border-purple-subtle rounded-pill d-inline-flex align-items-center gap-1">
+          <span className="badge bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-pill d-inline-flex align-items-center gap-1">
             <RotateCcw className="w-3 h-3" />
             <span>Refunded</span>
           </span>
@@ -763,10 +776,12 @@ export default function AccountsManager({
         </div>
       </div>
 
-            {/* Interactive Revenue Dynamic Graph */}
-      <div className="mb-4">
-        <RevenueTrendAreaChart />
-      </div>
+      {/* Interactive Revenue Dynamic Graph */}
+      {(canViewPayments ?? (canManagePayments || currentAdmin?.role === "superadmin")) && (
+        <div className="mb-4">
+          <RevenueTrendAreaChart />
+        </div>
+      )}
 
       {/* 2. PAYMENT MODE DISTRIBUTION BAR */}
       <div className="card border mb-4">

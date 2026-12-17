@@ -28,38 +28,52 @@ export default async function AdminCouponsPage() {
     );
   }
 
-  // Fetch all coupons with booking redemptions
-  const rawCoupons = await prisma.coupon.findMany({
-    where: { deleted_at: null },
-    include: {
-      _count: {
-        select: { bookings: true },
-      },
-      bookings: {
-        select: {
-          id: true,
-          booking_code: true,
-          full_name: true,
-          phone: true,
-          car_name: true,
-          discount_amount: true,
-          base_amount: true,
-          total_amount: true,
-          status: true,
-          created_at: true,
+  // Fetch all coupons with recent redemptions & full aggregated discount totals
+  const [rawCoupons, discountAggregates] = await Promise.all([
+    prisma.coupon.findMany({
+      where: { deleted_at: null },
+      include: {
+        _count: {
+          select: { bookings: true },
         },
-        orderBy: { created_at: "desc" },
-        take: 20,
+        bookings: {
+          select: {
+            id: true,
+            booking_code: true,
+            full_name: true,
+            phone: true,
+            car_name: true,
+            discount_amount: true,
+            base_amount: true,
+            total_amount: true,
+            status: true,
+            created_at: true,
+          },
+          orderBy: { created_at: "desc" },
+          take: 20,
+        },
       },
-    },
-    orderBy: { created_at: "desc" },
-  });
+      orderBy: { created_at: "desc" },
+    }),
+    prisma.booking.groupBy({
+      by: ["coupon_id"],
+      where: {
+        coupon_id: { not: null },
+        status: { notIn: ["cancelled", "rejected"] },
+      },
+      _sum: { discount_amount: true },
+    }),
+  ]);
+
+  const discountTotalByCoupon = new Map<number, number>();
+  for (const row of discountAggregates) {
+    if (row.coupon_id !== null) {
+      discountTotalByCoupon.set(row.coupon_id, Number(row._sum?.discount_amount || 0));
+    }
+  }
 
   const serializedCoupons = rawCoupons.map((c) => {
-    const totalDiscountGiven = c.bookings.reduce(
-      (sum, b) => sum + Number(b.discount_amount || 0),
-      0
-    );
+    const totalDiscountGiven = discountTotalByCoupon.get(c.id) ?? 0;
 
     return {
       id: c.id,

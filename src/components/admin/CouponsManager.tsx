@@ -84,12 +84,12 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
 
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingCoupon, setEditingCoupon] = useState<SerializedCoupon | null>(null);
   const [selectedCouponForDossier, setSelectedCouponForDossier] = useState<SerializedCoupon | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Form State for New Coupon
-  const [formData, setFormData] = useState({
+  const emptyFormData = {
     code: "",
     description: "",
     discount_type: "percentage",
@@ -102,7 +102,39 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
     applicable_platforms: ["web", "android", "ios"],
     show_in_slider: false,
     valid_until: "",
-  });
+  };
+
+  // Form State for Create/Edit Coupon
+  const [formData, setFormData] = useState(emptyFormData);
+
+  const openCreateModal = () => {
+    setEditingCoupon(null);
+    setActionError(null);
+    setFormData(emptyFormData);
+    setIsCreateModalOpen(true);
+  };
+
+  const openEditModal = (coupon: SerializedCoupon) => {
+    setEditingCoupon(coupon);
+    setActionError(null);
+    setFormData({
+      code: coupon.code,
+      description: coupon.description || "",
+      discount_type: coupon.discount_type || "percentage",
+      discount_value: Number(coupon.discount_value || 0),
+      min_booking_amount: Number(coupon.min_booking_amount || 0),
+      max_discount_amount: coupon.max_discount_amount ? Number(coupon.max_discount_amount) : 0,
+      usage_limit: coupon.usage_limit ? Number(coupon.usage_limit) : 0,
+      per_user_limit: coupon.per_user_limit ? Number(coupon.per_user_limit) : 1,
+      new_users_only: Boolean(coupon.new_users_only),
+      applicable_platforms: coupon.applicable_platforms
+        ? coupon.applicable_platforms.split(",").map((p) => p.trim()).filter(Boolean)
+        : ["web", "android", "ios"],
+      show_in_slider: Boolean(coupon.show_in_slider),
+      valid_until: coupon.valid_until ? coupon.valid_until.slice(0, 10) : "",
+    });
+    setIsCreateModalOpen(true);
+  };
 
   // Calculate Metrics
   const metrics = useMemo(() => {
@@ -193,7 +225,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
     }
   };
 
-  // Create Coupon Submit
+  // Create or Update Coupon Submit
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManage) return;
@@ -201,59 +233,88 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
     setIsSubmitting(true);
 
     try {
+      const isEdit = Boolean(editingCoupon);
+      const payload = isEdit
+        ? {
+            id: editingCoupon!.id,
+            description: formData.description,
+            discount_type: formData.discount_type,
+            discount_value: formData.discount_value,
+            min_booking_amount: formData.min_booking_amount,
+            max_discount_amount: formData.max_discount_amount || null,
+            usage_limit: formData.usage_limit || null,
+            per_user_limit: formData.per_user_limit || null,
+            new_users_only: formData.new_users_only,
+            applicable_platforms: formData.applicable_platforms,
+            show_in_slider: formData.show_in_slider,
+            valid_until: formData.valid_until || null,
+          }
+        : formData;
+
       const res = await fetch("/api/v1/admin/coupons", {
-        method: "POST",
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (data.success) {
-        // Add to local state
-        const created = data.data;
-        setCoupons((prev) => [
-          {
-            id: created.id,
-            code: created.code,
-            description: created.description,
-            discount_type: created.discount_type,
-            discount_value: Number(created.discount_value),
-            min_booking_amount: created.min_booking_amount ? Number(created.min_booking_amount) : 0,
-            max_discount_amount: created.max_discount_amount ? Number(created.max_discount_amount) : null,
-            valid_from: created.valid_from,
-            valid_until: created.valid_until,
-            usage_limit: created.usage_limit,
-            used_count: 0,
-            per_user_limit: created.per_user_limit,
-            new_users_only: created.new_users_only,
-            applicable_platforms: created.applicable_platforms,
-            show_in_slider: created.show_in_slider,
-            is_active: created.is_active,
-            created_at: created.created_at,
-            updated_at: created.updated_at,
-            redemption_count: 0,
-            total_discount_given: 0,
-            recent_redemptions: [],
-          },
-          ...prev,
-        ]);
+        const saved = data.data;
+        if (isEdit && editingCoupon) {
+          setCoupons((prev) =>
+            prev.map((c) =>
+              c.id === editingCoupon.id
+                ? {
+                    ...c,
+                    description: saved.description,
+                    discount_type: saved.discount_type,
+                    discount_value: Number(saved.discount_value),
+                    min_booking_amount: saved.min_booking_amount ? Number(saved.min_booking_amount) : 0,
+                    max_discount_amount: saved.max_discount_amount ? Number(saved.max_discount_amount) : null,
+                    valid_until: saved.valid_until,
+                    usage_limit: saved.usage_limit,
+                    per_user_limit: saved.per_user_limit,
+                    new_users_only: saved.new_users_only,
+                    applicable_platforms: saved.applicable_platforms,
+                    show_in_slider: saved.show_in_slider,
+                    updated_at: saved.updated_at,
+                  }
+                : c
+            )
+          );
+        } else {
+          setCoupons((prev) => [
+            {
+              id: saved.id,
+              code: saved.code,
+              description: saved.description,
+              discount_type: saved.discount_type,
+              discount_value: Number(saved.discount_value),
+              min_booking_amount: saved.min_booking_amount ? Number(saved.min_booking_amount) : 0,
+              max_discount_amount: saved.max_discount_amount ? Number(saved.max_discount_amount) : null,
+              valid_from: saved.valid_from,
+              valid_until: saved.valid_until,
+              usage_limit: saved.usage_limit,
+              used_count: 0,
+              per_user_limit: saved.per_user_limit,
+              new_users_only: saved.new_users_only,
+              applicable_platforms: saved.applicable_platforms,
+              show_in_slider: saved.show_in_slider,
+              is_active: saved.is_active,
+              created_at: saved.created_at,
+              updated_at: saved.updated_at,
+              redemption_count: 0,
+              total_discount_given: 0,
+              recent_redemptions: [],
+            },
+            ...prev,
+          ]);
+        }
         setIsCreateModalOpen(false);
-        setFormData({
-          code: "",
-          description: "",
-          discount_type: "percentage",
-          discount_value: 10,
-          min_booking_amount: 3000,
-          max_discount_amount: 1500,
-          usage_limit: 100,
-          per_user_limit: 1,
-          new_users_only: false,
-          applicable_platforms: ["web", "android", "ios"],
-          show_in_slider: false,
-          valid_until: "",
-        });
+        setEditingCoupon(null);
+        setFormData(emptyFormData);
       } else {
-        setActionError(data.error || "Failed to create promo code");
+        setActionError(data.error || `Failed to ${isEdit ? "update" : "create"} promo code`);
       }
     } catch (err: any) {
       setActionError(err.message || "Network error");
@@ -275,10 +336,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
             <AdminButton
               variant="primary"
               icon={<Plus className="w-4 h-4" />}
-              onClick={() => {
-                setActionError(null);
-                setIsCreateModalOpen(true);
-              }}
+              onClick={openCreateModal}
             >
               Create Promo Coupon
             </AdminButton>
@@ -427,7 +485,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
               <AdminButton
                 variant="primary"
                 icon={<Plus className="w-4 h-4" />}
-                onClick={() => setIsCreateModalOpen(true)}
+                onClick={openCreateModal}
               >
                 Create First Promo Code
               </AdminButton>
@@ -597,12 +655,25 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Dossier Button */}
                           <button
+                            type="button"
                             onClick={() => setSelectedCouponForDossier(coupon)}
                             className="p-1.5 text-gray-500 hover:text-[#78550d] hover:bg-[#fdf5dd] rounded-lg transition-colors"
                             title="View Redemptions Dossier"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+
+                          {/* Edit Button */}
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(coupon)}
+                              className="p-1.5 text-gray-500 hover:text-[#0f172a] hover:bg-gray-100 rounded-lg transition-colors"
+                              title="Edit promo code"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          )}
 
                           {/* Toggle Active Switch */}
                           {canManage && (
@@ -640,19 +711,29 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
         </AdminCard>
       )}
 
-      {/* CREATE NEW COUPON MODAL */}
+      {/* CREATE / EDIT COUPON MODAL */}
       <AdminModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        title="Create Promotional Coupon"
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingCoupon(null);
+        }}
+        title={editingCoupon ? `Edit Coupon: ${editingCoupon.code}` : "Create Promotional Coupon"}
         size="md"
         footer={
           <div className="flex items-center justify-end gap-3 w-full">
-            <AdminButton type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setIsCreateModalOpen(false);
+                setEditingCoupon(null);
+              }}
+            >
               Cancel
             </AdminButton>
             <AdminButton type="submit" form="coupon-create-form" variant="primary" isLoading={isSubmitting}>
-              Launch Coupon
+              {editingCoupon ? "Save Changes" : "Launch Coupon"}
             </AdminButton>
           </div>
         }
@@ -674,12 +755,15 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
               <input
                 type="text"
                 required
+                readOnly={Boolean(editingCoupon)}
                 placeholder="e.g. PRIME2026"
                 value={formData.code}
                 onChange={(e) =>
                   setFormData({ ...formData, code: e.target.value.toUpperCase().replace(/\s+/g, "") })
                 }
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono font-bold tracking-wider uppercase focus:ring-2 focus:ring-[#C5A880]/50 focus:outline-none"
+                className={`w-full px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono font-bold tracking-wider uppercase focus:ring-2 focus:ring-[#C5A880]/50 focus:outline-none ${
+                  editingCoupon ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""
+                }`}
               />
             </div>
 

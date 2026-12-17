@@ -37,7 +37,7 @@ export default function AdminShell({
     <div className="page-layout" data-app-sidebar={isCollapsed ? "mini" : "full"}>
       <SlideToast />
       <AdminHeader adminProfile={adminProfile} />
-      <Sidebar />
+      <Sidebar adminProfile={adminProfile} />
       <main className={`app-wrapper${isCollapsed ? " sidebar-collapsed" : ""}`}>
           {children}
       </main>

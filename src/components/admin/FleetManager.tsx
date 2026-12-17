@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Car as CarIcon,
   Copy,
@@ -352,6 +352,15 @@ export default function FleetManager({
   const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "available" | "inactive">("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Hydrate ?location=<id> deep-link from Rental Hubs
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const locParam = new URLSearchParams(window.location.search).get("location")?.trim();
+    if (locParam && locations.some((l) => String(l.id) === locParam)) {
+      setSelectedLocationFilter(locParam);
+    }
+  }, [locations]);
 
   // Multi-Hub Publishing / Cloning State
   const [isCloneModalOpen, setIsCloneModalOpen] = useState(false);

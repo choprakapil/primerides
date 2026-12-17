@@ -17,7 +17,8 @@ export async function createStaffAction(formData: FormData) {
   const email = (formData.get("email") as string)?.trim()?.toLowerCase();
   const username = (formData.get("username") as string)?.trim()?.toLowerCase();
   const password = formData.get("password") as string;
-  const role = (formData.get("role") as string) || "staff";
+  const rawRole = ((formData.get("role") as string) || "staff").trim().toLowerCase();
+  const role = rawRole === "superadmin" && admin.role === "superadmin" ? "superadmin" : "staff";
 
   // Parse checked permissions
   const selectedPermissions: string[] = [];

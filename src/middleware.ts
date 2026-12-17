@@ -68,6 +68,10 @@ export async function middleware(req: NextRequest) {
       response.cookies.delete("primerides_admin_token");
       return response;
     }
+
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-admin-pathname", pathname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // 3. CUSTOMER ACCOUNT GUARD (Strictly requires CustomerUser session via primerides_customer_token)
