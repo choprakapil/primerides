@@ -15,7 +15,7 @@ export default function CustomerLoginClient({
   error,
   callbackUrl,
 }: CustomerLoginClientProps) {
-  const [mode, setMode] = useState<"password" | "otp">("password");
+  const [mode, setMode] = useState<"otp" | "password">("otp");
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -59,32 +59,6 @@ export default function CustomerLoginClient({
         <button
           type="button"
           role="tab"
-          aria-selected={mode === "password"}
-          onClick={() => setMode("password")}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "7px",
-            height: "40px",
-            borderRadius: "10px",
-            border: mode === "password" ? "1px solid #e5d8b7" : "1px solid transparent",
-            backgroundColor: mode === "password" ? "#ffffff" : "transparent",
-            color: mode === "password" ? "#090e1a" : "#64748b",
-            fontSize: "13px",
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: mode === "password" ? "0 2px 6px rgba(9, 14, 26, 0.06)" : "none",
-            transition: "all 150ms ease",
-          }}
-        >
-          <KeyRound size={14} color={mode === "password" ? "#b88d22" : "#64748b"} />
-          <span>Password</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
           aria-selected={mode === "otp"}
           onClick={() => setMode("otp")}
           style={{
@@ -106,6 +80,32 @@ export default function CustomerLoginClient({
         >
           <Smartphone size={14} color={mode === "otp" ? "#b88d22" : "#64748b"} />
           <span>Quick OTP</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "password"}
+          onClick={() => setMode("password")}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "7px",
+            height: "40px",
+            borderRadius: "10px",
+            border: mode === "password" ? "1px solid #e5d8b7" : "1px solid transparent",
+            backgroundColor: mode === "password" ? "#ffffff" : "transparent",
+            color: mode === "password" ? "#090e1a" : "#64748b",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: mode === "password" ? "0 2px 6px rgba(9, 14, 26, 0.06)" : "none",
+            transition: "all 150ms ease",
+          }}
+        >
+          <KeyRound size={14} color={mode === "password" ? "#b88d22" : "#64748b"} />
+          <span>Password</span>
         </button>
       </div>
 

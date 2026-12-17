@@ -78,7 +78,7 @@ export default async function CustomerLoginPage({
                 lineHeight: 1.5,
               }}
             >
-              Sign in to manage your luxury reservations and KYC.
+              Sign in or create your account instantly with mobile OTP.
             </p>
           </div>
 

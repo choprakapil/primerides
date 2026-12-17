@@ -505,4 +505,59 @@ describe("Notification channel routing, Admin 7015312155 alerts & OTP flows", ()
     expect(safeUrl).not.toContain("evil.example.com");
     expect(safeUrl).toBe("https://new.primerides.in/admin/login");
   });
+
+  it("allows first-time sign-in on /account/login via mobile OTP and auto-creates a verified customer", async () => {
+    mocks.customerFindFirst.mockResolvedValue(null);
+    mocks.customerCreate.mockResolvedValue({
+      id: 42,
+      full_name: "Aarav Mehta",
+      phone: "9876598765",
+      email: null,
+      avatar_url: null,
+      is_verified: true,
+    });
+    mocks.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ messageId: "wamid.new_user_otp" }),
+    });
+
+    const sendRes = await sendOtpRoute(
+      new NextRequest("http://localhost:3000/api/v1/auth/otp/send", {
+        method: "POST",
+        body: JSON.stringify({ phone: "9876598765", purpose: "login", channel: "whatsapp" }),
+      })
+    );
+    expect(sendRes.status).toBe(200);
+    const sendJson = await sendRes.json();
+    expect(sendJson.data.isNewUser).toBe(true);
+
+    const sentWaBody = JSON.parse(mocks.fetch.mock.calls[0][1].body);
+    const realOtp = sentWaBody.text.match(/\b(\d{6})\b/)![1];
+
+    const verifyRes = await verifyOtpRoute(
+      new NextRequest("http://localhost:3000/api/v1/auth/otp/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          phone: "9876598765",
+          purpose: "login",
+          otp: realOtp,
+          fullName: "Aarav Mehta",
+        }),
+      })
+    );
+    expect(verifyRes.status).toBe(200);
+    const verifyJson = await verifyRes.json();
+    expect(verifyJson.data.isNewAccount).toBe(true);
+    expect(verifyJson.data.customer.fullName).toBe("Aarav Mehta");
+    expect(mocks.customerCreate).toHaveBeenCalledWith({
+      data: {
+        phone: "9876598765",
+        full_name: "Aarav Mehta",
+        password: null,
+        is_verified: true,
+      },
+    });
+    expect(verifyRes.headers.get("set-cookie")).toContain("primerides_customer_token");
+  });
 });

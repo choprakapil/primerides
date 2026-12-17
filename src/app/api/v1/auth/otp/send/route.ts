@@ -66,10 +66,6 @@ export async function POST(req: NextRequest) {
       select: { id: true, full_name: true, phone: true },
     });
 
-    if (purpose === "login" && !existingCustomer) {
-      return apiError("No registered customer account found for this mobile number. Please sign up first.", 404);
-    }
-
     if (purpose === "register" && existingCustomer) {
       return apiError("An account with this mobile number already exists. Please sign in.", 409);
     }
@@ -121,6 +117,7 @@ export async function POST(req: NextRequest) {
     return apiSuccess(
       {
         sent: true,
+        isNewUser: !existingCustomer,
         channelUsed: dispatch.channelUsed,
         whatsappMode: dispatch.whatsappResult?.mode || null,
         whatsappSent: Boolean(dispatch.whatsappResult?.sent),
