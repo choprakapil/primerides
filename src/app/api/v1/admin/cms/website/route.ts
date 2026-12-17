@@ -3,9 +3,9 @@ import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server
 import { prisma } from "@/server/db/client";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import {
-  getNotificationSettings,
+  getNotificationSettingsAsync,
   saveNotificationSettings,
-  getHomepageConfig,
+  getHomepageConfigAsync,
   saveHomepageConfig,
 } from "@/server/settings";
 
@@ -18,8 +18,10 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const notifications = getNotificationSettings();
-    const homepage = getHomepageConfig();
+    const [notifications, homepage] = await Promise.all([
+      getNotificationSettingsAsync(),
+      getHomepageConfigAsync(),
+    ]);
 
     const heroTitle =
       homepage.heroData?.titleLine1
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
       "Experience Unmatched Luxury Mobility Across Delhi NCR & Lucknow. Doorstep White-Glove Handover.";
 
     return apiSuccess({
-      promoBarActive: notifications.announcementBar?.enabled ?? true,
+      promoBarActive: notifications.announcementBar?.enabled ?? false,
       promoBarText:
         notifications.announcementBar?.text ||
         "Complimentary Doorstep Handover for rentals above 3 days • Use code LUXPRIME",
@@ -59,7 +61,7 @@ export async function PUT(req: NextRequest) {
     const { promoBarActive, promoBarText, heroTitle, heroSubtitle } = body;
 
     // 1. Update notification settings (announcement bar)
-    const currentNotif = getNotificationSettings();
+    const currentNotif = await getNotificationSettingsAsync();
     const updatedNotif = saveNotificationSettings({
       announcementBar: {
         ...currentNotif.announcementBar,
@@ -69,7 +71,7 @@ export async function PUT(req: NextRequest) {
     });
 
     // 2. Update homepage config (hero title & subtitle in heroData)
-    const currentHome = getHomepageConfig();
+    const currentHome = await getHomepageConfigAsync();
     const updatedHome = saveHomepageConfig({
       heroData: {
         ...currentHome.heroData,

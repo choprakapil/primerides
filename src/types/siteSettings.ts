@@ -237,7 +237,7 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   announcementBar: {
-    enabled: true,
+    enabled: false,
     badgeText: "SPECIAL FESTIVE OFFER",
     text: "Flat 20% OFF on all Outstation & Mountain 4x4 Trips across Delhi NCR & Lucknow!",
     linkText: "Explore Fleet",

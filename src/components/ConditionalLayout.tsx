@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AnnouncementBar from "@/components/AnnouncementBar";
 import { ModalProvider } from "@/context/ModalContext";
 
 export default function ConditionalLayout({
@@ -63,6 +64,7 @@ export default function ConditionalLayout({
       <link rel="stylesheet" href="/assets/css/bootstrap.min.css" />
       <link rel="stylesheet" href="/assets/css/plugins.css" />
       <link rel="stylesheet" href="/assets/css/style.css" />
+      <AnnouncementBar />
       <Navbar />
       <main className={`public-main ${pathname === "/" ? "homepage-main" : ""}`.trim()}>{children}</main>
       <Footer />

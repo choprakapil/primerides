@@ -1,6 +1,6 @@
 {
   "announcementBar": {
-    "enabled": true,
+    "enabled": false,
     "badgeText": "SPECIAL FESTIVE OFFER",
     "text": "🎉 Special Weekend Offer: 10% Off on Innova Crysta & Fortuner bookings!",
     "linkText": "Explore Fleet",
@@ -32,30 +32,102 @@
     "alertPhone": "+917015312155",
     "alertWhatsappPhone": "+917015312155",
     "events": {
-      "newBookingPending": { "whatsapp": true, "sms": false, "email": true },
-      "paymentPending": { "whatsapp": true, "sms": false, "email": true },
-      "paymentDone": { "whatsapp": true, "sms": true, "email": true },
-      "paymentFailed": { "whatsapp": true, "sms": false, "email": true },
-      "bookingStatusChange": { "whatsapp": true, "sms": false, "email": true },
-      "refundUpdate": { "whatsapp": true, "sms": false, "email": true },
-      "kycSubmitted": { "whatsapp": true, "sms": false, "email": true },
-      "kycDecision": { "whatsapp": false, "sms": false, "email": true },
-      "newLead": { "whatsapp": true, "sms": false, "email": true }
+      "newBookingPending": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "paymentPending": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "paymentDone": {
+        "whatsapp": true,
+        "sms": true,
+        "email": true
+      },
+      "paymentFailed": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "bookingStatusChange": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "refundUpdate": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "kycSubmitted": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      },
+      "kycDecision": {
+        "whatsapp": false,
+        "sms": false,
+        "email": true
+      },
+      "newLead": {
+        "whatsapp": true,
+        "sms": false,
+        "email": true
+      }
     }
   },
   "customerRouting": {
     "allowCustomerChannelChoice": true,
     "defaultChannel": "both",
     "events": {
-      "otp": { "allowWhatsapp": true, "allowSms": true, "sendEmail": false },
-      "bookingPending": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "paymentPending": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "paymentDone": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "paymentFailed": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "bookingStatusChange": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "refundUpdate": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "kycDecision": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true },
-      "passwordReset": { "allowWhatsapp": true, "allowSms": true, "sendEmail": true }
+      "otp": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": false
+      },
+      "bookingPending": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "paymentPending": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "paymentDone": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "paymentFailed": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "bookingStatusChange": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "refundUpdate": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "kycDecision": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      },
+      "passwordReset": {
+        "allowWhatsapp": true,
+        "allowSms": true,
+        "sendEmail": true
+      }
     }
   },
   "veblikaTemplates": {
@@ -66,6 +138,7 @@
     "bookingCancelledName": "primerides_booking_cancelled",
     "passwordResetName": "",
     "adminAlertName": "primerides_admin_alert",
-    "otpName": "primerides_otp_verify"
+    "otpName": "primerides_otp_verify",
+    "paymentReminderName": ""
   }
 }

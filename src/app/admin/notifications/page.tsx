@@ -476,7 +476,7 @@ export default function AdminNotificationsPage() {
           </div>
 
           <div className="row g-3 pt-3">
-            <div className="col-12 col-md-6">
+            <div className="col-12 col-md-4">
               <label className="form-label fw-semibold text-dark mb-1">Badge Label</label>
               <input
                 type="text"
@@ -491,7 +491,7 @@ export default function AdminNotificationsPage() {
               />
             </div>
 
-            <div className="col-12 col-md-6">
+            <div className="col-12 col-md-4">
               <label className="form-label fw-semibold text-dark mb-1">Action Button Text</label>
               <input
                 type="text"
@@ -500,6 +500,22 @@ export default function AdminNotificationsPage() {
                   setData({
                     ...data,
                     announcementBar: { ...data.announcementBar, linkText: e.target.value },
+                  })
+                }
+                className="form-control form-control-sm"
+              />
+            </div>
+
+            <div className="col-12 col-md-4">
+              <label className="form-label fw-semibold text-dark mb-1">Action Link URL</label>
+              <input
+                type="text"
+                placeholder="/cars"
+                value={data.announcementBar.linkUrl || ""}
+                onChange={(e) =>
+                  setData({
+                    ...data,
+                    announcementBar: { ...data.announcementBar, linkUrl: e.target.value },
                   })
                 }
                 className="form-control form-control-sm"

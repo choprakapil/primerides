@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server";
-import { getSiteSettingsAsync, getFooterConfigAsync } from "@/server/settings";
+import {
+  getSiteSettingsAsync,
+  getFooterConfigAsync,
+  getNotificationSettingsAsync,
+} from "@/server/settings";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
 export const dynamic = "force-dynamic";
@@ -7,13 +11,14 @@ export const revalidate = 0;
 
 /**
  * GET /api/v1/cms/settings
- * Public endpoint providing branding, phone numbers, WhatsApp, addresses, and footer configuration.
+ * Public endpoint providing branding, phone numbers, WhatsApp, addresses, footer, and announcement banner.
  */
 export async function GET(req: NextRequest) {
   try {
-    const [siteSettings, footerConfig] = await Promise.all([
+    const [siteSettings, footerConfig, notificationSettings] = await Promise.all([
       getSiteSettingsAsync(),
       getFooterConfigAsync(),
+      getNotificationSettingsAsync(),
     ]);
 
     return apiSuccess(
@@ -33,6 +38,13 @@ export async function GET(req: NextRequest) {
           addresses: siteSettings.addresses,
         },
         footer: footerConfig,
+        announcementBar: {
+          enabled: Boolean(notificationSettings.announcementBar?.enabled),
+          badgeText: notificationSettings.announcementBar?.badgeText || "",
+          text: notificationSettings.announcementBar?.text || "",
+          linkText: notificationSettings.announcementBar?.linkText || "",
+          linkUrl: notificationSettings.announcementBar?.linkUrl || "/cars",
+        },
       },
       "Site settings retrieved successfully."
     );
