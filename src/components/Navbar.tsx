@@ -3,14 +3,12 @@
 import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useModal } from "@/context/ModalContext";
 import { MotionIcon } from "motion-icons-react";
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const pathname = usePathname();
-  const { openAuthModal } = useModal();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -632,15 +630,11 @@ export default function Navbar() {
                 )}
               </div>
             ) : headerButtons.authButton.enabled ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  openAuthModal("login");
-                }}
-                className="btn d-flex align-items-center gap-2 "
+              <Link
+                href="/account/login"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="btn d-flex align-items-center gap-2 text-decoration-none"
                 style={{
-            
                   color: "#fff",
                   padding: "8px 18px",
                   borderRadius: "30px",
@@ -651,7 +645,7 @@ export default function Navbar() {
               >
                 <MotionIcon name="User" animation="pulse" trigger="always" size={15} color="#fff" />
                 <span>{headerButtons.authButton.label}</span>
-              </button>
+              </Link>
             ) : null}
 
             {headerButtons.whatsappButton.enabled && (
@@ -776,6 +770,27 @@ export default function Navbar() {
               </li>
             );
           })}
+          {!customer && headerButtons.authButton.enabled && (
+            <li>
+              <Link
+                className={`nav-drawer-link ${pathname.startsWith("/account") ? "active" : ""}`}
+                href="/account/login"
+                onClick={() => setIsMobileMenuOpen(false)}
+                tabIndex={isMobileMenuOpen ? 0 : -1}
+              >
+                <span className="nav-drawer-icon">
+                  <i className="fa-solid fa-right-to-bracket" aria-hidden="true" />
+                </span>
+                <span className="nav-drawer-copy">
+                  <span className="nav-drawer-item-title">{headerButtons.authButton.label}</span>
+                  <span className="nav-drawer-description">
+                    Access bookings, KYC documents &amp; invoices
+                  </span>
+                </span>
+                <i className="fa-solid fa-chevron-right nav-drawer-chevron" aria-hidden="true" />
+              </Link>
+            </li>
+          )}
         </ul>
       </aside>
     </nav>
@@ -796,7 +811,7 @@ export default function Navbar() {
         <i className="fa-solid fa-newspaper" aria-hidden="true" />
         <span>Blogs</span>
       </Link>
-      <Link href="/account" className={`mobile-bottom-item ${pathname.startsWith("/account") ? "active" : ""}`} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
+      <Link href={customer ? "/account" : "/account/login"} className={`mobile-bottom-item ${pathname.startsWith("/account") ? "active" : ""}`} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
         <i className="fa-regular fa-user" aria-hidden="true" />
         <span>{customer?.fullName?.trim().split(/\s+/)[0] || "Account"}</span>
       </Link>
