@@ -376,17 +376,18 @@ export default function StaffManager({
         </div>
       )}
 
-      {/* Navigation Switcher Bar — Authentic Nexlink Nav Pills */}
+      {/* Navigation Switcher Bar — Unified Website-Matched Capsule Tabs */}
       <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3 pt-1">
-        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full">
+        <ul className="nav nav-pills nav-pills-custom mb-0">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("directory")}
               className={`nav-link ${activeTab === "directory" ? "active" : ""}`}
             >
-              <Users className="w-3.5 h-3.5 me-1.5" />
-              <span>Team Directory ({staff.length})</span>
+              <Users className="w-3.5 h-3.5" />
+              <span>Team Directory</span>
+              <span className="admin-pill-count">{staff.length}</span>
             </button>
           </li>
           <li className="nav-item">
@@ -395,7 +396,7 @@ export default function StaffManager({
               onClick={() => setActiveTab("provision")}
               className={`nav-link ${activeTab === "provision" ? "active" : ""}`}
             >
-              <UserPlus className="w-3.5 h-3.5 me-1.5" />
+              <UserPlus className="w-3.5 h-3.5" />
               <span>Provision Administrator</span>
             </button>
           </li>
@@ -405,7 +406,7 @@ export default function StaffManager({
               onClick={() => setActiveTab("matrix")}
               className={`nav-link ${activeTab === "matrix" ? "active" : ""}`}
             >
-              <Layers className="w-3.5 h-3.5 me-1.5" />
+              <Layers className="w-3.5 h-3.5" />
               <span>Roles &amp; Permissions Matrix</span>
             </button>
           </li>
@@ -415,7 +416,7 @@ export default function StaffManager({
               onClick={() => setActiveTab("security")}
               className={`nav-link ${activeTab === "security" ? "active" : ""}`}
             >
-              <Shield className="w-3.5 h-3.5 me-1.5" />
+              <Shield className="w-3.5 h-3.5" />
               <span>Security &amp; Governance</span>
             </button>
           </li>
@@ -440,12 +441,12 @@ export default function StaffManager({
           {/* Search & Role Filter Sub-bar */}
           <div className="card border mb-4">
             <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-              <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full" role="tablist">
+              <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
                 <li className="nav-item">
                   <button
                     type="button"
                     onClick={() => setRoleFilter("all")}
-                    className={`nav-link rounded-pill ${roleFilter === "all" ? "active" : ""}`}
+                    className={`nav-link ${roleFilter === "all" ? "active" : ""}`}
                   >
                     All ({staff.length})
                   </button>
@@ -454,7 +455,7 @@ export default function StaffManager({
                   <button
                     type="button"
                     onClick={() => setRoleFilter("superadmin")}
-                    className={`nav-link rounded-pill ${roleFilter === "superadmin" ? "active" : ""}`}
+                    className={`nav-link ${roleFilter === "superadmin" ? "active" : ""}`}
                   >
                     Superadmins ({superadminCount})
                   </button>
@@ -463,7 +464,7 @@ export default function StaffManager({
                   <button
                     type="button"
                     onClick={() => setRoleFilter("staff")}
-                    className={`nav-link rounded-pill ${roleFilter === "staff" ? "active" : ""}`}
+                    className={`nav-link ${roleFilter === "staff" ? "active" : ""}`}
                   >
                     Staff ({staffCount})
                   </button>

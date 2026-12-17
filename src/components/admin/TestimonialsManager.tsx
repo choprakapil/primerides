@@ -300,12 +300,12 @@ export default function TestimonialsManager({
       {/* Filter Toolbar */}
       <div className="card border mb-4">
         <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+          <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
             <li className="nav-item">
               <button
                 type="button"
                 onClick={() => setFilterFeatured("all")}
-                className={`nav-link rounded-pill ${filterFeatured === "all" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "all" ? "active" : ""}`}
               >
                 All ({testimonials.length})
               </button>
@@ -314,7 +314,7 @@ export default function TestimonialsManager({
               <button
                 type="button"
                 onClick={() => setFilterFeatured("featured")}
-                className={`nav-link rounded-pill ${filterFeatured === "featured" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "featured" ? "active" : ""}`}
               >
                 Featured ({stats.featured})
               </button>
@@ -323,7 +323,7 @@ export default function TestimonialsManager({
               <button
                 type="button"
                 onClick={() => setFilterFeatured("archived")}
-                className={`nav-link rounded-pill ${filterFeatured === "archived" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "archived" ? "active" : ""}`}
               >
                 Hidden ({testimonials.length - stats.featured})
               </button>

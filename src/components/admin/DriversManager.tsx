@@ -314,7 +314,7 @@ export default function DriversManager({ initialDrivers, canManage }: DriversMan
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-300 text-xs text-slate-800 focus:border-[#c59b27] focus:outline-none"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="admin-pill-bar" role="tablist" aria-label="Filter drivers by status">
           {(
             [
               { key: "all", label: "All" },
@@ -322,20 +322,21 @@ export default function DriversManager({ initialDrivers, canManage }: DriversMan
               { key: "unavailable", label: "Busy / Off-Duty" },
               { key: "inactive", label: "Inactive" },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setAvailabilityFilter(tab.key)}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                availabilityFilter === tab.key
-                  ? "bg-[#1c274c] text-[#f7d58b] border-[#1c274c]"
-                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ).map((tab) => {
+            const isSelected = availabilityFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setAvailabilityFilter(tab.key)}
+                className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

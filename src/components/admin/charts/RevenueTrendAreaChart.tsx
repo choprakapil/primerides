@@ -145,16 +145,18 @@ export default function RevenueTrendAreaChart({
           </div>
 
           {/* Period Toggle Pills */}
-          <div className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0">
+          <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Revenue chart timeframe">
             {(["7D", "30D", "12M"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
+                role="tab"
+                aria-selected={period === p}
                 onClick={() => {
                   setPeriod(p);
                   setHoverIndex(null);
                 }}
-                className={`nav-link px-2.5 py-1 text-xs ${period === p ? "active" : ""}`}
+                className={`admin-pill-btn ${period === p ? "active" : ""}`}
               >
                 {p}
               </button>

@@ -203,19 +203,17 @@ export function MediaPickerModal({
         </div>
 
         {/* Folder Filter Pills */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter media by folder">
           {folders.map((folder) => {
             const active = folderFilter === folder;
             return (
               <button
                 key={folder}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setFolderFilter(folder)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? "bg-[#1c274c] text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
+                className={`admin-pill-btn ${active ? "active" : ""}`}
               >
                 {folder === "all" ? `All (${items.length})` : folder}
               </button>

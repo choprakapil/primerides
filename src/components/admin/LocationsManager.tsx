@@ -246,7 +246,7 @@ export default function LocationsManager({
         actions={
           <div className="d-flex align-items-center gap-2">
             <AdminButton
-              variant="secondary"
+              variant="white"
               onClick={refreshList}
               disabled={isLoading}
               icon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#c59b27]" : ""}`} />}
@@ -359,32 +359,35 @@ export default function LocationsManager({
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl">
+        <div className="admin-pill-bar" role="tablist" aria-label="Filter hubs by city">
           <button
             type="button"
+            role="tab"
+            aria-selected={filterCity === "all"}
             onClick={() => setFilterCity("all")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              filterCity === "all"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
+            className={`admin-pill-btn ${filterCity === "all" ? "active" : ""}`}
           >
-            All Cities ({locations.length})
+            <span>All Cities</span>
+            <span className="admin-pill-count">{locations.length}</span>
           </button>
-          {uniqueCities.map((city) => (
-            <button
-              key={city}
-              type="button"
-              onClick={() => setFilterCity(city)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                filterCity === city
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {city}
-            </button>
-          ))}
+          {uniqueCities.map((city) => {
+            const cityCount = locations.filter((l) => l.city === city).length;
+            const isSelected = filterCity === city;
+            return (
+              <button
+                key={city}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setFilterCity(city)}
+                className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+              >
+                <MapPin className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{city}</span>
+                <span className="admin-pill-count">{cityCount}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="relative w-full sm:w-auto sm:min-w-[280px]">

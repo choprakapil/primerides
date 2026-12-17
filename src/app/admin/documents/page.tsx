@@ -196,13 +196,13 @@ export default function AdminDocumentsReviewPage() {
         description="Review customer Driving Licenses & Aadhaar before vehicle handover authorization."
         icon={<ShieldAlert className="w-5 h-5" />}
         actions={
-          <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+          <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
             {["all", "pending", "verified", "rejected"].map((tab) => (
               <li className="nav-item" key={tab}>
                 <button
                   type="button"
                   onClick={() => setFilter(tab)}
-                  className={`nav-link rounded-pill text-capitalize ${filter === tab ? "active" : ""}`}
+                  className={`nav-link text-capitalize ${filter === tab ? "active" : ""}`}
                 >
                   {tab}
                 </button>

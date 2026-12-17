@@ -435,28 +435,31 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
 
           {/* Status Tabs & Type Selector */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 bg-gray-100 rounded-lg text-xs font-medium">
+            <div className="admin-pill-bar" role="tablist" aria-label="Filter coupons by status">
               <button
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === "all"}
                 onClick={() => setStatusFilter("all")}
-                className={`px-3 py-1.5 rounded-md transition-all ${
-                  statusFilter === "all" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600"
-                }`}
+                className={`admin-pill-btn ${statusFilter === "all" ? "active" : ""}`}
               >
                 All Status
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === "active"}
                 onClick={() => setStatusFilter("active")}
-                className={`px-3 py-1.5 rounded-md transition-all ${
-                  statusFilter === "active" ? "bg-white text-emerald-700 shadow-sm" : "text-gray-600"
-                }`}
+                className={`admin-pill-btn ${statusFilter === "active" ? "active" : ""}`}
               >
                 Active Only
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === "inactive"}
                 onClick={() => setStatusFilter("inactive")}
-                className={`px-3 py-1.5 rounded-md transition-all ${
-                  statusFilter === "inactive" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600"
-                }`}
+                className={`admin-pill-btn ${statusFilter === "inactive" ? "active" : ""}`}
               >
                 Inactive / Expired
               </button>

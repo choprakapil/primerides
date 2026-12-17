@@ -293,79 +293,67 @@ export default function AdminCmsHomepage() {
         </div>
       )}
 
-      {/* Pastel Navigation Pills */}
-      <div className="card border-0 shadow-sm rounded-4 p-1.5 mb-4 bg-white">
-        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1">
+      {/* Navigation Pills */}
+      <div className="mb-4">
+        <ul className="nav nav-pills nav-pills-custom mb-0">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("hero")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "hero" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "hero" ? "active" : ""}`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Hero Banner & USPs
+              <span>Hero Banner &amp; USPs</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("trust")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "trust" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "trust" ? "active" : ""}`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Trust Bar Highlights ({trustHighlights.length})
+              <span>Trust Bar Highlights ({trustHighlights.length})</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("hubs")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "hubs" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "hubs" ? "active" : ""}`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              City Hubs Spotlight
+              <span>City Hubs Spotlight</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("seoGuide")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "seoGuide" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "seoGuide" ? "active" : ""}`}
             >
               <FileText className="w-3.5 h-3.5" />
-              SEO Guide &amp; Routes
+              <span>SEO Guide &amp; Routes</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("offers")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "offers" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "offers" ? "active" : ""}`}
             >
               <Tag className="w-3.5 h-3.5" />
-              Promos & Deals ({offers.length})
+              <span>Promos &amp; Deals ({offers.length})</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("reviews")}
-              className={`nav-link rounded-pill px-3 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "reviews" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "reviews" ? "active" : ""}`}
             >
               <Star className="w-3.5 h-3.5" />
-              Customer Reviews ({reviews.length})
+              <span>Customer Reviews ({reviews.length})</span>
             </button>
           </li>
         </ul>

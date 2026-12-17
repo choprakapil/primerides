@@ -492,18 +492,18 @@ export default function CmsManager({
         </div>
       )}
 
-      {/* Navigation Pill Bar & Controls — Authentic Nexlink Nav Pills */}
+      {/* Navigation Pill Bar & Controls — Unified Website-Matched Capsule Tabs */}
       <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4 border-bottom pb-4">
-        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full">
+        <ul className="nav nav-pills nav-pills-custom mb-0">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => handleTabChange("faqs")}
               className={`nav-link ${activeTab === "faqs" ? "active" : ""}`}
             >
-              <HelpCircle className="w-3.5 h-3.5 me-1.5 opacity-85" />
+              <HelpCircle className="w-3.5 h-3.5 opacity-85" />
               <span>FAQs &amp; Knowledge Base</span>
-              <span className="badge rounded-pill bg-warning text-dark ms-2">
+              <span className="badge rounded-pill">
                 {faqs.length}
               </span>
             </button>
@@ -515,9 +515,9 @@ export default function CmsManager({
               onClick={() => handleTabChange("blogs")}
               className={`nav-link ${activeTab === "blogs" ? "active" : ""}`}
             >
-              <FileText className="w-3.5 h-3.5 me-1.5 opacity-85" />
+              <FileText className="w-3.5 h-3.5 opacity-85" />
               <span>Articles &amp; Journal</span>
-              <span className="badge rounded-pill bg-amber-100 text-amber-900 border border-amber-200 ms-2">
+              <span className="badge rounded-pill">
                 {blogs.length}
               </span>
             </button>
@@ -529,7 +529,7 @@ export default function CmsManager({
               onClick={() => handleTabChange("website")}
               className={`nav-link ${activeTab === "website" ? "active" : ""}`}
             >
-              <Layout className="w-3.5 h-3.5 me-1.5 opacity-85" />
+              <Layout className="w-3.5 h-3.5 opacity-85" />
               <span>CMS Module Hub</span>
             </button>
           </li>
@@ -539,7 +539,7 @@ export default function CmsManager({
               href="/admin/cms/policies"
               className="nav-link"
             >
-              <Shield className="w-3.5 h-3.5 me-1.5 opacity-85" />
+              <Shield className="w-3.5 h-3.5 opacity-85" />
               <span>Policies &amp; Legal</span>
             </Link>
           </li>
@@ -629,39 +629,39 @@ export default function CmsManager({
           </div>
 
           {/* Category Filter Pills Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider shrink-0">
               Category:
             </span>
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("all")}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                selectedCategory === "all"
-                  ? "bg-[#1c274c] text-[#f7d58b] shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-              }`}
-            >
-              All ({faqs.length})
-            </button>
-            {availableCategories.map((cat) => {
-              const count = faqs.filter((f) => f.category === cat).length;
-              const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                    isSelected
-                      ? "bg-[#1c274c] text-[#f7d58b] shadow-xs"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                  }`}
-                >
-                  {cat} ({count})
-                </button>
-              );
-            })}
+            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter FAQs by category">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === "all"}
+                onClick={() => setSelectedCategory("all")}
+                className={`admin-pill-btn ${selectedCategory === "all" ? "active" : ""}`}
+              >
+                <span>All</span>
+                <span className="admin-pill-count">{faqs.length}</span>
+              </button>
+              {availableCategories.map((cat) => {
+                const count = faqs.filter((f) => f.category === cat).length;
+                const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+                  >
+                    <span>{cat}</span>
+                    <span className="admin-pill-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* FAQ Items Cards */}

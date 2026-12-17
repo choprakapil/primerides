@@ -1053,15 +1053,16 @@ export default function BookingsManager({
         icon={<CalendarCheck className="w-5 h-5" />}
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2.5 w-full min-w-0">
-            <ul className="nav nav-pills nav-pills-custom flex-wrap p-1 bg-light rounded-pill mb-0 max-w-full">
+            <ul className="nav nav-pills nav-pills-custom mb-0">
               <li className="nav-item">
                 <button
                   type="button"
                   onClick={() => setActiveTab("bookings")}
                   className={`nav-link ${activeTab === "bookings" ? "active" : ""}`}
                 >
-                  <Car className="w-3.5 h-3.5 me-1.5" />
-                  <span>Reservations ({bookings.length})</span>
+                  <Car className="w-3.5 h-3.5" />
+                  <span>Reservations</span>
+                  <span className="admin-pill-count">{bookings.length}</span>
                 </button>
               </li>
               <li className="nav-item">
@@ -1070,8 +1071,9 @@ export default function BookingsManager({
                   onClick={() => setActiveTab("leads")}
                   className={`nav-link ${activeTab === "leads" ? "active" : ""}`}
                 >
-                  <MessageSquare className="w-3.5 h-3.5 me-1.5" />
-                  <span>Contact Leads ({leads.length})</span>
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Contact Leads</span>
+                  <span className="admin-pill-count">{leads.length}</span>
                 </button>
               </li>
             </ul>
@@ -1208,7 +1210,7 @@ export default function BookingsManager({
           {/* Filter and Search Bar Card (2-Row Responsive Grid Prevents Overflow at All Breakpoints) */}
           <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-3.5 mb-2 flex flex-col gap-3 min-w-0 w-full">
             {/* Row 1: Wrapping Status Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-xl w-full min-w-0">
+            <div className="admin-pill-bar w-full min-w-0" role="tablist" aria-label="Filter bookings by status">
               {getBookingFilterTabs().map((tab) => {
                 const count = statusCounts[tab.key] ?? 0;
                 const isSelected = statusFilter === tab.key;
@@ -1216,23 +1218,13 @@ export default function BookingsManager({
                   <button
                     key={tab.key}
                     type="button"
+                    role="tab"
+                    aria-selected={isSelected}
                     onClick={() => setStatusFilter(tab.key)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                      isSelected
-                        ? "bg-[#090e1a] text-[#f7d58b] shadow-xs"
-                        : "text-slate-700 hover:text-slate-900 hover:bg-white/70"
-                    }`}
+                    className={`admin-pill-btn ${isSelected ? "active" : ""}`}
                   >
                     <span>{tab.label}</span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
-                        isSelected
-                          ? "bg-[#c59b27] text-[#090e1a]"
-                          : "bg-slate-200 text-slate-700"
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    <span className="admin-pill-count">{count}</span>
                   </button>
                 );
               })}

@@ -468,42 +468,36 @@ export default function AdminCmsHeaderPage() {
       </div>
 
       {/* Navigation Sub-Tabs Pills */}
-      <div className="card border-0 shadow-sm rounded-4 p-1.5 mb-4 bg-white">
-        <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1">
+      <div className="mb-4">
+        <ul className="nav nav-pills nav-pills-custom mb-0">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("menu")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "menu" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "menu" ? "active" : ""}`}
             >
               <Compass className="w-3.5 h-3.5" />
-              Navigation Menu Links ({headerConfig.menuItems.length})
+              <span>Navigation Menu Links ({headerConfig.menuItems.length})</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("logo")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "logo" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "logo" ? "active" : ""}`}
             >
               <ImageIcon className="w-3.5 h-3.5" />
-              Brand Logo & Dimensions
+              <span>Brand Logo &amp; Dimensions</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("actions")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "actions" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "actions" ? "active" : ""}`}
             >
               <Sliders className="w-3.5 h-3.5" />
-              Action Buttons & Concierge Triggers
+              <span>Action Buttons &amp; Concierge Triggers</span>
             </button>
           </li>
         </ul>

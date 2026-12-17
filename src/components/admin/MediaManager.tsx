@@ -353,49 +353,47 @@ export default function MediaManager() {
       {/* Filter Bar */}
       <AdminCard className="mb-4">
         <div className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {[
-              { id: "all", label: `All (${summary.totalFiles})` },
-              { id: "used", label: `In Use (${summary.usedFiles})` },
-              { id: "unused", label: `Unused (${summary.unusedFiles})` },
-              { id: "duplicates", label: `Duplicates (${summary.duplicateFiles})` },
-            ].map((tab) => {
-              const active = usageFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setUsageFilter(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? "bg-[#c59b27] text-[#090e1a]"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter media by usage">
+              {[
+                { id: "all", label: `All (${summary.totalFiles})` },
+                { id: "used", label: `In Use (${summary.usedFiles})` },
+                { id: "unused", label: `Unused (${summary.unusedFiles})` },
+                { id: "duplicates", label: `Duplicates (${summary.duplicateFiles})` },
+              ].map((tab) => {
+                const active = usageFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setUsageFilter(tab.id as any)}
+                    className={`admin-pill-btn ${active ? "active" : ""}`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <span className="mx-1 text-slate-300">|</span>
-
-            {folders.map((folder) => {
-              const active = folderFilter === folder;
-              return (
-                <button
-                  key={folder}
-                  type="button"
-                  onClick={() => setFolderFilter(folder)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? "bg-[#1c274c] text-white"
-                      : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {folder === "all" ? "All Folders" : folder}
-                </button>
-              );
-            })}
+            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter media by folder">
+              {folders.map((folder) => {
+                const active = folderFilter === folder;
+                return (
+                  <button
+                    key={folder}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFolderFilter(folder)}
+                    className={`admin-pill-btn ${active ? "active" : ""}`}
+                  >
+                    {folder === "all" ? "All Folders" : folder}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="relative w-full lg:w-64 shrink-0">

@@ -845,11 +845,11 @@ export default function AccountsManager({
       <div className="card border mb-4">
         <div className="card-body p-3">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            {/* Authentic Nexlink Nav Pills */}
-            <ul className="nav nav-pills nav-pills-custom flex-wrap gap-1 p-1 bg-light rounded-4 mb-0 max-w-full" role="tablist">
+            {/* Unified Luxury Capsule Filter Tabs */}
+            <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "all" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "all" ? "active" : ""}`}
                   onClick={() => setStatusFilter("all")}
                 >
                   All ({payments.length})
@@ -857,7 +857,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "captured" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "captured" ? "active" : ""}`}
                   onClick={() => setStatusFilter("captured")}
                 >
                   Settled / Captured
@@ -865,7 +865,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "pending_verification" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "pending_verification" ? "active" : ""}`}
                   onClick={() => setStatusFilter("pending_verification")}
                 >
                   Pending Verification ({metrics.pendingVerificationCount})
@@ -873,7 +873,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "authorized" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "authorized" ? "active" : ""}`}
                   onClick={() => setStatusFilter("authorized")}
                 >
                   Authorized Holds
@@ -881,7 +881,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "refunded" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "refunded" ? "active" : ""}`}
                   onClick={() => setStatusFilter("refunded")}
                 >
                   Refunded
@@ -889,7 +889,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "failed" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "failed" ? "active" : ""}`}
                   onClick={() => setStatusFilter("failed")}
                 >
                   Failed

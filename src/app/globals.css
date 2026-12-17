@@ -261,15 +261,17 @@
   background: #151e30 !important;
 }
 
-/* Nexlink Clean Pill Navigation Container */
+/* Website-Matched Luxury Capsule Tab & Filter Bar */
 .admin-pill-bar {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 4px;
-  background-color: #f0f3f8;
-  border: 1px solid #e8edf2;
-  border-radius: 12px !important;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 24px !important;
+  max-width: 100%;
 }
 
 .admin-pill-btn {
@@ -277,32 +279,62 @@
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 8px !important;
+  border-radius: 9999px !important;
+  font-family: var(--admin-font-body);
   font-size: 12.5px;
-  font-weight: 600;
-  color: #7e8b9b;
-  border: none;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #475569;
+  border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
 }
 
+.admin-pill-bar--sm .admin-pill-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
 .admin-pill-btn:hover {
-  color: #1c274c;
-  background-color: rgba(255, 255, 255, 0.8);
+  color: #090e1a;
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(197, 155, 39, 0.25);
 }
 
 .admin-pill-btn.active {
   background: #090e1a !important;
   color: #f7d58b !important;
-  box-shadow: 0 2px 8px rgba(9, 14, 26, 0.22) !important;
+  border-color: rgba(197, 155, 39, 0.38) !important;
+  box-shadow: 0 2px 8px rgba(9, 14, 26, 0.18) !important;
 }
 
 .admin-pill-btn.active-white {
   background: #ffffff !important;
-  color: #1c274c !important;
-  box-shadow: 0 2px 6px rgba(2, 2, 76, 0.05) !important;
+  color: #090e1a !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+}
+
+.admin-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  background-color: #e2e8f0;
+  color: #334155;
+  transition: all 0.18s ease;
+}
+
+.admin-pill-btn.active .admin-pill-count {
+  background-color: rgba(197, 155, 39, 0.22) !important;
+  color: #f7d58b !important;
+  border: 1px solid rgba(197, 155, 39, 0.38);
 }
 
 /* Nexlink CRM Card Architecture */
@@ -1186,37 +1218,53 @@ input:-webkit-autofill:active {
 }
 
 
-/* Authentic Nexlink Nav Pills Custom */
+/* Unified Website-Matched Nav Pills */
 .nav-pills-custom {
-  --bs-nav-link-padding-x: 1rem;
-  --bs-nav-link-padding-y: 0.4rem;
-  --bs-nav-link-color: #5d6778;
-  --bs-nav-pills-link-active-color: #1c274c;
-  --bs-nav-pills-link-active-bg: #ffffff;
-  gap: 2px;
+  --bs-nav-link-padding-x: 0.875rem;
+  --bs-nav-link-padding-y: 0.4375rem;
+  --bs-nav-link-color: #475569;
+  --bs-nav-pills-link-active-color: #f7d58b;
+  --bs-nav-pills-link-active-bg: #090e1a;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #e2e8f0;
+  border-radius: 24px !important;
+  max-width: 100%;
 }
 
 .nav-pills-custom .nav-link {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.2;
-  border-radius: 50rem;
-  padding: 0.45rem 1rem;
-  color: #5d6778;
-  transition: all 0.15s ease-in-out;
+  font-family: var(--admin-font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  border-radius: 9999px !important;
+  padding: 7px 14px;
+  color: #475569;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .nav-pills-custom .nav-link:hover {
-  color: #1c274c;
+  color: #090e1a;
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(197, 155, 39, 0.25);
 }
 
 .nav-pills-custom .nav-link.active {
-  color: #1c274c !important;
-  background-color: #ffffff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+  color: #f7d58b !important;
+  background-color: #090e1a !important;
+  border-color: rgba(197, 155, 39, 0.38) !important;
+  box-shadow: 0 2px 8px rgba(9, 14, 26, 0.18) !important;
 }
 
 /* ==========================================================================
@@ -3002,7 +3050,23 @@ body:has(.admin-sidebar.collapsed) .topbar {
 .page-layout .nav-pills-custom .nav-link.active {
   background: #090e1a !important;
   color: #f7d58b !important;
-  box-shadow: 0 2px 8px rgba(9, 14, 26, 0.2) !important;
+  border-color: rgba(197, 155, 39, 0.38) !important;
+  box-shadow: 0 2px 8px rgba(9, 14, 26, 0.18) !important;
+}
+
+.page-layout .nav-pills-custom .nav-link .badge {
+  font-weight: 500 !important;
+  font-size: 10.5px !important;
+  padding: 2px 7px !important;
+  background-color: #e2e8f0 !important;
+  color: #334155 !important;
+  border: 1px solid transparent !important;
+}
+
+.page-layout .nav-pills-custom .nav-link.active .badge {
+  background-color: rgba(197, 155, 39, 0.22) !important;
+  color: #f7d58b !important;
+  border-color: rgba(197, 155, 39, 0.38) !important;
 }
 
 /* Customer Portal Sidebar active & hover state (replaces Nexlink white-on-primary) */
