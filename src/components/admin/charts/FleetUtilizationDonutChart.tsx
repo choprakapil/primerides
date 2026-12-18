@@ -19,8 +19,10 @@ interface FleetUtilizationDonutChartProps {
   totalUnits?: number;
 }
 
+const EMPTY_SEGMENTS: FleetCategorySegment[] = [];
+
 export default function FleetUtilizationDonutChart({
-  segments: initialSegments = [],
+  segments: initialSegments = EMPTY_SEGMENTS,
   availableUnits: initialAvailableUnits,
   totalUnits: initialTotalUnits,
 }: FleetUtilizationDonutChartProps) {
@@ -29,6 +31,7 @@ export default function FleetUtilizationDonutChart({
   const [availableCount, setAvailableCount] = useState<number | undefined>(initialAvailableUnits);
 
   React.useEffect(() => {
+    if (initialSegments.length === 0 && initialAvailableUnits === undefined) return;
     setSegments(initialSegments);
     setAvailableCount(initialAvailableUnits);
   }, [initialSegments, initialAvailableUnits]);

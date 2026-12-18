@@ -187,4 +187,16 @@ describe("Admin Dashboard Real-Data Integrity", () => {
     expect(seoSrc).toContain("displayTariffs");
     expect(cmsRouteSrc).toContain("getHomepageConfigAsync");
   });
+
+  it("avoids inline empty-array default props that cause infinite useEffect loops when mounted without props", () => {
+    const chartFiles = [
+      "src/components/admin/charts/RevenueTrendAreaChart.tsx",
+      "src/components/admin/charts/LocationPerformanceBarChart.tsx",
+      "src/components/admin/charts/FleetUtilizationDonutChart.tsx",
+    ];
+    for (const file of chartFiles) {
+      const src = read(file);
+      expect(src).not.toMatch(/:\s*\w+\s*=\s*\[\]\s*,|data(?:7D|30D|12M)\s*=\s*\[\]/);
+    }
+  });
 });

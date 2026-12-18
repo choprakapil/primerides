@@ -23,10 +23,12 @@ function formatRevenueCompact(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
 }
 
+const EMPTY_POINTS: RevenueDataPoint[] = [];
+
 export default function RevenueTrendAreaChart({
-  data7D = [],
-  data30D = [],
-  data12M = [],
+  data7D = EMPTY_POINTS,
+  data30D = EMPTY_POINTS,
+  data12M = EMPTY_POINTS,
 }: RevenueTrendProps) {
   const [period, setPeriod] = useState<"7D" | "30D" | "12M">("7D");
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -41,6 +43,7 @@ export default function RevenueTrendAreaChart({
   });
 
   React.useEffect(() => {
+    if (data7D.length === 0 && data30D.length === 0 && data12M.length === 0) return;
     setChartData({ data7D, data30D, data12M });
   }, [data7D, data30D, data12M]);
 

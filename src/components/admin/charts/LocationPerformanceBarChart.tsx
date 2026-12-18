@@ -27,18 +27,19 @@ function formatInrShort(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
 }
 
+const EMPTY_LOCATIONS: LocationMetrics[] = [];
+
 export default function LocationPerformanceBarChart({
-  locations: initialLocations = [],
+  locations: initialLocations = EMPTY_LOCATIONS,
 }: LocationPerformanceBarChartProps) {
   const [selectedCity, setSelectedCity] = useState<string>(initialLocations[0]?.city || "");
   const [locationsData, setLocationsData] = useState<LocationMetrics[]>(initialLocations);
 
   React.useEffect(() => {
+    if (initialLocations.length === 0) return;
     setLocationsData(initialLocations);
-    if (initialLocations.length > 0 && !selectedCity) {
-      setSelectedCity(initialLocations[0].city);
-    }
-  }, [initialLocations, selectedCity]);
+    setSelectedCity((prev) => prev || initialLocations[0].city);
+  }, [initialLocations]);
 
   React.useEffect(() => {
     if (initialLocations.length > 0) return;
