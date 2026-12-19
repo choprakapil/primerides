@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Gauge, Fuel, Users, Car as CarIcon, Check } from "lucide-react";
 
 export interface CarCardProps {
   car: any;
@@ -38,6 +38,10 @@ export default function CarCard({
   const city = car.location?.city || (typeof car.location === "string" ? car.location : "Delhi NCR");
   const fuel = car.fuel_type || car.fuel || "Petrol";
   const transmissionText = (car.transmission || "Automatic").toLowerCase().includes("auto") ? "Auto" : "Manual";
+  const modelYear =
+    typeof car.model_year === "string" && car.model_year.trim()
+      ? car.model_year.trim()
+      : null;
 
   let seatsText = "5 Seats";
   if (typeof car.seats === "number") {
@@ -86,8 +90,10 @@ export default function CarCard({
       : ""
   }`;
 
-  const availableUnits = car.available_units ?? car.fleet_count ?? 1;
-  const isSoldOut = car.is_sold_out || availableUnits <= 0;
+  // WS9: unknown availability must not fabricate scarcity — only a real
+  // count of 1 shows "1 Car Left"; unknown count shows no scarcity badge.
+  const availableUnits = car.available_units ?? car.fleet_count;
+  const isSoldOut = car.is_sold_out || (availableUnits !== undefined && availableUnits <= 0);
 
   return (
     <div className={`modern-car-card d-flex flex-column h-100 ${isSoldOut ? "opacity-75" : ""}`}>
@@ -151,20 +157,26 @@ export default function CarCard({
             </h3>
           </Link>
 
-          {/* Specs Row: Transmission, Fuel, Seats */}
+          {/* Specs Row: Transmission, Fuel, Seats, Car Model */}
           <div className="modern-car-specs d-flex align-items-center gap-3 mb-2">
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gear text-muted"></i>
+              <Gauge aria-hidden="true" />
               <span>{transmissionText}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gas-pump text-muted"></i>
+              <Fuel aria-hidden="true" />
               <span>{fuel}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-user-group text-muted"></i>
+              <Users aria-hidden="true" />
               <span>{seatsText}</span>
             </span>
+            {modelYear && (
+              <span className="spec-item d-flex align-items-center gap-1">
+                <CarIcon aria-hidden="true" />
+                <span>{modelYear}</span>
+              </span>
+            )}
           </div>
 
           {/* Price Line */}
@@ -188,7 +200,7 @@ export default function CarCard({
                     onClick={() => setSelectedPlanId(plan.id)}
                   >
                     <span className={`km-checkbox ${isSelected ? "checked" : ""}`} aria-hidden="true">
-                      {isSelected && <i className="fa-solid fa-check" />}
+                      {isSelected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                     </span>
                     <span>{plan.free_km} KM</span>
                   </button>

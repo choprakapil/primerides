@@ -62,5 +62,7 @@ export default async function AdminLocationsPage() {
     },
   }));
 
-  return <LocationsManager initialLocations={sanitized} stats={stats} />;
+  const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE);
+
+  return <LocationsManager initialLocations={sanitized} stats={stats} canManage={canManage} />;
 }

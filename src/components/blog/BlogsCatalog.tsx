@@ -93,15 +93,15 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
   };
 
   return (
-    <div className="section-padding bg-[#fafaf9]">
+    <section className="blogs-catalog-section">
       <div className="container">
-        <div className="row g-4 lg:g-5">
+        <div className="row blogs-catalog-row">
           {/* ========================================================
               LEFT COLUMN: SEARCH BAR, ACTIVE FILTERS & BLOG CARDS
              ======================================================== */}
           <div className="col-12 col-lg-8 col-xl-8">
             {/* Top Controls: Search Bar & Count */}
-            <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4 pb-3 border-bottom">
+            <div className="blogs-catalog-toolbar d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 border-bottom">
               <div>
                 <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
                   Showing <strong className="text-dark">{paginatedBlogs.length}</strong> of{" "}
@@ -123,7 +123,7 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
               </div>
 
               {/* Quick Search */}
-              <div className="position-relative" style={{ minWidth: "260px" }}>
+              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "240px", maxWidth: "100%" }}>
                 <Search className="w-4 h-4 text-muted position-absolute top-50 start-0 translate-middle-y ms-3" />
                 <input
                   type="text"
@@ -164,11 +164,11 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
                 </button>
               </div>
             ) : (
-              /* Blog Cards Grid - Using Exact Homepage blog-card-prime Structure */
-              <div className="row g-4">
+              /* Blog Cards Grid - Balanced Vertical & Row Rhythm */
+              <div className="row blogs-catalog-grid">
                 {paginatedBlogs.map((blog) => (
                   <div key={blog.id} className="col-12 col-md-6">
-                    <article className="blog-card-prime h-100">
+                    <article className="blog-card-prime">
                       <div className="blog-thumb">
                         <img
                           src={blog.featuredImage || "/assets/img/blog/1.jpg"}
@@ -179,24 +179,22 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
                           {blog.categoryName}
                         </span>
                       </div>
-                      <div className="blog-body flex-grow-1 d-flex flex-column justify-content-between">
-                        <div>
-                          <div className="blog-meta">
-                            <span className="blog-meta-date">
-                              <i className="fa-regular fa-calendar me-1"></i> {blog.publishedAt}
-                            </span>
-                            <span className="blog-meta-read-time">
-                              <i className="fa-regular fa-clock me-1"></i> {blog.readTime || "5 min read"}
-                            </span>
-                          </div>
-                          <h3 className="blog-title">
-                            <Link href={`/blogs/${blog.slug}`}>
-                              {blog.title}
-                            </Link>
-                          </h3>
-                          <p className="blog-excerpt">{blog.summary}</p>
+                      <div className="blog-body">
+                        <div className="blog-meta">
+                          <span className="blog-meta-date">
+                            <i className="fa-regular fa-calendar me-1"></i> {blog.publishedAt}
+                          </span>
+                          <span className="blog-meta-read-time">
+                            <i className="fa-regular fa-clock me-1"></i> {blog.readTime || "5 min read"}
+                          </span>
                         </div>
-                        <div className="blog-footer mt-3 pt-2">
+                        <h3 className="blog-title">
+                          <Link href={`/blogs/${blog.slug}`}>
+                            {blog.title}
+                          </Link>
+                        </h3>
+                        <p className="blog-excerpt">{blog.summary}</p>
+                        <div className="blog-footer">
                           <Link
                             href={`/blogs/${blog.slug}`}
                             className="blog-link"
@@ -214,7 +212,7 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="d-flex align-items-center justify-content-center gap-2 mt-5 pt-3">
+              <div className="blogs-catalog-pagination d-flex align-items-center justify-content-center gap-2">
                 <button
                   type="button"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
@@ -265,7 +263,7 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
              ======================================================== */}
           <div className="col-12 col-lg-4 col-xl-4">
             <div className="sticky-top" style={{ top: "100px", zIndex: 10 }}>
-              <div className="d-flex flex-column gap-4">
+              <div className="blogs-catalog-sidebar">
                 {/* 1. Blog Categories Widget */}
                 <div className="card border rounded-4 p-4 shadow-sm bg-white">
                   <div className="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
@@ -408,6 +406,6 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

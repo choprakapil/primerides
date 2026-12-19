@@ -8,10 +8,8 @@ import {
   Phone,
   Calendar,
   MapPin,
-  ExternalLink,
-  CheckCircle2,
-  Clock,
-  Car,
+  Mail,
+  MessageSquareText as InquiryIcon,
   User,
   RefreshCw,
 } from "lucide-react";
@@ -33,9 +31,10 @@ interface ContactLead {
   id: number;
   name: string;
   phone: string;
-  car_type: string | null;
-  pickup_city: string | null;
-  message: string | null;
+  email: string | null;
+  subject: string | null;
+  message: string;
+  source: string | null;
   status: string;
   created_at: string;
 }
@@ -50,11 +49,14 @@ export default function AdminLeadsPage() {
   const fetchLeads = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/v1/admin/leads");
+      const res = await fetch("/api/v1/admin/leads?limit=100");
       const json = await res.json();
-      if (json.data && Array.isArray(json.data)) {
-        setLeads(json.data);
-      }
+      const rows = Array.isArray(json.data)
+        ? json.data
+        : Array.isArray(json.data?.leads)
+        ? json.data.leads
+        : [];
+      setLeads(rows);
     } catch (err) {
       console.error("Failed to load leads:", err);
     } finally {
@@ -87,11 +89,15 @@ export default function AdminLeadsPage() {
   };
 
   const filteredLeads = leads.filter((l) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      !q ||
+      l.name.toLowerCase().includes(q) ||
       l.phone.includes(searchQuery) ||
-      (l.car_type && l.car_type.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (l.pickup_city && l.pickup_city.toLowerCase().includes(searchQuery.toLowerCase()));
+      (l.email && l.email.toLowerCase().includes(q)) ||
+      (l.subject && l.subject.toLowerCase().includes(q)) ||
+      (l.source && l.source.toLowerCase().includes(q)) ||
+      (l.message && l.message.toLowerCase().includes(q));
 
     const matchesStatus =
       selectedStatus === "all" || l.status.toLowerCase() === selectedStatus.toLowerCase();
@@ -124,7 +130,7 @@ export default function AdminLeadsPage() {
       />
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <AdminCard className="p-4 bg-white border border-[#e8edf2] rounded-xl">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Inquiries</span>
           <span className="text-2xl font-extrabold text-slate-900 mt-1 block">{leads.length}</span>
@@ -180,8 +186,8 @@ export default function AdminLeadsPage() {
         <TableHead>
           <TableRow>
             <TableHeaderCell>Customer</TableHeaderCell>
-            <TableHeaderCell>Requested Vehicle</TableHeaderCell>
-            <TableHeaderCell>Hub Location</TableHeaderCell>
+            <TableHeaderCell>Inquiry Subject</TableHeaderCell>
+            <TableHeaderCell>Source / Channel</TableHeaderCell>
             <TableHeaderCell>Message / Note</TableHeaderCell>
             <TableHeaderCell>Date Received</TableHeaderCell>
             <TableHeaderCell>Status</TableHeaderCell>
@@ -199,7 +205,7 @@ export default function AdminLeadsPage() {
             filteredLeads.map((lead) => {
               const cleanPhone = lead.phone.replace(/[^0-9]/g, "");
               const waText = encodeURIComponent(
-                `Hi ${lead.name}, thank you for reaching out to PrimeRides regarding ${lead.car_type || "a self-drive car rental"}. How may we assist you today?`
+                `Hi ${lead.name}, thank you for reaching out to PrimeRides regarding ${lead.subject || "a self-drive car rental"}. How may we assist you today?`
               );
               const waUrl = `https://wa.me/${cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone}?text=${waText}`;
 
@@ -216,21 +222,27 @@ export default function AdminLeadsPage() {
                           <Phone className="w-3 h-3 text-slate-400" />
                           <span>{lead.phone}</span>
                         </div>
+                        {lead.email && (
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                            <Mail className="w-3 h-3 text-slate-400" />
+                            <span>{lead.email}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </TableCell>
 
                   <TableCell>
                     <div className="flex items-center gap-1 text-xs font-semibold text-slate-800">
-                      <Car className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{lead.car_type || "General Inquiry"}</span>
+                      <InquiryIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{lead.subject || "General Inquiry"}</span>
                     </div>
                   </TableCell>
 
                   <TableCell>
-                    <div className="flex items-center gap-1 text-xs text-slate-600">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{lead.pickup_city || "Delhi NCR"}</span>
+                    <div className="flex items-center gap-1 text-xs text-slate-600 capitalize">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{(lead.source || "website").replace(/_/g, " ")}</span>
                     </div>
                   </TableCell>
 

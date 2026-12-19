@@ -79,6 +79,7 @@ export async function POST(
     // Notify customer asynchronously
     if (doc.customer) {
       notifyKycStatusChange({
+        customerId: doc.customer_id,
         customerName: doc.customer.full_name || "Valued Customer",
         customerEmail: doc.customer.email,
         customerPhone: doc.customer.phone,

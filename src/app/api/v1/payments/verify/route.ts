@@ -152,6 +152,9 @@ export async function POST(req: NextRequest) {
 
     // 4. Dispatch booking confirmation notification asynchronously
     notifyBookingConfirmed({
+      customerId: result.booking.customer_id ?? undefined,
+      bookingStatus: result.booking.status,
+      paymentStatus: "captured",
       customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
       customerEmail: result.booking.email || result.booking.customer?.email,
       customerPhone: result.booking.phone || result.booking.customer?.phone || "",

@@ -83,7 +83,7 @@ export function TableHeaderCell({
 }) {
   const alignClass = align === "right" ? "text-end" : align === "center" ? "text-center" : "text-start";
   return (
-    <th className={`py-3 px-4 fw-semibold text-muted text-uppercase ${alignClass} ${className}`} style={{ fontSize: "11.5px", letterSpacing: "0.5px" }}>
+    <th className={`py-3 px-4 fw-semibold text-muted text-uppercase ${alignClass} ${className}`}>
       {children}
     </th>
   );
@@ -102,7 +102,7 @@ export function TableCell({
 }) {
   const alignClass = align === "right" ? "text-end" : align === "center" ? "text-center" : "text-start";
   return (
-    <td className={`py-3 px-4 align-middle text-dark ${alignClass} ${className}`} style={{ fontSize: "13px" }}>
+    <td className={`py-3 px-4 align-middle text-dark ${alignClass} ${className}`}>
       {children}
     </td>
   );

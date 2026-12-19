@@ -4,6 +4,9 @@ import FaqSection from "@/components/FaqSection";
 import { getPageMeta } from "@/server/seo";
 import { prisma } from "@/server/db/client";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function generateMetadata() {
   const customMeta = await getPageMeta("/faq");
   return {

@@ -323,7 +323,7 @@ export default function AdminCmsFooterPage() {
 
           {/* Quick Links Preview */}
           <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-light text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
+            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
               Quick Links ({footerConfig.quickLinks.length})
             </h6>
             <div className="d-flex flex-wrap gap-2">
@@ -340,7 +340,7 @@ export default function AdminCmsFooterPage() {
 
           {/* Hubs & Contact */}
           <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-light text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
+            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
               Operating Hubs & Support
             </h6>
             <div className="text-xs text-light opacity-75 space-y-1 mb-2">
@@ -369,42 +369,36 @@ export default function AdminCmsFooterPage() {
       </div>
 
       {/* Navigation Sub-Tabs Pills */}
-      <div className="card border-0 shadow-sm rounded-4 p-1.5 mb-4 bg-white">
-        <ul className="nav nav-pills nav-pills-custom gap-1">
+      <div className="mb-4">
+        <ul className="nav nav-pills nav-pills-custom mb-0">
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("content")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "content" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "content" ? "active" : ""}`}
             >
               <FileText className="w-3.5 h-3.5" />
-              Company Bio & Support Hotline
+              <span>Company Bio &amp; Support Hotline</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("links")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "links" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "links" ? "active" : ""}`}
             >
               <Link2 className="w-3.5 h-3.5" />
-              Quick Navigation Links ({footerConfig.quickLinks.length})
+              <span>Quick Navigation Links ({footerConfig.quickLinks.length})</span>
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
               onClick={() => setActiveTab("hubs")}
-              className={`nav-link rounded-pill px-3.5 py-2 text-xs fw-bold d-flex align-items-center gap-2 ${
-                activeTab === "hubs" ? "active bg-primary text-white shadow-sm" : "text-secondary"
-              }`}
+              className={`nav-link ${activeTab === "hubs" ? "active" : ""}`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              Operating Airport Hubs ({footerConfig.cityHubs.length})
+              <span>Operating Airport Hubs ({footerConfig.cityHubs.length})</span>
             </button>
           </li>
         </ul>

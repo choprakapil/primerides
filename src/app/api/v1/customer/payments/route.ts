@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
 
 /**
@@ -117,8 +118,7 @@ export async function POST(req: NextRequest) {
         where: { id: booking.id },
         data: {
           notes: notes || "Payment scheduled for Curbside Handover (COD / POS Terminal)",
-          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}`,
-          status: booking.status === "pending" ? "confirmed" : booking.status,
+          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}. Payment pending vehicle handover.`,
         },
       });
 
@@ -127,10 +127,10 @@ export async function POST(req: NextRequest) {
           bookingId: booking.id,
           bookingCode: booking.booking_code,
           method: "handover_cod",
-          status: "scheduled_at_handover",
+          status: "pending_handover_payment",
           amount: payableAmount,
         },
-        "Curbside handover payment confirmed. Please have Cash, Card, or UPI ready at vehicle delivery."
+        "Curbside handover payment scheduled. Please have Cash, Card, or UPI ready at vehicle delivery."
       );
     }
 
@@ -184,6 +184,24 @@ export async function POST(req: NextRequest) {
       }
 
       return createdPayment;
+    });
+
+    dispatchNotificationSafe(payment.status === "captured" ? "notifyBookingConfirmed" : "notifyPaymentPending", {
+      customerId: customer.id,
+      customerName: booking.full_name || customer.fullName || "Customer",
+      customerEmail: booking.email || customer.email,
+      customerPhone: booking.phone || customer.phone || "",
+      bookingCode: booking.booking_code,
+      carName: booking.car_name || "Vehicle",
+      startDate: booking.start_date,
+      endDate: booking.end_date,
+      totalAmount: Number(payment.amount),
+      amount: Number(payment.amount),
+      pickupLocation: booking.pickup_location,
+      bookingStatus: booking.status === "pending" ? "confirmed" : booking.status,
+      paymentStatus: payment.status,
+      method: payment.payment_method,
+      transactionRef: payment.transaction_ref,
     });
 
     return apiSuccess(

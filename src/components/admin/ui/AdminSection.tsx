@@ -26,12 +26,12 @@ export default function AdminSection({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#e8edf2]/80">
           <div>
             {title && (
-              <h2 className="font-heading text-base sm:text-lg font-bold text-[#1c274c] tracking-tight leading-tight">
+              <h2 className="font-heading text-lg font-bold text-[#1c274c] tracking-tight leading-tight">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="text-xs sm:text-[13px] text-slate-500 font-medium pt-0.5">{subtitle}</p>
+              <p className="text-xs text-slate-500 font-normal pt-0.5">{subtitle}</p>
             )}
           </div>
           {action && <div className="shrink-0">{action}</div>}

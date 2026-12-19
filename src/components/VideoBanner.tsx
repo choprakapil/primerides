@@ -19,7 +19,7 @@ export default function VideoBanner({ videoUrl }: VideoBannerProps) {
           backgroundSize: "cover",
           backgroundPosition: "center",
           backgroundAttachment: "fixed",
-          padding: "120px 0",
+           padding: "80px 0",
         }}
       >
         <div
@@ -63,7 +63,7 @@ export default function VideoBanner({ videoUrl }: VideoBannerProps) {
             From scenic mountain getaways in Himachal to smooth high-speed expressways to Rajasthan, experience the real
             thrill of self-drive freedom.
           </p>
-          <a href="#categoriesSection" className="btn-prime">
+           <a href="/cars" className="btn-prime">
             Book Your Next Journey <i className="fa-solid fa-arrow-right"></i>
           </a>
         </div>

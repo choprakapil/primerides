@@ -1,18 +1,18 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getPoliciesConfig, savePoliciesConfig } from "@/server/settings";
+import { getPoliciesConfigAsync, savePoliciesConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/policies
  * Fetch rental policies, cancellation rules, deposit SLAs, and travel guidelines
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getPoliciesConfig();
+    const config = await getPoliciesConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch policies configuration", 500);
@@ -25,7 +25,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = savePoliciesConfig(body);
+    const updated = await savePoliciesConfigAsync(body);
 
     return apiSuccess(updated, "Rental policies and compliance disclosures saved successfully.");
   } catch (err: any) {

@@ -13,8 +13,12 @@ export default async function AccountLayout({
   const serializedCustomer = customer ? JSON.parse(JSON.stringify(customer)) : null;
 
   return (
-    <CustomerShell customer={serializedCustomer}>
-      {children}
-    </CustomerShell>
+    <>
+      <link rel="stylesheet" href="/nexlink/libs/flaticon/css/uicons-regular-rounded.css" />
+      <link rel="stylesheet" href="/nexlink/css/styles.css" />
+      <CustomerShell customer={serializedCustomer}>
+        {children}
+      </CustomerShell>
+    </>
   );
 }

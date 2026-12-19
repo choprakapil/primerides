@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import PageHeader from "@/components/PageHeader";
+import HandoverModeSelector from "@/components/fleet/HandoverModeSelector";
 import { SITE_CONFIG } from "@/data/siteConfig";
 
 export default function ContactPage() {
@@ -27,11 +28,13 @@ export default function ContactPage() {
       .catch((err) => console.error("Error loading contact settings:", err));
   }, []);
 
+  const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">("hub");
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
-    carType: "7-Seater Innova Crysta / Fortuner",
+    carType: "Toyota Innova Crysta / Fortuner 4x4",
     pickupCity: "Delhi - IGI Airport T3",
+    deliveryAddress: "",
     message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,11 +48,24 @@ export default function ContactPage() {
     setSubmitError(null);
 
     try {
+      const receiveDetails =
+        handoverMode === "delivery"
+          ? `Doorstep Delivery to: ${formData.deliveryAddress || "Address provided via WhatsApp"}`
+          : `Hub Self-Pickup at: ${formData.pickupCity}`;
+
+      const payload = {
+        name: formData.name,
+        phone: formData.phone,
+        carType: formData.carType,
+        pickupCity: handoverMode === "delivery" ? "Doorstep Delivery" : formData.pickupCity,
+        message: `[Handover: ${receiveDetails}] ${formData.message}`.trim(),
+      };
+
       // 1. Submit lead to database
       const res = await fetch("/api/v1/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -58,10 +74,10 @@ export default function ContactPage() {
         throw new Error(data.error || "Failed to submit inquiry.");
       }
 
-      setSubmitSuccess("Your inquiry has been successfully recorded in our concierge system! Our team will contact you shortly.");
+      setSubmitSuccess("Your inquiry has been successfully sent to our Priority Concierge! Opening WhatsApp...");
 
       // 2. Open WhatsApp for instant chat support
-      const text = `*New Car Rental Inquiry*\n• Name: ${formData.name}\n• Phone: ${formData.phone}\n• Car: ${formData.carType}\n• Hub: ${formData.pickupCity}\n• Message: ${formData.message}`;
+      const text = `*New Car Rental Inquiry*\n• *Customer:* ${formData.name}\n• *Phone:* ${formData.phone}\n• *Vehicle:* ${formData.carType}\n• *Receive Mode:* ${handoverMode === "delivery" ? "🚚 Doorstep Delivery" : "🏢 Hub Self-Pickup"}\n• *Location / Hub:* ${handoverMode === "delivery" ? formData.deliveryAddress : formData.pickupCity}\n• *Trip Notes:* ${formData.message || "Ready for instant booking quote"}`;
       const url = `https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}&text=${encodeURIComponent(text)}`;
       window.open(url, "_blank");
 
@@ -69,8 +85,9 @@ export default function ContactPage() {
       setFormData({
         name: "",
         phone: "",
-        carType: "7-Seater Innova Crysta / Fortuner",
+        carType: "Toyota Innova Crysta / Fortuner 4x4",
         pickupCity: "Delhi - IGI Airport T3",
+        deliveryAddress: "",
         message: "",
       });
     } catch (err: any) {
@@ -83,244 +100,421 @@ export default function ContactPage() {
   return (
     <>
       <PageHeader
-        title="Contact Primerides"
+        title="Contact PrimeRides"
         breadcrumb="Contact Concierge"
+        containerClassName="pt-20 md:pt-28 pb-2"
       />
 
-      <section className="section-padding section-white">
+      <section className="py-4 py-md-5" style={{ background: "#fbfbfc" }}>
         <div className="container">
-          <div className="row g-5">
-            {/* Contact Information & NCR Hubs */}
+          <div className="row g-4 align-items-start">
+            {/* Contact Information & Hubs */}
             <div className="col-lg-5">
-              <div className="section-header-block text-start mb-4">
-                <span className="section-subtitle-tag">
-                  <i className="fa-solid fa-headset"></i> Get In Touch
+              <div className="mb-3 mb-md-4">
+                <span className="section-subtitle-tag d-inline-flex align-items-center gap-1.5 mb-2">
+                  <i className="fa-solid fa-headset"></i>
+                  <span>24/7 Concierge Desk</span>
                 </span>
-                <h2 className="section-title-large">
-                  We are Here To <span>Help You 24/7</span>
+                <h2
+                  className="fw-bold mb-2"
+                  style={{ fontSize: "clamp(1.35rem, 2.4vw, 1.85rem)", lineHeight: 1.25, color: "#090e1a" }}
+                >
+                  We Are Here To Deliver Seamless Mobility
                 </h2>
-                <p>
-                  Reach out for instant bookings, corporate fleet contracts, outstation permits, or doorstep delivery requests.
+                <p className="mb-0" style={{ fontSize: "0.9rem", color: "#475569", lineHeight: 1.55 }}>
+                  Reach our dispatch team for self-drive bookings, doorstep delivery across Delhi NCR &amp; Lucknow, or corporate rentals.
                 </p>
               </div>
 
-              <div className="d-flex flex-column gap-4 mb-4">
-                <div className="d-flex gap-3 align-items-start">
+              {/* Contact Method Cards */}
+              <div className="d-flex flex-column gap-2.5 mb-3 mb-md-4">
+                <div
+                  className="p-3 rounded-4 d-flex gap-3 align-items-center overflow-hidden"
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #e6e8ee",
+                    boxShadow: "0 2px 12px rgba(9, 14, 26, 0.03)",
+                  }}
+                >
                   <div
                     style={{
-                      width: "50px",
-                      height: "50px",
-                      borderRadius: "14px",
-                      background: "var(--primary-light)",
-                      color: "var(--primary-color)",
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "12px",
+                      background: "rgba(197, 155, 39, 0.12)",
+                      color: "#855f13",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: "20px",
+                      fontSize: "17px",
                       flexShrink: 0,
                     }}
                   >
                     <i className="fa-solid fa-phone"></i>
                   </div>
-                  <div>
-                    <h6 className="fw-bold mb-1">Direct Call / WhatsApp</h6>
-                    <a href={`tel:${settings.phoneRaw || "+919045301702"}`} className="text-decoration-none fw-bold" style={{ color: "var(--primary-color)" }}>
+                  <div className="min-w-0">
+                    <span className="text-uppercase fw-bold d-block" style={{ fontSize: "0.68rem", letterSpacing: "0.08em", color: "#64748b" }}>
+                      24/7 Hotline
+                    </span>
+                    <a
+                      href={`tel:${(settings.phoneRaw || "+919045301702").replace(/[^0-9+]/g, "")}`}
+                      className="text-decoration-none fw-bold d-block"
+                      style={{ color: "#090e1a", fontSize: "0.98rem" }}
+                    >
                       {settings.phone || "+91 90453 01702"}
                     </a>
-                    <p className="small text-muted mb-0">Instant responses within 5 minutes</p>
+                    <span style={{ fontSize: "0.75rem", color: "#047857", fontWeight: 600 }}>
+                      Support desk active
+                    </span>
                   </div>
                 </div>
 
-                <div className="d-flex gap-3 align-items-start">
+                <div
+                  className="p-3 rounded-4 d-flex gap-3 align-items-center overflow-hidden"
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #e6e8ee",
+                    boxShadow: "0 2px 12px rgba(9, 14, 26, 0.03)",
+                  }}
+                >
                   <div
                     style={{
-                      width: "50px",
-                      height: "50px",
-                      borderRadius: "14px",
-                      background: "var(--primary-light)",
-                      color: "var(--primary-color)",
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "12px",
+                      background: "rgba(37, 211, 102, 0.12)",
+                      color: "#15803d",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: "20px",
+                      fontSize: "19px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <i className="fa-brands fa-whatsapp"></i>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-uppercase fw-bold d-block" style={{ fontSize: "0.68rem", letterSpacing: "0.08em", color: "#64748b" }}>
+                      WhatsApp Concierge
+                    </span>
+                    <a
+                      href={`https://api.whatsapp.com/send?phone=${(settings.whatsappRaw || "919045301702").replace(/[^0-9]/g, "")}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-decoration-none fw-bold d-block"
+                      style={{ color: "#090e1a", fontSize: "0.98rem" }}
+                    >
+                      {settings.whatsapp || "+91 90453 01702"}
+                    </a>
+                    <span style={{ fontSize: "0.75rem", color: "#64748b" }}>Quick availability &amp; booking quotes</span>
+                  </div>
+                </div>
+
+                <div
+                  className="p-3 rounded-4 d-flex gap-3 align-items-center overflow-hidden"
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #e6e8ee",
+                    boxShadow: "0 2px 12px rgba(9, 14, 26, 0.03)",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "42px",
+                      height: "42px",
+                      borderRadius: "12px",
+                      background: "rgba(59, 130, 246, 0.1)",
+                      color: "#1d4ed8",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "17px",
                       flexShrink: 0,
                     }}
                   >
                     <i className="fa-solid fa-envelope"></i>
                   </div>
-                  <div>
-                    <h6 className="fw-bold mb-1">Email Support</h6>
-                    <a href={`mailto:${settings.email || "info@primerides.in"}`} className="text-decoration-none text-muted">
+                  <div className="min-w-0">
+                    <span className="text-uppercase fw-bold d-block" style={{ fontSize: "0.68rem", letterSpacing: "0.08em", color: "#64748b" }}>
+                      Email Desk
+                    </span>
+                    <a
+                      href={`mailto:${settings.email || "info@primerides.in"}`}
+                      className="text-decoration-none fw-bold d-block"
+                      style={{ color: "#090e1a", fontSize: "0.98rem", overflowWrap: "anywhere" }}
+                    >
                       {settings.email || "info@primerides.in"}
                     </a>
-                    <p className="small text-muted mb-0">For corporate quotes and invoices</p>
+                    <span style={{ fontSize: "0.75rem", color: "#64748b" }}>Corporate &amp; GST billing inquiries</span>
                   </div>
                 </div>
+              </div>
 
-                <div className="d-flex gap-3 align-items-start">
-                  <div
+              {/* Operating Hubs Banner */}
+              <div
+                className="p-3.5 p-sm-4 rounded-4 overflow-hidden"
+                style={{
+                  background: "linear-gradient(135deg, #090e1a 0%, #151e32 100%)",
+                  border: "1px solid rgba(197, 155, 39, 0.35)",
+                  color: "#ffffff",
+                  boxShadow: "0 10px 28px rgba(9, 14, 26, 0.12)",
+                }}
+              >
+                <div className="d-flex align-items-center gap-2 mb-3">
+                  <span
                     style={{
-                      width: "50px",
-                      height: "50px",
-                      borderRadius: "14px",
-                      background: "var(--primary-light)",
-                      color: "var(--primary-color)",
-                      display: "flex",
+                      width: "28px",
+                      height: "28px",
+                      borderRadius: "8px",
+                      background: "rgba(197, 155, 39, 0.22)",
+                      color: "#f7d58b",
+                      display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      fontSize: "20px",
+                      fontSize: "13px",
                       flexShrink: 0,
                     }}
                   >
-                    <i className="fa-solid fa-location-dot"></i>
+                    <i className="fa-solid fa-location-crosshairs"></i>
+                  </span>
+                  <h6 className="fw-bold mb-0" style={{ color: "#ffffff", fontSize: "0.95rem" }}>
+                    Our Hubs &amp; Valet Stations
+                  </h6>
+                </div>
+                <div className="d-flex flex-column gap-2" style={{ fontSize: "0.84rem", color: "#cbd5e1" }}>
+                  <div className="d-flex align-items-start gap-2">
+                    <i className="fa-solid fa-plane-departure mt-1 flex-shrink-0" style={{ fontSize: "0.75rem", color: "#f7d58b" }}></i>
+                    <div className="min-w-0">
+                      <strong style={{ color: "#ffffff" }}>Delhi IGI Airport:</strong> Express Valet at Terminal 3 &amp; Aerocity Hub
+                    </div>
                   </div>
-                  <div>
-                    <h6 className="fw-bold mb-1">NCR Operating Hubs</h6>
-                    <p className="small text-muted mb-1">
-                      <strong>Delhi Airport Hub:</strong> Terminal 3 & Aerocity Hub, New Delhi
-                    </p>
-                    <p className="small text-muted mb-1">
-                      <strong>Gurugram Hub:</strong> DLF Cyber City & Golf Course Rd
-                    </p>
-                    <p className="small text-muted mb-0">
-                      <strong>Noida Hub:</strong> Sector 18 Commercial Centre
-                    </p>
+                  <div className="d-flex align-items-start gap-2">
+                    <i className="fa-solid fa-building mt-1 flex-shrink-0" style={{ fontSize: "0.75rem", color: "#f7d58b" }}></i>
+                    <div className="min-w-0">
+                      <strong style={{ color: "#ffffff" }}>Gurugram Hub:</strong> DLF Cyber City &amp; Golf Course Road
+                    </div>
+                  </div>
+                  <div className="d-flex align-items-start gap-2">
+                    <i className="fa-solid fa-city mt-1 flex-shrink-0" style={{ fontSize: "0.75rem", color: "#f7d58b" }}></i>
+                    <div className="min-w-0">
+                      <strong style={{ color: "#ffffff" }}>Lucknow Hub:</strong> Gomti Nagar &amp; Amausi Airport Valet
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Quick Enquiry Form */}
+            {/* Clean Quick Enquiry Form */}
             <div className="col-lg-7">
               <div
-                className="p-4 p-md-5 rounded-4 shadow-sm"
-                style={{ background: "#f8fafc", border: "1px solid var(--border-color)" }}
+                className="p-3.5 p-sm-4 p-md-5 rounded-4 position-relative overflow-hidden"
+                style={{
+                  background: "#ffffff",
+                  border: "1px solid #e6e8ee",
+                  borderTop: "3px solid #c59b27",
+                  boxShadow: "0 16px 40px -15px rgba(9, 14, 26, 0.08)",
+                }}
               >
-                <h4 className="fw-bold mb-2">Send Instant Rental Inquiry</h4>
-                <p className="small text-muted mb-4">
-                  Fill out your travel requirement below to receive vehicle availability and the best quote directly on WhatsApp.
-                </p>
+                <div className="mb-3.5">
+                  <h3 className="fw-bold mb-1.5" style={{ fontSize: "clamp(1.2rem, 2.2vw, 1.5rem)", color: "#090e1a", letterSpacing: "-0.02em" }}>
+                    Quick Rental Inquiry
+                  </h3>
+                  <p className="mb-0" style={{ fontSize: "0.86rem", color: "#64748b", lineHeight: 1.5 }}>
+                    Share your preferred vehicle, pickup hub, or doorstep address to connect directly on WhatsApp.
+                  </p>
+                </div>
 
                 {submitSuccess && (
-                  <div className="alert alert-success d-flex align-items-center gap-2 mb-4 rounded-3 p-3 shadow-sm border-0" style={{ background: "#dcfce7", color: "#166534" }}>
-                    <i className="fa-solid fa-circle-check fs-5"></i>
+                  <div className="alert alert-success d-flex align-items-center gap-3 mb-3 rounded-3 p-3 border-0" style={{ background: "#dcfce7", color: "#166534" }}>
+                    <i className="fa-solid fa-circle-check fs-5 text-success"></i>
                     <div>
-                      <strong>Inquiry Received!</strong> {submitSuccess}
+                      <strong className="d-block">Inquiry Sent!</strong>
+                      <span style={{ fontSize: "0.83rem" }}>{submitSuccess}</span>
                     </div>
                   </div>
                 )}
 
                 {submitError && (
-                  <div className="alert alert-danger d-flex align-items-center gap-2 mb-4 rounded-3 p-3 shadow-sm border-0" style={{ background: "#fee2e2", color: "#991b1b" }}>
-                    <i className="fa-solid fa-circle-exclamation fs-5"></i>
+                  <div className="alert alert-danger d-flex align-items-center gap-3 mb-3 rounded-3 p-3 border-0" style={{ background: "#fee2e2", color: "#991b1b" }}>
+                    <i className="fa-solid fa-circle-exclamation fs-5 text-danger"></i>
                     <div>
-                      <strong>Submission Error:</strong> {submitError}
+                      <strong className="d-block">Submission Error</strong>
+                      <span style={{ fontSize: "0.83rem" }}>{submitError}</span>
                     </div>
                   </div>
                 )}
 
                 <form onSubmit={handleSubmit}>
+                  {/* Handover Preference Switcher */}
+                  <div className="mb-3.5">
+                    <HandoverModeSelector
+                      value={handoverMode}
+                      onChange={setHandoverMode}
+                      name="contact-handover-mode"
+                      label="Vehicle Handover Preference"
+                      hubSubtitle="Airport T3 & City Hubs"
+                      deliverySubtitle="Doorstep delivery"
+                      deliveryBadge="VIP"
+                      compact
+                    />
+                  </div>
+
                   <div className="row g-3">
                     <div className="col-md-6">
-                      <div className="booking-input-group">
-                        <label className="booking-input-label">
-                          <i className="fa-solid fa-user"></i> Full Name
-                        </label>
+                      <label htmlFor="contact-full-name" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        Full Name *
+                      </label>
+                      <input
+                        id="contact-full-name"
+                        type="text"
+                        required
+                        className="form-control"
+                        placeholder="Enter your full name"
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          borderColor: "#cbd5e1",
+                          fontSize: "0.875rem",
+                        }}
+                      />
+                    </div>
+
+                    <div className="col-md-6">
+                      <label htmlFor="contact-phone" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        WhatsApp Number *
+                      </label>
+                      <input
+                        id="contact-phone"
+                        type="tel"
+                        required
+                        className="form-control"
+                        placeholder="+91 98765 43210"
+                        value={formData.phone}
+                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          borderColor: "#cbd5e1",
+                          fontSize: "0.875rem",
+                        }}
+                      />
+                    </div>
+
+                    <div className="col-md-6">
+                      <label htmlFor="contact-car-type" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        Preferred Vehicle
+                      </label>
+                      <select
+                        id="contact-car-type"
+                        className="form-select"
+                        value={formData.carType}
+                        onChange={(e) => setFormData({ ...formData, carType: e.target.value })}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          borderColor: "#cbd5e1",
+                          fontSize: "0.875rem",
+                        }}
+                      >
+                        <option value="Toyota Innova Crysta / Fortuner 4x4">Toyota Innova Crysta / Fortuner 4x4</option>
+                        <option value="Toyota Fortuner 4x4 Luxury Edition">Toyota Fortuner 4x4 Luxury Edition</option>
+                        <option value="Mahindra Thar 4x4 Convertible">Mahindra Thar 4x4 Convertible</option>
+                        <option value="Hyundai Creta / Kia Seltos">Hyundai Creta / Kia Seltos</option>
+                        <option value="Maruti Suzuki Baleno / Glanza">Maruti Suzuki Baleno / Glanza</option>
+                        <option value="Honda City / Hyundai Verna Sedan">Honda City / Hyundai Verna Sedan</option>
+                      </select>
+                    </div>
+
+                    <div className="col-md-6">
+                      <label htmlFor="contact-pickup-location" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        {handoverMode === "delivery" ? "Doorstep Delivery Address" : "Self-Pickup Hub Station"}
+                      </label>
+                      {handoverMode === "delivery" ? (
                         <input
+                          id="contact-pickup-location"
                           type="text"
                           required
-                          className="custom-lux-input"
-                          placeholder="Your Name"
-                          value={formData.name}
-                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          className="form-control"
+                          placeholder="Hotel, residence, or office address"
+                          value={formData.deliveryAddress}
+                          onChange={(e) => setFormData({ ...formData, deliveryAddress: e.target.value })}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            borderColor: "#cbd5e1",
+                            fontSize: "0.875rem",
+                          }}
                         />
-                      </div>
-                    </div>
-                    <div className="col-md-6">
-                      <div className="booking-input-group">
-                        <label className="booking-input-label">
-                          <i className="fa-solid fa-phone"></i> Phone / WhatsApp
-                        </label>
-                        <input
-                          type="tel"
-                          required
-                          className="custom-lux-input"
-                          placeholder="+91 98765 43210"
-                          value={formData.phone}
-                          onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                    <div className="col-md-6">
-                      <div className="booking-input-group">
-                        <label className="booking-input-label">
-                          <i className="fa-solid fa-car"></i> Preferred Vehicle
-                        </label>
+                      ) : (
                         <select
-                          className="custom-lux-select"
-                          value={formData.carType}
-                          onChange={(e) => setFormData({ ...formData, carType: e.target.value })}
-                        >
-                          <option value="7-Seater Innova Crysta / Fortuner">7-Seater Innova Crysta / Fortuner</option>
-                          <option value="Mahindra Thar 4x4 Off-Roader">Mahindra Thar 4x4 Off-Roader</option>
-                          <option value="Compact SUV (Creta / Brezza)">Compact SUV (Creta / Brezza)</option>
-                          <option value="Economy Hatchback (Swift / Baleno)">Economy Hatchback (Swift / Baleno)</option>
-                          <option value="Executive Sedan (Honda City / Verna)">Executive Sedan (Honda City / Verna)</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="col-md-6">
-                      <div className="booking-input-group">
-                        <label className="booking-input-label">
-                          <i className="fa-solid fa-map-pin"></i> Handover Hub
-                        </label>
-                        <select
-                          className="custom-lux-select"
+                          id="contact-pickup-location"
+                          className="form-select"
                           value={formData.pickupCity}
                           onChange={(e) => setFormData({ ...formData, pickupCity: e.target.value })}
+                          style={{
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            borderColor: "#cbd5e1",
+                            fontSize: "0.875rem",
+                          }}
                         >
-                          <option value="Delhi - IGI Airport T3">Delhi - IGI Airport T3</option>
-                          <option value="Delhi - Connaught Place">Delhi - Connaught Place</option>
-                          <option value="Gurugram - Cyber City">Gurugram - Cyber City</option>
-                          <option value="Noida - Sector 18">Noida - Sector 18</option>
-                          <option value="Doorstep Delivery (Home/Hotel)">Doorstep Delivery (Home/Hotel)</option>
+                          <option value="Delhi - IGI Airport T3 Valet">Delhi - IGI Airport T3 Valet</option>
+                          <option value="Delhi - Aerocity Hub Station">Delhi - Aerocity Hub Station</option>
+                          <option value="Delhi - Connaught Place (Central Hub)">Delhi - Connaught Place (Central Hub)</option>
+                          <option value="Gurugram - DLF Cyber City Hub">Gurugram - DLF Cyber City Hub</option>
+                          <option value="Noida - Sector 18 Commercial Hub">Noida - Sector 18 Commercial Hub</option>
+                          <option value="Lucknow - Gomti Nagar Hub Station">Lucknow - Gomti Nagar Hub Station</option>
+                          <option value="Lucknow - Amausi Airport Valet">Lucknow - Amausi Airport Valet</option>
                         </select>
-                      </div>
+                      )}
                     </div>
+
                     <div className="col-12">
-                      <div className="booking-input-group">
-                        <label className="booking-input-label">
-                          <i className="fa-solid fa-message"></i> Trip Details / Dates
-                        </label>
-                        <textarea
-                          rows={3}
-                          className="custom-lux-input"
-                          style={{ height: "auto", minHeight: "100px", resize: "none" }}
-                          placeholder="e.g. 5 days trip to Manali from 10th to 15th October, need doorstep delivery at Aerocity."
-                          value={formData.message}
-                          onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                        />
-                      </div>
+                      <label htmlFor="contact-message" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        Trip Dates &amp; Notes
+                      </label>
+                      <textarea
+                        id="contact-message"
+                        rows={3}
+                        className="form-control"
+                        style={{
+                          minHeight: "86px",
+                          resize: "none",
+                          padding: "10px 12px",
+                          borderRadius: "10px",
+                          borderColor: "#cbd5e1",
+                          fontSize: "0.875rem",
+                        }}
+                        placeholder="Share pickup dates, route, or special requirements..."
+                        value={formData.message}
+                        onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                      />
                     </div>
-                    <div className="col-12 mt-4">
+
+                    <div className="col-12 pt-1">
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="btn-prime w-100 d-flex align-items-center justify-content-center gap-2"
-                        style={{ border: "none", cursor: isSubmitting ? "not-allowed" : "pointer", padding: "14px", opacity: isSubmitting ? 0.8 : 1 }}
+                        className="modern-card-btn w-100 d-flex align-items-center justify-content-center gap-2"
+                        style={{ minHeight: "44px", opacity: isSubmitting ? 0.8 : 1 }}
                       >
                         {isSubmitting ? (
                           <>
                             <i className="fa-solid fa-spinner fa-spin"></i>
-                            <span>Registering Inquiry...</span>
+                            <span>Sending Inquiry...</span>
                           </>
                         ) : (
                           <>
                             <span>Send Inquiry on WhatsApp</span>
-                            <i className="fa-brands fa-whatsapp fs-5"></i>
+                            <i className="fa-brands fa-whatsapp"></i>
                           </>
                         )}
                       </button>
+                      <p className="text-center mb-0 mt-2.5" style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                        Verified commercial fleet &bull; Instant WhatsApp assistance &bull; Delhi NCR &amp; Lucknow
+                      </p>
                     </div>
                   </div>
                 </form>

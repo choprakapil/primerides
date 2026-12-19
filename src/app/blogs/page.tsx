@@ -3,6 +3,9 @@ import PageHeader from "@/components/PageHeader";
 import BlogsCatalog from "@/components/blog/BlogsCatalog";
 import { getBlogs } from "@/server/cms";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata = {
   title: "Road Trip Blogs & Travel Guides - Primerides Delhi NCR",
   description:

@@ -1,19 +1,51 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getNotificationSettings, saveNotificationSettings } from "@/server/settings";
+import { getNotificationSettingsAsync, saveNotificationSettingsAsync } from "@/server/settings";
+
+function getVeblikaRuntimeStatus() {
+  return {
+    apiKeyConfigured: Boolean(process.env.VEBLIKA_WHATSAPP_API_KEY?.trim()),
+    phoneNumberIdConfigured: Boolean(
+      (process.env.VEBLIKA_PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID)?.trim()
+    ),
+    envTemplates: {
+      language: process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() || null,
+      bookingConfirmedName: process.env.VEBLIKA_TEMPLATE_BOOKING_CONFIRMED?.trim() || null,
+      kycApprovedName: process.env.VEBLIKA_TEMPLATE_KYC_APPROVED?.trim() || null,
+      kycRejectedName: process.env.VEBLIKA_TEMPLATE_KYC_REJECTED?.trim() || null,
+      bookingCancelledName: process.env.VEBLIKA_TEMPLATE_BOOKING_CANCELLED?.trim() || null,
+      passwordResetName: process.env.VEBLIKA_TEMPLATE_PASSWORD_RESET?.trim() || null,
+      adminAlertName: process.env.VEBLIKA_TEMPLATE_ADMIN_ALERT?.trim() || null,
+      otpName: process.env.VEBLIKA_TEMPLATE_OTP?.trim() || null,
+      paymentReminderName: process.env.VEBLIKA_TEMPLATE_PAYMENT_REMINDER?.trim() || null,
+    },
+  };
+}
 
 /**
  * GET /api/v1/admin/notifications
- * Fetch announcement bar and notification templates
+ * Fetch announcement bar, notification templates, Veblika template mapping, and runtime env status
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const notifications = getNotificationSettings();
-    return apiSuccess(notifications);
+    if (
+      !hasAdminPermission(admin, [
+        ADMIN_PERMISSIONS.CONTENT_MANAGE,
+        ADMIN_PERMISSIONS.ADMINS_MANAGE,
+      ])
+    ) {
+      return apiError("Forbidden: You lack permission to view notification configuration.", 403);
+    }
+
+    const notifications = await getNotificationSettingsAsync();
+    return apiSuccess({
+      ...notifications,
+      veblikaStatus: getVeblikaRuntimeStatus(),
+    });
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch notification settings", 500);
   }
@@ -21,11 +53,11 @@ export async function GET() {
 
 /**
  * PUT /api/v1/admin/notifications
- * Update announcement bar, message templates, or alert rules
+ * Update announcement bar, message templates, Veblika template mapping, or alert rules
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
@@ -33,9 +65,15 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveNotificationSettings(body);
+    const updated = await saveNotificationSettingsAsync(body);
 
-    return apiSuccess(updated, "Notification settings saved successfully.");
+    return apiSuccess(
+      {
+        ...updated,
+        veblikaStatus: getVeblikaRuntimeStatus(),
+      },
+      "Notification settings saved successfully."
+    );
   } catch (err: any) {
     return apiError(err.message || "Failed to save notification settings", 500);
   }

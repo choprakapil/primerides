@@ -60,7 +60,7 @@ export function AdminLayoutProvider({ children }: { children: ReactNode }) {
 
     const handleResize = () => {
       const w = window.innerWidth;
-      if (w >= 1024) {
+      if (w >= 1200) {
         setIsMobileDrawerOpen(false);
       }
     };

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/utils/api-response";
+import { RENTAL_MODES } from "@/lib/pricing";
 
 /**
  * GET /api/v1/admin/cars
@@ -9,7 +10,7 @@ import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/util
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     const { searchParams } = new URL(req.url);
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE)) {
@@ -65,16 +66,33 @@ export async function POST(req: NextRequest) {
       doors,
       fuel_type,
       engine_hp,
+      model_year,
       primary_image,
       badge,
       description,
       is_available,
       fleet_count,
+      rental_mode,
+      chauffeur_rate_per_day,
       rental_plans,
     } = body;
 
     if (!name || !slug || !brand || !category_id || !location_id || !primary_image) {
       return apiError("Required fields: name, slug, brand, category_id, location_id, primary_image.", 400);
+    }
+
+    const normalizedMode = rental_mode !== undefined ? String(rental_mode).trim().toLowerCase() : "both";
+    if (!RENTAL_MODES.includes(normalizedMode as any)) {
+      return apiError(`Invalid rental_mode. Allowed: ${RENTAL_MODES.join(", ")}.`, 400);
+    }
+
+    let parsedChauffeurRate: number | null = null;
+    if (chauffeur_rate_per_day !== undefined && chauffeur_rate_per_day !== null && chauffeur_rate_per_day !== "") {
+      const rateNum = Number(chauffeur_rate_per_day);
+      if (!Number.isFinite(rateNum) || rateNum < 0) {
+        return apiError("chauffeur_rate_per_day must be a valid non-negative number.", 400);
+      }
+      parsedChauffeurRate = rateNum;
     }
 
     // Check slug uniqueness
@@ -100,12 +118,15 @@ export async function POST(req: NextRequest) {
           seats: seats ? parseInt(seats, 10) : 5,
           doors: doors ? parseInt(doors, 10) : 4,
           fuel_type: fuel_type || "Petrol",
-          engine_hp: engine_hp ? parseInt(engine_hp, 10) : 90,
+          engine_hp: engine_hp ? parseInt(engine_hp, 10) : 1498,
+          model_year: typeof model_year === "string" ? model_year.trim().slice(0, 50) || null : null,
           primary_image,
           badge: badge || null,
           description: description || null,
           is_available: is_available !== undefined ? Boolean(is_available) : true,
           fleet_count: fleet_count ? parseInt(fleet_count, 10) : 1,
+          rental_mode: normalizedMode,
+          chauffeur_rate_per_day: parsedChauffeurRate,
         },
       });
 
@@ -128,7 +149,10 @@ export async function POST(req: NextRequest) {
             free_km: parseInt(p.free_km, 10),
             price: parseFloat(p.price),
             security_deposit: p.security_deposit ? parseFloat(p.security_deposit) : deposit,
-            extra_km_rate: p.extra_km_rate ? parseFloat(p.extra_km_rate) : 7,
+            extra_km_rate:
+              p.extra_km_rate !== undefined && p.extra_km_rate !== null && p.extra_km_rate !== "" && Number.isFinite(Number(p.extra_km_rate))
+                ? Math.max(0, Number(p.extra_km_rate))
+                : 7,
             duration_days: p.duration_days ? parseInt(p.duration_days, 10) : 1,
             is_active: true,
           },
@@ -142,7 +166,15 @@ export async function POST(req: NextRequest) {
           action: "CAR_CREATED",
           entity: "Car",
           entity_id: newCar.id,
-          after_state: { name, slug, brand, location_id, plansCount: plansToCreate.length },
+          after_state: {
+            name,
+            slug,
+            brand,
+            location_id,
+            rental_mode: normalizedMode,
+            chauffeur_rate_per_day: parsedChauffeurRate,
+            plansCount: plansToCreate.length,
+          },
         },
       });
 

@@ -56,14 +56,14 @@
     },
     "phoneButton": {
       "enabled": true,
-      "label": "+91 90453 01702",
-      "phoneNumber": "+919045301702",
+      "label": "+91 98800003301",
+      "phoneNumber": "+9198800003301",
       "icon": "PhoneCall"
     },
     "whatsappButton": {
       "enabled": false,
       "label": "WhatsApp Concierge",
-      "number": "919045301702"
+      "number": "9198800003301"
     }
   }
 }

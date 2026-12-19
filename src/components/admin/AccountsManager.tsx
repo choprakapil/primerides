@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import TrendArrowBadge from "./ui/TrendArrowBadge";
 import RevenueTrendAreaChart from "./charts/RevenueTrendAreaChart";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import {
   Receipt,
   CreditCard,
@@ -129,18 +131,40 @@ export interface BookingSummaryItem {
 interface AccountsManagerProps {
   initialPayments: PaymentRecord[];
   initialBookings: BookingSummaryItem[];
+  canManagePayments?: boolean;
+  canViewPayments?: boolean;
   currentAdmin: {
     username: string;
     role: string;
   };
 }
 
+/**
+ * WS8.2: CSV/formula-injection neutralization for one cell — escapes
+ * embedded quotes and prefixes spreadsheet-formula-leading values
+ * (= + - @, incl. leading whitespace/| variants) with a single quote.
+ * Exported for behavioral testing (R-09).
+ */
+export function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? "");
+  const dangerous = /^[\s|]*[=+\-@]/.test(raw);
+  const safe = dangerous ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export default function AccountsManager({
   initialPayments,
   initialBookings,
+  canManagePayments,
+  canViewPayments,
   currentAdmin,
 }: AccountsManagerProps) {
+  const router = useRouter();
+  const hasManagePermission =
+    canManagePayments !== undefined ? canManagePayments : currentAdmin?.role === "superadmin";
+
   const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
+  const [bookings, setBookings] = useState<BookingSummaryItem[]>(initialBookings);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [methodFilter, setMethodFilter] = useState<string>("all");
@@ -149,6 +173,15 @@ export default function AccountsManager({
 
   // Modals
   const [inspectingPayment, setInspectingPayment] = useState<PaymentRecord | null>(null);
+
+  // Admin UTR Verification Modal State
+  const [verifyingPayment, setVerifyingPayment] = useState<PaymentRecord | null>(null);
+  const [verifyDecision, setVerifyDecision] = useState<"approve" | "reject">("approve");
+  const [verifyEvidenceRef, setVerifyEvidenceRef] = useState("");
+  const [verifyNotes, setVerifyNotes] = useState("");
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifySuccess, setVerifySuccess] = useState<string | null>(null);
 
   // Manual Offline Payment Modal State
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
@@ -161,24 +194,45 @@ export default function AccountsManager({
   const [manualError, setManualError] = useState<string | null>(null);
   const [manualSuccess, setManualSuccess] = useState<string | null>(null);
 
-  // Calculate Key Financial Metrics
+  const refreshAuthoritativeLedger = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/admin/payments", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && json.data) {
+          if (Array.isArray(json.data.payments)) {
+            setPayments(json.data.payments);
+          }
+          if (Array.isArray(json.data.bookings)) {
+            setBookings(json.data.bookings);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Failed to refresh authoritative admin ledger:", err);
+    } finally {
+      router.refresh();
+    }
+  }, [router]);
+
+  // Calculate Key Financial Metrics using canonical net-payment accounting
   const metrics = useMemo(() => {
-    let captured = 0;
+    const overallSummary = computeBookingPaymentSummary(payments, 0);
     let online = 0;
     let upi = 0;
     let curbsidePos = 0;
-    let authorized = 0;
-    let refunded = 0;
     let refundedCount = 0;
+    let pendingRefundCount = 0;
+    let failedRefundCount = 0;
     let capturedCount = 0;
+    let pendingVerificationCount = 0;
 
     payments.forEach((p) => {
       const amt = Number(p.amount || 0);
-      const isRefund = p.status === "refunded" || p.payment_method === "refund";
+      const isRefund = p.payment_method === "refund";
       const isSettled = (p.status === "captured" || p.status === "successful") && !isRefund;
 
       if (isSettled) {
-        captured += amt;
         capturedCount += 1;
 
         if (p.gateway === "razorpay" || p.payment_method === "card_online") {
@@ -189,47 +243,56 @@ export default function AccountsManager({
           p.gateway === "cash" ||
           p.gateway === "admin_pos" ||
           p.payment_method === "cash" ||
-          p.payment_method === "card_pos"
+          p.payment_method === "card_pos" ||
+          p.payment_method === "bank_transfer" ||
+          p.payment_method === "cheque"
         ) {
           curbsidePos += amt;
         }
       }
 
-      if (p.status === "authorized") {
-        authorized += amt;
+      if (p.status === "pending_verification") {
+        pendingVerificationCount += 1;
       }
       if (isRefund) {
-        refunded += amt;
-        refundedCount += 1;
+        if (p.status === "refunded") refundedCount += 1;
+        else if (p.status === "pending") pendingRefundCount += 1;
+        else if (p.status === "failed") failedRefundCount += 1;
       }
     });
 
-    const netRealized = Math.max(0, captured - refunded);
-
-    const uncollectedBalance = initialBookings
-      .filter((b) => b.status === "pending" || b.status === "confirmed")
+    const uncollectedBalance = bookings
+      .filter((b) => b.status === "pending" || b.status === "confirmed" || b.status === "active")
       .reduce((sum, b) => {
-        const total = Number(b.total_amount || 0);
-        const paid = (b.payments || [])
-          .filter((p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
-          .reduce((s, p) => s + Number(p.amount || 0), 0);
-        return sum + Math.max(0, total - paid);
+        const bSummary = computeBookingPaymentSummary((b.payments || []) as any[], b.total_amount);
+        return sum + bSummary.outstandingBalance;
       }, 0);
 
     return {
-      captured,
+      captured: overallSummary.grossCaptured,
       capturedCount,
-      netRealized,
+      netRealized: overallSummary.netPaid,
       online,
       upi,
       curbsidePos,
-      authorized,
-      refunded,
+      authorized: overallSummary.authorizedHolds,
+      pendingVerification: overallSummary.pendingVerification,
+      pendingVerificationCount,
+      refunded: overallSummary.completedRefunds,
       refundedCount,
+      pendingRefunds: overallSummary.pendingRefunds,
+      pendingRefundCount,
+      failedRefunds: overallSummary.failedRefunds,
+      failedRefundCount,
       uncollectedBalance,
       totalCount: payments.length,
     };
-  }, [payments, initialBookings]);
+  }, [payments, bookings]);
+
+  const pendingVerificationPayments = useMemo(
+    () => payments.filter((p) => p.status === "pending_verification"),
+    [payments]
+  );
 
   const modeDistribution = useMemo(() => {
     const total = metrics.captured || 1;
@@ -247,8 +310,10 @@ export default function AccountsManager({
         if (statusFilter === "captured" && ((p.status !== "captured" && p.status !== "successful") || isRefund)) {
           return false;
         }
+        if (statusFilter === "pending_verification" && p.status !== "pending_verification") return false;
         if (statusFilter === "authorized" && p.status !== "authorized") return false;
         if (statusFilter === "refunded" && !isRefund) return false;
+        if (statusFilter === "failed" && p.status !== "failed") return false;
       }
 
       if (methodFilter !== "all") {
@@ -258,15 +323,19 @@ export default function AccountsManager({
         if (methodFilter === "online" && p.gateway !== "razorpay" && p.payment_method !== "card_online") {
           return false;
         }
-        if (methodFilter === "upi" && p.gateway !== "upi" && p.payment_method !== "upi") {
+        if (methodFilter === "upi" && p.gateway !== "upi" && p.payment_method !== "upi" && p.payment_method !== "upi_pos") {
           return false;
         }
         if (
           methodFilter === "curbside" &&
           p.gateway !== "cash" &&
           p.gateway !== "admin_pos" &&
+          p.gateway !== "bank_transfer" &&
+          p.gateway !== "cheque" &&
           p.payment_method !== "cash" &&
-          p.payment_method !== "card_pos"
+          p.payment_method !== "card_pos" &&
+          p.payment_method !== "bank_transfer" &&
+          p.payment_method !== "cheque"
         ) {
           return false;
         }
@@ -304,8 +373,64 @@ export default function AccountsManager({
     setTimeout(() => setCopiedRef(null), 1800);
   };
 
-    const handleRecordManualPayment = async (e: React.FormEvent) => {
+  const openVerifyModal = (payment: PaymentRecord, initialDecision: "approve" | "reject") => {
+    if (!hasManagePermission) return;
+    setVerifyingPayment(payment);
+    setVerifyDecision(initialDecision);
+    setVerifyEvidenceRef("");
+    setVerifyNotes("");
+    setVerifyError(null);
+    setVerifySuccess(null);
+  };
+
+  const handleSubmitUtrVerification = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!verifyingPayment || isVerifyingPayment || !hasManagePermission) return;
+
+    setIsVerifyingPayment(true);
+    setVerifyError(null);
+    setVerifySuccess(null);
+
+    try {
+      const payload =
+        verifyDecision === "approve"
+          ? {
+              decision: "approve",
+              evidenceRef: verifyEvidenceRef.trim(),
+              notes: verifyNotes.trim(),
+            }
+          : {
+              decision: "reject",
+              notes: verifyNotes.trim(),
+            };
+
+      const res = await fetch(`/api/v1/admin/payments/${verifyingPayment.id}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to verify payment.");
+      }
+
+      setVerifySuccess(json.message || "Payment verification completed.");
+      await refreshAuthoritativeLedger();
+      setTimeout(() => {
+        setVerifyingPayment(null);
+        setVerifySuccess(null);
+      }, 900);
+    } catch (err: any) {
+      setVerifyError(err?.message || "Payment verification failed.");
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
+
+  const handleRecordManualPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingManual || !hasManagePermission) return;
     if (!manualBookingCode.trim() || !manualAmount.trim()) {
       setManualError("Please provide booking code and amount.");
       return;
@@ -316,31 +441,29 @@ export default function AccountsManager({
     setManualSuccess(null);
 
     try {
-      const res = await fetch("/api/v1/customer/payments", {
+      const res = await fetch("/api/v1/admin/payments/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bookingCode: manualBookingCode.trim(),
           amount: parseFloat(manualAmount),
           paymentMethod: manualMethod,
-          transactionRef: manualRef.trim() || `MANUAL-${Date.now()}`,
+          transactionRef: manualRef.trim(),
           notes: manualNotes.trim() || undefined,
         }),
       });
 
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to record manual settlement.");
       }
 
-      setManualSuccess("Settlement recorded successfully!");
-      if (json.data) {
-        setPayments((prev) => [json.data, ...prev]);
-      }
+      setManualSuccess(json.message || "Settlement recorded successfully!");
+      await refreshAuthoritativeLedger();
       setTimeout(() => {
         setIsManualModalOpen(false);
         setManualSuccess(null);
-      }, 1200);
+      }, 900);
     } catch (err: any) {
       setManualError(err.message || "Failed to record settlement.");
     } finally {
@@ -349,6 +472,7 @@ export default function AccountsManager({
   };
 
   const exportToCSV = () => {
+    const csvCell = escapeCsvCell;
     const headers = [
       "Transaction Reference",
       "Date",
@@ -367,27 +491,25 @@ export default function AccountsManager({
       const isRefund = p.status === "refunded" || p.payment_method === "refund";
       const amt = isRefund ? -Math.abs(Number(p.amount || 0)) : Number(p.amount || 0);
       return [
-        `"${p.transaction_ref}"`,
-        `"${new Date(p.created_at).toLocaleString("en-IN")}"`,
-        `"${p.booking?.booking_code || ""}"`,
-        `"${p.booking?.full_name || ""}"`,
-        `"${p.booking?.phone || ""}"`,
-        `"${p.booking?.car_name || p.booking?.car?.name || ""}"`,
-        `"${p.booking?.location?.city || ""}"`,
-        `"${isRefund ? "refund" : p.payment_method || "online"}"`,
-        `"${p.gateway}"`,
-        `"${p.status}"`,
+        csvCell(p.transaction_ref),
+        csvCell(new Date(p.created_at).toLocaleString("en-IN")),
+        csvCell(p.booking?.booking_code || ""),
+        csvCell(p.booking?.full_name || ""),
+        csvCell(p.booking?.phone || ""),
+        csvCell(p.booking?.car_name || p.booking?.car?.name || ""),
+        csvCell(p.booking?.location?.city || ""),
+        csvCell(isRefund ? "refund" : p.payment_method || "online"),
+        csvCell(p.gateway),
+        csvCell(p.status),
         amt,
       ];
     });
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
+    const csvBody = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob(["\uFEFF" + csvBody], { type: "text/csv;charset=utf-8;" });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", blobUrl);
     link.setAttribute(
       "download",
       `primerides_financial_ledger_${new Date().toISOString().slice(0, 10)}.csv`
@@ -395,6 +517,7 @@ export default function AccountsManager({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   const getMethodBadge = (method?: string | null, gateway?: string) => {
@@ -403,7 +526,7 @@ export default function AccountsManager({
 
     if (m === "refund" || g === "refund") {
       return (
-        <span className="badge bg-purple-subtle text-purple border border-purple-subtle rounded-pill d-inline-flex align-items-center gap-1">
+        <span className="badge bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-pill d-inline-flex align-items-center gap-1">
           <RotateCcw className="w-3 h-3" />
           <span>Refund Disbursement</span>
         </span>
@@ -433,6 +556,14 @@ export default function AccountsManager({
         </span>
       );
     }
+    if (m === "bank_transfer" || g === "bank_transfer" || m === "cheque" || g === "cheque") {
+      return (
+        <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill d-inline-flex align-items-center gap-1">
+          <Banknote className="w-3 h-3" />
+          <span>{m === "cheque" || g === "cheque" ? "Cheque" : "Bank Transfer"}</span>
+        </span>
+      );
+    }
     return (
       <span className="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill d-inline-flex align-items-center gap-1">
         <CreditCard className="w-3 h-3" />
@@ -451,6 +582,27 @@ export default function AccountsManager({
             <span>Settled / Captured</span>
           </span>
         );
+      case "pending_verification":
+        return (
+          <span className="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill d-inline-flex align-items-center gap-1">
+            <BadgeAlert className="w-3 h-3" />
+            <span>Pending UTR Verification</span>
+          </span>
+        );
+      case "pending":
+        return (
+          <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill d-inline-flex align-items-center gap-1">
+            <Clock className="w-3 h-3" />
+            <span>Pending</span>
+          </span>
+        );
+      case "failed":
+        return (
+          <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill d-inline-flex align-items-center gap-1">
+            <AlertCircle className="w-3 h-3" />
+            <span>Failed</span>
+          </span>
+        );
       case "authorized":
         return (
           <span className="badge bg-info-subtle text-info border border-info-subtle rounded-pill d-inline-flex align-items-center gap-1">
@@ -460,7 +612,7 @@ export default function AccountsManager({
         );
       case "refunded":
         return (
-          <span className="badge bg-purple-subtle text-purple border border-purple-subtle rounded-pill d-inline-flex align-items-center gap-1">
+          <span className="badge bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-pill d-inline-flex align-items-center gap-1">
             <RotateCcw className="w-3 h-3" />
             <span>Refunded</span>
           </span>
@@ -492,23 +644,25 @@ export default function AccountsManager({
               <Printer className="w-3.5 h-3.5" />
               <span>Print Report</span>
             </button>
-            <button
-              type="button"
-              className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1.5"
-              onClick={() => {
-                setManualBookingCode("");
-                setManualAmount("");
-                setManualMethod("cash");
-                setManualRef("");
-                setManualNotes("");
-                setManualError(null);
-                setManualSuccess(null);
-                setIsManualModalOpen(true);
-              }}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Record Settlement</span>
-            </button>
+            {hasManagePermission && (
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1.5"
+                onClick={() => {
+                  setManualBookingCode("");
+                  setManualAmount("");
+                  setManualMethod("cash");
+                  setManualRef("");
+                  setManualNotes("");
+                  setManualError(null);
+                  setManualSuccess(null);
+                  setIsManualModalOpen(true);
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Record Settlement</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1.5"
@@ -530,7 +684,7 @@ export default function AccountsManager({
               <div className="avatar rounded-circle d-flex align-items-center justify-content-center bg-emerald-100 text-emerald-700" style={{ width: "42px", height: "42px" }}>
                 <Wallet className="w-4 h-4" />
               </div>
-              <TrendArrowBadge value="+24.6%" period="collections" pastelTheme="mint" />
+              <TrendArrowBadge value={`${metrics.capturedCount} settled`} period="entries" pastelTheme="mint" />
             </div>
             <div className="card-body pt-3 px-4 pb-3">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>
@@ -622,10 +776,12 @@ export default function AccountsManager({
         </div>
       </div>
 
-            {/* Interactive Revenue Dynamic Graph */}
-      <div className="mb-4">
-        <RevenueTrendAreaChart />
-      </div>
+      {/* Interactive Revenue Dynamic Graph */}
+      {(canViewPayments ?? (canManagePayments || currentAdmin?.role === "superadmin")) && (
+        <div className="mb-4">
+          <RevenueTrendAreaChart />
+        </div>
+      )}
 
       {/* 2. PAYMENT MODE DISTRIBUTION BAR */}
       <div className="card border mb-4">
@@ -676,7 +832,7 @@ export default function AccountsManager({
             </div>
             {metrics.refunded > 0 && (
               <div className="d-flex align-items-center gap-2">
-                <span className="badge bg-purple rounded-circle p-1" style={{ width: "8px", height: "8px" }}></span>
+                <span className="badge bg-purple-600 rounded-circle p-1" style={{ width: "8px", height: "8px" }}></span>
                 <span className="text-muted">Refund Disbursements:</span>
                 <strong className="text-purple-700">₹{metrics.refunded.toLocaleString("en-IN")} ({metrics.refundedCount})</strong>
               </div>
@@ -689,11 +845,11 @@ export default function AccountsManager({
       <div className="card border mb-4">
         <div className="card-body p-3">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            {/* Authentic Nexlink Nav Pills */}
-            <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+            {/* Unified Luxury Capsule Filter Tabs */}
+            <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "all" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "all" ? "active" : ""}`}
                   onClick={() => setStatusFilter("all")}
                 >
                   All ({payments.length})
@@ -701,7 +857,7 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "captured" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "captured" ? "active" : ""}`}
                   onClick={() => setStatusFilter("captured")}
                 >
                   Settled / Captured
@@ -709,7 +865,15 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "authorized" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "pending_verification" ? "active" : ""}`}
+                  onClick={() => setStatusFilter("pending_verification")}
+                >
+                  Pending Verification ({metrics.pendingVerificationCount})
+                </button>
+              </li>
+              <li className="nav-item">
+                <button
+                  className={`nav-link ${statusFilter === "authorized" ? "active" : ""}`}
                   onClick={() => setStatusFilter("authorized")}
                 >
                   Authorized Holds
@@ -717,10 +881,18 @@ export default function AccountsManager({
               </li>
               <li className="nav-item">
                 <button
-                  className={`nav-link rounded-pill ${statusFilter === "refunded" ? "active" : ""}`}
+                  className={`nav-link ${statusFilter === "refunded" ? "active" : ""}`}
                   onClick={() => setStatusFilter("refunded")}
                 >
                   Refunded
+                </button>
+              </li>
+              <li className="nav-item">
+                <button
+                  className={`nav-link ${statusFilter === "failed" ? "active" : ""}`}
+                  onClick={() => setStatusFilter("failed")}
+                >
+                  Failed
                 </button>
               </li>
             </ul>
@@ -749,7 +921,7 @@ export default function AccountsManager({
                 <option value="lucknow">Lucknow</option>
               </select>
 
-              <div className="position-relative" style={{ minWidth: "220px" }}>
+              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "min(220px, 100%)" }}>
                 <input
                   id="admin-search-accounts"
                   name="admin-search-accounts"
@@ -766,6 +938,90 @@ export default function AccountsManager({
           </div>
         </div>
       </div>
+
+      {/* 3B. PENDING UTR VERIFICATION QUEUE */}
+      {pendingVerificationPayments.length > 0 && (
+        <div className="card border border-warning-subtle mb-4 overflow-hidden">
+          <div className="card-header py-3 px-4 bg-warning-subtle border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div className="d-flex align-items-center gap-2">
+              <BadgeAlert className="w-4 h-4 text-warning" />
+              <h6 className="mb-0 fw-bold text-dark">
+                Pending UTR Verification Queue ({pendingVerificationPayments.length})
+              </h6>
+            </div>
+            <small className="text-muted">
+              Verify bank statement credit before approving. Customer UTR submissions do not confirm bookings automatically.
+            </small>
+          </div>
+          <div className="table-responsive">
+            <table className="table table-sm align-middle mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Submitted UTR</th>
+                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Booking</th>
+                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Customer</th>
+                  <th className="py-2 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Amount</th>
+                  <th className="py-2 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Verification</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingVerificationPayments.map((p) => (
+                  <tr key={`pending-utr-${p.id}`}>
+                    <td className="py-2.5 px-4">
+                      <code className="fw-bold text-dark bg-light px-2 py-0.5 rounded border">
+                        {p.transaction_ref}
+                      </code>
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <span className="fw-semibold text-primary">
+                        {p.booking?.booking_code || `BK-#${p.booking_id}`}
+                      </span>
+                      <small className="d-block text-muted">
+                        {p.booking?.car_name || p.booking?.car?.name || "Vehicle"}
+                      </small>
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <div className="fw-semibold text-dark">
+                        {p.booking?.full_name || p.booking?.customer?.full_name || "Guest"}
+                      </div>
+                      <small className="text-muted">
+                        {p.booking?.phone || p.booking?.customer?.phone || ""}
+                      </small>
+                    </td>
+                    <td className="py-2.5 px-4 text-end fw-bold">
+                      ₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="py-2.5 px-4 text-end">
+                      {hasManagePermission ? (
+                        <div className="d-inline-flex align-items-center gap-1.5">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-success px-2.5"
+                            disabled={isVerifyingPayment}
+                            onClick={() => openVerifyModal(p, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger px-2.5"
+                            disabled={isVerifyingPayment}
+                            onClick={() => openVerifyModal(p, "reject")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="badge bg-light text-muted border">View Only</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* 4. FINANCIAL LEDGER TABLE */}
       <div className="card border mb-4 overflow-hidden">
@@ -916,17 +1172,45 @@ export default function AccountsManager({
 
                       {/* Actions */}
                       <td className="py-3 px-4 text-end">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-white border shadow-sm d-inline-flex align-items-center gap-1"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setInspectingPayment(p);
-                          }}
-                        >
-                          <Eye className="w-3.5 h-3.5 text-primary" />
-                          <span>View</span>
-                        </button>
+                        <div className="d-inline-flex align-items-center gap-1.5">
+                          {p.status === "pending_verification" && hasManagePermission && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-success"
+                                disabled={isVerifyingPayment}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openVerifyModal(p, "approve");
+                                }}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger"
+                                disabled={isVerifyingPayment}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openVerifyModal(p, "reject");
+                                }}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-white border shadow-sm d-inline-flex align-items-center gap-1"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInspectingPayment(p);
+                            }}
+                          >
+                            <Eye className="w-3.5 h-3.5 text-primary" />
+                            <span>View</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1224,6 +1508,140 @@ export default function AccountsManager({
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{isSubmittingManual ? "Recording..." : "Record Settlement"}</span>
+              </button>
+            </div>
+          </form>
+        </AdminModal>
+      )}
+      {/* MODAL 3: Admin UTR Verification Modal */}
+      {verifyingPayment && hasManagePermission && (
+        <AdminModal
+          isOpen={Boolean(verifyingPayment)}
+          onClose={() => {
+            if (!isVerifyingPayment) setVerifyingPayment(null);
+          }}
+          title={verifyDecision === "approve" ? "Approve Pending UPI UTR" : "Reject Pending UPI UTR"}
+          subtitle={`Payment #${verifyingPayment.id} • UTR: ${verifyingPayment.transaction_ref}`}
+          size="md"
+        >
+          {verifySuccess && (
+            <div className="p-3 bg-success-subtle border border-success-subtle text-success small rounded-3 mb-3 d-flex align-items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{verifySuccess}</span>
+            </div>
+          )}
+
+          {verifyError && (
+            <div className="p-3 bg-danger-subtle border border-danger-subtle text-danger small rounded-3 mb-3 d-flex align-items-center gap-2">
+              <AlertCircle className="w-4 h-4" />
+              <span>{verifyError}</span>
+            </div>
+          )}
+
+          <div className="p-3 rounded-3 bg-light border mb-3 small">
+            <div className="d-flex justify-content-between mb-1">
+              <span className="text-muted">Booking:</span>
+              <strong className="text-dark">
+                {verifyingPayment.booking?.booking_code || `BK-#${verifyingPayment.booking_id}`}
+              </strong>
+            </div>
+            <div className="d-flex justify-content-between mb-1">
+              <span className="text-muted">Customer:</span>
+              <strong className="text-dark">
+                {verifyingPayment.booking?.full_name || verifyingPayment.booking?.customer?.full_name || "Guest"}
+              </strong>
+            </div>
+            <div className="d-flex justify-content-between">
+              <span className="text-muted">Submitted Amount:</span>
+              <strong className="text-dark">
+                ₹{Number(verifyingPayment.amount || 0).toLocaleString("en-IN")}
+              </strong>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmitUtrVerification} className="d-flex flex-column gap-3">
+            <div>
+              <label className="form-label fw-bold small text-dark mb-1">Decision</label>
+              <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  disabled={isVerifyingPayment}
+                  className={`btn btn-sm flex-fill ${verifyDecision === "approve" ? "btn-success" : "btn-outline-secondary"}`}
+                  onClick={() => setVerifyDecision("approve")}
+                >
+                  Approve (Verified in Bank)
+                </button>
+                <button
+                  type="button"
+                  disabled={isVerifyingPayment}
+                  className={`btn btn-sm flex-fill ${verifyDecision === "reject" ? "btn-danger" : "btn-outline-secondary"}`}
+                  onClick={() => setVerifyDecision("reject")}
+                >
+                  Reject UTR
+                </button>
+              </div>
+            </div>
+
+            {verifyDecision === "approve" && (
+              <div>
+                <label className="form-label fw-bold small text-dark mb-1">
+                  Independent Bank / Statement Evidence Reference *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={4}
+                  disabled={isVerifyingPayment}
+                  className="form-control form-control-sm font-monospace"
+                  placeholder="e.g. HDFC-STMT-20261203-991"
+                  value={verifyEvidenceRef}
+                  onChange={(e) => setVerifyEvidenceRef(e.target.value)}
+                />
+                <small className="text-muted d-block mt-0.5" style={{ fontSize: "11px" }}>
+                  Must reference a bank statement / settlement ID, not merely repeat the customer UTR.
+                </small>
+              </div>
+            )}
+
+            <div>
+              <label className="form-label fw-bold small text-dark mb-1">
+                {verifyDecision === "approve" ? "Verification Notes (min 10 chars) *" : "Rejection Reason"}
+              </label>
+              <textarea
+                rows={3}
+                required={verifyDecision === "approve"}
+                minLength={verifyDecision === "approve" ? 10 : undefined}
+                disabled={isVerifyingPayment}
+                className="form-control form-control-sm"
+                placeholder={
+                  verifyDecision === "approve"
+                    ? "Describe how the credit was independently verified in the bank ledger..."
+                    : "Reason for rejecting this UTR submission..."
+                }
+                value={verifyNotes}
+                onChange={(e) => setVerifyNotes(e.target.value)}
+              />
+            </div>
+
+            <div className="d-flex align-items-center justify-content-end gap-2 pt-3 border-top">
+              <button
+                type="button"
+                disabled={isVerifyingPayment}
+                onClick={() => setVerifyingPayment(null)}
+                className="btn btn-sm btn-white border rounded-pill px-3"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isVerifyingPayment}
+                className={`btn btn-sm rounded-pill px-4 ${verifyDecision === "approve" ? "btn-success" : "btn-danger"}`}
+              >
+                {isVerifyingPayment
+                  ? "Submitting..."
+                  : verifyDecision === "approve"
+                    ? "Confirm Approval"
+                    : "Confirm Rejection"}
               </button>
             </div>
           </form>

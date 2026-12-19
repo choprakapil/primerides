@@ -39,6 +39,7 @@ export {
   AdminCheckbox,
 } from "./AdminInput";
 export { AdminImageUpload } from "./AdminImageUpload";
+export { MediaPickerModal } from "./MediaPickerModal";
 
 // Dialog & Overlay Primitives
 export { default as AdminModal } from "./AdminModal";

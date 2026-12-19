@@ -19,6 +19,7 @@ const DOCUMENT_SLOTS = [
     title: "Driving License (Front)",
     shortLabel: "DL Front Side",
     iconClass: "fi-rr-id-badge",
+    faIcon: "fa-solid fa-id-card",
     description: "Clear photo displaying full name, license number, photo, and expiry dates.",
     required: true,
   },
@@ -27,6 +28,7 @@ const DOCUMENT_SLOTS = [
     title: "Driving License (Back)",
     shortLabel: "DL Back Side",
     iconClass: "fi-rr-id-badge",
+    faIcon: "fa-solid fa-address-card",
     description: "Clear photo displaying vehicle authorizations (LMV/MCWG) and address.",
     required: true,
   },
@@ -35,6 +37,7 @@ const DOCUMENT_SLOTS = [
     title: "Aadhaar / Passport",
     shortLabel: "Government ID",
     iconClass: "fi-rr-document",
+    faIcon: "fa-solid fa-passport",
     description: "Government-issued secondary proof of identity and permanent residential address.",
     required: false,
   },
@@ -136,27 +139,38 @@ export default function DocumentsManagerClient() {
 
             return (
               <div key={slot.type} className="col-12 col-md-4">
-                <div className="card border h-100 shadow-sm">
-                  <div className="card-header py-3 px-4 bg-transparent border-bottom d-flex align-items-center justify-content-between">
+                <div className="card border h-100 shadow-2xs rounded-4 overflow-hidden">
+                  <div
+                    className="card-header py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2"
+                    style={{ background: "#fcfbf9", borderColor: "rgba(230, 215, 173, 0.7)" }}
+                  >
                     <div
-                      className="avatar rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center"
-                      style={{ width: "40px", height: "40px" }}
+                      className="pr-portal-avatar-circle"
+                      style={{ width: "42px", height: "42px", minWidth: "42px", minHeight: "42px", background: "rgba(197, 155, 39, 0.14)", color: "#936e16" }}
                     >
-                      <i className={`fi ${slot.iconClass}`} style={{ fontSize: "18px" }}></i>
+                      <i className={slot.faIcon} style={{ fontSize: "18px" }}></i>
                     </div>
 
                     <div>
                       {doc?.status === "verified" && (
-                        <span className="badge bg-success-subtle text-success">Verified</span>
+                        <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }}>
+                          Verified
+                        </span>
                       )}
                       {doc?.status === "pending" && (
-                        <span className="badge bg-warning-subtle text-warning">Under Review</span>
+                        <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+                          Under Review
+                        </span>
                       )}
                       {doc?.status === "rejected" && (
-                        <span className="badge bg-danger-subtle text-danger">Declined</span>
+                        <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }}>
+                          Declined
+                        </span>
                       )}
                       {!doc && (
-                        <span className="badge bg-light text-secondary border">Not Uploaded</span>
+                        <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1", fontWeight: 700 }}>
+                          Not Uploaded
+                        </span>
                       )}
                     </div>
                   </div>
@@ -169,7 +183,7 @@ export default function DocumentsManagerClient() {
                       </p>
 
                       {slot.required && (
-                        <span className="badge bg-primary-subtle text-primary mb-3">
+                        <span className="badge px-2.5 py-1 rounded-pill mb-3 d-inline-block" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
                           Required for Handover
                         </span>
                       )}
@@ -198,16 +212,16 @@ export default function DocumentsManagerClient() {
                           href={doc.viewUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="btn btn-light btn-sm border w-100 d-flex align-items-center justify-content-center gap-1.5 shadow-sm"
+                          className="pr-portal-btn-outline w-100"
                         >
-                          <i className="fi fi-rr-eye"></i>
+                          <i className="fa-solid fa-eye"></i>
                           <span>View Current Document</span>
                         </a>
                       )}
 
                       {(!doc || doc.status === "rejected") && (
-                        <label className="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-1.5 mb-0">
-                          <i className="fi fi-rr-upload"></i>
+                        <label className="pr-portal-btn-gold w-100 mb-0">
+                          <i className="fa-solid fa-cloud-arrow-up"></i>
                           <span>{isUploading ? "Uploading..." : "Upload Image (JPG/PNG)"}</span>
                           <input
                             type="file"
@@ -223,8 +237,8 @@ export default function DocumentsManagerClient() {
                       )}
 
                       {doc && doc.status === "verified" && (
-                        <div className="text-center text-success py-1" style={{ fontSize: "12px" }}>
-                          <i className="fi fi-rr-check-circle me-1"></i>
+                        <div className="text-center text-success py-1 fw-bold text-xs">
+                          <i className="fa-solid fa-circle-check me-1"></i>
                           <span>Verified &amp; Approved</span>
                         </div>
                       )}

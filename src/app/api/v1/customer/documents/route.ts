@@ -5,6 +5,7 @@ import { savePrivateDocument, deletePrivateDocument } from "@/server/storage";
 import { getCustomerDocumentsWithSignedUrls, ALLOWED_DOC_TYPES } from "@/server/kyc";
 import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/utils/api-response";
 import { uploadRateLimiter } from "@/lib/rateLimit";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
  * GET /api/v1/customer/documents
@@ -136,6 +137,13 @@ export async function POST(req: NextRequest) {
         },
       });
     }
+
+    dispatchNotificationSafe("notifyKycSubmitted", {
+      customerId: customer.id,
+      customerName: customer.fullName || "Customer",
+      customerPhone: customer.phone || "",
+      documentType: type.replace(/_/g, " ").toUpperCase(),
+    });
 
     return apiCreated(doc, "Document uploaded successfully and queued for verification.");
   } catch (err: any) {

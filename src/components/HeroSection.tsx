@@ -146,6 +146,8 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
                         <option value="Gurugram - Cyber City & Golf Course Rd">Gurugram - Cyber City</option>
                         <option value="Delhi - Connaught Place & Central Hub">Delhi - Connaught Place</option>
                         <option value="Delhi - Aerocity Hub">Delhi - Aerocity Hub</option>
+                        <option value="Lucknow - Chaudhary Charan Singh Airport">Lucknow - CCS Airport</option>
+                        <option value="Lucknow - Gomti Nagar Hub">Lucknow - Gomti Nagar</option>
                         <option value="Noida - Sector 18 & Metro Hub">Noida - Sector 18</option>
                         <option value="Doorstep Handover (Home / Hotel)">Doorstep Delivery</option>
                       </select>
@@ -170,6 +172,8 @@ export default function HeroSection({ heroData }: HeroSectionProps) {
                         <option value="Delhi - IGI Airport T1 & 2">Delhi - IGI Airport T1 &amp; T2</option>
                         <option value="Gurugram - Cyber City">Gurugram - Cyber City</option>
                         <option value="Noida - Sector 18">Noida - Sector 18</option>
+                        <option value="Lucknow - Chaudhary Charan Singh Airport">Lucknow - CCS Airport</option>
+                        <option value="Lucknow - Gomti Nagar Hub">Lucknow - Gomti Nagar</option>
                         <option value="Outstation Trip (Himachal / Uttarakhand)">Outstation / Hills</option>
                         <option value="Same as Pickup Location">Same as Pickup</option>
                       </select>

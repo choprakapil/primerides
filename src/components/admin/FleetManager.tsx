@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Car as CarIcon,
   Copy,
@@ -21,6 +21,7 @@ import {
   Tag,
   Globe,
   Zap,
+  Calendar,
   Image as ImageIcon,
   Layers,
   Award,
@@ -48,6 +49,10 @@ interface Category {
   id: number;
   name: string;
   slug: string;
+  description?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+  _count?: { cars: number };
 }
 
 interface Location {
@@ -83,11 +88,14 @@ interface CarData {
   seats: number;
   fuel_type: string;
   engine_hp?: number | null;
+  model_year?: string | null;
   primary_image: string;
   badge?: string | null;
   description?: string | null;
   is_available: boolean;
   fleet_count?: number;
+  rental_mode?: string;
+  chauffeur_rate_per_day?: number | null;
   rental_plans?: RentalPlan[];
 }
 
@@ -95,6 +103,7 @@ interface FleetManagerProps {
   initialCars: CarData[];
   categories: Category[];
   locations: Location[];
+  defaultChauffeurRate?: number;
 }
 
 interface FleetCarCardProps {
@@ -200,12 +209,20 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
       <div className="modern-car-body d-flex flex-column flex-grow-1 justify-content-between">
         <div>
           {/* Brand & Category Subtitle */}
-          <div className="d-flex align-items-center gap-1 text-[11px] font-bold text-uppercase text-muted mb-1">
+          <div className="d-flex align-items-center flex-wrap gap-1 text-[11px] font-bold text-uppercase text-muted mb-1">
             <span className="text-[#c59b27]">{car.brand}</span>
             <span>•</span>
             <span>{car.category?.name || "Luxury"}</span>
             <span>•</span>
             <span>{car.fleet_count || 1} Units</span>
+            <span>•</span>
+            <span className="text-[#1c274c]">
+              {car.rental_mode === "self_drive"
+                ? "Self-Drive Only"
+                : car.rental_mode === "chauffeur"
+                ? "Chauffeur Only"
+                : "Self-Drive / Chauffeur"}
+            </span>
           </div>
 
           {/* Car Title */}
@@ -213,20 +230,26 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
             {car.name}
           </h3>
 
-          {/* Specs Row: Transmission, Fuel, Seats */}
+          {/* Specs Row: Transmission, Fuel, Seats, Car Model */}
           <div className="modern-car-specs d-flex align-items-center gap-3 mb-2">
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gear text-muted"></i>
+              <Gauge aria-hidden="true" />
               <span>{car.transmission}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-gas-pump text-muted"></i>
+              <Fuel aria-hidden="true" />
               <span>{car.fuel_type}</span>
             </span>
             <span className="spec-item d-flex align-items-center gap-1">
-              <i className="fa-solid fa-user-group text-muted"></i>
+              <Users aria-hidden="true" />
               <span>{car.seats} Seats</span>
             </span>
+            {car.model_year && (
+              <span className="spec-item d-flex align-items-center gap-1">
+                <CarIcon aria-hidden="true" />
+                <span>{car.model_year}</span>
+              </span>
+            )}
           </div>
 
           {/* Price Line */}
@@ -249,7 +272,7 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
                   onClick={() => setSelectedPlanIdx(idx)}
                 >
                   <span className={`km-checkbox ${isSelected ? "checked" : ""}`} aria-hidden="true">
-                    {isSelected && <i className="fa-solid fa-check" />}
+                    {isSelected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                   </span>
                   <span>{plan.free_km} KM</span>
                 </button>
@@ -310,8 +333,18 @@ export default function FleetManager({
   initialCars,
   categories,
   locations,
+  defaultChauffeurRate = 1500,
 }: FleetManagerProps) {
   const [cars, setCars] = useState<CarData[]>(initialCars);
+  const [categoriesState, setCategoriesState] = useState<Category[]>(categories);
+  const [isCatModalOpen, setIsCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catSlug, setCatSlug] = useState("");
+  const [catSortOrder, setCatSortOrder] = useState("0");
+  const [catIsActive, setCatIsActive] = useState(true);
+  const [catSaving, setCatSaving] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCar, setEditingCar] = useState<CarData | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -319,6 +352,15 @@ export default function FleetManager({
   const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "available" | "inactive">("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Hydrate ?location=<id> deep-link from Rental Hubs
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const locParam = new URLSearchParams(window.location.search).get("location")?.trim();
+    if (locParam && locations.some((l) => String(l.id) === locParam)) {
+      setSelectedLocationFilter(locParam);
+    }
+  }, [locations]);
 
   // Multi-Hub Publishing / Cloning State
   const [isCloneModalOpen, setIsCloneModalOpen] = useState(false);
@@ -340,41 +382,55 @@ export default function FleetManager({
   const [formTransmission, setFormTransmission] = useState("Automatic");
   const [formSeats, setFormSeats] = useState("5");
   const [formFuelType, setFormFuelType] = useState("Petrol");
-  const [formEngineHp, setFormEngineHp] = useState("110");
+  const [formEngineHp, setFormEngineHp] = useState("1498");
+  const [formModelYear, setFormModelYear] = useState("");
   const [formImage, setFormImage] = useState("/assets/img/cars/1.jpg");
   const [formBadge, setFormBadge] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formIsAvailable, setFormIsAvailable] = useState(true);
+  const [formRentalMode, setFormRentalMode] = useState<"self_drive" | "chauffeur" | "both">("both");
+  const [formChauffeurRate, setFormChauffeurRate] = useState("");
 
   // KM Plans State
   const [plan300Price, setPlan300Price] = useState("2500");
   const [plan450Price, setPlan450Price] = useState("3000");
   const [plan600Price, setPlan600Price] = useState("3750");
   const [planMonthlyPrice, setPlanMonthlyPrice] = useState("40000");
+  const [plan300ExtraKm, setPlan300ExtraKm] = useState("7");
+  const [plan450ExtraKm, setPlan450ExtraKm] = useState("7");
+  const [plan600ExtraKm, setPlan600ExtraKm] = useState("7");
+  const [planMonthlyExtraKm, setPlanMonthlyExtraKm] = useState("7");
 
   const openAddModal = () => {
     setEditingCar(null);
     setFormName("");
     setFormSlug("");
     setFormBrand("");
-    setFormCategoryId(categories[0]?.id || 1);
+    setFormCategoryId(categoriesState[0]?.id || 1);
     setFormLocationId(locations[0]?.id || 1);
     setFormPricePerDay("2500");
     setFormSecurityDeposit("5000");
     setFormTransmission("Automatic");
     setFormSeats("5");
     setFormFuelType("Petrol");
-    setFormEngineHp("110");
+    setFormEngineHp("1498");
+    setFormModelYear("");
     setFormImage("/assets/img/cars/1.jpg");
     setFormBadge("");
     setFormDescription("");
     setFormIsAvailable(true);
     setFormFleetCount("1");
+    setFormRentalMode("both");
+    setFormChauffeurRate("");
 
     setPlan300Price("2500");
     setPlan450Price("3000");
     setPlan600Price("3750");
     setPlanMonthlyPrice("40000");
+    setPlan300ExtraKm("7");
+    setPlan450ExtraKm("7");
+    setPlan600ExtraKm("7");
+    setPlanMonthlyExtraKm("7");
 
     setErrorMessage(null);
     setIsModalOpen(true);
@@ -392,12 +448,19 @@ export default function FleetManager({
     setFormTransmission(car.transmission);
     setFormSeats(String(car.seats));
     setFormFuelType(car.fuel_type);
-    setFormEngineHp(String(car.engine_hp || 90));
+    setFormEngineHp(String(car.engine_hp || 1498));
+    setFormModelYear(car.model_year || "");
     setFormImage(car.primary_image);
     setFormBadge(car.badge || "");
     setFormDescription(car.description || "");
     setFormIsAvailable(car.is_available);
     setFormFleetCount(String(car.fleet_count || 1));
+    setFormRentalMode(
+      car.rental_mode === "self_drive" || car.rental_mode === "chauffeur" ? car.rental_mode : "both"
+    );
+    setFormChauffeurRate(
+      car.chauffeur_rate_per_day != null ? String(car.chauffeur_rate_per_day) : ""
+    );
 
     // Populate plans from existing car
     const p300 = car.rental_plans?.find((p) => p.free_km === 300);
@@ -405,10 +468,17 @@ export default function FleetManager({
     const p600 = car.rental_plans?.find((p) => p.free_km === 600);
     const pMonthly = car.rental_plans?.find((p) => p.free_km === 5000);
 
-    setPlan300Price(String(p300?.price || car.price_per_day || "2500"));
+    const resolvedBasePrice = String(p300?.price || car.price_per_day || "2500");
+    setFormPricePerDay(resolvedBasePrice);
+    setPlan300Price(resolvedBasePrice);
     setPlan450Price(String(p450?.price || Math.round(Number(car.price_per_day) * 1.2) || "3000"));
     setPlan600Price(String(p600?.price || Math.round(Number(car.price_per_day) * 1.5) || "3750"));
     setPlanMonthlyPrice(String(pMonthly?.price || "40000"));
+    const fallbackExtra = p300?.extra_km_rate ?? 7;
+    setPlan300ExtraKm(String(p300?.extra_km_rate ?? fallbackExtra));
+    setPlan450ExtraKm(String(p450?.extra_km_rate ?? fallbackExtra));
+    setPlan600ExtraKm(String(p600?.extra_km_rate ?? fallbackExtra));
+    setPlanMonthlyExtraKm(String(pMonthly?.extra_km_rate ?? fallbackExtra));
 
     setErrorMessage(null);
     setIsModalOpen(true);
@@ -428,21 +498,68 @@ export default function FleetManager({
     }
   };
 
+  const sanitizeNumericInput = (raw: string) => raw.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+
   const handleBasePriceChange = (priceStr: string) => {
-    setFormPricePerDay(priceStr);
-    const p = parseFloat(priceStr) || 0;
+    const cleaned = sanitizeNumericInput(priceStr);
+    setFormPricePerDay(cleaned);
+    setPlan300Price(cleaned);
     if (!editingCar) {
-      setPlan300Price(String(p));
-      setPlan450Price(String(Math.round(p * 1.2)));
-      setPlan600Price(String(Math.round(p * 1.5)));
-      setPlanMonthlyPrice(String(Math.round(p * 16)));
+      const p = parseFloat(cleaned);
+      if (Number.isFinite(p) && p > 0) {
+        setPlan450Price(String(Math.round(p * 1.2)));
+        setPlan600Price(String(Math.round(p * 1.5)));
+        setPlanMonthlyPrice(String(Math.round(p * 16)));
+      }
     }
+  };
+
+  const sanitizeExtraKmInput = sanitizeNumericInput;
+
+  const handleBaseExtraKmChange = (raw: string) => {
+    const cleaned = sanitizeExtraKmInput(raw);
+    setPlan300ExtraKm(cleaned);
+    if (!editingCar) {
+      setPlan450ExtraKm(cleaned);
+      setPlan600ExtraKm(cleaned);
+      setPlanMonthlyExtraKm(cleaned);
+    }
+  };
+
+  const applyExtraKmToAll = () => {
+    const val = plan300ExtraKm.trim() === "" ? "7" : plan300ExtraKm;
+    setPlan300ExtraKm(val);
+    setPlan450ExtraKm(val);
+    setPlan600ExtraKm(val);
+    setPlanMonthlyExtraKm(val);
+  };
+
+  const parseExtraKmValue = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return 7;
+    const parsed = parseFloat(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 7;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
+
+    const p300Num = parseFloat(plan300Price);
+    const p450Num = parseFloat(plan450Price);
+    const p600Num = parseFloat(plan600Price);
+    const pMonthlyNum = parseFloat(planMonthlyPrice);
+    if (
+      !Number.isFinite(p300Num) || p300Num <= 0 ||
+      !Number.isFinite(p450Num) || p450Num <= 0 ||
+      !Number.isFinite(p600Num) || p600Num <= 0 ||
+      !Number.isFinite(pMonthlyNum) || pMonthlyNum <= 0
+    ) {
+      setErrorMessage("Please enter valid package prices greater than ₹0 for all 4 tiers.");
+      setIsSubmitting(false);
+      return;
+    }
 
     const deposit = parseFloat(formSecurityDeposit) || 5000;
 
@@ -452,24 +569,32 @@ export default function FleetManager({
       brand: formBrand.trim(),
       category_id: formCategoryId,
       location_id: formLocationId,
-      price_per_day: parseFloat(formPricePerDay),
+      price_per_day: p300Num,
       security_deposit: deposit,
       transmission: formTransmission,
-      seats: parseInt(formSeats, 10),
+      seats: Math.max(1, parseInt(formSeats, 10) || 5),
       fuel_type: formFuelType,
-      engine_hp: parseInt(formEngineHp, 10) || 90,
+      engine_hp: parseInt(formEngineHp, 10) || 1498,
+      model_year: formModelYear.trim() || null,
       primary_image: formImage.trim(),
       badge: formBadge.trim() || null,
       description: formDescription.trim() || null,
       is_available: formIsAvailable,
       fleet_count: parseInt(formFleetCount, 10) || 1,
+      rental_mode: formRentalMode,
+      chauffeur_rate_per_day:
+        formRentalMode === "self_drive"
+          ? null
+          : formChauffeurRate.trim() !== ""
+          ? Math.max(0, parseFloat(formChauffeurRate) || 0)
+          : null,
       rental_plans: [
         {
           name: "300 km Package",
           plan_type: "km_package",
           free_km: 300,
           price: parseFloat(plan300Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan300ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -478,7 +603,7 @@ export default function FleetManager({
           plan_type: "km_package",
           free_km: 450,
           price: parseFloat(plan450Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan450ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -487,7 +612,7 @@ export default function FleetManager({
           plan_type: "km_package",
           free_km: 600,
           price: parseFloat(plan600Price),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(plan600ExtraKm),
           security_deposit: deposit,
           duration_days: 1,
         },
@@ -496,7 +621,7 @@ export default function FleetManager({
           plan_type: "monthly",
           free_km: 5000,
           price: parseFloat(planMonthlyPrice),
-          extra_km_rate: 7,
+          extra_km_rate: parseExtraKmValue(planMonthlyExtraKm),
           security_deposit: deposit,
           duration_days: 30,
         },
@@ -524,10 +649,13 @@ export default function FleetManager({
       }
 
       // Refresh list
-      const updatedRes = await fetch("/api/v1/admin/cars");
+      const updatedRes = await fetch("/api/v1/admin/cars?limit=100");
       const updatedData = await updatedRes.json();
-      if (updatedData.success && Array.isArray(updatedData.data)) {
-        setCars(updatedData.data);
+      const freshCars = Array.isArray(updatedData.data)
+        ? updatedData.data
+        : updatedData.data?.cars;
+      if (updatedData.success && Array.isArray(freshCars)) {
+        setCars(freshCars);
       }
 
       setIsModalOpen(false);
@@ -581,11 +709,14 @@ export default function FleetManager({
         transmission: cloningCar.transmission,
         seats: cloningCar.seats,
         fuel_type: cloningCar.fuel_type,
-        engine_hp: cloningCar.engine_hp || 90,
+        engine_hp: cloningCar.engine_hp || 1498,
+        model_year: cloningCar.model_year || null,
         primary_image: cloningCar.primary_image,
         badge: cloningCar.badge || null,
         description: cloningCar.description || null,
         is_available: true,
+        rental_mode: cloningCar.rental_mode || "both",
+        chauffeur_rate_per_day: cloningCar.chauffeur_rate_per_day ?? null,
         rental_plans: cloningCar.rental_plans && cloningCar.rental_plans.length > 0 ? cloningCar.rental_plans : undefined,
       };
 
@@ -601,10 +732,13 @@ export default function FleetManager({
       }
 
       // Refresh fleet
-      const updatedRes = await fetch("/api/v1/admin/cars");
+      const updatedRes = await fetch("/api/v1/admin/cars?limit=100");
       const updatedData = await updatedRes.json();
-      if (updatedData.success && Array.isArray(updatedData.data)) {
-        setCars(updatedData.data);
+      const freshCars = Array.isArray(updatedData.data)
+        ? updatedData.data
+        : updatedData.data?.cars;
+      if (updatedData.success && Array.isArray(freshCars)) {
+        setCars(freshCars);
       }
 
       setIsCloneModalOpen(false);
@@ -641,6 +775,121 @@ export default function FleetManager({
     return Boolean(nameMatch || brandMatch || catMatch || fuelMatch || cityMatch || badgeMatch);
   });
 
+    const resetCategoryForm = () => {
+      setEditingCat(null);
+      setCatName("");
+      setCatSlug("");
+      setCatSortOrder(String(categoriesState.length + 1));
+      setCatIsActive(true);
+      setCatError(null);
+    };
+
+    const openCategoriesModal = () => {
+      resetCategoryForm();
+      setIsCatModalOpen(true);
+    };
+
+    const startEditCategory = (cat: Category) => {
+      setEditingCat(cat);
+      setCatName(cat.name);
+      setCatSlug(cat.slug);
+      setCatSortOrder(String(cat.sort_order ?? 0));
+      setCatIsActive(cat.is_active !== false);
+      setCatError(null);
+    };
+
+    const refreshCategories = async () => {
+      const res = await fetch("/api/v1/admin/categories");
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.data?.categories)) {
+        setCategoriesState(json.data.categories);
+      }
+    };
+
+    const handleSaveCategory = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setCatSaving(true);
+      setCatError(null);
+      try {
+        const url = editingCat
+          ? `/api/v1/admin/categories/${editingCat.id}`
+          : "/api/v1/admin/categories";
+        const method = editingCat ? "PUT" : "POST";
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: catName.trim(),
+            slug: catSlug.trim() || undefined,
+            sort_order: parseInt(catSortOrder, 10) || 0,
+            is_active: catIsActive,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to save category.");
+        }
+        await refreshCategories();
+        if (editingCat) {
+          setCars((prev) =>
+            prev.map((c) =>
+              c.category_id === editingCat.id
+                ? {
+                    ...c,
+                    category: {
+                      id: editingCat.id,
+                      name: json.data.name,
+                      slug: json.data.slug,
+                    },
+                  }
+                : c
+            )
+          );
+        }
+        resetCategoryForm();
+      } catch (err: any) {
+        setCatError(err.message || "Error saving category.");
+      } finally {
+        setCatSaving(false);
+      }
+    };
+
+    const handleToggleCategoryActive = async (cat: Category) => {
+      setCatError(null);
+      try {
+        const res = await fetch(`/api/v1/admin/categories/${cat.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_active: !(cat.is_active !== false) }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to toggle category status.");
+        }
+        await refreshCategories();
+      } catch (err: any) {
+        setCatError(err.message || "Failed to update category.");
+      }
+    };
+
+    const handleDeleteCategory = async (cat: Category) => {
+      if (!confirm(`Delete fleet category "${cat.name}"?`)) return;
+      setCatError(null);
+      try {
+        const res = await fetch(`/api/v1/admin/categories/${cat.id}`, {
+          method: "DELETE",
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Failed to delete category.");
+        }
+        if (editingCat?.id === cat.id) resetCategoryForm();
+        await refreshCategories();
+      } catch (err: any) {
+        setCatError(err.message || "Failed to delete category.");
+      }
+    };
+
   return (
     <PageContainer>
       {/* Canonical Page Header */}
@@ -650,25 +899,35 @@ export default function FleetManager({
         description="Configure multi-city luxury inventory, KM rental tiers, and vehicle availability."
         icon={<CarIcon className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <AdminButton
-            variant="primary"
-            size="md"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={openAddModal}
-          >
-            Add Luxury Vehicle
-          </AdminButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminButton
+              variant="secondary"
+              size="md"
+              icon={<Tag className="w-4 h-4 text-[#c59b27]" />}
+              onClick={openCategoriesModal}
+            >
+              Manage Categories ({categoriesState.length})
+            </AdminButton>
+            <AdminButton
+              variant="primary"
+              size="md"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={openAddModal}
+            >
+              Add Luxury Vehicle
+            </AdminButton>
+          </div>
         }
       />
 
       {/* ── KPI Metric Strip (Matching Dashboard Theme) ──────────────── */}
       <div className="dash-kpi-grid mb-5">
-        <div className="dash-kpi-card kpi-card-purple">
+        <div className="dash-kpi-card kpi-card-gold">
           <div className="dash-kpi-top">
-            <div className="dash-kpi-icon kpi-icon-purple">
+            <div className="dash-kpi-icon kpi-icon-gold">
               <CarIcon className="w-5 h-5" />
             </div>
-            <TrendArrowBadge value={`${cars.length} Models`} period="active" pastelTheme="lavender" />
+            <TrendArrowBadge value={`${cars.length} Models`} period="active" pastelTheme="peach" />
           </div>
           <div className="dash-kpi-label">Active Fleet Models</div>
           <div className="dash-kpi-value">{totalFleetUnits} Units</div>
@@ -715,19 +974,18 @@ export default function FleetManager({
       {/* ── Luxury Filter & Search Toolbar (Matching Dashboard Design) ── */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
         {/* Hub Filter Tabs & Status Toggle */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Hub Pills */}
-          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-full border border-slate-200/60">
+          <div className="admin-pill-bar" role="tablist" aria-label="Filter fleet by hub">
             <button
               type="button"
+              role="tab"
+              aria-selected={selectedLocationFilter === "all"}
               onClick={() => setSelectedLocationFilter("all")}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
-                selectedLocationFilter === "all"
-                  ? "bg-[#1c274c] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`admin-pill-btn ${selectedLocationFilter === "all" ? "active" : ""}`}
             >
-              All Hubs ({cars.length})
+              <span>All Hubs</span>
+              <span className="admin-pill-count">{cars.length}</span>
             </button>
             {locations.map((loc) => {
               const count = cars.filter((c) => c.location_id === loc.id).length;
@@ -736,62 +994,57 @@ export default function FleetManager({
                 <button
                   key={loc.id}
                   type="button"
+                  role="tab"
+                  aria-selected={isSelected}
                   onClick={() => setSelectedLocationFilter(String(loc.id))}
-                  className={`px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
-                    isSelected
-                      ? "bg-[#1c274c] text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`admin-pill-btn ${isSelected ? "active" : ""}`}
                 >
-                  <MapPin className={`w-3 h-3 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
-                  <span>{loc.city} ({count})</span>
+                  <MapPin className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                  <span>{loc.city}</span>
+                  <span className="admin-pill-count">{count}</span>
                 </button>
               );
             })}
           </div>
 
           {/* Status Quick Toggle */}
-          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-full border border-slate-200/60">
+          <div className="admin-pill-bar" role="tablist" aria-label="Filter fleet by availability">
             <button
               type="button"
+              role="tab"
+              aria-selected={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
-                statusFilter === "all"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
+              className={`admin-pill-btn ${statusFilter === "all" ? "active" : ""}`}
             >
               All Status
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={statusFilter === "available"}
               onClick={() => setStatusFilter("available")}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer inline-flex items-center gap-1 ${
-                statusFilter === "available"
-                  ? "bg-emerald-500 text-white shadow-2xs"
-                  : "text-emerald-700 hover:text-emerald-900"
-              }`}
+              className={`admin-pill-btn ${statusFilter === "available" ? "active" : ""}`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              Available ({availableCars})
+              <span>Available</span>
+              <span className="admin-pill-count">{availableCars}</span>
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={statusFilter === "inactive"}
               onClick={() => setStatusFilter("inactive")}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
-                statusFilter === "inactive"
-                  ? "bg-slate-700 text-white shadow-2xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
+              className={`admin-pill-btn ${statusFilter === "inactive" ? "active" : ""}`}
             >
-              Inactive ({cars.length - availableCars})
+              <span>Inactive</span>
+              <span className="admin-pill-count">{cars.length - availableCars}</span>
             </button>
           </div>
         </div>
 
         {/* Right side: Search Bar */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative min-w-[240px] sm:min-w-[280px]">
+        <div className="flex items-center gap-2.5 w-full lg:w-auto">
+          <div className="relative w-full lg:w-auto lg:min-w-[260px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="admin-search-fleet"
@@ -889,6 +1142,37 @@ export default function FleetManager({
         title={editingCar ? `Edit ${editingCar.name}` : "Add New Luxury Vehicle"}
         subtitle="Configure vehicle specifications, operational hub placement, and KM pricing tiers."
         size="xl"
+        footer={
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold shadow-2xs w-fit">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span>Catalog changes synchronize automatically to web &amp; mobile views</span>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="h-9 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs shadow-2xs transition-all duration-150 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="fleet-vehicle-form"
+                disabled={isSubmitting}
+                className="h-9 px-5 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4af37] to-[#c59b27] hover:brightness-105 active:scale-[0.99] text-[#090e1a] font-extrabold text-xs shadow-md shadow-amber-500/25 flex items-center gap-2 cursor-pointer transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isSubmitting ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#090e1a]" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[#090e1a]" />
+                )}
+                <span>{editingCar ? "Save Changes" : "Create Vehicle & KM Plans"}</span>
+              </button>
+            </div>
+          </div>
+        }
       >
         {errorMessage && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5 mb-4">
@@ -897,7 +1181,7 @@ export default function FleetManager({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form id="fleet-vehicle-form" onSubmit={handleSubmit} className="space-y-3">
           {/* SECTION 1: Identity & Categorization */}
           <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-[#c59b27]/40 hover:shadow-xs transition-all duration-200 space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -910,7 +1194,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Vehicle Identity &amp; Placement
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Essential
                     </span>
                   </div>
@@ -956,11 +1240,13 @@ export default function FleetManager({
                 value={formCategoryId}
                 onChange={(e) => setFormCategoryId(parseInt(e.target.value, 10))}
               >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
+                {categoriesState
+                  .filter((cat) => cat.is_active !== false || cat.id === formCategoryId)
+                  .map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}{cat.is_active === false ? " (Hidden)" : ""}
+                    </option>
+                  ))}
               </AdminSelect>
 
               <AdminSelect
@@ -1002,28 +1288,30 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Engineering &amp; Drivetrain Specifications
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Hardware
                     </span>
                   </div>
                   <p className="text-[10.5px] text-slate-500 font-medium">
-                    Seating capacity, transmission gearbox, fuel dynamics, and horsepower.
+                    Seating capacity, transmission gearbox, fuel dynamics, and engine capacity.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <AdminInput
                 label="Seating Capacity"
-                type="number"
-                min="2"
-                max="10"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
                 required
+                placeholder="5"
                 icon={<Users className="w-3.5 h-3.5 text-indigo-500" />}
                 suffixAddon="Seats"
                 value={formSeats}
-                onChange={(e) => setFormSeats(e.target.value)}
+                onChange={(e) => setFormSeats(e.target.value.replace(/[^0-9]/g, ""))}
               />
 
               <AdminSelect
@@ -1047,13 +1335,26 @@ export default function FleetManager({
               </AdminSelect>
 
               <AdminInput
-                label="Engine Output"
+                label="Engine Capacity"
                 type="number"
                 icon={<Zap className="w-3.5 h-3.5 text-amber-500" />}
-                suffixAddon="HP"
+                suffixAddon="CC"
                 value={formEngineHp}
                 onChange={(e) => setFormEngineHp(e.target.value)}
               />
+
+              <div className="sm:col-span-2 lg:col-span-2">
+                <AdminInput
+                  label="Car Model / Year Label (Optional)"
+                  type="text"
+                  maxLength={50}
+                  icon={<Calendar className="w-3.5 h-3.5 text-[#c59b27]" />}
+                  placeholder="e.g. 2025, 2025 Model, or Alpha AT"
+                  helperText="Displayed beside Seats on public fleet cards."
+                  value={formModelYear}
+                  onChange={(e) => setFormModelYear(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
@@ -1069,7 +1370,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Visual Identity &amp; Fleet Status
                     </h4>
-                    <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded">
                       Showcase
                     </span>
                   </div>
@@ -1125,7 +1426,7 @@ export default function FleetManager({
                           {formIsAvailable ? "Active in Fleet (Publicly Bookable)" : "Inactive / Maintenance (Hidden)"}
                         </span>
                         <span
-                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                             formIsAvailable ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
                           }`}
                         >
@@ -1165,7 +1466,7 @@ export default function FleetManager({
                     <Sparkles className="w-3 h-3 text-[#c59b27]" />
                     Live Catalog Preview
                   </span>
-                  <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.2 rounded-full border border-emerald-200/60">
+                  <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200/60">
                     Live Mirror
                   </span>
                 </div>
@@ -1215,11 +1516,11 @@ export default function FleetManager({
 
                     <div className="absolute bottom-1.5 left-2 right-2 z-10 flex items-center justify-between text-white pointer-events-none">
                       <span className="text-[9px] font-black uppercase tracking-widest text-[#f7d58b] drop-shadow-md">
-                        {formBrand || "Brand"} &bull; {categories.find((c) => c.id === formCategoryId)?.name || "Luxury"}
+                        {formBrand || "Brand"} &bull; {categoriesState.find((c) => c.id === formCategoryId)?.name || "Luxury"}
                       </span>
                       {formEngineHp ? (
-                        <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.2 rounded-full text-[8.5px] font-bold shadow-2xs">
-                          {formEngineHp} HP
+                        <span className="backdrop-blur-md bg-black/60 text-white/90 border border-white/20 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold shadow-2xs">
+                          {formEngineHp} CC
                         </span>
                       ) : null}
                     </div>
@@ -1232,7 +1533,7 @@ export default function FleetManager({
                     </h4>
 
                     {/* Horizontal Specs Bar */}
-                    <div className="bg-slate-50 border border-slate-200/90 rounded-lg px-2 py-1 flex items-center justify-between text-[10.5px] text-slate-700">
+                    <div className="bg-slate-50 border border-slate-200/90 rounded-lg px-2 py-1 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-700">
                       <span className="flex items-center gap-1 font-semibold whitespace-nowrap">
                         <Users className="w-3 h-3 text-indigo-500 shrink-0" />
                         <span>{formSeats} Seats</span>
@@ -1247,6 +1548,15 @@ export default function FleetManager({
                         <Fuel className="w-3 h-3 text-emerald-500 shrink-0" />
                         <span>{formFuelType}</span>
                       </span>
+                      {formModelYear.trim() && (
+                        <>
+                          <span className="text-slate-300">•</span>
+                          <span className="flex items-center gap-1 font-semibold whitespace-nowrap text-[#78550d]">
+                            <Calendar className="w-3 h-3 text-[#c59b27] shrink-0" />
+                            <span>{formModelYear.trim()}</span>
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     {/* Price & Deposit Box */}
@@ -1293,7 +1603,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       KM Rental Packages &amp; Security Deposit
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Pricing Architecture
                     </span>
                   </div>
@@ -1328,7 +1638,7 @@ export default function FleetManager({
             </div>
 
             {/* 4 Interactive Luxury Pricing Cards Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {/* Plan 1: 300 km (Base Tier) */}
               <div className="p-3 rounded-2xl border-2 border-[#c59b27] bg-gradient-to-b from-amber-50/70 via-white to-white shadow-xs space-y-2 ring-2 ring-[#c59b27]/15">
                 <div className="flex items-center justify-between">
@@ -1344,16 +1654,46 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="300 KM Base Plan Price"
                     value={plan300Price}
                     onChange={(e) => handleBasePriceChange(e.target.value)}
+                    placeholder="2500"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-amber-200/60">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200/60 text-[10px]">₹7 / km</span>
+                <div className="pt-1.5 border-t border-amber-200/60 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                    <div className="flex items-center h-7 w-24 rounded-lg border border-amber-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                      <span className="h-full px-1.5 bg-amber-50 border-r border-amber-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                        ₹
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="300 KM Package Extra KM Rate"
+                        value={plan300ExtraKm}
+                        onChange={(e) => handleBaseExtraKmChange(e.target.value)}
+                        placeholder="7"
+                        className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                      />
+                      <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                        /km
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={applyExtraKmToAll}
+                      className="text-[9.5px] font-bold text-[#8d6910] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                    >
+                      Apply ₹{plan300ExtraKm || "7"}/km to all
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1372,16 +1712,35 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="450 KM Package Price"
                     value={plan450Price}
-                    onChange={(e) => setPlan450Price(e.target.value)}
+                    onChange={(e) => setPlan450Price(sanitizeNumericInput(e.target.value))}
+                    placeholder="3000"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-slate-100">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60 text-[10px]">₹7 / km</span>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-slate-100">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-slate-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-slate-50 border-r border-slate-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="450 KM Package Extra KM Rate"
+                      value={plan450ExtraKm}
+                      onChange={(e) => setPlan450ExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1400,45 +1759,157 @@ export default function FleetManager({
                     ₹
                   </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     required
+                    aria-label="600 KM Package Price"
                     value={plan600Price}
-                    onChange={(e) => setPlan600Price(e.target.value)}
+                    onChange={(e) => setPlan600Price(sanitizeNumericInput(e.target.value))}
+                    placeholder="3750"
                     className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-slate-100">
-                  <span className="font-medium text-slate-500">Extra KM Rate:</span>
-                  <span className="font-black text-[#1c274c] bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60 text-[10px]">₹7 / km</span>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-slate-100">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-slate-300 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-slate-50 border-r border-slate-200 text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="600 KM Package Extra KM Rate"
+                      value={plan600ExtraKm}
+                      onChange={(e) => setPlan600ExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {/* Plan 4: Monthly 5,000 km */}
-              <div className="p-3 rounded-2xl border border-indigo-200/90 bg-gradient-to-b from-indigo-50/40 via-white to-white hover:border-indigo-400 transition-all shadow-2xs hover:shadow-xs space-y-2">
+              <div className="p-3 rounded-2xl border border-[#e6cf8b] bg-gradient-to-b from-[#fdf8ea] via-white to-white hover:border-[#c59b27] transition-all shadow-2xs hover:shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
-                    Monthly Plan
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#090e1a]">
+                    Monthly (5,000 km)
                   </span>
-                  <span className="text-[9px] font-extrabold text-indigo-700 bg-indigo-100/80 border border-indigo-200 px-2 py-0.5 rounded-full">
+                  <span className="text-[9px] font-extrabold text-[#78550d] bg-[#fdf5dd] border border-[#e6cf8b] px-2 py-0.5 rounded-full">
                     30 Days
                   </span>
                 </div>
-                <div className="flex items-center h-9 rounded-xl border border-slate-400 hover:border-slate-500 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-400/20 shadow-2xs overflow-hidden">
-                  <span className="h-full px-2.5 bg-indigo-50 border-r border-slate-300 text-xs font-black text-indigo-600 flex items-center justify-center shrink-0 select-none">
+                <div className="flex items-center h-9 rounded-xl border border-slate-400 hover:border-slate-500 bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 shadow-2xs overflow-hidden">
+                  <span className="h-full px-2.5 bg-[#fdf5dd] border-r border-slate-300 text-xs font-black text-[#8d6910] flex items-center justify-center shrink-0 select-none">
+                    ₹
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    aria-label="Monthly Package Price"
+                    value={planMonthlyPrice}
+                    onChange={(e) => setPlanMonthlyPrice(sanitizeNumericInput(e.target.value))}
+                    placeholder="40000"
+                    className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10.5px] pt-1.5 border-t border-[#ebd69b]/60">
+                  <span className="font-semibold text-slate-600 shrink-0">Extra KM:</span>
+                  <div className="flex items-center h-7 w-24 rounded-lg border border-[#e6cf8b] bg-white focus-within:border-[#c59b27] focus-within:ring-2 focus-within:ring-[#c59b27]/20 overflow-hidden">
+                    <span className="h-full px-1.5 bg-[#fdf5dd] border-r border-[#e6cf8b] text-[10px] font-black text-[#8d6910] flex items-center justify-center shrink-0">
+                      ₹
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Monthly Package Extra KM Rate"
+                      value={planMonthlyExtraKm}
+                      onChange={(e) => setPlanMonthlyExtraKm(sanitizeExtraKmInput(e.target.value))}
+                      placeholder="7"
+                      className="min-w-0 flex-1 h-full px-1.5 bg-transparent border-none outline-none text-[11px] font-black text-[#1c274c] text-right"
+                    />
+                    <span className="h-full px-1.5 bg-slate-50 border-l border-slate-200 text-[9.5px] font-bold text-slate-500 flex items-center justify-center shrink-0">
+                      /km
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Rental Mode & Chauffeur Pricing Control */}
+            <div className="mt-3 p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/90 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+              <div className="lg:col-span-7 space-y-1.5">
+                <span className="text-[10.5px] font-black uppercase tracking-wider text-[#1c274c] block">
+                  Rental Mode Policy *
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: "self_drive", label: "Self-Drive Only", hint: "No driver add-on" },
+                      { value: "chauffeur", label: "Chauffeur Only", hint: "Driver included" },
+                      { value: "both", label: "Both Options", hint: "Customer chooses" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = formRentalMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setFormRentalMode(opt.value)}
+                        className={`text-left px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#1c274c] text-[#f7d58b] border-[#1c274c] shadow-xs"
+                            : "bg-white text-slate-700 border-slate-300 hover:border-[#c59b27]"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-extrabold leading-tight">{opt.label}</span>
+                        <span
+                          className={`block text-[9.5px] mt-0.5 ${
+                            active ? "text-amber-100/80" : "text-slate-500"
+                          }`}
+                        >
+                          {opt.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10.5px] font-black uppercase tracking-wider text-[#1c274c]">
+                    Chauffeur Daily Rate Override
+                  </label>
+                  <span className="text-[9.5px] font-bold text-slate-500">
+                    Global: ₹{defaultChauffeurRate.toLocaleString("en-IN")}/day
+                  </span>
+                </div>
+                <div className="flex items-center h-9 rounded-xl border border-slate-300 bg-white focus-within:border-[#c59b27] overflow-hidden">
+                  <span className="h-full px-2.5 bg-slate-100 border-r border-slate-300 text-xs font-black text-[#c59b27] flex items-center justify-center shrink-0">
                     ₹
                   </span>
                   <input
                     type="number"
-                    required
-                    value={planMonthlyPrice}
-                    onChange={(e) => setPlanMonthlyPrice(e.target.value)}
-                    className="w-full h-full px-2.5 bg-transparent border-none outline-none text-sm font-black text-[#1c274c]"
+                    min="0"
+                    step="50"
+                    disabled={formRentalMode === "self_drive"}
+                    value={formRentalMode === "self_drive" ? "" : formChauffeurRate}
+                    onChange={(e) => setFormChauffeurRate(e.target.value)}
+                    placeholder={
+                      formRentalMode === "self_drive"
+                        ? "Disabled (Self-Drive Only)"
+                        : `Default (₹${defaultChauffeurRate}/day)`
+                    }
+                    className="w-full h-full px-2.5 bg-transparent border-none outline-none text-xs font-bold text-[#1c274c] disabled:bg-slate-100 disabled:text-slate-400"
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] pt-1.5 border-t border-indigo-100/60">
-                  <span className="font-medium text-slate-500">Distance Limit:</span>
-                  <span className="font-black text-indigo-900 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200/60 text-[10px]">5,000 km</span>
-                </div>
+                <span className="block text-[9.5px] text-slate-500">
+                  Leave empty to inherit Global Settings rate (₹{defaultChauffeurRate.toLocaleString("en-IN")}/day).
+                </span>
               </div>
             </div>
           </div>
@@ -1455,7 +1926,7 @@ export default function FleetManager({
                     <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c]">
                       Vehicle Overview &amp; Policies
                     </h4>
-                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded">
+                    <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.5 rounded">
                       Customer Experience
                     </span>
                   </div>
@@ -1525,35 +1996,6 @@ export default function FleetManager({
             />
           </div>
 
-          {/* Action Footer */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-200">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold shadow-2xs w-fit">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span>Catalog changes synchronize automatically to web &amp; mobile views</span>
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="h-9 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-bold text-xs shadow-2xs transition-all duration-150 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-9 px-5 rounded-xl bg-gradient-to-r from-[#c59b27] via-[#d4af37] to-[#c59b27] hover:brightness-105 active:scale-[0.99] text-white font-extrabold text-xs shadow-md shadow-amber-500/25 flex items-center gap-2 cursor-pointer transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isSubmitting ? (
-                  <RefreshCw className="w-4 h-4 animate-spin text-white" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4 text-white" />
-                )}
-                <span>{editingCar ? "Save Changes" : "Create Vehicle & KM Plans"}</span>
-              </button>
-            </div>
-          </div>
         </form>
       </AdminModal>
 
@@ -1568,6 +2010,32 @@ export default function FleetManager({
           title={`Publish ${cloningCar.name} to Another Hub`}
           subtitle="Deploy an independent regional fleet instance with its own quantity and inventory controls."
           size="md"
+          footer={
+            <div className="flex items-center justify-end gap-2.5 w-full">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setIsCloneModalOpen(false);
+                  setCloningCar(null);
+                }}
+              >
+                Cancel
+              </AdminButton>
+              <AdminButton
+                type="submit"
+                form="fleet-clone-form"
+                variant="primary"
+                size="md"
+                disabled={isCloning}
+                isLoading={isCloning}
+                icon={<Copy className="w-3.5 h-3.5" />}
+              >
+                Publish to Hub
+              </AdminButton>
+            </div>
+          }
         >
           {cloneError && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2 mb-4">
@@ -1576,7 +2044,7 @@ export default function FleetManager({
             </div>
           )}
 
-          <form onSubmit={handlePublishToHubSubmit} className="space-y-4">
+          <form id="fleet-clone-form" onSubmit={handlePublishToHubSubmit} className="space-y-4">
             {/* Source Vehicle Summary Card */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center gap-3.5">
               <img
@@ -1631,33 +2099,164 @@ export default function FleetManager({
                 {cloningCar.slug.replace(/-(delhi-ncr|delhi|gurgaon|lucknow|noida|airport)$/i, "")}-{locations.find((l) => l.id === targetHubId)?.slug || `hub-${targetHubId}`}
               </code>
             </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  setIsCloneModalOpen(false);
-                  setCloningCar(null);
-                }}
-              >
-                Cancel
-              </AdminButton>
-              <AdminButton
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={isCloning}
-                isLoading={isCloning}
-                icon={<Copy className="w-3.5 h-3.5" />}
-              >
-                Publish to Hub
-              </AdminButton>
-            </div>
           </form>
         </AdminModal>
       )}
+
+      {/* Manage Fleet Categories Modal */}
+      <AdminModal
+        isOpen={isCatModalOpen}
+        onClose={() => setIsCatModalOpen(false)}
+        title="Manage Fleet Categories"
+        subtitle="Create, rename, reorder, or hide categories across Admin Fleet and public /cars filters."
+        size="lg"
+      >
+        {catError && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2 mb-3">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{catError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveCategory} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 mb-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase tracking-wider text-[#1c274c] m-0">
+              {editingCat ? `Edit Category: ${editingCat.name}` : "Add New Category"}
+            </h4>
+            {editingCat && (
+              <button
+                type="button"
+                onClick={resetCategoryForm}
+                className="text-xs font-bold text-[#8d6910] hover:underline bg-transparent border-0 cursor-pointer"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <AdminInput
+              label="Category Name"
+              required
+              value={catName}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCatName(v);
+                if (!editingCat) {
+                  setCatSlug(
+                    v
+                      .toLowerCase()
+                      .trim()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-|-$/g, "")
+                  );
+                }
+              }}
+              placeholder="e.g. Electric SUVs"
+            />
+            <AdminInput
+              label="URL Slug"
+              required
+              value={catSlug}
+              onChange={(e) => setCatSlug(e.target.value)}
+              placeholder="e.g. electric-suvs"
+              className="font-mono text-xs"
+            />
+            <AdminInput
+              label="Sort Order"
+              type="number"
+              value={catSortOrder}
+              onChange={(e) => setCatSortOrder(e.target.value)}
+              placeholder="0"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <AdminCheckbox
+              label="Active & visible in public /cars filter"
+              checked={catIsActive}
+              onChange={(e) => setCatIsActive(e.target.checked)}
+            />
+            <AdminButton
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={catSaving}
+              isLoading={catSaving}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              {editingCat ? "Update Category" : "Create Category"}
+            </AdminButton>
+          </div>
+        </form>
+
+        <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+          {categoriesState.map((cat) => {
+            const carCount = cat._count?.cars ?? 0;
+            const active = cat.is_active !== false;
+            return (
+              <div
+                key={cat.id}
+                className="p-3 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-[#1c274c]">{cat.name}</span>
+                    <code className="text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+                      {cat.slug}
+                    </code>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        active
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-slate-100 text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {active ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 mb-0">
+                    {carCount} {carCount === 1 ? "vehicle" : "vehicles"} assigned • Order #{cat.sort_order ?? 0}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => startEditCategory(cat)}
+                  >
+                    Edit
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleToggleCategoryActive(cat)}
+                  >
+                    {active ? "Hide" : "Show"}
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={carCount > 0}
+                    title={
+                      carCount > 0
+                        ? "Reassign vehicles before deleting this category"
+                        : "Delete category"
+                    }
+                    onClick={() => handleDeleteCategory(cat)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                  </AdminButton>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </AdminModal>
     </PageContainer>
   );
 }

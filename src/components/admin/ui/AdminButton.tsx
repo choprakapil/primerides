@@ -37,14 +37,14 @@ export default function AdminButton({
   ...props
 }: AdminButtonProps) {
   const variantClassMap: Record<AdminButtonVariant, string> = {
-    primary: "btn-primary",
-    secondary: "btn-secondary",
-    outline: "btn-outline-primary",
-    danger: "btn-danger",
-    success: "btn-success",
+    primary: "btn-primary pr-btn-pill",
+    secondary: "btn-secondary pr-btn-pill",
+    outline: "btn-outline-primary pr-btn-pill",
+    danger: "btn-danger pr-btn-pill",
+    success: "btn-success pr-btn-pill",
     ghost: "btn-link text-decoration-none",
     action: "btn-action-gray btn-icon rounded-circle",
-    white: "btn-white border shadow-sm",
+    white: "btn-white border shadow-sm pr-btn-pill",
   };
 
   const sizeClassMap: Record<AdminButtonSize, string> = {

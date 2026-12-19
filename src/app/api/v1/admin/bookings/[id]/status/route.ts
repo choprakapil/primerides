@@ -3,6 +3,8 @@ import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { isValidBookingStatus, ALL_BOOKING_STATUSES } from "@/shared/domain";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
  * PATCH /api/v1/admin/bookings/[id]/status
@@ -46,6 +48,13 @@ export async function PATCH(
     } = body;
 
     if (!status) return apiError("New status is required.", 400);
+
+    if (!isValidBookingStatus(status)) {
+      return apiError(
+        `Invalid booking status "${status}". Allowed values: ${ALL_BOOKING_STATUSES.join(", ")}.`,
+        400
+      );
+    }
 
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
@@ -223,6 +232,29 @@ export async function PATCH(
         },
       });
     });
+
+    if (status === "cancelled") {
+      dispatchNotificationSafe("notifyBookingCancelled", {
+        customerId: booking.customer_id ?? undefined,
+        customerName: booking.full_name || "Valued Customer",
+        customerEmail: booking.email,
+        customerPhone: booking.phone || "",
+        bookingCode: booking.booking_code,
+        carName: booking.car_name || "Vehicle",
+      });
+    } else if (oldStatus !== status) {
+      dispatchNotificationSafe("notifyBookingStatusUpdate", {
+        customerId: booking.customer_id ?? undefined,
+        customerName: booking.full_name || "Valued Customer",
+        customerPhone: booking.phone || "",
+        customerEmail: booking.email,
+        bookingCode: booking.booking_code,
+        carName: booking.car_name || "Vehicle",
+        fromStatus: oldStatus,
+        toStatus: status,
+        reason: typeof notes === "string" ? notes : undefined,
+      });
+    }
 
     return apiSuccess(
       {

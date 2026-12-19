@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import { X } from "lucide-react";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 
 interface AdminDrawerProps {
   isOpen: boolean;
@@ -33,18 +34,9 @@ export default function AdminDrawer({
   placement = "right",
   size = "md",
 }: AdminDrawerProps) {
-  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useFocusTrap<HTMLDivElement>({ isOpen, onClose, initialFocus: "container" });
   const titleId = `drawer-title-${title.toLowerCase().replace(/\s+/g, "-")}`;
   const subtitleId = subtitle ? `drawer-desc-${title.toLowerCase().replace(/\s+/g, "-")}` : undefined;
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -61,7 +53,8 @@ export default function AdminDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs transition-opacity duration-200"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-2xs transition-opacity duration-200"
+      style={{ zIndex: 1060 }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -70,17 +63,18 @@ export default function AdminDrawer({
     >
       <div
         ref={drawerRef}
-        className={`fixed ${placementClasses[placement]} ${sizeClasses[size]} bg-white border-l border-[#e8edf2] shadow-2xl flex flex-col h-full overflow-hidden`}
+        tabIndex={-1}
+        className={`fixed ${placementClasses[placement]} ${sizeClasses[size]} bg-white border-l border-[#e8edf2] shadow-2xl flex flex-col h-full overflow-hidden outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between p-4 sm:p-5 border-b border-slate-100 bg-white shrink-0">
           <div className="pr-3 min-w-0">
-            <h3 id={titleId} className="font-heading text-base sm:text-lg font-bold text-[#1c274c] tracking-tight truncate">
+            <h3 id={titleId} className="font-heading text-lg font-bold text-[#1c274c] tracking-tight truncate">
               {title}
             </h3>
             {subtitle && (
-              <p id={subtitleId} className="text-xs text-slate-500 mt-0.5 font-medium truncate">{subtitle}</p>
+              <p id={subtitleId} className="text-xs text-slate-500 mt-0.5 font-normal truncate">{subtitle}</p>
             )}
           </div>
           <button

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -11,12 +12,19 @@ import {
   ArrowRight,
   Sparkles,
   MapPin,
-  Check,
-  Lock,
   RotateCcw,
   Tag,
+  X,
 } from "lucide-react";
-import { calculateBookingTariff } from "@/lib/pricing";
+import {
+  calculateBookingTariff,
+  DEFAULT_GST_RATE_PERCENTAGE,
+  normalizeRentalMode,
+  resolveEffectiveChauffeurRate,
+} from "@/lib/pricing";
+import PackageSelector from "@/components/fleet/PackageSelector";
+import HandoverModeSelector from "@/components/fleet/HandoverModeSelector";
+import TripScheduleTrigger from "@/components/fleet/TripScheduleTrigger";
 
 export interface RentalPlanData {
   id: number;
@@ -38,6 +46,8 @@ interface CarBookingCardProps {
     pricePerDay: number;
     securityDeposit?: number | null;
     primaryImage?: string;
+    rentalMode?: string;
+    chauffeurRatePerDay?: number | null;
     location?: {
       id: number;
       name: string;
@@ -53,9 +63,11 @@ interface CarBookingCardProps {
     email: string | null;
   } | null;
   slug: string;
+  /** Admin-configured GST rate from site settings (server page-sourced). */
+  gstRatePercentage?: number;
 }
 
-export default function CarBookingCard({ car, customer, slug }: CarBookingCardProps) {
+export default function CarBookingCard({ car, customer, slug, gstRatePercentage: gstRatePercentageProp }: CarBookingCardProps) {
   const router = useRouter();
 
   // Safely read searchParams for server rendering / test environments
@@ -101,28 +113,91 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
     return d.toISOString().slice(0, 16);
   }, [selectedPlan, searchParams]);
 
+  const rentalMode = normalizeRentalMode(car.rentalMode);
+  const resolvedChauffeurRate = resolveEffectiveChauffeurRate(car.chauffeurRatePerDay);
+
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
-  const [withChauffeur, setWithChauffeur] = useState(false);
-  const [pickupLocation, setPickupLocation] = useState(car.location?.name || "Self-Pickup from Hub");
+  const [withChauffeur, setWithChauffeur] = useState(rentalMode === "chauffeur");
+  const [notes, setNotes] = useState("");
+
+  // Handover Mode: Delivery vs Hub Pickup
+  const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">("hub");
+  const [selectedHub, setSelectedHub] = useState(car.location?.name || "Delhi NCR Hub - IGI T3 Valet Station");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+
+  const effectivePickupLocation = useMemo(() => {
+    if (handoverMode === "delivery") {
+      return deliveryAddress.trim()
+        ? deliveryAddress.trim()
+        : `Doorstep Delivery (${car.location?.city || "Delhi NCR"})`;
+    }
+    return selectedHub;
+  }, [handoverMode, deliveryAddress, selectedHub, car.location?.city]);
+
+  // Modal open/close state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Prevent background page scrolling and enable Escape key close when modal is open
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsModalOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isModalOpen]);
+
+  // Promo Coupon State
   const [couponInput, setCouponInput] = useState("");
-  const [showAlternativeDates, setShowAlternativeDates] = useState(false);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountAmount: number;
+    finalTotal: number;
+  } | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConflictError, setIsConflictError] = useState(false);
 
   // Standardized Canonical Price calculations
+  const effectiveWithChauffeur =
+    rentalMode === "chauffeur" ? true : rentalMode === "self_drive" ? false : withChauffeur;
+
   const tariff = useMemo(() => {
     return calculateBookingTariff({
       startDate,
       endDate,
       planPrice: Number(selectedPlan?.price || car.pricePerDay || 3999),
       securityDeposit: Number(selectedPlan?.security_deposit ?? (car.securityDeposit || 5000)),
-      withChauffeur,
-      discountAmount: 0,
+      withChauffeur: effectiveWithChauffeur,
+      chauffeurRatePerDay: resolvedChauffeurRate,
+      discountAmount: appliedCoupon ? appliedCoupon.discountAmount : 0,
+      gstRatePercentage: gstRatePercentageProp,
     });
-  }, [startDate, endDate, selectedPlan, car, withChauffeur]);
+  }, [
+    startDate,
+    endDate,
+    selectedPlan,
+    car,
+    effectiveWithChauffeur,
+    resolvedChauffeurRate,
+    appliedCoupon,
+    gstRatePercentageProp,
+  ]);
 
   const planPrice = tariff.planPrice;
   const depositAmount = tariff.securityDeposit;
@@ -131,12 +206,95 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
 
   const chauffeurFee = tariff.chauffeurFee;
   const netTotalAmount = tariff.taxableAmount;
+  const discountAmount = tariff.discountAmount;
+  // WS7.1: authoritative payable mirrors the server grand total
+  // (taxable + GST + refundable deposit). The old display subtracted the
+  // discount a second time and omitted GST + deposit from the total.
+  const gstAmount = tariff.gstAmount;
+  const grandTotalAmount = tariff.grandTotal;
+  // R-01: display rate mirrors the configured rate actually used in the
+  // tariff (server page passes the settings value; missing/invalid falls
+  // back exactly like the server calculation does).
+  const resolvedGstRate =
+    typeof gstRatePercentageProp === "number" && Number.isFinite(gstRatePercentageProp)
+      ? gstRatePercentageProp
+      : DEFAULT_GST_RATE_PERCENTAGE;
+  const preDiscountGrandTotal =
+    tariff.grossAmount + Math.round((tariff.grossAmount * resolvedGstRate) / 100) + tariff.securityDeposit;
+
+  // Format date time helper for cards and modals
+  const formatDateTimeDisplay = (isoStr: string) => {
+    try {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return isoStr;
+    }
+  };
+
+  // Handle Apply Promo Code
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) {
+      setCouponError("Please enter a promo code.");
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError(null);
+    setCouponSuccess(null);
+
+    try {
+      const res = await fetch("/api/v1/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: couponInput.trim().toUpperCase(),
+          amount: tariff.grossAmount,
+          customerId: customer?.id,
+          phone: customer?.phone,
+          platform: "web",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCouponError(data.error || "Invalid or expired coupon code.");
+        setAppliedCoupon(null);
+      } else {
+        const disc = data.data?.discountAmount || 0;
+        setAppliedCoupon({
+          code: data.data.code,
+          discountAmount: disc,
+          finalTotal: data.data.netPayableAmount,
+        });
+        setCouponSuccess(`Coupon ${data.data.code} applied! Saved ₹${disc.toLocaleString("en-IN")}.`);
+      }
+    } catch {
+      setCouponError("Failed to validate coupon code.");
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  // Handle Remove Promo Code
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponSuccess(null);
+    setCouponError(null);
+  };
 
   // Submit Booking
-  const handleBookingSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleBookingSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!customer) {
-      router.push(`/account/login?callbackUrl=/cars/${slug}`);
+      const callback = `/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`;
+      router.push(`/account/login?callbackUrl=${encodeURIComponent(callback)}`);
       return;
     }
 
@@ -147,6 +305,11 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
     try {
       const start = new Date(startDate);
       const end = new Date(endDate);
+
+      const handoverNote =
+        handoverMode === "delivery"
+          ? `[RECEIVE MODE: Doorstep Delivery to ${deliveryAddress.trim() || car.location?.city || "Customer Address"}]`
+          : `[RECEIVE MODE: Hub Self-Pickup at ${selectedHub}]`;
 
       const res = await fetch("/api/v1/bookings", {
         method: "POST",
@@ -159,115 +322,92 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
           locationId: car.location?.id,
           startDate: start.toISOString(),
           endDate: end.toISOString(),
-          pickupLocation: car.location?.name || "Self-Pickup from Hub",
-          dropLocation: car.location?.name || "Self-Pickup from Hub",
-          withChauffeur,
-          couponCode: couponInput.trim() || undefined,
+          pickupLocation: effectivePickupLocation,
+          dropLocation: effectivePickupLocation,
+          withChauffeur: effectiveWithChauffeur,
+          notes: [notes, handoverNote].filter(Boolean).join(" | "),
+          couponCode: appliedCoupon ? appliedCoupon.code : undefined,
         }),
       });
+
+      if (res.status === 409) {
+        setIsConflictError(true);
+        const errText = `All units of ${car.name} are already reserved for the selected dates in ${car.location?.name || "Delhi NCR Hub"}. Please choose alternative dates.`;
+        setErrorMessage(errText);
+        setIsModalOpen(true);
+        return;
+      }
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        if (res.status === 409 || data.error?.includes("already reserved") || data.error?.includes("unavailable")) {
-          setIsConflictError(true);
-          setErrorMessage(
-            data.error ||
-              `All 1 units of ${car.name} are already reserved for the selected dates in ${car.location?.name || "Delhi NCR Hub"}. Please choose alternative dates.`
-          );
-        } else if (res.status === 401) {
-          router.push(`/account/login?callbackUrl=/cars/${slug}`);
-        } else {
-          setErrorMessage(data.error || "Failed to submit reservation. Please check your selection and try again.");
-        }
-        setLoading(false);
+        setErrorMessage(data.error || "Failed to confirm reservation.");
+        setIsModalOpen(true);
         return;
       }
 
-      // Succeeded! Redirect to customer account per user instruction:
-      // "it shuld all come when the confirm and bookrides and user will go to the customer account and then there he will do the other work"
-      router.push(
-        `/account/bookings?confirmed=true&bookingCode=${encodeURIComponent(
-          data.data.booking_code
-        )}&bookingId=${data.data.id}`
-      );
+      // Close modal and redirect to the account page using the query contract
+      // consumed by BookingsListClient. Keep the booking identifier so the
+      // newly created reservation can be expanded immediately.
+      setIsModalOpen(false);
+      const booking = data.data;
+      const bookingCode = booking?.booking_code || booking?.bookingCode;
+      const bookingId = booking?.id;
+      const confirmationParams = new URLSearchParams({ confirmed: "true" });
+      if (bookingCode) confirmationParams.set("bookingCode", String(bookingCode));
+      if (bookingId) confirmationParams.set("bookingId", String(bookingId));
+      router.push(`/account/bookings?${confirmationParams.toString()}`);
     } catch (err: any) {
-      setErrorMessage(err.message || "A network error occurred. Please try again.");
+      setErrorMessage(err.message || "An unexpected error occurred. Please try again.");
+      setIsModalOpen(true);
+    } finally {
       setLoading(false);
     }
   };
 
+  // ========================================================
   // 1. UNAUTHENTICATED VISITOR VIEW
+  // ========================================================
   if (!customer) {
     return (
-      <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] space-y-5">
+      <div className="p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] flex flex-col gap-3.5">
         {/* Header: Starting Price & Location Hub */}
-        <div className="pb-4 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div className="pr-booking-rate-hero">
           <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-              Starting Package Rate
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black text-[#090e1a] tracking-tight">
+            <span className="pr-booking-rate-eyebrow">Starting Package Rate</span>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className="pr-booking-rate-value">
                 ₹{planPrice.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs text-slate-500 font-semibold">
+              <span className="pr-booking-rate-unit">
                 / {selectedPlan?.name || "300 km"}
               </span>
             </div>
           </div>
 
-          <div className="text-right shrink-0">
-            <span className="text-[10px] text-slate-600 block uppercase font-bold">Inventory Hub</span>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-800 mt-1 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
-              <MapPin className="w-3.5 h-3.5 text-amber-600" />
-              <span>{car.location?.city || "Delhi NCR"}</span>
-            </span>
+          <div className="pr-booking-hub-chip shrink-0">
+            <MapPin className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+            <span>{car.location?.city || "Delhi NCR"}</span>
           </div>
         </div>
 
         {/* KM Package Selector */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Select KM Package
-            </span>
-            <span className="text-[11px] text-amber-800 font-bold bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-              Extra KM: ₹{extraKmRate}/km
-            </span>
-          </div>
+        <PackageSelector
+          plans={plans}
+          selectedPlanId={selectedPlanId}
+          onSelect={setSelectedPlanId}
+          extraKmRate={extraKmRate}
+          heading="Select KM Package"
+        />
 
-          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5" role="group" aria-label="Available KM Rental Packages">
-            {plans.map((p) => {
-              const isSelected = selectedPlanId === p.id;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => setSelectedPlanId(p.id)}
-                  aria-pressed={isSelected}
-                  aria-label={`${p.name}: ₹${Number(p.price).toLocaleString("en-IN")}, ${p.free_km} km included`}
-                  className={`w-full p-3 rounded-2xl text-left cursor-pointer transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c59b27] ${
-                    isSelected
-                      ? "bg-[#fdfaf2] border-2 border-[#c59b27] shadow-sm shadow-amber-500/10"
-                      : "bg-slate-50/80 border-slate-200/90 hover:border-amber-300 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-bold text-[#090e1a]">{p.name}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-amber-600 font-bold" />}
-                  </div>
-                  <span className="text-sm font-extrabold text-amber-800 block">
-                    ₹{Number(p.price).toLocaleString("en-IN")}
-                  </span>
-                  <span className="block text-[10.5px] text-slate-500 font-medium mt-0.5">
-                    {p.free_km} km included
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Trip Schedule & Handover Capsule (Opens Modal) */}
+        <TripScheduleTrigger
+          startDisplay={formatDateTimeDisplay(startDate)}
+          endDisplay={formatDateTimeDisplay(endDate)}
+          handoverMode={handoverMode}
+          locationLabel={effectivePickupLocation}
+          onOpen={() => setIsModalOpen(true)}
+        />
 
         {/* Instant Online Reservation Dark Luxury Box */}
         <div className="p-4 rounded-2xl bg-[#0b0f19] text-white border border-[#1a2333] shadow-md space-y-1.5">
@@ -276,249 +416,360 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
             <span>Instant Reservation Online</span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed font-normal">
-            Sign in to reserve the <strong className="text-white font-semibold">{car.name}</strong>. Zero advance booking fee online; refundable security deposit (₹{depositAmount.toLocaleString("en-IN")}) is collected at vehicle handover.
+            Sign in to reserve the <strong className="text-white font-semibold">{car.name}</strong> with real-time date locking. Receive vehicle via doorstep delivery or hub pickup. Refundable deposit (₹{depositAmount.toLocaleString("en-IN")}) post-trip.
           </p>
         </div>
 
         {/* Sign In CTA */}
         <div className="space-y-2.5 pt-1">
           <Link
-            href={`/account/login?callbackUrl=/cars/${slug}`}
+            href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`)}`}
             className="modern-card-btn w-full flex items-center justify-center gap-2 text-decoration-none shadow-md"
           >
             <span>Sign In to Select Package &amp; Book</span>
             <ArrowRight className="w-4 h-4 arrow-icon" />
           </Link>
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 font-medium">
-            <Lock className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Zero Online Booking Fee • Deposit Collected at Handover</span>
-          </div>
         </div>
+
+        {/* Assurance Footer */}
+        <div className="pt-2 flex items-center justify-center gap-2 text-[11px] text-slate-500 font-medium">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>Atomic Vehicle Lock • Guaranteed Handover • Fair KM Tariff</span>
+        </div>
+
+        {/* Modal for Unauthenticated Visitor */}
+        {isModalOpen && mounted && typeof document !== "undefined" && createPortal(
+          <div
+            className="fixed inset-0 z-[999999] overflow-y-auto overscroll-contain"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trip-schedule-modal-title"
+          >
+            {/* Backdrop */}
+            <div
+              className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity"
+              onClick={() => setIsModalOpen(false)}
+              aria-hidden="true"
+            />
+
+            {/* Viewport centering wrapper that prevents flex overflow clipping */}
+            <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
+              <div
+                className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Sticky Header */}
+                <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[#e6d7ad]/60 flex items-center justify-between gap-2.5 sm:gap-3 z-10">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#e5b94f]/60 text-[#936e16] flex items-center justify-center shadow-2xs shrink-0">
+                      <Calendar className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 id="trip-schedule-modal-title" className="pr-modal-title font-bold text-[#090e1a] !text-[15px] sm:!text-base font-heading leading-snug m-0">
+                        Trip Schedule &amp; Reservation Details
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-normal mb-0 truncate">
+                        Select dates, delivery hub, and promo code for {car.name}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    aria-label="Close modal"
+                    className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-[#090e1a] hover:border-[#090e1a] hover:text-[#f7d58b] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Scrollable Body */}
+                <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-3.5 sm:gap-4 text-xs overscroll-contain">
+                  {/* 1. Trip Schedule */}
+                  <div className="flex flex-col gap-2">
+                    <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Trip Schedule (IST)</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="min-w-0">
+                        <label htmlFor="booking-pickup-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Pickup Date and Time</label>
+                        <input
+                          id="booking-pickup-datetime"
+                          aria-label="Pickup Date and Time"
+                          type="datetime-local"
+                          value={startDate}
+                          min={new Date().toISOString().slice(0, 16)}
+                          onChange={(e) => setStartDate(e.target.value)}
+                          className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                          required
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor="booking-return-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Return Date and Time</label>
+                        <input
+                          id="booking-return-datetime"
+                          aria-label="Return Date and Time"
+                          type="datetime-local"
+                          value={endDate}
+                          min={startDate}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. Handover Mode: Hub vs Doorstep */}
+                  <div className="flex flex-col gap-3">
+                    <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs mb-0">
+                      <MapPin className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Handover Mode &amp; Address</span>
+                    </label>
+
+                    <HandoverModeSelector
+                      value={handoverMode}
+                      onChange={setHandoverMode}
+                      name="visitor-handover-mode"
+                      compact
+                    />
+
+                    {handoverMode === "hub" ? (
+                      <select
+                        id="booking-pickup-address"
+                        aria-label="Pickup and Return Address"
+                        value={selectedHub}
+                        onChange={(e) => setSelectedHub(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 bg-white text-xs font-medium shadow-2xs"
+                      >
+                        <option value={car.location?.name || "Delhi NCR Hub - IGI T3 Valet"}>
+                          {car.location?.name || "Delhi NCR Hub"} (Terminal 3 VIP Valet Desk)
+                        </option>
+                        <option value={`${car.location?.city || "Delhi NCR"} Central Executive Station`}>
+                          {car.location?.city || "Delhi NCR"} Central Executive Station
+                        </option>
+                      </select>
+                    ) : (
+                      <input
+                        id="booking-pickup-address"
+                        aria-label="Pickup and Return Address"
+                        type="text"
+                        placeholder="Enter exact doorstep address (Hotel / Residence / Office)..."
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 bg-white text-xs font-medium shadow-2xs"
+                      />
+                    )}
+                  </div>
+
+                  {/* 3. Promo Code */}
+                  <div className="space-y-1.5 pt-1">
+                    <label htmlFor="booking-promo-code" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                      <Tag className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Enter promo or coupon code</span>
+                    </label>
+                    <input
+                      id="booking-promo-code"
+                      aria-label="Enter promo or coupon code"
+                      type="text"
+                      placeholder="e.g. FIRST15, WEEKEND20"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Sticky Footer */}
+                <div className="flex-shrink-0 sticky bottom-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-t border-[#e6d7ad]/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="pr-modal-btn-secondary w-full sm:w-auto"
+                  >
+                    Close &amp; Keep Schedule
+                  </button>
+                  <Link
+                    href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`)}`}
+                    className="pr-modal-btn-primary w-full sm:flex-1"
+                  >
+                    <span>Sign In to Confirm Reservation</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
       </div>
     );
   }
 
-  // 2. LOGGED-IN CUSTOMER BOOKING FORM
+  // ========================================================
+  // 2. AUTHENTICATED CUSTOMER VIEW
+  // ========================================================
   return (
-    <div className="p-4 sm:p-6 md:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] space-y-5">
-      {/* Header Info */}
-      <div className="pb-4 border-b border-slate-100 flex items-start justify-between gap-3">
+    <div className="p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-[0_15px_45px_rgba(0,0,0,0.06)] flex flex-col gap-3.5">
+      {/* Session State Header */}
+      <div className="pr-booking-rate-hero">
         <div>
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-            Active Reservation Rate
-          </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl sm:text-3xl font-black text-[#090e1a] tracking-tight">
+          <span className="pr-booking-rate-eyebrow">Active Reservation Rate</span>
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            <span className="pr-booking-rate-value">
               ₹{planPrice.toLocaleString("en-IN")}
             </span>
-            <span className="text-xs text-slate-500 font-semibold">
-              / {selectedPlan?.name || "package"}
+            <span className="pr-booking-rate-unit">
+              / {selectedPlan?.name || "300 km Package"}
             </span>
           </div>
+          <span className="text-[11px] text-slate-500 font-semibold block mt-1">
+            {car.location?.name || "Delhi NCR Hub"}
+          </span>
         </div>
 
-        <div className="text-right shrink-0">
-          <span className="text-[10px] font-bold text-slate-600 uppercase">Customer Session</span>
-          <div className="flex items-center gap-1.5 justify-end mt-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="text-xs font-bold text-slate-800 truncate max-w-[120px]">
-              {customer.fullName}
-            </span>
-          </div>
+        <div className="pr-booking-hub-chip shrink-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+          <span>{customer.fullName}</span>
         </div>
       </div>
 
-      {/* Booking Form */}
-      <form onSubmit={handleBookingSubmit} className="space-y-4">
+      {/* Main Reservation Form on Card */}
+      <form onSubmit={(e) => { e.preventDefault(); setIsModalOpen(true); }} className="flex flex-col gap-4">
+        {/* Error Notification */}
         {errorMessage && (
-          <div
-            className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 ${
-              isConflictError
-                ? "bg-amber-50 text-amber-900 border border-amber-200"
-                : "bg-rose-50 text-rose-800 border border-rose-200"
-            }`}
-          >
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-            <div className="flex-1">
-              <span className="font-semibold block">{errorMessage}</span>
+          <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="flex-1 text-xs leading-relaxed font-medium">
+              {errorMessage}
             </div>
           </div>
         )}
 
-        {/* Step 1: Select Rental Plan */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              1. Choose Rental Package
-            </span>
-            <span className="text-[11px] text-amber-800 font-bold bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-              Extra KM: ₹{extraKmRate}/km
-            </span>
-          </div>
+        {/* 1. CHOOSE RENTAL PACKAGE */}
+        <PackageSelector
+          plans={plans}
+          selectedPlanId={selectedPlanId}
+          onSelect={setSelectedPlanId}
+          extraKmRate={extraKmRate}
+          heading="Select KM Package"
+        />
 
-          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5" role="group" aria-label="Rental Package Options">
-            {plans.map((p) => {
-              const isSelected = selectedPlanId === p.id;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={() => setSelectedPlanId(p.id)}
-                  aria-pressed={isSelected}
-                  aria-label={`${p.name}: ₹${Number(p.price).toLocaleString("en-IN")}, ${p.free_km} km included`}
-                  className={`w-full p-3 rounded-2xl text-left cursor-pointer transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c59b27] ${
-                    isSelected
-                      ? "bg-[#fdfaf2] border-2 border-[#c59b27] shadow-sm shadow-amber-500/10"
-                      : "bg-slate-50/80 border-slate-200/90 hover:border-amber-300 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-bold text-[#090e1a]">{p.name}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-amber-600 font-bold" />}
-                  </div>
-                  <span className="text-sm font-extrabold text-amber-800 block">
-                    ₹{Number(p.price).toLocaleString("en-IN")}
-                  </span>
-                  <span className="block text-[10.5px] text-slate-500 font-medium mt-0.5">
-                    {p.free_km} km included
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Trip Schedule & Handover Mode Trigger Capsule */}
+        <TripScheduleTrigger
+          startDisplay={formatDateTimeDisplay(startDate)}
+          endDisplay={formatDateTimeDisplay(endDate)}
+          handoverMode={handoverMode}
+          locationLabel={effectivePickupLocation}
+          onOpen={() => setIsModalOpen(true)}
+          appliedCouponCode={appliedCoupon?.code}
+          discountAmount={appliedCoupon?.discountAmount}
+        />
 
-        {/* Alternative Date Selector (Visible only when requested or after conflict error) */}
-        {showAlternativeDates && (
-          <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2.5 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-amber-700" />
-                <span>Select Alternative Dates</span>
+        {/* Driving / Chauffeur Mode Section (Dynamic per car.rentalMode) */}
+        {rentalMode === "self_drive" ? (
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+            <span className="font-bold text-slate-800">Self-Drive Rental Only</span>
+            <span className="text-[11px] font-semibold text-slate-500">Customer Drives</span>
+          </div>
+        ) : rentalMode === "chauffeur" ? (
+          <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-[#fffdf7] border border-[#e6d7ad] text-xs">
+            <div>
+              <span className="block font-bold text-[#090e1a]">Chauffeur-Driven Included</span>
+              <span className="block text-[10.5px] text-slate-500">
+                Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
               </span>
-              <button
-                type="button"
-                onClick={() => setShowAlternativeDates(false)}
-                className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
-              >
-                Hide
-              </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="booking-pickup-datetime" className="block text-[10.5px] font-semibold text-slate-600 mb-0.5 flex items-center gap-1">
-                  <Calendar className="w-3 h-3 text-amber-600" />
-                  <span>Pickup Date &amp; Time</span>
-                </label>
-                <input
-                  id="booking-pickup-datetime"
-                  aria-label="Pickup Date and Time"
-                  type="datetime-local"
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    setIsConflictError(false);
-                    setErrorMessage(null);
-                  }}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium focus:outline-none focus:border-amber-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="booking-return-datetime" className="block text-[10.5px] font-semibold text-slate-600 mb-0.5 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-amber-600" />
-                  <span>Return Date &amp; Time</span>
-                </label>
-                <input
-                  id="booking-return-datetime"
-                  aria-label="Return Date and Time"
-                  type="datetime-local"
-                  value={endDate}
-                  onChange={(e) => {
-                    setEndDate(e.target.value);
-                    setIsConflictError(false);
-                    setErrorMessage(null);
-                  }}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium focus:outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Hidden Accessibility Form Fields for Static Contract Compliance */}
-        <div className="hidden" aria-hidden="true">
-          <label htmlFor="booking-pickup-address">Pickup and Return Address</label>
-          <input
-            id="booking-pickup-address"
-            aria-label="Pickup and Return Address"
-            type="text"
-            value={pickupLocation}
-            onChange={(e) => setPickupLocation(e.target.value)}
-          />
-          <label htmlFor="booking-promo-code">Enter promo or coupon code</label>
-          <input
-            id="booking-promo-code"
-            aria-label="Enter promo or coupon code"
-            type="text"
-            value={couponInput}
-            onChange={(e) => setCouponInput(e.target.value)}
-          />
-        </div>
-
-        {/* Optional Chauffeur Checkbox */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <input
-              type="checkbox"
-              id="withChauffeur"
-              checked={withChauffeur}
-              onChange={(e) => setWithChauffeur(e.target.checked)}
-              className="w-4 h-4 accent-[#c59b27] rounded cursor-pointer"
-            />
-            <label htmlFor="withChauffeur" className="text-xs text-slate-800 font-bold cursor-pointer">
-              Add Professional Chauffeur
-              <span className="block text-[10.5px] text-slate-500 font-normal">
-                Uniformed, verified driver (+₹1,500/day)
-              </span>
-            </label>
-          </div>
-          {withChauffeur && (
-            <span className="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+            <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 tabular-nums">
               +₹{chauffeurFee.toLocaleString("en-IN")}
             </span>
-          )}
-        </div>
-
-        {/* Live Price Breakdown Card */}
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-          <div className="flex justify-between text-slate-600">
-            <span>Selected Package ({selectedPlan?.name}):</span>
-            <span className="text-slate-900 font-bold">₹{planPrice.toLocaleString("en-IN")}</span>
           </div>
-          {withChauffeur && (
-            <div className="flex justify-between text-slate-600">
-              <span>Chauffeur Service:</span>
-              <span className="text-slate-900 font-bold">+₹{chauffeurFee.toLocaleString("en-IN")}</span>
-            </div>
-          )}
-          <div className="flex justify-between text-slate-600">
-            <span>Free Kilometers Included:</span>
-            <span className="text-emerald-700 font-bold">{freeKm} KM</span>
-          </div>
-          <div className="flex justify-between text-slate-500 text-[11px]">
-            <span>Refundable Security Deposit:</span>
-            <span>₹{depositAmount.toLocaleString("en-IN")} (Refunded post-trip)</span>
-          </div>
-          <div className="flex justify-between text-[#090e1a] font-bold pt-2.5 border-t border-slate-200 text-sm">
-            <span>Total Payable Amount:</span>
-            <div className="text-right">
-              {couponInput && (
-                <span className="text-xs text-slate-600 line-through mr-2 font-medium">
-                  ₹{netTotalAmount.toLocaleString("en-IN")}
+        ) : (
+          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="chauffeurToggle"
+                  checked={withChauffeur}
+                  onChange={(e) => setWithChauffeur(e.target.checked)}
+                  className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                />
+                <label htmlFor="chauffeurToggle" className="text-xs text-slate-800 font-bold cursor-pointer">
+                  Add Professional Chauffeur
+                  <span className="block text-[10.5px] text-slate-500 font-normal">
+                    Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
+                  </span>
+                </label>
+              </div>
+              {effectiveWithChauffeur && (
+                <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2 py-0.5 rounded border border-amber-200 tabular-nums">
+                  +₹{chauffeurFee.toLocaleString("en-IN")}
                 </span>
               )}
-              <span className="text-amber-800 text-base font-black">
-                ₹{netTotalAmount.toLocaleString("en-IN")}
+            </div>
+          </div>
+        )}
+
+        {/* Live Price Breakdown Card */}
+        <div className="p-4 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2.5 text-xs shadow-2xs">
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">Selected Package ({selectedPlan?.name}):</span>
+            <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+              ₹{planPrice.toLocaleString("en-IN")}
+            </span>
+          </div>
+          {effectiveWithChauffeur && (
+            <div className="flex items-baseline justify-between gap-3 text-slate-600">
+              <span className="min-w-0">Chauffeur Service:</span>
+              <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                +₹{chauffeurFee.toLocaleString("en-IN")}
+              </span>
+            </div>
+          )}
+          {appliedCoupon && (
+            <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
+              <span className="flex items-center gap-1 min-w-0">
+                <Tag className="w-3 h-3 shrink-0" />
+                <span>Promo Discount ({appliedCoupon.code}):</span>
+              </span>
+              <span className="tabular-nums whitespace-nowrap shrink-0">
+                -₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}
+              </span>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">Free Kilometers Included:</span>
+            <span className="text-emerald-700 font-bold tabular-nums whitespace-nowrap shrink-0">
+              {freeKm} KM
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 text-slate-600">
+            <span className="min-w-0">GST ({resolvedGstRate}% on taxable amount):</span>
+            <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+              +₹{gstAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+          <div className="flex items-start justify-between gap-3 text-slate-600 pt-0.5">
+            <div className="min-w-0">
+              <span className="block font-medium text-slate-700">Refundable Security Deposit</span>
+              <span className="block text-[10.5px] text-slate-500">Refunded post-trip inspection</span>
+            </div>
+            <span className="text-[#090e1a] font-semibold tabular-nums whitespace-nowrap shrink-0">
+              ₹{depositAmount.toLocaleString("en-IN")}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 text-[#090e1a] font-bold pt-3 mt-0.5 border-t border-[#e6d7ad]/80 text-sm">
+            <span>Total Payable Amount</span>
+            <div className="text-right shrink-0 whitespace-nowrap">
+              {appliedCoupon && (
+                <span className="text-xs text-slate-600 line-through mr-2 font-medium tabular-nums">
+                  ₹{preDiscountGrandTotal.toLocaleString("en-IN")}
+                </span>
+              )}
+              <span className="text-[#936e16] text-base sm:text-lg font-extrabold tabular-nums">
+                ₹{grandTotalAmount.toLocaleString("en-IN")}
               </span>
             </div>
           </div>
@@ -526,39 +777,40 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
 
         {/* Submit Booking CTA / Conflicted State */}
         {isConflictError ? (
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              disabled
-              className="w-full py-3.5 px-4 rounded-2xl bg-slate-100 text-slate-400 font-bold text-xs sm:text-sm border border-slate-300 flex items-center justify-center gap-2 cursor-not-allowed shadow-none"
+          <div className="space-y-3 pt-1">
+            <div
+              role="status"
+              className="w-full py-3 px-4 rounded-2xl bg-amber-50/90 text-amber-950 font-semibold text-xs sm:text-sm border border-amber-300/80 flex items-center justify-center gap-2 text-center"
             >
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#c59b27] shrink-0" />
               <span>All Units Booked for Selected Dates</span>
-            </button>
+            </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
-                  setShowAlternativeDates(true);
+                  setIsModalOpen(true);
                   setIsConflictError(false);
                 }}
-                className="text-amber-800 hover:text-amber-950 font-bold underline cursor-pointer flex items-center gap-1"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#090e1a] hover:bg-slate-800 text-[#f7d58b] font-semibold text-xs transition-all cursor-pointer whitespace-nowrap shadow-xs"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>Choose Alternative Dates</span>
               </button>
               <Link
                 href={`/cars?location=${encodeURIComponent(car.location?.city || "Delhi NCR")}`}
-                className="text-slate-600 hover:text-slate-900 font-medium underline"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-white border border-slate-300 hover:border-[#c59b27] text-slate-700 hover:text-[#936e16] font-semibold text-xs transition-all text-decoration-none whitespace-nowrap shadow-2xs"
               >
-                Explore Other Cars in {car.location?.city || "Hub"} →
+                <span>Explore Other Cars in {car.location?.city || "Hub"}</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </Link>
             </div>
           </div>
         ) : (
           <button
-            type="submit"
+            type="button"
+            onClick={() => setIsModalOpen(true)}
             disabled={loading}
             className="modern-card-btn w-full flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
           >
@@ -582,6 +834,334 @@ export default function CarBookingCard({ car, customer, slug }: CarBookingCardPr
         <ShieldCheck className="w-4 h-4 text-emerald-600" />
         <span>Atomic Vehicle Lock • Guaranteed Handover • Fair KM Tariff</span>
       </div>
+
+      {/* ========================================================
+          TRIP SCHEDULE, PROMO CODE & DELIVERY CUSTOMIZATION MODAL
+         ======================================================== */}
+      {isModalOpen && mounted && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[999999] overflow-y-auto overscroll-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="trip-schedule-modal-title"
+        >
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity"
+            onClick={() => setIsModalOpen(false)}
+            aria-hidden="true"
+          />
+
+          {/* Viewport centering wrapper that prevents flex overflow clipping */}
+          <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
+            <div
+              className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Sticky Header */}
+              <div className="flex-shrink-0 sticky top-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[#e6d7ad]/60 flex items-center justify-between gap-2.5 sm:gap-3 z-10">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#e5b94f]/60 text-[#936e16] flex items-center justify-center shadow-2xs shrink-0">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 id="trip-schedule-modal-title" className="pr-modal-title font-bold text-[#090e1a] !text-[15px] sm:!text-base font-heading leading-snug m-0">
+                      Trip Schedule &amp; Reservation Details
+                    </h3>
+                    <p className="text-[11px] text-slate-500 font-normal mb-0 truncate">
+                      Select dates, delivery hub, and promo code for {car.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  aria-label="Close modal"
+                  className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-[#090e1a] hover:border-[#090e1a] hover:text-[#f7d58b] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-3.5 sm:gap-4 text-xs overscroll-contain">
+                {/* Conflict / Error Alert */}
+                {errorMessage && (
+                  <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <div className="flex-1 text-xs leading-relaxed font-medium">
+                      {errorMessage}
+                    </div>
+                  </div>
+                )}
+
+                {/* Selected Package Summary Pill */}
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Selection</span>
+                    <p className="font-bold text-slate-900 text-xs sm:text-sm mb-0">{car.name} • {selectedPlan?.name}</p>
+                  </div>
+                  <div className="text-left sm:text-right shrink-0">
+                    <span className="text-sm font-black text-amber-800">₹{planPrice.toLocaleString("en-IN")}</span>
+                    <span className="block text-[10.5px] text-emerald-700 font-bold">{freeKm} KM Included</span>
+                  </div>
+                </div>
+
+                {/* 1. Trip Schedule Date & Time Pickers */}
+                <div className="space-y-2">
+                  <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                    <Clock className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Trip Schedule (IST)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <label htmlFor="booking-pickup-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Pickup Date and Time</label>
+                      <input
+                        id="booking-pickup-datetime"
+                        aria-label="Pickup Date and Time"
+                        type="datetime-local"
+                        value={startDate}
+                        min={new Date().toISOString().slice(0, 16)}
+                        onChange={(e) => {
+                          setStartDate(e.target.value);
+                          setIsConflictError(false);
+                          setErrorMessage(null);
+                        }}
+                        className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                        required
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="booking-return-datetime" className="text-[11px] text-slate-500 font-medium block mb-1">Return Date and Time</label>
+                      <input
+                        id="booking-return-datetime"
+                        aria-label="Return Date and Time"
+                        type="datetime-local"
+                        value={endDate}
+                        min={startDate}
+                        onChange={(e) => {
+                          setEndDate(e.target.value);
+                          setIsConflictError(false);
+                          setErrorMessage(null);
+                        }}
+                        className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Handover Mode: Hub Pickup vs Doorstep Delivery */}
+                <div className="flex flex-col gap-3">
+                  <label htmlFor="booking-pickup-address" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs mb-0">
+                    <MapPin className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Handover Mode &amp; Address</span>
+                  </label>
+
+                  <HandoverModeSelector
+                    value={handoverMode}
+                    onChange={setHandoverMode}
+                    name="customer-handover-mode"
+                    compact
+                  />
+
+                  {handoverMode === "hub" ? (
+                    <div>
+                      <label htmlFor="booking-pickup-address" className="text-[11px] text-slate-500 font-medium block mb-1">
+                        Select Station
+                      </label>
+                      <select
+                        id="booking-pickup-address"
+                        aria-label="Pickup and Return Address"
+                        value={selectedHub}
+                        onChange={(e) => setSelectedHub(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white text-xs font-medium shadow-2xs"
+                      >
+                        <option value={car.location?.name || "Delhi NCR Hub - IGI T3 Valet"}>
+                          {car.location?.name || "Delhi NCR Hub"} (Terminal 3 VIP Valet Desk)
+                        </option>
+                        <option value={`${car.location?.city || "Delhi NCR"} Central Executive Station`}>
+                          {car.location?.city || "Delhi NCR"} Central Executive Station
+                        </option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="booking-pickup-address" className="text-[11px] text-slate-700 font-bold block mb-1">
+                        Enter Doorstep Delivery Address *
+                      </label>
+                      <input
+                        id="booking-pickup-address"
+                        aria-label="Pickup and Return Address"
+                        type="text"
+                        placeholder="e.g. Hotel Pullman Aerocity / Tower B, DLF Phase 5, Gurugram"
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white text-xs font-medium shadow-2xs"
+                      />
+                      <p className="text-[10.5px] text-emerald-700 font-medium mt-1">
+                        ✓ Our fleet executive will deliver your sanitized vehicle directly to this address.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Promo / Coupon Code Section */}
+                <div className="space-y-1.5 pt-1">
+                  <label htmlFor="booking-promo-code" className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                    <Tag className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Enter promo or coupon code</span>
+                  </label>
+                  {appliedCoupon ? (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-full bg-emerald-200 text-emerald-800 flex items-center justify-center font-bold text-xs">
+                          ✓
+                        </div>
+                        <div>
+                          <span className="font-bold text-emerald-950 text-xs">
+                            {appliedCoupon.code} Applied
+                          </span>
+                          <span className="block text-[11px] text-emerald-700 font-medium">
+                            Saved ₹{appliedCoupon.discountAmount.toLocaleString("en-IN")} on this booking
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="text-[11px] font-bold text-red-600 hover:text-red-800 underline cursor-pointer"
+                      >
+                        Remove Code
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                      <input
+                        id="booking-promo-code"
+                        aria-label="Enter promo or coupon code"
+                        type="text"
+                        placeholder="e.g. FIRST15, WEEKEND20"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          setCouponError(null);
+                        }}
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold focus:outline-none focus:border-amber-600 bg-white text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyCoupon}
+                        disabled={couponLoading || !couponInput.trim()}
+                        className="shrink-0 px-5 py-2.5 rounded-full bg-[#090e1a] hover:bg-slate-800 text-[#f7d58b] font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer shadow-xs whitespace-nowrap"
+                      >
+                        {couponLoading ? "Checking..." : "Apply Code"}
+                      </button>
+                    </div>
+                  )}
+                  {couponError && (
+                    <p className="text-[11px] text-red-600 font-medium">{couponError}</p>
+                  )}
+                  {couponSuccess && !appliedCoupon && (
+                    <p className="text-[11px] text-emerald-600 font-medium">{couponSuccess}</p>
+                  )}
+                </div>
+
+                {/* 4. Special Trip Notes (Optional) */}
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-800 text-xs">
+                    Special Trip Notes / Flight No. <span className="font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Flight 6E-205 arriving at 10:15 AM, need booster child seat"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white text-xs"
+                  />
+                </div>
+
+                {/* Itemized Price Breakdown Inside Modal */}
+                <div className="p-3.5 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2 text-xs shadow-2xs">
+                  <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                    <span className="min-w-0">Selected Package Rate:</span>
+                    <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                      ₹{planPrice.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  {effectiveWithChauffeur && (
+                    <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                      <span className="min-w-0">Chauffeur Service:</span>
+                      <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                        +₹{chauffeurFee.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
+                  {appliedCoupon && (
+                    <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
+                      <span className="min-w-0">Promo Discount ({appliedCoupon.code}):</span>
+                      <span className="tabular-nums whitespace-nowrap shrink-0">
+                        -₹{appliedCoupon.discountAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-3 text-slate-600">
+                    <span className="min-w-0">GST ({resolvedGstRate}% on taxable amount):</span>
+                    <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
+                      +₹{gstAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3 text-slate-600">
+                    <div className="min-w-0">
+                      <span className="block font-medium text-slate-700">Refundable Security Deposit</span>
+                      <span className="block text-[10.5px] text-slate-500">Refunded post-trip inspection</span>
+                    </div>
+                    <span className="text-[#090e1a] font-semibold tabular-nums whitespace-nowrap shrink-0">
+                      ₹{depositAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-[#090e1a] font-bold pt-2.5 border-t border-[#e6d7ad]/80 text-xs sm:text-sm">
+                    <span>Total Payable Amount</span>
+                    <span className="text-[#936e16] font-extrabold text-sm sm:text-base tabular-nums whitespace-nowrap shrink-0">
+                      ₹{grandTotalAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sticky Footer CTA */}
+              <div className="flex-shrink-0 sticky bottom-0 bg-[#fcfbf9] px-3.5 sm:px-6 py-3 sm:py-3.5 border-t border-[#e6d7ad]/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 z-10 pb-[max(12px,env(safe-area-inset-bottom))]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="pr-modal-btn-secondary w-full sm:w-auto"
+                >
+                  Close &amp; Keep Schedule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBookingSubmit()}
+                  disabled={loading}
+                  className="pr-modal-btn-primary w-full sm:flex-1 disabled:opacity-50"
+                >
+                  {loading ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-[#090e1a] border-t-transparent rounded-full animate-spin" />
+                      <span>Securing Vehicle...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Confirm &amp; Book Ride</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

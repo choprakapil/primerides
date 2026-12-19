@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import DocumentsManagerClient from "@/components/account/DocumentsManagerClient";
@@ -15,25 +14,25 @@ export default async function CustomerDocumentsPage() {
   }
 
   return (
-    <div className="py-2">
+    <div className="pt-2 pt-md-3 pb-3">
       {/* Page Header */}
       <div className="app-page-head d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
         <div>
-          <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill mb-2 fw-semibold" style={{ fontSize: "11px" }}>
-            IDENTITY &amp; COMPLIANCE
-          </span>
-          <h4 className="fw-bold text-dark mb-1">
+          <h1 className="app-page-title mb-1.5" style={{ fontSize: "clamp(20px, 2.2vw, 24px)", lineHeight: 1.25 }}>
             KYC &amp; Driving License Verification
-          </h4>
-          <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
-            Upload government-mandated documents for instantaneous curbside vehicle handover.
+          </h1>
+          <p className="app-page-subtitle mb-0">
+            Upload your driving license and ID for fast curbside vehicle handover.
           </p>
         </div>
 
-        <div className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill d-inline-flex align-items-center gap-2">
-          <i className="fi fi-rr-shield-check"></i>
-          <span className="fw-semibold" style={{ fontSize: "12px" }}>256-Bit Encrypted Storage</span>
-        </div>
+        <span
+          className="badge rounded-pill"
+          style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700, fontSize: "12px" }}
+        >
+          <i className="fa-solid fa-shield-halved text-success"></i>
+          <span>256-Bit Encrypted Storage</span>
+        </span>
       </div>
 
       <DocumentsManagerClient />

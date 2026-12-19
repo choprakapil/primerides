@@ -1,18 +1,18 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getHomepageConfig, saveHomepageConfig } from "@/server/settings";
+import { getHomepageConfigAsync, saveHomepageConfigAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/homepage
- * Fetch persisted homepage hero, hubs, trust highlights, offers, and reviews
+ * Fetch persisted homepage hero, hubs, trust highlights, offers, reviews, and SEO guide
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getHomepageConfig();
+    const config = await getHomepageConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch homepage configuration", 500);
@@ -25,7 +25,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveHomepageConfig(body);
+    const updated = await saveHomepageConfigAsync(body);
 
     return apiSuccess(updated, "Homepage content and propositions saved successfully.");
   } catch (err: any) {

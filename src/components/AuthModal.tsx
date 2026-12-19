@@ -76,6 +76,7 @@ export default function AuthModal({
 
       setSuccessMsg(`Welcome back, ${data.data?.customer?.fullName || "Member"}!`);
       setIsLoading(false);
+      window.dispatchEvent(new Event("primerides-auth-changed"));
 
       setTimeout(() => {
         onClose();
@@ -125,6 +126,7 @@ export default function AuthModal({
 
       setSuccessMsg("Account created successfully! Logging you in...");
       setIsLoading(false);
+      window.dispatchEvent(new Event("primerides-auth-changed"));
 
       setTimeout(() => {
         onClose();

@@ -1,7 +1,8 @@
 import { MetadataRoute } from "next";
 import { prisma } from "@/server/db/client";
+import { getPublicSiteUrl } from "@/lib/public-url";
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+const BASE_URL = getPublicSiteUrl();
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();

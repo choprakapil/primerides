@@ -10,7 +10,10 @@ export default function SlideToast() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-5 right-5 z-50 flex flex-col space-y-3 max-w-sm w-full">
+    <div
+      className="fixed right-4 flex flex-col space-y-3 max-w-sm w-full pointer-events-none"
+      style={{ top: "74px", zIndex: 1090 }}
+    >
       {toasts.map((toast) => {
         const bgColors = {
           success: "bg-white border-emerald-200 text-emerald-800 shadow-[0_8px_30px_rgba(16,185,129,0.12)]",
@@ -29,15 +32,17 @@ export default function SlideToast() {
         return (
           <div
             key={toast.id}
-            className={`flex items-start justify-between p-4 rounded-xl border backdrop-blur-md transition-all duration-300 animate-in slide-in-from-top-4 ${bgColors[toast.type]}`}
+            className={`pointer-events-auto flex items-start justify-between p-4 rounded-xl border backdrop-blur-md transition-all duration-300 animate-in slide-in-from-top-4 ${bgColors[toast.type]}`}
           >
             <div className="flex items-start space-x-3">
               {icons[toast.type]}
               <span className="text-sm font-semibold leading-tight">{toast.message}</span>
             </div>
             <button
+              type="button"
               onClick={() => removeToast(toast.id)}
-              className="ml-3 text-slate-500 hover:text-slate-800 transition-colors"
+              aria-label="Dismiss notification"
+              className="ml-3 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

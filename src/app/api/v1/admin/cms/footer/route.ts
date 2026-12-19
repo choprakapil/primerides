@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getFooterConfig, saveFooterConfig } from "@/server/settings";
+import { getFooterConfigAsync, saveFooterConfigAsync } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +9,12 @@ export const dynamic = "force-dynamic";
  * GET /api/v1/admin/cms/footer
  * Fetch footer branding, quick navigation links, NCR hubs, and copyright text
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getFooterConfig();
+    const config = await getFooterConfigAsync();
     return apiSuccess(config);
   } catch (err: any) {
     return apiError(err.message || "Failed to load footer configuration", 500);
@@ -27,7 +27,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
@@ -35,7 +35,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const updated = saveFooterConfig(body);
+    const updated = await saveFooterConfigAsync(body);
 
     return apiSuccess(updated, "Footer configuration saved successfully.");
   } catch (err: any) {

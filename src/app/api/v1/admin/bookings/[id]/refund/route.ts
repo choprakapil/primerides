@@ -3,6 +3,7 @@ import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { createRazorpayRefund } from "@/server/payments/razorpay";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
  * POST /api/v1/admin/bookings/[id]/refund
@@ -185,6 +186,18 @@ export async function POST(
           } Reason: ${reason}`,
         },
       });
+    });
+
+    dispatchNotificationSafe("notifyRefundUpdate", {
+      customerId: booking.customer_id ?? undefined,
+      customerName: booking.full_name || "Valued Customer",
+      customerPhone: booking.phone || "",
+      customerEmail: booking.email,
+      bookingCode: booking.booking_code,
+      amount: refundAmount,
+      status: "refunded",
+      refundRef: gatewayRefund.id,
+      reason: String(reason).trim(),
     });
 
     return apiSuccess({

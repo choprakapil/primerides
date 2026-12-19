@@ -5,6 +5,7 @@ import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import { PageContainer, PageHeader } from "@/components/admin/ui";
 import CustomerDirectory, { CustomerRecord } from "@/components/admin/CustomerDirectory";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -50,6 +51,7 @@ export default async function AdminCustomersPage() {
       created_at: true,
       updated_at: true,
       bookings: {
+        where: { deleted_at: null },
         select: {
           id: true,
           booking_code: true,
@@ -66,10 +68,25 @@ export default async function AdminCustomersPage() {
               primary_image: true,
             },
           },
+          payments: {
+            select: {
+              id: true,
+              booking_id: true,
+              transaction_ref: true,
+              gateway: true,
+              amount: true,
+              currency: true,
+              status: true,
+              payment_method: true,
+              metadata: true,
+              created_at: true,
+            },
+          },
         },
         orderBy: { created_at: "desc" },
       },
       documents: {
+        where: { deleted_at: null },
         select: {
           id: true,
           type: true,
@@ -105,6 +122,18 @@ export default async function AdminCustomersPage() {
       total_amount: any;
       created_at: Date;
       car: { id: number; brand: string; name: string; primary_image: string | null } | null;
+      payments: Array<{
+        id: number;
+        booking_id: number;
+        transaction_ref: string | null;
+        gateway: string;
+        amount: any;
+        currency: string;
+        status: string;
+        payment_method: string | null;
+        metadata: any;
+        created_at: Date;
+      }>;
     }>;
     documents: Array<{
       id: number;
@@ -130,7 +159,7 @@ export default async function AdminCustomersPage() {
     const hasVerifiedLicense = c.documents.some(
       (d) => d.status === "verified" && d.type.startsWith("driving_license")
     );
-    const isVerified = c.is_verified || hasVerifiedLicense;
+    const isVerified = hasVerifiedLicense;
 
     if (isVerified) verifiedKycCount++;
     if (hasPendingDoc) pendingKycCount++;
@@ -138,7 +167,10 @@ export default async function AdminCustomersPage() {
     const activeBookings = c.bookings.filter((b) => b.status === "active" || b.status === "confirmed");
     if (activeBookings.length > 0) activeRentersCount++;
 
-    const totalSpend = c.bookings.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+    const settledPaymentRows = c.bookings
+      .filter((b) => b.status !== "expired" && b.status !== "cancelled")
+      .flatMap((b) => b.payments || []);
+    const totalSpend = computeBookingPaymentSummary(settledPaymentRows, 0).netPaid;
 
     return {
       ...c,
@@ -148,7 +180,7 @@ export default async function AdminCustomersPage() {
       totalSpend,
       totalBookings: c.bookings.length,
       activeBookingsCount: activeBookings.length,
-      bookings: c.bookings.map((b) => ({
+      bookings: c.bookings.map(({ payments: _payments, ...b }) => ({
         ...b,
         total_amount: Number(b.total_amount || 0),
         start_date: b.start_date.toISOString(),

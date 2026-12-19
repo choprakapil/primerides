@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from "react";
-import AuthModal from "@/components/AuthModal";
+import React, { createContext, useContext, ReactNode } from "react";
+import { useRouter } from "next/navigation";
 
 interface ModalContextType {
   openAuthModal: (mode?: "login" | "register") => void;
@@ -13,17 +13,13 @@ interface ModalContextType {
 const ModalContext = createContext<ModalContextType | undefined>(undefined);
 
 export function ModalProvider({ children }: { children: ReactNode }) {
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const router = useRouter();
 
   const openAuthModal = (mode: "login" | "register" = "login") => {
-    setAuthMode(mode);
-    setAuthOpen(true);
+    router.push(mode === "register" ? "/account/register" : "/account/login");
   };
 
-  const closeAuthModal = () => {
-    setAuthOpen(false);
-  };
+  const closeAuthModal = () => {};
 
   return (
     <ModalContext.Provider
@@ -35,7 +31,6 @@ export function ModalProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      <AuthModal isOpen={authOpen} initialMode={authMode} onClose={closeAuthModal} />
     </ModalContext.Provider>
   );
 }

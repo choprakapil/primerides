@@ -8,96 +8,85 @@ import { createAccessToken, createRefreshTokenSession } from "../auth/tokens";
 import {
   createPasswordResetToken,
   validatePasswordResetToken,
-  markPasswordResetTokenUsed,
 } from "../auth/password-reset";
 import { getCurrentCustomer, getPhoneOrEmailCandidates } from "../auth/customer";
 import { notifyPasswordReset } from "../notifications";
+import { isValidNotificationChannel, setCustomerNotificationChannel } from "../auth/preferences";
+import { getPublicSiteUrl } from "@/lib/public-url";
+import {
+  createPendingVerifyToken,
+  normalizeOtpPhone10,
+  PENDING_VERIFY_COOKIE_NAME,
+} from "../auth/otp";
 
 export async function customerRegisterAction(formData: FormData) {
   const fullName = (formData.get("fullName") as string)?.trim();
-  const phone = (formData.get("phone") as string)?.trim();
+  const rawPhone = (formData.get("phone") as string)?.trim();
   const email = (formData.get("email") as string)?.trim()?.toLowerCase() || undefined;
   const password = formData.get("password") as string;
+  const rawCallback = (formData.get("callbackUrl") as string)?.trim() || "/account";
+  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
 
-  if (!fullName || !phone || !password) {
-    redirect("/account/register?error=Full+name,+phone+number,+and+password+are+required.");
+  if (!fullName || !rawPhone || !password) {
+    redirect(`/account/register?error=Full+name,+phone+number,+and+password+are+required.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  }
+
+  const phone10 = normalizeOtpPhone10(rawPhone);
+  if (!/^[6-9]\d{9}$/.test(phone10)) {
+    redirect(`/account/register?error=Please+enter+a+valid+10-digit+Indian+mobile+number.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
   if (password.length < 6) {
-    redirect("/account/register?error=Password+must+be+at+least+6+characters+long.");
+    redirect(`/account/register?error=Password+must+be+at+least+6+characters+long.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  let success = false;
+  let registeredSuccess = false;
   try {
+    const { phoneCandidates } = getPhoneOrEmailCandidates(phone10);
     const existing = await prisma.customerUser.findFirst({
       where: {
-        OR: [{ phone }, ...(email ? [{ email }] : [])],
+        OR: [
+          ...phoneCandidates.map((p) => ({ phone: p })),
+          ...(email ? [{ email }] : []),
+        ],
         deleted_at: null,
       },
     });
 
     if (existing) {
-      const msg = existing.phone === phone
+      const matchedPhone = phoneCandidates.includes(existing.phone);
+      const msg = matchedPhone
         ? "An account with this phone number already exists."
         : "An account with this email already exists.";
-      redirect(`/account/register?error=${encodeURIComponent(msg)}`);
+      redirect(`/account/register?error=${encodeURIComponent(msg)}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
 
     const hashedPassword = await hashPassword(password);
     const customer = await prisma.customerUser.create({
       data: {
         full_name: fullName,
-        phone,
+        phone: phone10,
         email: email || null,
         password: hashedPassword,
-        is_verified: true,
+        is_verified: false,
       },
     });
 
-    const headerList = await headers();
-    const ipAddress = headerList.get("x-forwarded-for") || undefined;
-    const userAgent = headerList.get("user-agent") || undefined;
+    const prefChannel = formData.get("notificationChannel");
+    if (isValidNotificationChannel(prefChannel)) {
+      await setCustomerNotificationChannel(customer.id, prefChannel).catch(() => {});
+    }
 
-    const session = await createRefreshTokenSession({
-      userId: customer.id,
-      userType: "customer",
-      ipAddress,
-      userAgent,
-    });
-
-    const accessToken = await createAccessToken({
-      id: customer.id,
-      phone: customer.phone,
-      name: customer.full_name,
-      type: "customer",
-      sessionId: session.sessionId,
-    }, 900); // 15 min
-
-    const cookieStore = await cookies();
-    cookieStore.set("primerides_customer_token", accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 900,
-      path: "/",
-    });
-
-    cookieStore.set("primerides_customer_refresh", session.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 30, // 30 days
-      path: "/",
-    });
-
-    success = true;
+    registeredSuccess = true;
   } catch (err: any) {
     if (err?.message?.includes("NEXT_REDIRECT")) throw err;
-    redirect(`/account/register?error=${encodeURIComponent(err.message || "Registration failed")}`);
+    redirect(`/account/register?error=${encodeURIComponent(err.message || "Registration failed")}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  if (success) {
-    redirect("/account");
+  if (registeredSuccess) {
+    redirect(
+      `/account/login?registered=1&identifier=${encodeURIComponent(phone10)}&callbackUrl=${encodeURIComponent(callbackUrl)}`
+    );
   }
 }
 
@@ -136,6 +125,25 @@ export async function customerLoginAction(formData: FormData) {
     const isValid = await verifyPassword(password, customer.password);
     if (!isValid) {
       redirect(`/account/login?error=Invalid+credentials.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+    }
+
+    // First-time password login requires one-time phone OTP verification
+    if (!customer.is_verified) {
+      const pendingToken = createPendingVerifyToken({
+        customerId: customer.id,
+        phone: customer.phone,
+        ttlSeconds: 600,
+      });
+      const cookieStore = await cookies();
+      cookieStore.set(PENDING_VERIFY_COOKIE_NAME, pendingToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 600,
+        path: "/",
+      });
+      const safeCb = callbackUrl.startsWith("/") ? callbackUrl : "/account";
+      redirect(`/account/login?verifyPhone=1&callbackUrl=${encodeURIComponent(safeCb)}`);
     }
 
     const headerList = await headers();
@@ -189,7 +197,16 @@ export async function customerLogoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete("primerides_customer_token");
   cookieStore.delete("primerides_customer_refresh");
+  cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
   redirect("/account/login");
+}
+
+export async function customerClearPendingVerifyAction(formData?: FormData) {
+  const cookieStore = await cookies();
+  cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
+  const rawCallback = (formData?.get("callbackUrl") as string)?.trim() || "/account";
+  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
+  redirect(`/account/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
 }
 
 export async function customerRequestPasswordResetAction(formData: FormData) {
@@ -204,7 +221,6 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
     redirect("/account/forgot-password?error=Please+enter+your+phone+number+or+email+address.");
   }
 
-  let resetToken = "";
   try {
     const { phoneCandidates, emailCandidate } = getPhoneOrEmailCandidates(identifier);
     const customer = await prisma.customerUser.findFirst({
@@ -219,16 +235,19 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
 
     if (customer) {
       const { rawToken } = await createPasswordResetToken(customer.id);
-      resetToken = rawToken;
-      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+      const siteUrl = getPublicSiteUrl();
       const resetUrl = `${siteUrl}/account/reset-password?token=${rawToken}`;
-      // Dispatch email & SMS notification
+      const rawChannel = formData.get("preferredChannel");
+      const preferredChannel = isValidNotificationChannel(rawChannel) ? rawChannel : undefined;
+      // Dispatch email / SMS / WhatsApp notification
       await notifyPasswordReset({
+        customerId: customer.id,
         customerName: customer.full_name || "Valued Guest",
         customerEmail: customer.email,
         customerPhone: customer.phone,
         resetUrl,
         expiresInMinutes: 60,
+        ...(preferredChannel ? { preferredChannel } : {}),
       }).catch((err) => console.error("[customerRequestPasswordResetAction] Notification dispatch error:", err));
     }
   } catch (err: any) {
@@ -236,11 +255,12 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
     redirect(`/account/forgot-password?error=${encodeURIComponent(err.message || "Failed to process password reset request")}`);
   }
 
-  // If in local dev or token generated, pass token in searchParams so testing simulation works effortlessly
+  // WS6.1: the raw reset token is delivered ONLY via the notification
+  // channel above (email/SMS). It must never appear in a redirect URL —
+  // the requester may not be the account owner.
   const query = new URLSearchParams({
     sent: "true",
     identifier,
-    ...(resetToken ? { token: resetToken } : {}),
   });
 
   redirect(`/account/forgot-password?${query.toString()}`);
@@ -255,44 +275,55 @@ export async function customerResetPasswordAction(formData: FormData) {
     redirect("/account/forgot-password?error=Password+reset+token+is+missing+or+invalid.");
   }
 
+  // WS6.1: never reflect the token in redirect URLs. Validation errors
+  // send the user back to request a fresh link via the secure channel.
   if (!password || password.length < 6) {
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Password+must+be+at+least+6+characters+long.`);
+    redirect("/account/forgot-password?error=Password+must+be+at+least+6+characters+long.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
   }
 
   if (password !== confirmPassword) {
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Passwords+do+not+match.`);
+    redirect("/account/forgot-password?error=Passwords+do+not+match.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
   }
 
   try {
     const validation = await validatePasswordResetToken(token);
     if (!validation.valid || !validation.userId || !validation.resetTokenId) {
-      redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=${encodeURIComponent(validation.error || "Invalid or expired reset token.")}`);
+      redirect("/account/forgot-password?error=This+reset+link+is+invalid+or+has+expired.+Please+request+a+new+one.");
     }
 
     // 1. Hash the new password with Argon2id
     const hashedPassword = await hashPassword(password);
 
-    // 2. Update user's password in database
-    await prisma.customerUser.update({
-      where: { id: validation.userId },
-      data: { password: hashedPassword },
+    // 2. Atomically consume the token (single-use, race-safe) and apply the
+    // reset in one transaction: conditional consume -> password update ->
+    // revoke all customer sessions. A concurrent replay loses the consume.
+    const consumed = await prisma.$transaction(async (tx) => {
+      const claim = await tx.passwordResetToken.updateMany({
+        where: { id: validation.resetTokenId, used_at: null },
+        data: { used_at: new Date() },
+      });
+      if (claim.count !== 1) return false;
+      await tx.customerUser.update({
+        where: { id: validation.userId },
+        data: { password: hashedPassword },
+      });
+      await tx.session.updateMany({
+        where: {
+          user_id: validation.userId,
+          user_type: "customer",
+          is_revoked: false,
+        },
+        data: { is_revoked: true },
+      });
+      return true;
     });
 
-    // 3. Mark the reset token as used (single-use protection)
-    await markPasswordResetTokenUsed(validation.resetTokenId);
-
-    // 4. Revoke any active sessions for this customer to force clean login
-    await prisma.session.updateMany({
-      where: {
-        user_id: validation.userId,
-        user_type: "customer",
-        is_revoked: false,
-      },
-      data: { is_revoked: true },
-    });
+    if (!consumed) {
+      redirect("/account/forgot-password?error=This+reset+link+has+already+been+used.+Please+request+a+new+one.");
+    }
   } catch (err: any) {
     if (err?.message?.includes("NEXT_REDIRECT")) throw err;
-    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=${encodeURIComponent(err.message || "Failed to reset password")}`);
+    redirect("/account/forgot-password?error=Failed+to+reset+password.+Please+request+a+new+reset+link.");
   }
 
   redirect("/account/login?success=Your+password+has+been+successfully+reset.+Please+sign+in+with+your+new+password.");

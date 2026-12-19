@@ -10,14 +10,16 @@ import {
   RefreshCw,
   Link as LinkIcon,
   Loader2,
+  FolderOpen,
 } from "lucide-react";
+import { MediaPickerModal } from "./MediaPickerModal";
 
 interface AdminImageUploadProps {
   label?: string;
   required?: boolean;
   value: string;
   onChange: (url: string) => void;
-  folder?: "cars" | "blogs" | "cms" | "categories";
+  folder?: "cars" | "blogs" | "cms" | "categories" | "banners" | "logo" | "hero";
   helperText?: string;
   error?: string;
   className?: string;
@@ -36,11 +38,14 @@ export function AdminImageUpload({
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleUpload = async (file: File) => {
     setUploadError(null);
+    setUploadNotice(null);
     setIsUploading(true);
 
     try {
@@ -57,6 +62,13 @@ export function AdminImageUpload({
 
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to upload image.");
+      }
+
+      if (json.data?.deduplicated) {
+        setUploadNotice("Existing identical image reused from Media Library.");
+      } else if (json.data?.optimized && json.data?.originalSize > json.data?.size) {
+        const savedKb = ((json.data.originalSize - json.data.size) / 1024).toFixed(1);
+        setUploadNotice(`Losslessly compressed (saved ${savedKb} KB, 0% quality loss).`);
       }
 
       onChange(json.data.url);
@@ -96,21 +108,31 @@ export function AdminImageUpload({
   return (
     <div className={`space-y-2 w-full ${className}`}>
       {/* Label and Mode Switch */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         {label && (
           <label className="block text-xs font-semibold text-slate-700 tracking-wide select-none">
             {label}
             {required && <span className="text-red-500 ml-0.5">*</span>}
           </label>
         )}
-        <button
-          type="button"
-          onClick={() => setShowUrlInput(!showUrlInput)}
-          className="text-[11px] text-[#c59b27] hover:text-[#4743BA] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-        >
-          <LinkIcon className="w-3 h-3" />
-          <span>{showUrlInput ? "Use File Upload" : "Enter Image URL"}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsLibraryOpen(true)}
+            className="text-[11px] text-[#1c274c] hover:text-[#8d6910] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <FolderOpen className="w-3 h-3 text-[#c59b27]" />
+            <span>Media Library</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowUrlInput(!showUrlInput)}
+            className="text-[11px] text-[#8d6910] hover:text-[#78550d] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <LinkIcon className="w-3 h-3" />
+            <span>{showUrlInput ? "Use File Upload" : "Enter Image URL"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Mode 1: Manual URL fallback if explicitly requested */}
@@ -205,7 +227,7 @@ export function AdminImageUpload({
                   <span className="text-[#c59b27]">Uploading high-res image...</span>
                 ) : (
                   <>
-                    <span className="text-[#c59b27] underline decoration-[#c59b27]/50 underline-offset-2 hover:text-[#4743BA]">
+                    <span className="text-[#8d6910] underline decoration-[#c59b27]/60 underline-offset-2 hover:text-[#78550d]">
                       Click to upload
                     </span>{" "}
                     or drag &amp; drop vehicle image
@@ -221,20 +243,37 @@ export function AdminImageUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"
+            accept="image/jpeg,image/png,image/webp"
             className="hidden"
             onChange={handleFileChange}
           />
         </div>
       )}
 
-      {/* Errors */}
+      {/* Feedback & Errors */}
+      {uploadNotice && !uploadError && !error && (
+        <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 pt-0.5 mb-0">
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          <span>{uploadNotice}</span>
+        </p>
+      )}
       {(uploadError || error) && (
         <p className="text-[11px] text-red-600 font-medium flex items-center gap-1 pt-0.5" role="alert">
           <AlertCircle className="w-3 h-3 shrink-0" />
           <span>{uploadError || error}</span>
         </p>
       )}
+
+      <MediaPickerModal
+        isOpen={isLibraryOpen}
+        onClose={() => setIsLibraryOpen(false)}
+        onSelect={(url) => {
+          setUploadNotice("Selected from Media Library.");
+          onChange(url);
+        }}
+        defaultFolder={folder}
+        currentUrl={value}
+      />
     </div>
   );
 }

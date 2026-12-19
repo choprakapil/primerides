@@ -66,7 +66,7 @@ export default function CustomerTripStatsChart({
         {/* Header */}
         <div className="d-flex align-items-center justify-content-between mb-3">
           <div className="d-flex align-items-center gap-2">
-            <div className="avatar avatar-sm bg-purple-100 text-purple-700 rounded-circle d-flex align-items-center justify-content-center">
+            <div className="avatar avatar-sm bg-amber-100 text-amber-800 rounded-circle d-flex align-items-center justify-content-center">
               <Compass className="w-4 h-4" />
             </div>
             <div>
@@ -77,7 +77,7 @@ export default function CustomerTripStatsChart({
           <TrendArrowBadge
             value={hasAnyTrips ? `${recentBookings.length} Trips Recorded` : "New Explorer"}
             period="live database"
-            pastelTheme="lavender"
+            pastelTheme="peach"
           />
         </div>
 
@@ -88,7 +88,7 @@ export default function CustomerTripStatsChart({
               {current?.month} Travel Distance
             </span>
             <div className="h4 mb-0 fw-bold text-dark">
-              {current?.km || 0} <span className="text-sm text-purple-700 fw-bold">KM</span>
+              {current?.km || 0} <span className="text-sm text-amber-800 fw-bold">KM</span>
             </div>
           </div>
           <div className="border-start ps-3">
@@ -103,7 +103,7 @@ export default function CustomerTripStatsChart({
             <span className="text-muted text-[11px] font-semibold text-uppercase tracking-wider">
               Reservations
             </span>
-            <div className="h6 mb-0 fw-bold text-purple-700">
+            <div className="h6 mb-0 fw-bold text-amber-800">
               {current?.trips || 0}
             </div>
           </div>
@@ -129,14 +129,14 @@ export default function CustomerTripStatsChart({
                       height: `${heightPct}%`,
                       maxHeight: "95px",
                       minHeight: "10px",
-                      backgroundColor: isSelected ? "#8b5cf6" : item.km > 0 ? "#c4b5fd" : "#f1f5f9",
-                      boxShadow: isSelected && item.km > 0 ? "0 4px 12px rgba(139, 92, 246, 0.35)" : "none",
+                      backgroundColor: isSelected ? "#c59b27" : item.km > 0 ? "#ebd69b" : "#f1f5f9",
+                      boxShadow: isSelected && item.km > 0 ? "0 4px 12px rgba(197, 155, 39, 0.35)" : "none",
                     }}
                   />
                   {/* Month Label */}
                   <span
                     className={`text-[11px] mt-2 font-bold transition-colors ${
-                      isSelected ? "text-purple-700" : "text-muted"
+                      isSelected ? "text-amber-800" : "text-muted"
                     }`}
                   >
                     {item.month}
@@ -146,8 +146,8 @@ export default function CustomerTripStatsChart({
             })}
           </div>
         ) : (
-          <div className="bg-white/70 border border-purple-100 rounded-3 p-3 my-2 text-center">
-            <Car className="w-6 h-6 text-purple-400 mx-auto mb-1.5" />
+          <div className="bg-white/70 border border-amber-200 rounded-3 p-3 my-2 text-center">
+            <Car className="w-6 h-6 text-amber-600 mx-auto mb-1.5" />
             <p className="text-xs font-semibold text-slate-700 mb-1">No completed journeys logged yet</p>
             <p className="text-[11px] text-muted mb-2">Book your first luxury car to unlock live telemetry &amp; travel mileage analytics.</p>
             <Link href="/cars" className="btn btn-sm bg-purple-600 text-white rounded-pill px-3 py-1 text-xs font-bold shadow-2xs">

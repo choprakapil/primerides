@@ -105,11 +105,11 @@ export const AdminInput = React.forwardRef<HTMLInputElement, AdminInputProps>(
           }`}
         >
           {prefixAddon ? (
-            <span className="h-full px-3.5 bg-slate-100 border-r border-slate-300 text-xs sm:text-[13px] font-bold text-[#c59b27] flex items-center justify-center shrink-0 select-none">
+            <span className="h-full px-3 bg-slate-100 border-r border-slate-300 text-xs sm:text-[13px] font-bold text-[#c59b27] flex items-center justify-center shrink-0 select-none">
               {prefixAddon}
             </span>
           ) : icon ? (
-            <span className="h-full px-3 bg-slate-100 border-r border-slate-300 text-slate-500 flex items-center justify-center shrink-0 select-none">
+            <span className="h-full px-2.5 bg-slate-100 border-r border-slate-300 text-slate-500 flex items-center justify-center shrink-0 select-none">
               {icon}
             </span>
           ) : null}
@@ -118,12 +118,14 @@ export const AdminInput = React.forwardRef<HTMLInputElement, AdminInputProps>(
             ref={ref}
             id={inputId}
             disabled={disabled}
-            className={`w-full h-full px-3 bg-transparent border-none outline-none text-xs sm:text-[13px] text-[#1c274c] placeholder:text-slate-400 font-medium ${className}`}
+            className={`min-w-0 flex-1 h-full ${
+              (icon || prefixAddon) && suffixAddon ? "px-2.5" : "px-3"
+            } bg-transparent border-none outline-none text-xs sm:text-[13px] text-[#1c274c] placeholder:text-slate-400 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${className}`}
             {...props}
           />
 
           {suffixAddon && (
-            <span className="h-full px-3 bg-slate-100 border-l border-slate-300 text-xs font-semibold text-slate-500 flex items-center justify-center shrink-0 select-none">
+            <span className="h-full px-2.5 bg-slate-100 border-l border-slate-300 text-xs font-semibold text-slate-500 flex items-center justify-center shrink-0 select-none whitespace-nowrap">
               {suffixAddon}
             </span>
           )}

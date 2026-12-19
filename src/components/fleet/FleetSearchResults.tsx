@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import FleetSearchFilter, { FilterState } from "./FleetSearchFilter";
 import CarSearchCard from "./CarSearchCard";
@@ -8,7 +8,6 @@ import {
   Car,
   MapPin,
   Calendar,
-  ArrowUpDown,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -17,22 +16,52 @@ import {
 } from "lucide-react";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 
+interface FleetCategoryOption {
+  id?: number;
+  name: string;
+  slug: string;
+}
+
 interface FleetSearchResultsProps {
   initialCars?: any[];
+  initialCategories?: FleetCategoryOption[];
+}
+
+function normalizeLocationParam(raw?: string | null): string {
+  if (!raw) return "all";
+  const lower = raw.trim().toLowerCase();
+  if (!lower || lower === "all" || lower === "all cities") return "all";
+  if (lower.includes("delhi") || lower.includes("ncr") || lower.includes("gurugram") || lower.includes("noida")) {
+    return "delhi-ncr";
+  }
+  if (lower.includes("lucknow")) return "lucknow";
+  return raw;
+}
+
+function normalizeCategoryParam(raw?: string | null): string {
+  if (!raw) return "all";
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || trimmed === "all") return "all";
+  if (trimmed === "sedan") return "luxury";
+  if (trimmed === "hatchbacks") return "hatchback";
+  return raw;
 }
 
 export default function FleetSearchResults({
   initialCars = [],
+  initialCategories = [],
 }: FleetSearchResultsProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const searchParamsKey = searchParams?.toString() || "";
+  const lastSyncedParamsKeyRef = useRef<string>(searchParamsKey);
 
   // Initialize filters from URL parameters if available (supporting canonical category as well as legacy filter and type)
-  const initialLocation = searchParams?.get("location") || searchParams?.get("city") || "all";
+  const initialLocation = normalizeLocationParam(searchParams?.get("location") || searchParams?.get("city"));
   const initialStartDate = searchParams?.get("startDate") || "";
   const initialEndDate = searchParams?.get("endDate") || "";
-  const rawInitialCategory = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type") || "all";
-  const initialCategory = rawInitialCategory === "sedan" ? "luxury" : (rawInitialCategory === "hatchbacks" ? "hatchback" : rawInitialCategory);
+  const rawInitialCategory = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
+  const initialCategory = normalizeCategoryParam(rawInitialCategory);
 
   const [filters, setFilters] = useState<FilterState>({
     location: initialLocation,
@@ -51,50 +80,49 @@ export default function FleetSearchResults({
 
   const [sortBy, setSortBy] = useState<string>("popular");
   const [cars, setCars] = useState<any[]>(initialCars);
+  const [dynamicCategories, setDynamicCategories] = useState<FleetCategoryOption[]>(initialCategories);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (initialCategories.length > 0) {
+      setDynamicCategories(initialCategories);
+      return;
+    }
+    fetch("/api/v1/categories")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data?.categories)) {
+          setDynamicCategories(json.data.categories);
+        }
+      })
+      .catch(() => {});
+  }, [initialCategories]);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
-  const filterModalRef = useFocusTrap({ isOpen: isMobileDrawerOpen, onClose: () => setIsMobileDrawerOpen(false) });
+  const filterModalRef = useFocusTrap({
+    isOpen: isMobileDrawerOpen,
+    onClose: () => setIsMobileDrawerOpen(false),
+    initialFocus: "container",
+  });
 
-  // Close mobile filter drawer on Escape key or outside interaction
+  // Sync state when route searchParams actually change (including clearing stale filters when returning to /cars)
   useEffect(() => {
-    if (!isMobileDrawerOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsMobileDrawerOpen(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isMobileDrawerOpen]);
+    if (lastSyncedParamsKeyRef.current === searchParamsKey) return;
+    lastSyncedParamsKeyRef.current = searchParamsKey;
 
-  // Sync state if searchParams change dynamically (e.g., client navigation from footer or header)
-  useEffect(() => {
     const rawCat = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
-    const normalizedCat = rawCat ? (rawCat === "sedan" ? "luxury" : (rawCat === "hatchbacks" ? "hatchback" : rawCat)) : undefined;
-    const paramLocation = searchParams?.get("location") || searchParams?.get("city") || undefined;
-    const paramStartDate = searchParams?.get("startDate") ?? undefined;
-    const paramEndDate = searchParams?.get("endDate") ?? undefined;
+    const nextCat = normalizeCategoryParam(rawCat);
+    const nextLocation = normalizeLocationParam(searchParams?.get("location") || searchParams?.get("city"));
+    const nextStartDate = searchParams?.get("startDate") || "";
+    const nextEndDate = searchParams?.get("endDate") || "";
 
-    setFilters((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      if (normalizedCat !== undefined && normalizedCat !== prev.category) {
-        next.category = normalizedCat;
-        changed = true;
-      }
-      if (paramLocation !== undefined && paramLocation !== prev.location) {
-        next.location = paramLocation;
-        changed = true;
-      }
-      if (paramStartDate !== undefined && paramStartDate !== prev.startDate) {
-        next.startDate = paramStartDate;
-        changed = true;
-      }
-      if (paramEndDate !== undefined && paramEndDate !== prev.endDate) {
-        next.endDate = paramEndDate;
-        changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [searchParams]);
+    setFilters((prev) => ({
+      ...prev,
+      category: nextCat,
+      location: nextLocation,
+      startDate: nextStartDate,
+      endDate: nextEndDate,
+    }));
+  }, [searchParams, searchParamsKey]);
 
   // Fetch cars when key query parameters change
   useEffect(() => {
@@ -166,30 +194,8 @@ export default function FleetSearchResults({
     filters.maxPrice,
   ]);
 
-  // Lock background scroll when modal is open
-  useEffect(() => {
-    if (isMobileDrawerOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isMobileDrawerOpen]);
-
-  // Handle ESC key to close modal
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isMobileDrawerOpen) {
-        setIsMobileDrawerOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isMobileDrawerOpen]);
-
   const handleReset = () => {
+    setSortBy("popular");
     setFilters({
       location: "all",
       startDate: "",
@@ -253,125 +259,36 @@ export default function FleetSearchResults({
       : "All Cities";
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
-      {/* Universal Top Filter & Sorting Control Bar */}
-      <div className="mb-6 bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Filter Fleet trigger capsule + Reset + live count */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setIsMobileDrawerOpen(true)}
-              className="inline-flex items-center justify-center gap-2 py-1.5 px-4 rounded-full bg-gradient-to-b from-[#fffbf0] to-[#fbf5e6] hover:from-[#fff8e7] hover:to-[#f5ecd4] text-[#855f13] hover:text-[#6c4c0b] border border-[#dfb34a] shadow-2xs hover:shadow-xs active:scale-97 transition-all duration-200 cursor-pointer group"
-            >
-              <div className="w-4.5 h-4.5 rounded-full bg-white/90 border border-[#dfb34a]/60 flex items-center justify-center text-[#936e16] group-hover:scale-105 transition-transform">
-                <SlidersHorizontal className="w-2.5 h-2.5 text-[#936e16]" />
-              </div>
-              <span className="text-xs font-medium tracking-wide">Filter Fleet</span>
-              {activeFilterCount > 0 ? (
-                <span className="min-w-4 h-4 px-1 rounded-full bg-[#936e16] text-white text-[9.5px] font-semibold flex items-center justify-center shadow-2xs">
-                  {activeFilterCount}
-                </span>
-              ) : (
-                <span className="text-[10px] text-amber-800/60 font-light">
-                  ({sortedCars.length})
-                </span>
-              )}
-            </button>
-
-            {activeFilterCount > 0 && (
-              <button
-                onClick={handleReset}
-                type="button"
-                className="inline-flex items-center gap-1 text-[11px] font-light text-amber-700 hover:text-amber-900 hover:underline transition-colors py-1 px-1.5"
-              >
-                <RotateCcw className="w-3 h-3 text-amber-600" />
-                <span>Reset</span>
-              </button>
-            )}
-
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <span className="text-xs font-medium text-slate-800">
-                {sortedCars.length} {sortedCars.length === 1 ? "Vehicle" : "Vehicles"} Available
-              </span>
-              <span className="text-xs text-slate-400 font-light hidden sm:inline">• In {activeCityName}</span>
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-2.5 pb-12 md:pt-4 md:pb-16">
+      {/* Standalone Filter Trigger Row (No Card Container) */}
+      <div className="mb-3.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsMobileDrawerOpen(true)}
+            className="inline-flex items-center justify-center gap-2 py-1.5 px-4 rounded-full bg-gradient-to-b from-[#fffbf0] to-[#fbf5e6] hover:from-[#fff8e7] hover:to-[#f5ecd4] text-[#855f13] hover:text-[#6c4c0b] border border-[#dfb34a] shadow-2xs hover:shadow-xs active:scale-97 transition-all duration-200 cursor-pointer group whitespace-nowrap shrink-0"
+          >
+            <div className="w-4.5 h-4.5 rounded-full bg-white/90 border border-[#dfb34a]/60 flex items-center justify-center text-[#936e16] group-hover:scale-105 transition-transform shrink-0">
+              <SlidersHorizontal className="w-2.5 h-2.5 text-[#936e16]" />
             </div>
-          </div>
+            <span className="text-xs font-semibold tracking-wide whitespace-nowrap">Filter Fleet</span>
+            {(activeFilterCount > 0 || sortBy !== "popular") && (
+              <span className="min-w-4 h-4 px-1 rounded-full bg-[#936e16] text-white text-[9.5px] font-semibold flex items-center justify-center shadow-2xs">
+                {activeFilterCount + (sortBy !== "popular" ? 1 : 0)}
+              </span>
+            )}
+          </button>
 
-          {/* Right: Sort Control */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-light text-slate-400 whitespace-nowrap flex items-center gap-1">
-              <ArrowUpDown className="w-3 h-3 text-[#c59b27]" />
-              Sort By:
-            </span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              aria-label="Sort cars"
-              className="text-xs font-light text-slate-700 bg-[#f8fafc] border border-slate-200/90 rounded-full px-3.5 py-1.5 focus:bg-white focus:border-[#dfb34a] focus:outline-none transition-colors cursor-pointer shadow-2xs"
+          {(activeFilterCount > 0 || sortBy !== "popular") && (
+            <button
+              onClick={handleReset}
+              type="button"
+              className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline transition-colors py-1 px-2 whitespace-nowrap shrink-0"
             >
-              <option value="popular">Popularity &amp; Stock</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="name_asc">Model Name (A-Z)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Quick Location & Category Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 pt-1 border-t border-slate-100 scrollbar-none">
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {[
-              { label: "All Cities", value: "all" },
-              { label: "Delhi NCR", value: "delhi-ncr" },
-              { label: "Lucknow", value: "lucknow" },
-            ].map((loc) => {
-              const isSel = filters.location === loc.value;
-              return (
-                <button
-                  key={loc.value}
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, location: loc.value }))}
-                  className={`px-3 py-1 rounded-full text-[10.5px] whitespace-nowrap border transition-all ${
-                    isSel
-                      ? "bg-[#fffbf0] text-[#936e16] border-[#dfb34a] font-normal shadow-2xs"
-                      : "bg-white text-slate-500 border-slate-200/70 hover:border-slate-300 font-light shadow-2xs hover:text-slate-800"
-                  }`}
-                >
-                  {loc.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-slate-200 text-xs flex-shrink-0">|</span>
-
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {[
-              { label: "All Types", value: "all" },
-              { label: "7-Seater SUVs", value: "suv" },
-              { label: "Compact SUVs", value: "compact-suv" },
-              { label: "4x4 Adventure", value: "4x4" },
-              { label: "Hatchbacks", value: "hatchback" },
-              { label: "Luxury Sedans", value: "luxury" },
-            ].map((cat) => {
-              const isSel = filters.category === cat.value;
-              return (
-                <button
-                  key={cat.value}
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, category: cat.value }))}
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] whitespace-nowrap border transition-all ${
-                    isSel
-                      ? "bg-[#fffbf0] text-[#936e16] border-[#dfb34a] font-normal shadow-2xs"
-                      : "bg-white text-slate-500 border-slate-200/70 hover:border-slate-300 font-light shadow-2xs hover:text-slate-800"
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
+              <RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -426,7 +343,7 @@ export default function FleetSearchResults({
       {/* Filter Modal / Drawer (Responsive on Mobile & Desktop) */}
       {isMobileDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
+          className="fixed inset-0 z-[99999] overflow-y-auto flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="fleet-filter-modal-title"
@@ -439,33 +356,34 @@ export default function FleetSearchResults({
           />
 
           {/* Modal Container */}
-          <div
-            ref={filterModalRef}
-            className="relative bg-white rounded-t-3xl sm:rounded-3xl max-h-[92vh] sm:max-h-[88vh] w-full max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl z-10 flex flex-col shadow-[0_25px_70px_rgba(0,0,0,0.25)] border border-slate-200/80 overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
-          >
+           <div
+             ref={filterModalRef}
+             tabIndex={-1}
+             className="relative bg-white rounded-2xl sm:rounded-3xl max-h-[calc(100dvh-16px)] sm:max-h-[85vh] w-[calc(100%-16px)] sm:w-full max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl z-10 flex flex-col shadow-[0_25px_70px_rgba(0,0,0,0.25)] border border-slate-200/80 overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 overscroll-contain my-2 sm:my-0 focus:outline-none"
+           >
             {/* Header */}
-            <div className="flex items-center justify-between px-5 sm:px-7 py-3.5 border-b border-slate-100 bg-[#fcfbf9]">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#dfb34a]/40 text-[#936e16] flex items-center justify-center shadow-2xs">
+             <div className="flex-shrink-0 flex items-center justify-between px-3.5 sm:px-6 py-3 border-b border-slate-100 bg-[#fcfbf9] gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#fffbf0] border border-[#dfb34a]/40 text-[#936e16] flex items-center justify-center shadow-2xs shrink-0">
                   <SlidersHorizontal className="w-4 h-4 text-[#936e16]" />
                 </div>
-                <div>
-                  <h3 id="fleet-filter-modal-title" className="font-bold text-slate-800 text-sm sm:text-base font-heading">
+                <div className="min-w-0">
+                  <h3 id="fleet-filter-modal-title" className="pr-modal-title font-bold text-[#090e1a] font-heading truncate">
                     Filter Fleet Inventory
                   </h3>
-                  <p className="text-[11px] text-slate-400 font-light">
+                   <p className="hidden sm:block text-[11px] text-slate-400 font-light m-0">
                     Refine by city hub, trip dates, category &amp; vehicle specifications ({sortedCars.length} available)
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 shrink-0">
                 {activeFilterCount > 0 && (
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-flex items-center gap-1 text-xs font-light text-amber-700 hover:text-amber-900 hover:underline transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <RotateCcw className="w-3 h-3 text-amber-600" />
+                    <RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />
                     <span>Reset All</span>
                   </button>
                 )}
@@ -473,7 +391,7 @@ export default function FleetSearchResults({
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
                   aria-label="Close filters modal"
-                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -481,19 +399,22 @@ export default function FleetSearchResults({
             </div>
 
             {/* Scrollable Filters Body with flex-1 min-h-0 */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 py-4.5 space-y-4">
+             <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 space-y-4 overscroll-contain">
               <FleetSearchFilter
                 filters={filters}
                 onChange={setFilters}
                 onReset={handleReset}
                 totalResults={sortedCars.length}
                 isMobileModal={true}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
+                dynamicCategories={dynamicCategories}
               />
             </div>
 
             {/* Footer CTA */}
-            <div className="px-5 sm:px-7 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-slate-500 font-light">
+             <div className="flex-shrink-0 px-4 sm:px-7 py-3.5 pb-[max(14px,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
+               <div className="hidden sm:block text-xs text-slate-500 font-light">
                 {activeFilterCount > 0 ? (
                   <span>
                     <strong className="font-semibold text-slate-800">{activeFilterCount}</strong> active filters applied
@@ -504,11 +425,11 @@ export default function FleetSearchResults({
               </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                {activeFilterCount > 0 && (
+                {(activeFilterCount > 0 || sortBy !== "popular") && (
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="flex-1 sm:flex-initial py-2 px-4 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-light transition-all cursor-pointer"
+                    className="flex-1 sm:flex-initial py-2 px-4 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-medium whitespace-nowrap transition-all cursor-pointer"
                   >
                     Clear All
                   </button>
@@ -516,7 +437,7 @@ export default function FleetSearchResults({
                 <button
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
-                  className="flex-1 sm:flex-initial py-2.5 px-6 rounded-full bg-gradient-to-r from-[#c59b27] via-[#d4a838] to-[#b88d22] hover:brightness-105 text-[#0b0f19] font-medium text-xs tracking-wide text-center shadow-xs active:scale-98 transition-all cursor-pointer"
+                  className="flex-1 sm:flex-initial py-2.5 px-6 rounded-full bg-gradient-to-r from-[#c59b27] via-[#d4a838] to-[#b88d22] hover:brightness-105 text-[#0b0f19] font-semibold text-xs tracking-wide text-center whitespace-nowrap shadow-xs active:scale-98 transition-all cursor-pointer"
                 >
                   View {sortedCars.length} {sortedCars.length === 1 ? "Vehicle" : "Vehicles"} →
                 </button>

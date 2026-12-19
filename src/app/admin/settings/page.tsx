@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Settings as SettingsIcon,
   Building,
@@ -16,7 +17,6 @@ import {
   ShieldCheck,
   Sparkles,
   Globe,
-  Smartphone,
   Info,
 } from "lucide-react";
 import {
@@ -29,12 +29,13 @@ import TrendArrowBadge from "@/components/admin/ui/TrendArrowBadge";
 
 export default function AdminSettingsPage() {
   const [settings, setSettings] = useState({
-    siteName: "PrimeRides Luxury Car Rentals",
+    brandName: "PrimeRides",
     tagline: "Ultra-Luxury & Self-Drive Fleet in Delhi NCR & Lucknow",
     phone: "+91 99999 99999",
     email: "concierge@primerides.in",
     supportEmail: "reservations@primerides.in",
     businessHours: "24 Hours / 7 Days Concierge Service",
+    defaultChauffeurRatePerDay: 1500,
     gstNumber: "07AABCP1234F1Z5",
     legalCorporateName: "PrimeRides Mobility Solutions Private Limited",
     sacCode: "996601",
@@ -54,13 +55,7 @@ export default function AdminSettingsPage() {
       facebook: "https://facebook.com/primerides",
       twitter: "https://x.com/primerides",
       youtube: "https://youtube.com/@primerides",
-    },
-    mobileApps: {
-      iosMinVersion: "1.0.0",
-      androidMinVersion: "1.0.0",
-      appStoreUrl: "https://apps.apple.com/app/primerides",
-      playStoreUrl: "https://play.google.com/store/apps/details?id=in.primerides.app",
-      maintenanceMode: false,
+      linkedin: "https://linkedin.com/company/primerides",
     },
   });
 
@@ -76,7 +71,29 @@ export default function AdminSettingsPage() {
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.data) {
-            setSettings((prev) => ({ ...prev, ...json.data }));
+            const incoming = json.data;
+            setSettings((prev) => ({
+              ...prev,
+              brandName: incoming.brandName || incoming.siteName || prev.brandName,
+              tagline: incoming.tagline ?? prev.tagline,
+              phone: incoming.phone ?? prev.phone,
+              email: incoming.email ?? prev.email,
+              supportEmail: incoming.supportEmail ?? prev.supportEmail,
+              businessHours: incoming.businessHours ?? prev.businessHours,
+              defaultChauffeurRatePerDay:
+                incoming.defaultChauffeurRatePerDay ?? prev.defaultChauffeurRatePerDay,
+              gstNumber: incoming.gstNumber ?? prev.gstNumber,
+              legalCorporateName: incoming.legalCorporateName ?? prev.legalCorporateName,
+              sacCode: incoming.sacCode ?? prev.sacCode,
+              gstRatePercentage: incoming.gstRatePercentage ?? prev.gstRatePercentage,
+              cgstRatePercentage: incoming.cgstRatePercentage ?? prev.cgstRatePercentage,
+              sgstRatePercentage: incoming.sgstRatePercentage ?? prev.sgstRatePercentage,
+              igstRatePercentage: incoming.igstRatePercentage ?? prev.igstRatePercentage,
+              taxInvoiceAddress: incoming.taxInvoiceAddress ?? prev.taxInvoiceAddress,
+              taxInvoiceState: incoming.taxInvoiceState ?? prev.taxInvoiceState,
+              addresses: { ...prev.addresses, ...(incoming.addresses || {}) },
+              socialLinks: { ...prev.socialLinks, ...(incoming.socialLinks || {}) },
+            }));
           }
         }
       } catch {
@@ -95,10 +112,30 @@ export default function AdminSettingsPage() {
     setSaveSuccess(false);
 
     try {
+      const payload = {
+        brandName: settings.brandName,
+        tagline: settings.tagline,
+        phone: settings.phone,
+        email: settings.email,
+        supportEmail: settings.supportEmail,
+        businessHours: settings.businessHours,
+        defaultChauffeurRatePerDay: settings.defaultChauffeurRatePerDay,
+        gstNumber: settings.gstNumber,
+        legalCorporateName: settings.legalCorporateName,
+        sacCode: settings.sacCode,
+        gstRatePercentage: settings.gstRatePercentage,
+        cgstRatePercentage: settings.cgstRatePercentage,
+        sgstRatePercentage: settings.sgstRatePercentage,
+        igstRatePercentage: settings.igstRatePercentage,
+        taxInvoiceAddress: settings.taxInvoiceAddress,
+        taxInvoiceState: settings.taxInvoiceState,
+        addresses: settings.addresses,
+        socialLinks: settings.socialLinks,
+      };
       const res = await fetch("/api/v1/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -119,7 +156,7 @@ export default function AdminSettingsPage() {
         eyebrow="Configuration & Governance"
         title="Global Platform Settings"
         description="Configure luxury fleet concierge contact numbers, tax compliance, regional pickup desks, and brand profiles."
-        icon={<SettingsIcon className="w-5 h-5 text-purple-600" />}
+        icon={<SettingsIcon className="w-5 h-5 text-amber-700" />}
         actions={
           <div className="d-flex align-items-center gap-2">
             {saveSuccess && (
@@ -157,10 +194,10 @@ export default function AdminSettingsPage() {
 
       <form onSubmit={handleSave} className="d-flex flex-column gap-4">
         {/* Section 1: General Brand Identity & Support Lines */}
-        <div className="card border pastel-card pastel-card-lavender rounded-4 shadow-2xs overflow-hidden">
+        <div className="card border pastel-card pastel-card-peach rounded-4 shadow-2xs overflow-hidden">
           <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">
             <div className="d-flex align-items-center gap-2.5">
-              <div className="avatar avatar-sm rounded-circle bg-purple-100 text-purple-700 d-flex align-items-center justify-content-center">
+              <div className="avatar avatar-sm rounded-circle bg-amber-100 text-amber-800 d-flex align-items-center justify-content-center">
                 <Building className="w-4 h-4" />
               </div>
               <div>
@@ -168,7 +205,7 @@ export default function AdminSettingsPage() {
                 <small className="text-muted">Public-facing company titles and central dispatch contacts</small>
               </div>
             </div>
-            <TrendArrowBadge value="Verified Entity" period="brand" pastelTheme="lavender" />
+            <TrendArrowBadge value="Verified Entity" period="brand" pastelTheme="peach" />
           </div>
 
           <div className="card-body p-4">
@@ -184,8 +221,8 @@ export default function AdminSettingsPage() {
                   <input
                     type="text"
                     required
-                    value={settings.siteName}
-                    onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
+                    value={settings.brandName}
+                    onChange={(e) => setSettings({ ...settings, brandName: e.target.value })}
                     className="form-control"
                     placeholder="PrimeRides"
                   />
@@ -337,7 +374,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">15-digit statutory GSTIN identifier for invoice compliance.</div>
               </div>
 
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label fw-bold small text-dark mb-1">
                   SAC Classification Code *
                 </label>
@@ -352,7 +389,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">996601: Motor vehicle passenger rental service</div>
               </div>
 
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label fw-bold small text-dark mb-1">
                   Standard GST Rate (%) *
                 </label>
@@ -380,7 +417,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Applied to base rental fees across all bookings</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   CGST Rate (%)
                 </label>
@@ -397,7 +434,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Intra-state Central</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   SGST Rate (%)
                 </label>
@@ -414,7 +451,7 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Intra-state State</div>
               </div>
 
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-sm-4 col-lg-2">
                 <label className="form-label fw-bold small text-dark mb-1">
                   IGST Rate (%)
                 </label>
@@ -481,14 +518,41 @@ export default function AdminSettingsPage() {
                 <div className="form-text text-xs text-muted">Customer concierge dispatch window</div>
               </div>
 
+              <div className="col-12 col-md-4">
+                <label className="form-label fw-bold small text-dark mb-1">
+                  Default Chauffeur Rate (₹ / day) *
+                </label>
+                <div className="input-group input-group-sm">
+                  <span className="input-group-text bg-light border-end-0 fw-bold text-muted">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    required
+                    value={settings.defaultChauffeurRatePerDay ?? 1500}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        defaultChauffeurRatePerDay: Math.max(0, parseFloat(e.target.value) || 0),
+                      })
+                    }
+                    className="form-control"
+                    placeholder="1500"
+                  />
+                </div>
+                <div className="form-text text-xs text-muted">
+                  Global daily fee for Chauffeur-Driven bookings unless overridden on an individual car.
+                </div>
+              </div>
+
               {/* Dynamic Live Tax Invoicing Preview & Explainer (Issue #15 Enhancement) */}
               <div className="col-12 mt-3">
                 <div className="p-3.5 rounded-3 border bg-white shadow-2xs">
                   <div className="d-flex align-items-center justify-content-between mb-2">
                     <div className="d-flex align-items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
+                      <Sparkles className="w-4 h-4 text-amber-700" />
                       <span className="fw-bold small text-dark">Live Tax Simulation &amp; Invoicing Preview</span>
-                      <span className="badge bg-purple-50 text-purple-700 border border-purple-200 rounded-pill px-2 py-0.5 text-2xs fw-bold">
+                      <span className="badge bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-pill px-2 py-0.5 text-2xs fw-bold">
                         Real-Time Dynamic
                       </span>
                     </div>
@@ -521,7 +585,7 @@ export default function AdminSettingsPage() {
                     <div className="col-12 col-md-4">
                       <div className="p-2.5 rounded-3 bg-light border text-center">
                         <small className="text-muted d-block mb-1">Final Customer Invoice</small>
-                        <div className="fs-5 fw-bold text-purple-700 font-monospace">
+                        <div className="fs-5 fw-bold text-amber-800 font-monospace">
                           ₹{(5000 + ((5000 * (settings.gstRatePercentage ?? 18)) / 100)).toFixed(2)}
                         </div>
                         <span className="text-2xs text-muted">+ Security Deposit (Tax Exempt)</span>
@@ -733,160 +797,31 @@ export default function AdminSettingsPage() {
           </div>
         </div>
 
-        {/* Section 5: Mobile Apps & Store Distribution */}
-        <div className="card border pastel-card pastel-card-peach rounded-4 shadow-2xs overflow-hidden">
-          <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">
-            <div className="d-flex align-items-center gap-2.5">
-              <div className="avatar avatar-sm rounded-circle bg-amber-100 text-amber-700 d-flex align-items-center justify-content-center">
-                <Smartphone className="w-4 h-4" />
-              </div>
-              <div>
-                <h6 className="card-title mb-0 fw-bold text-dark">Mobile Apps &amp; Store Distribution</h6>
-                <small className="text-muted">iOS &amp; Android version governance, store links, and emergency maintenance toggle</small>
-              </div>
+        {/* Section 5: WhatsApp, OTP & Notification Channel Routing */}
+        <div className="card border shadow-2xs mb-4 rounded-4 overflow-hidden">
+          <div className="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+              <h5 className="card-title mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-warning" />
+                <span>WhatsApp, SMS, OTP &amp; Alert Routing</span>
+              </h5>
+              <small className="text-muted">
+                Configure owner WhatsApp number (7015312155), Meta templates, OTP channels, and where to get every alert.
+              </small>
             </div>
-            <TrendArrowBadge value="iOS &amp; Android" period="v1.0.0" pastelTheme="peach" />
+            <Link href="/admin/notifications" className="btn btn-sm btn-warning fw-bold text-dark">
+              Manage Notification Matrix &rarr;
+            </Link>
           </div>
-
-          <div className="card-body p-4">
-            <div className="row g-3">
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  iOS Minimum Supported Version
-                </label>
-                <input
-                  type="text"
-                  value={settings.mobileApps?.iosMinVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        iosMinVersion: e.target.value,
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="1.0.0"
-                />
-                <div className="form-text text-xs text-muted">Older iOS builds will prompt user to update from the App Store.</div>
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Android Minimum Supported Version
-                </label>
-                <input
-                  type="text"
-                  value={settings.mobileApps?.androidMinVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        androidMinVersion: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="1.0.0"
-                />
-                <div className="form-text text-xs text-muted">Older Android builds will prompt user to update from Google Play.</div>
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Apple App Store URL
-                </label>
-                <input
-                  type="url"
-                  value={settings.mobileApps?.appStoreUrl || ""}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        appStoreUrl: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="https://apps.apple.com/app/primerides"
-                />
-              </div>
-
-              <div className="col-12 col-md-6">
-                <label className="form-label fw-bold small text-dark mb-1">
-                  Google Play Store URL
-                </label>
-                <input
-                  type="url"
-                  value={settings.mobileApps?.playStoreUrl || ""}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      mobileApps: {
-                        ...(settings.mobileApps || {}),
-                        playStoreUrl: e.target.value,
-                        iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                        androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                        appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                        maintenanceMode: !!settings.mobileApps?.maintenanceMode,
-                      },
-                    })
-                  }
-                  className="form-control form-control-sm"
-                  placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
-                />
-              </div>
-
-              <div className="col-12">
-                <div className="form-check form-switch pt-2">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="mobileMaintenanceMode"
-                    checked={!!settings.mobileApps?.maintenanceMode}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        mobileApps: {
-                          ...(settings.mobileApps || {}),
-                          maintenanceMode: e.target.checked,
-                          iosMinVersion: settings.mobileApps?.iosMinVersion || "1.0.0",
-                          androidMinVersion: settings.mobileApps?.androidMinVersion || "1.0.0",
-                          appStoreUrl: settings.mobileApps?.appStoreUrl || "",
-                          playStoreUrl: settings.mobileApps?.playStoreUrl || "",
-                        },
-                      })
-                    }
-                  />
-                  <label className="form-check-label fw-bold small text-dark ms-2" htmlFor="mobileMaintenanceMode">
-                    Enable Mobile App Maintenance Mode
-                  </label>
-                  <div className="form-text text-xs text-muted">
-                    When active, mobile apps display an emergency maintenance banner and temporarily suspend vehicle reservations.
-                  </div>
-                </div>
-              </div>
+          <div className="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div className="small text-muted">
+              Admin alerts (new bookings, payment pending/done/failed, refunds, KYC uploads) and customer SMS vs WhatsApp preferences are managed in the Notification Matrix.
             </div>
           </div>
         </div>
 
         {/* Bottom Sticky Action Bar */}
-        <div className="p-3 bg-white border rounded-4 shadow-2xs d-flex align-items-center justify-content-between">
+        <div className="sticky bottom-3 z-20 p-3 bg-white/95 backdrop-blur-sm border rounded-4 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div className="text-xs text-muted">
             All updates synchronize instantly with customer booking receipts and email templates.
           </div>

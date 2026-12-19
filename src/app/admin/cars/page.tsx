@@ -4,6 +4,8 @@ import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import FleetManager from "@/components/admin/FleetManager";
 import { PageContainer } from "@/components/admin/ui";
+import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -18,7 +20,7 @@ export default async function AdminCarsPage() {
     );
   }
 
-  const [cars, categories, locations] = await Promise.all([
+  const [cars, categories, locations, siteSettings] = await Promise.all([
     prisma.car.findMany({
       where: { deleted_at: null },
       include: {
@@ -29,14 +31,27 @@ export default async function AdminCarsPage() {
       orderBy: { sort_order: "asc" },
     }),
     prisma.carCategory.findMany({
-      where: { is_active: true },
-      orderBy: { sort_order: "asc" },
+      where: { deleted_at: null },
+      include: {
+        _count: {
+          select: {
+            cars: { where: { deleted_at: null } },
+          },
+        },
+      },
+      orderBy: [{ sort_order: "asc" }, { id: "asc" }],
     }),
     prisma.location.findMany({
       where: { is_active: true },
       orderBy: { sort_order: "asc" },
     }),
+    getSiteSettingsAsync().catch(() => getSiteSettings()),
   ]);
+
+  const defaultChauffeurRate = resolveEffectiveChauffeurRate(
+    null,
+    siteSettings.defaultChauffeurRatePerDay
+  );
 
   const sanitizedCars = cars.map((c) => ({
     id: c.id,
@@ -53,10 +68,15 @@ export default async function AdminCarsPage() {
     seats: c.seats,
     fuel_type: c.fuel_type,
     engine_hp: c.engine_hp,
+    model_year: c.model_year ?? null,
     primary_image: c.primary_image,
     badge: c.badge,
     description: c.description,
     is_available: c.is_available,
+    fleet_count: c.fleet_count,
+    rental_mode: normalizeRentalMode((c as any).rental_mode),
+    chauffeur_rate_per_day:
+      (c as any).chauffeur_rate_per_day != null ? Number((c as any).chauffeur_rate_per_day) : null,
     rental_plans: c.rental_plans.map((p) => ({
       id: p.id,
       name: p.name,
@@ -72,8 +92,17 @@ export default async function AdminCarsPage() {
   return (
     <FleetManager
       initialCars={sanitizedCars}
-      categories={categories.map((cat) => ({ id: cat.id, name: cat.name, slug: cat.slug }))}
+      categories={categories.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        sort_order: cat.sort_order,
+        is_active: cat.is_active,
+        _count: cat._count,
+      }))}
       locations={locations.map((loc) => ({ id: loc.id, name: loc.name, city: loc.city, slug: loc.slug }))}
+      defaultChauffeurRate={defaultChauffeurRate}
     />
   );
 }

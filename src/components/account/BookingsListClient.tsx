@@ -60,9 +60,12 @@ export default function BookingsListClient({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const isJustConfirmed = searchParams?.get("confirmed") === "true";
-  const confirmedCode = searchParams?.get("bookingCode");
-  const targetBookingId = searchParams?.get("bookingId") ? Number(searchParams.get("bookingId")) : null;
+  const legacyBookingCode = searchParams?.get("newBooking");
+  const isJustConfirmed =
+    searchParams?.get("confirmed") === "true" || Boolean(legacyBookingCode);
+  const confirmedCode = searchParams?.get("bookingCode") || legacyBookingCode;
+  const targetBookingIdParam = searchParams?.get("bookingId") || searchParams?.get("selected");
+  const targetBookingId = targetBookingIdParam ? Number(targetBookingIdParam) : null;
 
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "completed" | "cancelled">(
     "all"
@@ -160,24 +163,48 @@ export default function BookingsListClient({
     if (activeFilter === "all") return true;
     if (activeFilter === "active") return ["pending", "confirmed", "active"].includes(b.status);
     if (activeFilter === "completed") return b.status === "completed";
-    if (activeFilter === "cancelled") return b.status === "cancelled";
+    if (activeFilter === "cancelled") return b.status === "cancelled" || b.status === "expired";
     return true;
   });
 
   const getStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
       case "confirmed":
-        return <span className="badge bg-success-subtle text-success">Confirmed</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 700 }}>
+            Confirmed
+          </span>
+        );
       case "active":
-        return <span className="badge bg-info-subtle text-info">Active On-Road</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#eff6ff", color: "#1e40af", border: "1px solid #bfdbfe", fontWeight: 700 }}>
+            Active On-Road
+          </span>
+        );
       case "completed":
-        return <span className="badge bg-light text-secondary border">Completed</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#f1f5f9", color: "#334155", border: "1px solid #cbd5e1", fontWeight: 700 }}>
+            Completed
+          </span>
+        );
       case "cancelled":
-        return <span className="badge bg-danger-subtle text-danger">Cancelled</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontWeight: 700 }}>
+            Cancelled
+          </span>
+        );
       case "expired":
-        return <span className="badge bg-secondary-subtle text-secondary border">Reservation Expired</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1", fontWeight: 700 }}>
+            Reservation Expired
+          </span>
+        );
       default:
-        return <span className="badge bg-warning-subtle text-warning">Pending Payment</span>;
+        return (
+          <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
+            Pending Payment
+          </span>
+        );
     }
   };
 
@@ -203,158 +230,177 @@ export default function BookingsListClient({
         </div>
       )}
 
-      {/* Filter Tabs using authentic Nexlink nav-pills */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <ul className="nav nav-pills gap-2 bg-light p-1.5 rounded-3 border">
-          <li className="nav-item">
+      {/* Filter Pills (Obsidian & Prime Gold theme; Book New Car CTA lives in the top header) */}
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-4">
+        {[
+          { id: "all" as const, label: `All (${bookingsState.length})` },
+          {
+            id: "active" as const,
+            label: `Active & Upcoming (${
+              bookingsState.filter((b) => ["pending", "confirmed", "active"].includes(b.status)).length
+            })`,
+          },
+          {
+            id: "completed" as const,
+            label: `Completed (${bookingsState.filter((b) => b.status === "completed").length})`,
+          },
+          {
+            id: "cancelled" as const,
+            label: `Cancelled / Expired (${
+              bookingsState.filter((b) => ["cancelled", "expired"].includes(b.status)).length
+            })`,
+          },
+        ].map((tab) => {
+          const isActive = activeFilter === tab.id;
+          return (
             <button
-              onClick={() => setActiveFilter("all")}
-              className={`nav-link ${activeFilter === "all" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveFilter(tab.id)}
+              className={isActive ? "pr-portal-btn-obsidian" : "pr-portal-btn-outline"}
             >
-              All Bookings ({bookingsState.length})
+              {tab.label}
             </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setActiveFilter("active")}
-              className={`nav-link ${activeFilter === "active" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Active & Upcoming ({bookingsState.filter((b) => ["pending", "confirmed", "active"].includes(b.status)).length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setActiveFilter("completed")}
-              className={`nav-link ${activeFilter === "completed" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Completed ({bookingsState.filter((b) => b.status === "completed").length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              onClick={() => setActiveFilter("cancelled")}
-              className={`nav-link ${activeFilter === "cancelled" ? "active" : ""}`}
-              style={{ fontSize: "13px" }}
-            >
-              Cancelled ({bookingsState.filter((b) => b.status === "cancelled").length})
-            </button>
-          </li>
-        </ul>
-
-        <Link href="/cars" className="btn btn-primary btn-sm px-3">
-          <i className="fi fi-rr-plus me-1"></i>
-          <span>New Reservation</span>
-        </Link>
+          );
+        })}
       </div>
 
       {/* Bookings List */}
       {filteredBookings.length === 0 ? (
-        <div className="card border text-center py-5 px-4 mb-4">
+        <div className="bg-white rounded-4 border text-center py-5 px-4 mb-4 shadow-2xs">
           <div className="avatar avatar-xl rounded-circle bg-light text-muted mx-auto mb-3 d-flex align-items-center justify-content-center">
-            <i className="fi fi-rr-calendar-check" style={{ fontSize: "32px" }}></i>
+            <i className="fi fi-rr-calendar-check" style={{ fontSize: "30px" }}></i>
           </div>
           <h5 className="fw-bold text-dark mb-1">No Reservations Found</h5>
-          <p className="text-muted text-sm mx-auto mb-3" style={{ maxWidth: "400px" }}>
+          <p className="text-muted text-sm mx-auto mb-4" style={{ maxWidth: "420px" }}>
             {activeFilter === "all"
-              ? "You haven't reserved any vehicles yet. Explore our curated luxury fleet and book with 15-minute curbside airport delivery."
-              : `You don't have any ${activeFilter} reservations at this time.`}
+              ? "You haven't reserved any vehicles yet. Explore our verified luxury fleet across Delhi NCR & Lucknow."
+              : "No reservations match this filter."}
           </p>
-          <div>
-            <Link href="/cars" className="btn btn-primary px-4">
-              Browse Fleet
-            </Link>
-          </div>
+          <Link href="/cars" className="pr-portal-btn-gold px-4 py-2">
+            Browse Fleet
+          </Link>
         </div>
       ) : (
         <div className="d-flex flex-column gap-3">
           {filteredBookings.map((b) => {
             const isExpanded = expandedId === b.id;
             const code = b.booking_number || b.booking_code || ("PR-" + b.id);
+            const isDelivery =
+              b.pickup_location?.toLowerCase().includes("doorstep") ||
+              b.pickup_location?.toLowerCase().includes("delivery");
 
             return (
-              <div key={b.id} className="card border mb-2 shadow-sm">
-                <div className="card-header py-3 px-4 bg-transparent border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
-                  <div className="d-flex align-items-center gap-3">
-                    <span className="font-monospace fw-bold text-primary">
+              <div key={b.id} className="bg-white border rounded-4 shadow-2xs overflow-hidden">
+                {/* Clean Top Summary Header */}
+                <div
+                  className="px-3.5 px-sm-4 py-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom"
+                  style={{ background: "#fcfbf9", borderColor: "rgba(230, 215, 173, 0.7)" }}
+                >
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    <span
+                      className="font-monospace fw-bold px-2.5 py-0.5 rounded-pill text-xs"
+                      style={{
+                        background: "#ffffff",
+                        color: "#78550d",
+                        border: "1px solid #e6d7ad",
+                      }}
+                    >
                       #{code}
                     </span>
                     {getStatusBadge(b.status)}
                     {b.with_chauffeur && (
-                      <span className="badge bg-warning-subtle text-warning border border-warning-subtle">Chauffeur Driven</span>
+                      <span className="badge rounded-pill bg-amber-50 text-amber-900 border border-amber-300 text-xs fw-semibold">
+                        Chauffeur Driven
+                      </span>
                     )}
                   </div>
 
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="fw-bold text-dark fs-5">
+                  <div className="d-flex align-items-center gap-3">
+                    <span className="fw-bold text-[#090e1a] fs-5 tabular-nums">
                       ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
                     </span>
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : b.id)}
-                      className="btn btn-light btn-sm border ms-2"
+                      className="pr-portal-btn-outline"
                     >
                       {isExpanded ? "Hide Details" : "View Details"}
                     </button>
                   </div>
                 </div>
 
-                <div className="card-body p-4">
+                {/* Clean 3-Zone Card Body */}
+                <div className="p-3.5 p-sm-4">
                   <div className="row g-3 align-items-center">
-                    <div className="col-12 col-md-4">
-                      <h5 className="fw-bold text-dark mb-1">
-                        {b.car?.model || b.car_name || "Self-Drive Vehicle"}
-                      </h5>
-                      <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
-                        {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"} • {b.location?.name || "Delhi NCR Hub"}
+                    {/* Zone 1: Vehicle & Handover Mode */}
+                    <div className="col-12 col-lg-5">
+                      <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h5 className="fw-bold text-[#090e1a] mb-0">
+                          {b.car?.model || b.car_name || "Self-Drive Vehicle"}
+                        </h5>
+                        <span
+                          className={`badge rounded-pill text-xs fw-semibold ${
+                            isDelivery
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-amber-50 text-amber-900 border border-amber-200"
+                          }`}
+                        >
+                          {isDelivery ? "Doorstep Delivery" : "Hub Self-Pickup"}
+                        </span>
+                      </div>
+                      <p className="text-muted mb-1 text-xs">
+                        {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"} • {b.rental_plan?.name || "Standard KM Package"}
+                      </p>
+                      <p className="text-dark mb-0 text-xs fw-medium">
+                        <i className="fa-solid fa-location-dot text-amber-600 me-1.5"></i>
+                        <span>{b.pickup_location || b.location?.name || "Hub Pickup Station"}</span>
                       </p>
                     </div>
 
-                    <div className="col-12 col-md-5">
-                      <div className="d-flex align-items-center gap-3">
-                        <div>
-                          <small className="text-muted d-block text-uppercase" style={{ fontSize: "10px" }}>START DATE</small>
-                          <span className="fw-semibold text-dark">
+                    {/* Zone 2: Clean Trip Schedule Strip */}
+                    <div className="col-12 col-lg-4">
+                      <div className="p-2.5 px-3 rounded-3 bg-[#f8fafc] border d-flex flex-wrap align-items-center gap-2 gap-sm-3">
+                        <div className="min-w-0">
+                          <span className="text-muted d-block text-uppercase fw-semibold" style={{ fontSize: "10px", letterSpacing: "0.05em" }}>
+                            Pickup
+                          </span>
+                          <span className="fw-bold text-[#090e1a] text-xs">
                             {formatIstDate(b.start_date)}
                           </span>
                         </div>
                         <i className="fi fi-rr-arrow-right text-muted"></i>
-                        <div>
-                          <small className="text-muted d-block text-uppercase" style={{ fontSize: "10px" }}>END DATE</small>
-                          <span className="fw-semibold text-dark">
+                        <div className="min-w-0">
+                          <span className="text-muted d-block text-uppercase fw-semibold" style={{ fontSize: "10px", letterSpacing: "0.05em" }}>
+                            Return
+                          </span>
+                          <span className="fw-bold text-[#090e1a] text-xs">
                             {formatIstDate(b.end_date)}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="col-12 col-md-3 text-md-end d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+                    {/* Zone 3: Focused Actions (No duplicate Book Car / redundant CTAs) */}
+                    <div className="col-12 col-lg-3 d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
                       {b.status === "pending" && (
-                        <Link
-                          href="/account/payments"
-                          className="btn btn-primary btn-sm px-3 d-inline-flex align-items-center gap-1.5 fw-semibold shadow-sm"
-                        >
+                        <Link href="/account/payments" className="pr-portal-btn-gold">
                           <i className="fi fi-rr-credit-card"></i>
                           <span>Pay Now</span>
                         </Link>
                       )}
 
                       {b.status === "expired" && (
-                        <Link
-                          href="/cars"
-                          className="btn btn-outline-warning btn-sm px-3 d-inline-flex align-items-center gap-1.5 text-dark"
-                        >
+                        <Link href="/cars" className="pr-portal-btn-gold">
                           <i className="fi fi-rr-refresh"></i>
-                          <span>Rebook Car</span>
+                          <span>Rebook</span>
                         </Link>
                       )}
 
                       <Link
                         href={`/account/bookings/${b.id}/invoice`}
-                        className="btn btn-outline-dark btn-sm px-2.5 d-inline-flex align-items-center gap-1"
-                        title="View & Download Official GST Tax Invoice"
+                        className="pr-portal-btn-outline"
+                        title="View Official GST Tax Invoice"
                       >
                         <i className="fi fi-rr-file-invoice"></i>
                         <span>Tax Invoice</span>
@@ -364,60 +410,77 @@ export default function BookingsListClient({
                         <button
                           type="button"
                           onClick={() => setCancellingId(b.id)}
-                          className="btn btn-outline-danger btn-sm px-3"
+                          className="pr-portal-btn-danger"
                         >
-                          Cancel Trip
+                          Cancel
                         </button>
                       )}
                     </div>
                   </div>
 
-                  {/* Expanded Breakdown */}
+                  {/* Expanded Breakdown (Only shows additional details — no repeated CTAs) */}
                   {isExpanded && (
-                    <div className="mt-4 pt-3 border-top">
+                    <div className="mt-3 pt-3 border-top">
                       <div className="row g-3">
                         <div className="col-12 col-md-6">
-                          <h6 className="fw-bold text-dark mb-2">Trip Pickup & Drop Details</h6>
-                          <div className="p-3 rounded-3 bg-light border">
-                            <div className="mb-2">
-                              <small className="text-muted d-block">PICKUP POINT</small>
-                              <span className="text-dark fw-medium">{b.pickup_location || "IGI Airport T3 Curbside / Hub"}</span>
+                          <div className="p-3 rounded-3 bg-[#f8fafc] border h-100 d-flex flex-column gap-2 text-xs">
+                            <div className="fw-bold text-[#090e1a] text-uppercase" style={{ fontSize: "11px", letterSpacing: "0.05em" }}>
+                              Handover &amp; Location Details
                             </div>
                             <div>
-                              <small className="text-muted d-block">DROP-OFF POINT</small>
+                              <span className="text-muted d-block">Mode</span>
+                              <span className="text-dark fw-semibold">
+                                {isDelivery
+                                  ? "Doorstep Delivery (Delivered to your address)"
+                                  : "Hub Self-Pickup (Collect directly at station desk)"}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-muted d-block">Pickup Address</span>
+                              <span className="text-dark fw-medium">{b.pickup_location || b.location?.name || "Delhi NCR Hub"}</span>
+                            </div>
+                            <div>
+                              <span className="text-muted d-block">Return Location</span>
                               <span className="text-dark fw-medium">{b.drop_location || "Same as Pickup Location"}</span>
                             </div>
                           </div>
                         </div>
 
                         <div className="col-12 col-md-6">
-                          <h6 className="fw-bold text-dark mb-2">Rental Plan & Price Snapshot</h6>
-                          <div className="p-3 rounded-3 bg-light border">
-                            <div className="d-flex justify-content-between mb-1.5">
-                              <span className="text-muted">Base Rental Plan</span>
-                              <span className="text-dark fw-medium">{b.rental_plan?.name || "Standard KM Package"}</span>
+                          <div className="p-3 rounded-3 bg-[#fcfbf9] border h-100 d-flex flex-column gap-2 text-xs" style={{ borderColor: "rgba(230, 215, 173, 0.8)" }}>
+                            <div className="fw-bold text-[#78550d] text-uppercase" style={{ fontSize: "11px", letterSpacing: "0.05em" }}>
+                              Plan Summary &amp; Documents
                             </div>
-                            <div className="d-flex justify-content-between mb-1.5">
-                              <span className="text-muted">Free Kilometers</span>
-                              <span className="text-dark fw-medium">{b.rental_plan?.free_km || 300} KM</span>
+                            <div className="d-flex justify-content-between">
+                              <span className="text-muted">Rental Package</span>
+                              <span className="text-dark fw-semibold">{b.rental_plan?.name || "Standard KM Package"}</span>
+                            </div>
+                            <div className="d-flex justify-content-between">
+                              <span className="text-muted">Free Kilometers Included</span>
+                              <span className="text-dark fw-semibold">{b.rental_plan?.free_km || 300} KM</span>
                             </div>
                             <div className="d-flex justify-content-between pt-2 border-top">
-                              <span className="fw-bold text-dark">Total Amount</span>
-                              <span className="fw-bold text-primary fs-6">₹{Number(b.total_amount || 0).toLocaleString("en-IN")}</span>
+                              <span className="fw-bold text-[#090e1a]">Total Booking Amount</span>
+                              <span className="fw-bold text-[#936e16] fs-6 tabular-nums">
+                                ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
+                              </span>
                             </div>
 
-                            {/* Promo Coupon Application for Pending Bookings */}
                             {b.status === "pending" && (
-                              <div className="mt-3 pt-2.5 border-top">
-                                <label className="text-muted d-block fw-bold mb-1" style={{ fontSize: "11px" }}>PROMO / COUPON CODE</label>
+                              <div className="pt-2 border-top">
+                                <label className="text-muted d-block fw-bold mb-1" style={{ fontSize: "11px" }}>
+                                  PROMO / COUPON CODE
+                                </label>
                                 {b.coupon_code ? (
-                                  <div className="d-flex align-items-center justify-content-between p-2 rounded bg-success-subtle text-success text-xs">
-                                    <span>🏷️ Applied: <strong>{b.coupon_code}</strong></span>
-                                    <span className="badge bg-success text-white">Active</span>
+                                  <div className="d-flex align-items-center justify-content-between p-2 rounded-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                                    <span>
+                                      Applied: <strong>{b.coupon_code}</strong>
+                                    </span>
+                                    <span className="badge rounded-pill bg-emerald-700 text-white">Active</span>
                                   </div>
                                 ) : (
                                   <div>
-                                    <div className="input-group input-group-sm">
+                                    <div className="d-flex flex-wrap gap-2">
                                       <input
                                         type="text"
                                         placeholder="Enter code (e.g. PRIME10)"
@@ -428,56 +491,44 @@ export default function BookingsListClient({
                                             [b.id]: e.target.value.toUpperCase().replace(/\s+/g, ""),
                                           }))
                                         }
-                                        className="form-control text-uppercase font-monospace fw-bold"
+                                        className="form-control form-control-sm text-uppercase font-monospace fw-bold flex-1"
+                                        style={{ minWidth: "150px" }}
                                       />
                                       <button
                                         type="button"
                                         onClick={() => handleApplyCoupon(b.id)}
                                         disabled={couponLoadingId === b.id || !couponInputs[b.id]?.trim()}
-                                        className="btn btn-primary"
+                                        className="pr-portal-btn-obsidian"
                                       >
                                         {couponLoadingId === b.id ? "Applying..." : "Apply"}
                                       </button>
                                     </div>
                                     {couponErrors[b.id] && (
-                                      <small className="text-danger d-block mt-1" style={{ fontSize: "11px" }}>{couponErrors[b.id]}</small>
+                                      <small className="text-danger d-block mt-1">{couponErrors[b.id]}</small>
                                     )}
                                     {couponSuccesses[b.id] && (
-                                      <small className="text-success d-block mt-1" style={{ fontSize: "11px" }}>{couponSuccesses[b.id]}</small>
+                                      <small className="text-success d-block mt-1">{couponSuccesses[b.id]}</small>
                                     )}
                                   </div>
                                 )}
                               </div>
                             )}
 
-                            {/* Next Steps for Customer */}
-                            <div className="mt-3 pt-2 border-top d-flex flex-column gap-2">
-                              {b.status === "pending" && (
-                                <Link
-                                  href="/account/payments"
-                                  className="btn btn-sm btn-primary d-inline-flex align-items-center gap-1.5 text-xs w-100 justify-content-center"
-                                >
-                                  <i className="fi fi-rr-credit-card"></i>
-                                  <span>Proceed to Online Payment</span>
-                                </Link>
-                              )}
-                              {!hasVerifiedDL && (
-                                <Link
-                                  href="/account/documents"
-                                  className="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1.5 text-xs w-100 justify-content-center text-dark"
-                                >
-                                  <i className="fi fi-rr-id-badge"></i>
-                                  <span>Upload Driving License for Handover</span>
-                                </Link>
-                              )}
+                            <div className="d-flex flex-wrap gap-2 pt-2 border-top mt-auto">
                               <a
                                 href={`/api/v1/bookings/${b.id}/invoice`}
-                                download={`Invoice-${(b.booking_code || b.booking_number || 'PR').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`}
-                                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1.5 text-xs w-100 justify-content-center"
+                                download={`Invoice-${(b.booking_code || b.booking_number || "PR").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
+                                className="pr-portal-btn-outline"
                               >
                                 <i className="fi fi-rr-download"></i>
-                                <span>Download Official PDF Invoice</span>
+                                <span>Download PDF Invoice</span>
                               </a>
+                              {!hasVerifiedDL && (
+                                <Link href="/account/documents" className="pr-portal-btn-gold">
+                                  <i className="fi fi-rr-id-badge"></i>
+                                  <span>Verify Driving License</span>
+                                </Link>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -487,12 +538,12 @@ export default function BookingsListClient({
 
                   {/* Cancel Dialog Inline */}
                   {cancellingId === b.id && (
-                    <div className="mt-3 p-3 rounded-3 bg-danger-subtle border border-danger-subtle">
-                      <h6 className="fw-bold text-danger mb-1">Confirm Cancellation</h6>
-                      <p className="text-muted text-sm mb-2">
-                        Are you sure you want to cancel this booking? Security deposits will be refunded per policy.
+                    <div className="mt-3 p-3 rounded-3 bg-rose-50 border border-rose-200">
+                      <h6 className="fw-bold text-rose-900 mb-1">Confirm Cancellation</h6>
+                      <p className="text-muted text-xs mb-2">
+                        Are you sure you want to cancel this booking? Any refundable balance is processed per policy.
                       </p>
-                      {cancelError && <div className="alert alert-danger py-1.5 px-3 text-sm mb-2">{cancelError}</div>}
+                      {cancelError && <div className="alert alert-danger py-1.5 px-3 text-xs mb-2">{cancelError}</div>}
                       <input
                         type="text"
                         placeholder="Optional cancellation reason..."
@@ -500,19 +551,19 @@ export default function BookingsListClient({
                         onChange={(e) => setCancelReason(e.target.value)}
                         className="form-control form-control-sm mb-2"
                       />
-                      <div className="d-flex gap-2">
+                      <div className="d-flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => handleCancelBooking(b.id)}
                           disabled={cancelLoadingId === b.id}
-                          className="btn btn-danger btn-sm"
+                          className="pr-portal-btn-danger"
                         >
                           {cancelLoadingId === b.id ? "Cancelling..." : "Confirm Cancel"}
                         </button>
                         <button
                           type="button"
                           onClick={() => setCancellingId(null)}
-                          className="btn btn-light btn-sm border"
+                          className="pr-portal-btn-outline"
                         >
                           Keep Reservation
                         </button>

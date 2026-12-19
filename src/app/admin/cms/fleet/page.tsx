@@ -43,44 +43,6 @@ export default function AdminCmsFleetPage() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const categories = [
-    {
-      id: "suv-4x4",
-      name: "Luxury SUVs & 4x4s",
-      badge: "Most Popular",
-      desc: "Fortuner 4x4, Thar 4x4, Scorpio-N, Jimny for expeditions and rugged terrains.",
-      count: "18+ Vehicles",
-    },
-    {
-      id: "luxury-sedan",
-      name: "Executive & VIP Sedans",
-      badge: "Chauffeur / Self-Drive",
-      desc: "BMW 5 Series, Mercedes E-Class, Rolls Royce Cullinan for weddings & delegations.",
-      count: "12+ Vehicles",
-    },
-    {
-      id: "family-mpv",
-      name: "Premium Family MUVs",
-      badge: "Family Choice",
-      desc: "Toyota Innova Crysta & Hycross 7-8 seaters with cavernous luggage capacity.",
-      count: "14+ Vehicles",
-    },
-    {
-      id: "compact-urban",
-      name: "Urban & Compact SUVs",
-      badge: "City Smart",
-      desc: "Hyundai Creta, Kia Seltos, Maruti Brezza for smooth city cruising.",
-      count: "16+ Vehicles",
-    },
-  ];
-
-  const kmTiers = [
-    { tier: "250 KM / Day", extraKm: "₹14/km", desc: "Best for local city running and short airport pick-drops." },
-    { tier: "375 KM / Day", extraKm: "₹12/km", desc: "Ideal for Agra, Jaipur, or Haridwar weekend getaways." },
-    { tier: "525 KM / Day", extraKm: "₹10/km", desc: "Perfect for Himachal, Uttarakhand, and mountain expeditions." },
-    { tier: "Unlimited KM", extraKm: "Zero", desc: "Total peace of mind with 100% unrestricted driving freedom." },
-  ];
-
   const handleSave = async () => {
     setIsSaving(true);
     setIsSaved(false);
@@ -113,7 +75,7 @@ export default function AdminCmsFleetPage() {
         description="Configure the public fleet catalog page headlines, vehicle category spotlights, and KM plan rules."
         icon={<Car className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/cars"
               target="_blank"
@@ -196,51 +158,26 @@ export default function AdminCmsFleetPage() {
           </div>
         </AdminCard>
 
-        {/* Categories Section */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-sm text-slate-900">Vehicle Categories Highlighted on Website</h3>
-            <span className="text-xs text-slate-500">4 active categories</span>
+        {/* Single Control Authoritative Notice for Fleet Inventory & KM Plans */}
+        <AdminCard className="p-5 bg-slate-50/70 border border-[#e8edf2] rounded-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-[#c59b27]" />
+              <h3 className="font-bold text-sm text-slate-900">
+                Vehicles, Dynamic Categories &amp; KM Packages
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              All fleet vehicles, category badges, rental modes, and per-car KM plan pricing are managed in one place under Fleet Inventory.
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {categories.map((c) => (
-              <AdminCard key={c.id} className="p-4 bg-white border border-[#e8edf2] rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-sm text-slate-900">{c.name}</h4>
-                  <AdminBadge variant="neutral" className="text-[10px]">
-                    {c.badge}
-                  </AdminBadge>
-                </div>
-                <p className="text-xs text-slate-500">{c.desc}</p>
-                <div className="text-[11px] font-semibold text-[#c59b27] pt-2 border-t border-slate-100 flex items-center justify-between">
-                  <span>{c.count}</span>
-                  <Link href="/admin/cars" className="text-slate-600 hover:text-[#c59b27] flex items-center gap-1">
-                    <span>Manage</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              </AdminCard>
-            ))}
-          </div>
-        </div>
-
-        {/* KM Plan Tiers Info */}
-        <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <Gauge className="w-4 h-4 text-[#c59b27]" />
-            <h3 className="font-bold text-sm text-slate-900">Standard Kilometre Package Tiers</h3>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            {kmTiers.map((tier, idx) => (
-              <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-[#e8edf2] space-y-1">
-                <span className="font-bold text-xs text-slate-900 block">{tier.tier}</span>
-                <span className="text-[11px] text-[#c59b27] font-semibold block">Extra KM: {tier.extraKm}</span>
-                <p className="text-[11px] text-slate-500 leading-tight">{tier.desc}</p>
-              </div>
-            ))}
-          </div>
+          <Link
+            href="/admin/cars"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1c274c] text-white text-xs font-bold hover:bg-slate-800 transition-colors shrink-0"
+          >
+            <span>Open Fleet Inventory</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </AdminCard>
       </div>
     </PageContainer>

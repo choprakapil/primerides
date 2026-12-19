@@ -86,7 +86,8 @@ p, ul, ol, figure, blockquote {
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+  overflow-x: clip;
 }
 
 body {
@@ -95,7 +96,7 @@ body {
   color: var(--text-body);
   line-height: 1.7;
   font-size: 15px;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -2946,52 +2947,61 @@ a:hover {
 }
 
 .offer-banner-card {
-  min-height: 220px;
-  position: relative;
-  overflow: hidden;
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 22px;
-  padding: 24px 22px;
-  box-shadow: 0 12px 30px -8px rgba(15, 23, 42, 0.15);
+  --offer-accent: #b88912;
+  --offer-soft: #fffdf7;
+  --offer-border: #dfc56d;
+  min-height: 174px;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--offer-border);
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--offer-soft), #ffffff 88%);
+  box-shadow: 0 5px 18px rgba(15, 23, 42, 0.045);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.offer-banner-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 18px 36px -8px rgba(15, 23, 42, 0.22);
+.offer-banner-card--weekend {
+  --offer-accent: #c2410c;
+  --offer-soft: #fff5eb;
+  --offer-border: #fdba74;
+}
+
+.offer-banner-card--first-ride {
+  --offer-accent: #1d4ed8;
+  --offer-soft: #eff6ff;
+  --offer-border: #93c5fd;
+}
+
+.offer-banner-card--monthly {
+  --offer-accent: #047857;
+  --offer-soft: #ecfdf5;
+  --offer-border: #6ee7b7;
 }
 
 .offer-car-backdrop {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 55%;
-  height: 100%;
+  top: 16px;
+  right: 16px;
+  width: 76px;
+  height: 62px;
   overflow: hidden;
-  padding: 0;
-  margin: 0;
-  display: block;
+  border-radius: 12px;
+  background: var(--offer-soft);
   pointer-events: none;
-  z-index: 1;
-  border-radius: 0 22px 22px 0;
+  z-index: 0;
 }
 
 .offer-car-thumb {
   width: 100%;
   height: 100%;
-  min-height: 100%;
   object-fit: cover;
-  object-position: center right;
+  object-position: center;
   display: block;
-  border-radius: 0 22px 22px 0;
-  mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 50%, rgba(0, 0, 0, 0) 100%);
-  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 1) 50%, rgba(0, 0, 0, 0) 100%);
-  transition: transform 0.5s ease;
+  transition: transform 0.25s ease;
 }
 
 .offer-banner-card:hover .offer-car-thumb {
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 
 .offer-card-copy {
@@ -4417,4 +4427,71 @@ svg.lucide {
   .blog-body { padding: 14px; }
   .footer-main,
   .footer-bottom { padding-right: 16px; padding-left: 16px; }
+}
+
+/* ==========================================================================
+   PRIME RIDES: HIGH-CONTRAST ACCESSIBILITY BADGES & METRIC PILLS
+   Resolves low-contrast white/light text on pastel green/yellow backgrounds
+   ========================================================================== */
+
+.badge.bg-success-subtle,
+.bg-success-subtle.badge,
+.badge[class*="bg-success-subtle"],
+.badge.bg-success,
+.badge[class*="bg-emerald"] {
+  background-color: #ecfdf5 !important;
+  color: #065f46 !important;
+  border: 1px solid #a7f3d0 !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-warning-subtle,
+.bg-warning-subtle.badge,
+.badge[class*="bg-warning-subtle"],
+.badge.bg-warning,
+.badge[class*="bg-amber"] {
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fde68a !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-danger-subtle,
+.bg-danger-subtle.badge,
+.badge[class*="bg-danger-subtle"],
+.badge.bg-danger,
+.badge[class*="bg-rose"] {
+  background-color: #fff1f2 !important;
+  color: #9f1239 !important;
+  border: 1px solid #fecdd3 !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-primary-subtle,
+.bg-primary-subtle.badge,
+.badge[class*="bg-primary-subtle"],
+.badge[class*="bg-blue"] {
+  background-color: #eff6ff !important;
+  color: #1e40af !important;
+  border: 1px solid #bfdbfe !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-info-subtle,
+.bg-info-subtle.badge,
+.badge[class*="bg-info-subtle"],
+.badge[class*="bg-sky"] {
+  background-color: #f0f9ff !important;
+  color: #0369a1 !important;
+  border: 1px solid #bae6fd !important;
+  font-weight: 600 !important;
+}
+
+.badge.bg-light,
+.badge.bg-light-subtle,
+.badge[class*="bg-slate"] {
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
+  font-weight: 600 !important;
 }

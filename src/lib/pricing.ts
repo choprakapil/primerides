@@ -12,12 +12,50 @@ export const CHAUFFEUR_RATE_PER_DAY = 1500;
 export const DEFAULT_SECURITY_DEPOSIT = 5000;
 export const DEFAULT_GST_RATE_PERCENTAGE = 18;
 
+export const RENTAL_MODES = ["self_drive", "chauffeur", "both"] as const;
+export type RentalMode = (typeof RENTAL_MODES)[number];
+
+/**
+ * Normalizes a vehicle rental_mode value to a supported option, defaulting to "both".
+ */
+export function normalizeRentalMode(val: unknown): RentalMode {
+  if (typeof val !== "string") return "both";
+  const normalized = val.trim().toLowerCase();
+  if (normalized === "self_drive" || normalized === "chauffeur" || normalized === "both") {
+    return normalized;
+  }
+  return "both";
+}
+
+/**
+ * Validates and resolves the daily chauffeur fee rate: car override -> global setting -> canonical fallback.
+ */
+export function resolveEffectiveChauffeurRate(
+  carRate?: number | string | null,
+  globalDefaultRate?: number | string | null
+): number {
+  if (carRate !== undefined && carRate !== null && carRate !== "") {
+    const parsedCar = Number(carRate);
+    if (Number.isFinite(parsedCar) && parsedCar >= 0) {
+      return parsedCar;
+    }
+  }
+  if (globalDefaultRate !== undefined && globalDefaultRate !== null && globalDefaultRate !== "") {
+    const parsedGlobal = Number(globalDefaultRate);
+    if (Number.isFinite(parsedGlobal) && parsedGlobal >= 0) {
+      return parsedGlobal;
+    }
+  }
+  return CHAUFFEUR_RATE_PER_DAY;
+}
+
 export interface BookingTariffInput {
   startDate: Date | string;
   endDate: Date | string;
   planPrice: number;
   securityDeposit?: number;
   withChauffeur?: boolean;
+  chauffeurRatePerDay?: number;
   discountAmount?: number;
   gstRatePercentage?: number;
 }
@@ -26,6 +64,7 @@ export interface BookingTariffEstimate {
   diffHours: number;
   diffDays: number;
   planPrice: number;
+  chauffeurRatePerDay: number;
   chauffeurFee: number;
   grossAmount: number;
   discountAmount: number;
@@ -56,7 +95,8 @@ export function calculateBookingTariff(input: BookingTariffInput): BookingTariff
   }
 
   const planPrice = Number(input.planPrice) || 0;
-  const chauffeurFee = input.withChauffeur ? diffDays * CHAUFFEUR_RATE_PER_DAY : 0;
+  const chauffeurRatePerDay = resolveEffectiveChauffeurRate(input.chauffeurRatePerDay);
+  const chauffeurFee = input.withChauffeur ? diffDays * chauffeurRatePerDay : 0;
   const grossAmount = planPrice + chauffeurFee;
   const discountAmount = Math.max(0, Number(input.discountAmount) || 0);
   const taxableAmount = Math.max(0, grossAmount - discountAmount);
@@ -74,6 +114,7 @@ export function calculateBookingTariff(input: BookingTariffInput): BookingTariff
     diffHours,
     diffDays,
     planPrice,
+    chauffeurRatePerDay,
     chauffeurFee,
     grossAmount,
     discountAmount,

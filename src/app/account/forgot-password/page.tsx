@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { customerRequestPasswordResetAction } from "@/server/actions/customer-auth";
-import { Sparkles, Phone, ArrowRight, ShieldCheck, CheckCircle2, ArrowLeft, KeyRound } from "lucide-react";
+import { ShieldCheck, CheckCircle2, ArrowLeft } from "lucide-react";
+import CustomerForgotPasswordClient from "@/components/account/CustomerForgotPasswordClient";
 
 export default async function CustomerForgotPasswordPage({
   searchParams,
@@ -12,120 +12,181 @@ export default async function CustomerForgotPasswordPage({
   const isSent = params?.sent === "true";
 
   return (
-    <div className="min-h-screen bg-[#070709] text-white flex items-center justify-center p-4 py-16 relative overflow-hidden font-dashboard">
-      {/* Ambient Luxury Lighting */}
-      <div className="absolute w-[500px] h-[500px] bg-[#fdfaf2]0/10 rounded-full blur-[140px] pointer-events-none -top-32 -left-32" />
-      <div className="absolute w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[140px] pointer-events-none -bottom-32 -right-32" />
+    <div
+      className="customer-auth-page"
+      style={{
+        minHeight: "100vh",
+        width: "100%",
+        backgroundColor: "#f7f5f0",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "36px 16px",
+      }}
+    >
+      <div style={{ width: "100%", maxWidth: "460px" }}>
+        <div
+          style={{
+            backgroundColor: "#ffffff",
+            borderRadius: "20px",
+            border: "1px solid #e8e2d5",
+            boxShadow: "0 16px 40px -12px rgba(9, 14, 26, 0.10)",
+            padding: "32px 28px",
+          }}
+        >
+          {/* Brand Header */}
+          <div style={{ textAlign: "center", marginBottom: "24px" }}>
+            <Link
+              href="/"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "56px",
+                height: "56px",
+                borderRadius: "16px",
+                backgroundColor: "#090e1a",
+                border: "1.5px solid rgba(197, 155, 39, 0.55)",
+                padding: "6px",
+                marginBottom: "14px",
+                boxShadow: "0 6px 18px rgba(9, 14, 26, 0.18)",
+              }}
+            >
+              <img
+                src="/assets/img/PRLogo.png"
+                alt="PrimeRides"
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
+              />
+            </Link>
+            <h1
+              style={{
+                fontSize: "21px",
+                fontWeight: 800,
+                color: "#090e1a",
+                margin: "0 0 6px 0",
+                letterSpacing: "-0.01em",
+              }}
+            >
+              Reset Your <span style={{ color: "#b88d22" }}>Password</span>
+            </h1>
+            <p
+              style={{
+                fontSize: "13px",
+                color: "#64748b",
+                margin: 0,
+                lineHeight: 1.5,
+              }}
+            >
+              Verify via instant 6-digit OTP or request a recovery link.
+            </p>
+          </div>
 
-      <div className="w-full max-w-md relative z-10">
-        {/* Brand Header */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center space-x-3 mb-4 group">
-            <div className="w-12 h-12 rounded-3 bg-gradient-to-tr from-amber-500 to-yellow-300 flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
-              <Sparkles className="w-6 h-6 text-black font-bold" />
-            </div>
-          </Link>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-wider text-white uppercase">
-            Reset Your <span className="text-amber-400">Password</span>
-          </h1>
-          <p className="text-xs text-neutral-400 mt-2">
-            Enter your registered mobile number or email to receive a secure recovery link.
-          </p>
-        </div>
-
-        {/* Card */}
-        <div className="bg-[#121216]/90 backdrop-blur-2xl border border-white/10 rounded-3 p-8 shadow-2xl">
           {params?.error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium">
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: "12px",
+                marginBottom: "18px",
+                backgroundColor: "#fef2f2",
+                border: "1px solid #fecaca",
+                color: "#991b1b",
+                fontSize: "13px",
+                fontWeight: 500,
+              }}
+            >
               {params.error}
             </div>
           )}
 
           {isSent ? (
-            <div className="space-y-6">
-              <div className="p-4 rounded-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <div
+                style={{
+                  padding: "14px",
+                  borderRadius: "12px",
+                  backgroundColor: "#ecfdf5",
+                  border: "1px solid #a7f3d0",
+                  color: "#065f46",
+                  fontSize: "13px",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "10px",
+                  marginBottom: "18px",
+                }}
+              >
+                <CheckCircle2 size={18} color="#059669" style={{ flexShrink: 0, marginTop: "2px" }} />
                 <div>
-                  <p className="font-semibold text-white">Recovery Instructions Dispatched</p>
-                  <p className="text-neutral-300 mt-1">
-                    If an active account is registered with <strong className="text-amber-400">{params.identifier}</strong>, a recovery link has been generated. This link is valid for 60 minutes.
+                  <p style={{ fontWeight: 700, margin: "0 0 4px 0" }}>
+                    Recovery Instructions Dispatched
+                  </p>
+                  <p style={{ margin: 0, lineHeight: 1.5 }}>
+                    If an active account is registered with{" "}
+                    <strong style={{ color: "#8d6910" }}>{params.identifier}</strong>, a recovery
+                    link has been sent. It remains valid for 60 minutes.
                   </p>
                 </div>
               </div>
 
-              {params.token && (
-                <div className="p-4 rounded-3 bg-[#fdfaf2]0/10 border border-amber-500/30 text-amber-200 text-xs space-y-3">
-                  <div className="flex items-center gap-2 font-semibold text-amber-400">
-                    <KeyRound className="w-4 h-4" />
-                    <span>Local Simulation / Instant Access</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-300 leading-relaxed">
-                    Local testing mode detected: You can proceed directly with the generated recovery token without checking external SMS/inbox.
-                  </p>
-                  <Link
-                    href={`/account/reset-password?token=${params.token}`}
-                    className="w-full py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-amber-400/20"
-                  >
-                    <span>Click to Set New Password</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              )}
-
-              <div className="pt-2">
-                <Link
-                  href="/account/login"
-                  className="w-full py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-medium text-xs flex items-center justify-center gap-2 transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Return to Sign In</span>
-                </Link>
-              </div>
+              <Link
+                href="/account/login"
+                style={{
+                  width: "100%",
+                  height: "44px",
+                  borderRadius: "12px",
+                  backgroundColor: "#f8fafc",
+                  border: "1px solid #cbd5e1",
+                  color: "#090e1a",
+                  fontWeight: 600,
+                  fontSize: "13px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  textDecoration: "none",
+                }}
+              >
+                <ArrowLeft size={15} />
+                <span>Return to Sign In</span>
+              </Link>
             </div>
           ) : (
-            <form action={customerRequestPasswordResetAction} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-neutral-300 mb-1.5">
-                  Phone Number or Email Address
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-neutral-500 absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    name="identifier"
-                    required
-                    defaultValue={params?.identifier || ""}
-                    placeholder="+91 98765 43210 or email@domain.com"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder-neutral-600 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-black font-bold text-sm shadow-lg shadow-amber-400/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-                >
-                  <span>Generate Recovery Link</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
+            <CustomerForgotPasswordClient initialIdentifier={params?.identifier || ""} />
           )}
 
-          <div className="mt-6 pt-6 border-t border-white/10 text-center">
-            <p className="text-xs text-neutral-400">
+          <div
+            style={{
+              marginTop: "24px",
+              paddingTop: "18px",
+              borderTop: "1px solid #f1ede4",
+              textAlign: "center",
+            }}
+          >
+            <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
               Remember your password?{" "}
-              <Link href="/account/login" className="text-amber-400 hover:underline font-semibold">
+              <Link
+                href="/account/login"
+                style={{ fontWeight: 700, color: "#8d6910", textDecoration: "none" }}
+              >
                 Sign In
               </Link>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-2 mt-6 text-[11px] text-neutral-500">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Single-use SHA-256 tokens with automatic 60-minute invalidation</span>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "6px",
+            marginTop: "18px",
+            fontSize: "11.5px",
+            color: "#64748b",
+            fontWeight: 500,
+          }}
+        >
+          <ShieldCheck size={15} color="#059669" />
+          <span>Single-use SHA-256 tokens with automatic 60-minute expiry</span>
         </div>
       </div>
     </div>

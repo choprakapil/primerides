@@ -74,7 +74,7 @@ export default function AdminCmsContactPage() {
         description="Configure contact telephone numbers, WhatsApp concierge details, hub desk addresses, and support hours displayed at /contact."
         icon={<PhoneCall className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/contact"
               target="_blank"
@@ -179,6 +179,16 @@ export default function AdminCmsContactPage() {
                 type="text"
                 value={contactData.whatsapp}
                 onChange={(e) => setContactData({ ...contactData, whatsapp: e.target.value })}
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700">Concierge Hours / Timings</label>
+              <input
+                type="text"
+                value={contactData.timings}
+                onChange={(e) => setContactData({ ...contactData, timings: e.target.value })}
+                placeholder="e.g. 24/7 Dispatch · Desk 8:00 AM – 11:00 PM"
                 className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
               />
             </div>

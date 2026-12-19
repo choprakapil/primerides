@@ -1,6 +1,7 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import { redirect } from "next/navigation";
 import CmsManager from "@/components/admin/CmsManager";
 import { PageContainer, PageHeader } from "@/components/admin/ui";
@@ -16,6 +17,13 @@ export default async function AdminCmsWebsitePage() {
   const admin = await getCurrentAdmin();
   if (!admin) {
     redirect("/admin/login");
+  }
+  if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
+    return (
+      <PageContainer>
+        <ForbiddenCard permissionRequired="content.manage" moduleName="Website Sections & Banners" />
+      </PageContainer>
+    );
   }
 
   const [faqs, blogs, leadCount] = await Promise.all([
@@ -50,6 +58,9 @@ export default async function AdminCmsWebsitePage() {
     category: { name: b.category?.name || "General" },
     author_name: b.author_name,
     read_time: b.read_time,
+    summary: b.summary,
+    content: b.content,
+    featured_image: b.featured_image,
     published_at: b.published_at ? b.published_at.toISOString() : null,
     is_published: b.is_published,
   }));

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
 import { verifyWebhookSignature } from "@/server/payments/razorpay";
 import { notifyBookingConfirmed } from "@/server/notifications";
+import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
  * POST /api/v1/payments/webhook
@@ -99,6 +100,9 @@ export async function POST(req: NextRequest) {
           // Trigger notification
           if (payment.booking) {
             notifyBookingConfirmed({
+              customerId: payment.booking.customer_id ?? undefined,
+              bookingStatus: payment.booking.status,
+              paymentStatus: "captured",
               customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
               customerEmail: payment.booking.email || payment.booking.customer?.email,
               customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
@@ -118,6 +122,7 @@ export async function POST(req: NextRequest) {
       const paymentEntity = payload.payment?.entity;
       const orderId = paymentEntity?.order_id;
       if (orderId) {
+        const failedRec = await prisma.payment.findFirst({ where: { transaction_ref: orderId }, include: { booking: true } }).catch(() => null);
         await prisma.payment.updateMany({
           where: { transaction_ref: orderId },
           data: {
@@ -128,6 +133,18 @@ export async function POST(req: NextRequest) {
             },
           },
         });
+        if (failedRec?.booking) {
+          dispatchNotificationSafe("notifyPaymentFailed", {
+            customerId: failedRec.booking.customer_id ?? undefined,
+            customerName: failedRec.booking.full_name || "Valued Customer",
+            customerPhone: failedRec.booking.phone || "",
+            customerEmail: failedRec.booking.email,
+            bookingCode: failedRec.booking.booking_code,
+            carName: failedRec.booking.car_name || "Vehicle",
+            amount: Number(failedRec.booking.total_amount || 0),
+            reason: paymentEntity?.error_description || "Payment failed via gateway",
+          });
+        }
       }
     } else if (event === "refund.processed") {
       const refundEntity = payload.refund?.entity;

@@ -231,7 +231,7 @@ export default function CustomerDirectory({
         </div>
 
         {/* Status Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+        <div className="admin-pill-bar max-w-full" role="tablist" aria-label="Filter customers by KYC status">
           {(
             [
               { key: "all", label: "All Customers" },
@@ -239,19 +239,21 @@ export default function CustomerDirectory({
               { key: "pending", label: "In Review" },
               { key: "unverified", label: "Unverified" },
             ] as const
-          ).map((filter) => (
-            <button
-              key={filter.key}
-              onClick={() => setSelectedStatus(filter.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedStatus === filter.key
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
-              }`}
-            >
-              {filter.label}
-            </button>
-          ))}
+          ).map((filter) => {
+            const isSelected = selectedStatus === filter.key;
+            return (
+              <button
+                key={filter.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setSelectedStatus(filter.key)}
+                className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+              >
+                {filter.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -395,7 +397,7 @@ export default function CustomerDirectory({
                           setInspectingCustomer(cust);
                           setActiveDossierTab("overview");
                         }}
-                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-[#c59b27] text-white font-semibold text-xs transition-all shadow-sm hover:shadow-sm"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-[#c59b27] text-white hover:text-[#090e1a] font-semibold text-xs transition-all shadow-sm hover:shadow-sm"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Inspect Dossier</span>
@@ -466,43 +468,42 @@ export default function CustomerDirectory({
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-              <button
-                onClick={() => setActiveDossierTab("overview")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  activeDossierTab === "overview"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Profile & Overview
-              </button>
-              <button
-                onClick={() => setActiveDossierTab("bookings")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                  activeDossierTab === "bookings"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <span>Reservation History</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-800 font-bold">
-                  {inspectingCustomer.bookings.length}
-                </span>
-              </button>
-              <button
-                onClick={() => setActiveDossierTab("documents")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                  activeDossierTab === "documents"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <span>KYC & Identity</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-800 font-bold">
-                  {inspectingCustomer.documents.length}
-                </span>
-              </button>
+            <div className="pb-1">
+              <div className="admin-pill-bar" role="tablist" aria-label="Customer dossier sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeDossierTab === "overview"}
+                  onClick={() => setActiveDossierTab("overview")}
+                  className={`admin-pill-btn ${activeDossierTab === "overview" ? "active" : ""}`}
+                >
+                  Profile &amp; Overview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeDossierTab === "bookings"}
+                  onClick={() => setActiveDossierTab("bookings")}
+                  className={`admin-pill-btn ${activeDossierTab === "bookings" ? "active" : ""}`}
+                >
+                  <span>Reservation History</span>
+                  <span className="admin-pill-count">
+                    {inspectingCustomer.bookings.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeDossierTab === "documents"}
+                  onClick={() => setActiveDossierTab("documents")}
+                  className={`admin-pill-btn ${activeDossierTab === "documents" ? "active" : ""}`}
+                >
+                  <span>KYC &amp; Identity</span>
+                  <span className="admin-pill-count">
+                    {inspectingCustomer.documents.length}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* TAB 1: Overview */}

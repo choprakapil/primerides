@@ -1,18 +1,18 @@
 import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { getContactConfig, saveContactConfig, saveSiteSettings } from "@/server/settings";
+import { getContactConfigAsync, saveContactConfigAsync, saveSiteSettingsAsync } from "@/server/settings";
 
 /**
  * GET /api/v1/admin/cms/contact
  * Returns the persisted contact page and concierge desk configuration
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    const config = getContactConfig();
+    const config = await getContactConfigAsync();
     return apiSuccess(config);
   } catch (error: any) {
     console.error("[API Admin Contact CMS GET] Error:", error);
@@ -26,7 +26,7 @@ export async function GET() {
  */
 export async function PUT(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
@@ -36,7 +36,7 @@ export async function PUT(req: NextRequest) {
     const body = await req.json().catch(() => null);
     if (!body) return apiError("Invalid request body.", 400);
 
-    const updated = saveContactConfig({
+    const updated = await saveContactConfigAsync({
       eyebrow: body.eyebrow,
       title: body.title,
       subtitle: body.subtitle,
@@ -51,7 +51,7 @@ export async function PUT(req: NextRequest) {
     });
 
     // Also sync the site-wide contact info
-    saveSiteSettings({
+    await saveSiteSettingsAsync({
       phone: body.phone,
       whatsapp: body.whatsapp,
       email: body.email,

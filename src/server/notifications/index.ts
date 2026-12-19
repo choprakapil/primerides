@@ -20,7 +20,17 @@
  */
 
 import "server-only";
-import { getSiteSettings } from "@/server/settings";
+import {
+  getSiteSettings,
+  getNotificationSettings,
+  getNotificationSettingsAsync,
+  type AdminNotificationEventKey,
+  type CustomerNotificationChannel,
+  type CustomerNotificationUseCaseKey,
+  type NotificationSettings,
+} from "@/server/settings";
+import { getCustomerNotificationChannel } from "@/server/auth/preferences";
+import { getPublicSiteUrl } from "@/lib/public-url";
 import { formatIstDateTime } from "@/lib/dates";
 export { formatIstDateTime };
 
@@ -36,6 +46,7 @@ export interface NotificationPayload {
 }
 
 export interface BookingNotificationContext {
+  customerId?: number;
   customerName: string;
   customerEmail?: string | null;
   customerPhone: string;
@@ -45,9 +56,12 @@ export interface BookingNotificationContext {
   endDate: Date | string;
   totalAmount: number;
   pickupLocation?: string | null;
+  bookingStatus?: string;
+  paymentStatus?: string;
 }
 
 export interface KycNotificationContext {
+  customerId?: number;
   customerName: string;
   customerEmail?: string | null;
   customerPhone: string;
@@ -57,10 +71,86 @@ export interface KycNotificationContext {
 }
 
 export interface PasswordResetNotificationContext {
+  customerId?: number;
   customerName: string;
   customerEmail?: string | null;
   customerPhone?: string | null;
   resetUrl: string;
+  expiresInMinutes?: number;
+  preferredChannel?: CustomerNotificationChannel;
+}
+
+export interface CustomerOtpNotificationContext {
+  customerId?: number;
+  customerName?: string;
+  phone: string;
+  otp: string;
+  purpose: "login" | "register" | "reset_password";
+  channel?: "whatsapp" | "sms";
+}
+
+export interface PaymentEventNotificationContext {
+  customerId?: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  bookingCode: string;
+  carName: string;
+  amount: number;
+  method?: string;
+  transactionRef?: string;
+  reason?: string;
+}
+
+export interface BookingStatusUpdateNotificationContext {
+  customerId?: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  bookingCode: string;
+  carName: string;
+  fromStatus: string;
+  toStatus: string;
+  reason?: string;
+}
+
+export interface RefundNotificationContext {
+  customerId?: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  bookingCode: string;
+  amount: number;
+  status: "initiated" | "pending" | "refunded" | "failed";
+  refundRef?: string;
+  reason?: string;
+}
+
+export interface KycSubmittedNotificationContext {
+  customerId?: number;
+  customerName: string;
+  customerPhone: string;
+  documentType: string;
+}
+
+export interface NewLeadNotificationContext {
+  name: string;
+  phone: string;
+  email?: string | null;
+  carType?: string | null;
+  pickupCity?: string | null;
+  message?: string;
+}
+
+export interface PaymentPendingReminderContext {
+  customerId?: number;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone: string;
+  bookingId: number;
+  bookingCode: string;
+  carName: string;
+  amountDue: number;
   expiresInMinutes?: number;
 }
 
@@ -344,107 +434,463 @@ export function generateBookingWhatsAppLink(ctx: BookingNotificationContext): st
   return generateWhatsAppConciergeLink(undefined, text);
 }
 
+export interface WhatsAppTemplateOptions {
+  name?: string;
+  language?: string;
+  bodyParams?: string[];
+  buttons?: { sub_type: string; text: string }[];
+  headerUrl?: string;
+  headerFilename?: string;
+}
+
+export interface VeblikaDispatchResult {
+  sent: boolean;
+  mode: "template" | "text" | "stub" | "error";
+  statusCode?: number;
+  errorType?: string;
+  error?: string;
+  providerMessageId?: string;
+}
+
+function sanitizeTemplateParam(val: unknown): string {
+  const cleaned = String(val ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return cleaned || "-";
+}
+
+function resolveTemplateSetting(envKey: string, configuredName?: string): string {
+  const fromEnv = process.env[envKey]?.trim();
+  if (fromEnv) return fromEnv;
+  return (configuredName || "").trim();
+}
+
 /**
- * Sends a message via Meta WhatsApp Cloud API or logs to console stub.
+ * Dispatches a WhatsApp message via Veblika API (automate.veblika.com) and returns structured outcome.
  */
-export async function sendWhatsAppNotification(phone: string, message: string): Promise<void> {
-  const token = process.env.WHATSAPP_API_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+export async function dispatchWhatsAppViaVeblika(
+  phone: string,
+  message: string,
+  templateOptions?: WhatsAppTemplateOptions
+): Promise<VeblikaDispatchResult> {
+  const veblikaKey = process.env.VEBLIKA_WHATSAPP_API_KEY || "";
+  const phoneNoId =
+    process.env.VEBLIKA_PHONE_NUMBER_ID ||
+    process.env.WHATSAPP_PHONE_NUMBER_ID ||
+    "";
   const cleanPhone = normalizeIndianPhone(phone);
 
-  if (!token || !phoneId) {
+  if (!veblikaKey) {
     console.log(`[Notification:WhatsApp:STUB] TO=+91${cleanPhone} MSG="${message}"`);
-    return;
+    return { sent: false, mode: "stub", error: "VEBLIKA_WHATSAPP_API_KEY is not configured." };
   }
+
+  if (!phoneNoId) {
+    console.warn("[Notification:WhatsApp:Veblika] Missing VEBLIKA_PHONE_NUMBER_ID.");
+    return { sent: false, mode: "error", error: "VEBLIKA_PHONE_NUMBER_ID is not configured." };
+  }
+
+  if (!cleanPhone || cleanPhone.length < 10) {
+    return { sent: false, mode: "error", error: "Invalid recipient phone number." };
+  }
+
+  const templateName = templateOptions?.name?.trim();
+  const templateLang =
+    templateOptions?.language?.trim() ||
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    "en";
 
   try {
-    const res = await fetch(`https://graph.facebook.com/v18.0/${phoneId}/messages`, {
+    let payload: Record<string, any>;
+
+    if (templateName) {
+      const sanitizedParams = (templateOptions?.bodyParams || []).map(sanitizeTemplateParam);
+      const sanitizedButtons = Array.isArray(templateOptions?.buttons)
+        ? templateOptions.buttons
+            .filter((b) => b && b.sub_type && b.text !== undefined)
+            .map((b) => ({
+              sub_type: String(b.sub_type).trim(),
+              text: sanitizeTemplateParam(b.text),
+            }))
+        : [];
+      payload = {
+        to: `91${cleanPhone}`,
+        phoneNoId,
+        type: "template",
+        name: templateName,
+        language: templateLang,
+        bodyParams: sanitizedParams,
+        ...(sanitizedButtons.length > 0 ? { buttons: sanitizedButtons } : {}),
+        ...(templateOptions?.headerUrl
+          ? {
+              headerType: "document",
+              headerUrl: templateOptions.headerUrl,
+              headerFilename: templateOptions.headerFilename || "Invoice.pdf",
+            }
+          : {}),
+      };
+    } else {
+      payload = {
+        to: `91${cleanPhone}`,
+        phoneNoId,
+        type: "text",
+        text: message,
+      };
+    }
+
+    const res = await fetch("https://automate.veblika.com/api/v2/whatsapp-business/messages", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${veblikaKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: `91${cleanPhone}`,
-        type: "text",
-        text: { preview_url: true, body: message },
-      }),
+      body: JSON.stringify(payload),
     });
 
+    const data = await res.json().catch(() => null);
+
     if (!res.ok) {
-      const err = await res.text();
-      console.error("[Notification:WhatsApp] Failed:", err);
+      if (data?.type === "InsufficientWalletBalance") {
+        console.warn(
+          `[Notification:WhatsApp:Veblika] Insufficient wallet balance on Veblika (required: ${data.required}, available: ${data.current}). Please top up at https://automate.veblika.com.`
+        );
+      } else if (data?.type === "ConversationExpiredError") {
+        console.warn(
+          `[Notification:WhatsApp:Veblika] 24hr customer conversation window expired for +91${cleanPhone}. A template message is required to restart conversation.`
+        );
+      } else {
+        console.error("[Notification:WhatsApp:Veblika] Error response:", data || res.statusText);
+      }
+      return {
+        sent: false,
+        mode: templateName ? "template" : "text",
+        statusCode: res.status,
+        errorType: data?.type || undefined,
+        error: data?.message || data?.error || res.statusText || "Veblika API rejected request",
+      };
     }
-  } catch (err) {
+
+    console.log(`[Notification:WhatsApp:Veblika] Successfully dispatched to +91${cleanPhone} (${templateName ? `template:${templateName}` : "text"})`);
+    return {
+      sent: true,
+      mode: templateName ? "template" : "text",
+      statusCode: res.status,
+      providerMessageId: data?.id || data?.messageId || data?.data?.id || undefined,
+    };
+  } catch (err: any) {
     console.error("[Notification:WhatsApp] Request error:", err);
+    return {
+      sent: false,
+      mode: "error",
+      error: err?.message || "Network error dispatching Veblika WhatsApp message",
+    };
   }
+}
+
+/**
+ * Sends a message via Veblika WhatsApp API (automate.veblika.com) / Meta Cloud API or logs to console stub.
+ */
+export async function sendWhatsAppNotification(
+  phone: string,
+  message: string,
+  templateOptions?: WhatsAppTemplateOptions
+): Promise<void> {
+  await dispatchWhatsAppViaVeblika(phone, message, templateOptions);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // High-Level Domain Workflows
 // ─────────────────────────────────────────────────────────────────────────────
 
+async function resolveCustomerDeliveryChannels(
+  notifSettings: NotificationSettings,
+  useCase: CustomerNotificationUseCaseKey,
+  customerId?: number,
+  explicitChannel?: CustomerNotificationChannel
+): Promise<{ sendWhatsapp: boolean; sendSms: boolean; sendEmail: boolean }> {
+  const routing = notifSettings.customerRouting;
+  const rule = routing?.events?.[useCase] ?? {
+    allowWhatsapp: true,
+    allowSms: true,
+    sendEmail: useCase !== "otp",
+  };
+  const allowChoice = routing?.allowCustomerChannelChoice !== false;
+  const defaultPref: CustomerNotificationChannel = routing?.defaultChannel || "both";
+
+  let customerPref: CustomerNotificationChannel = defaultPref;
+  if (explicitChannel) {
+    customerPref = explicitChannel;
+  } else if (allowChoice && customerId) {
+    customerPref = await getCustomerNotificationChannel(customerId, defaultPref);
+  }
+
+  const wantsWhatsapp = customerPref === "whatsapp" || customerPref === "both";
+  const wantsSms = customerPref === "sms" || customerPref === "both";
+
+  let sendWhatsapp = Boolean(rule.allowWhatsapp && wantsWhatsapp);
+  let sendSms = Boolean(rule.allowSms && wantsSms);
+
+  // If customer picked a disabled channel while another channel is admin-enabled, fail gracefully to enabled channel
+  if (!sendWhatsapp && !sendSms) {
+    if (rule.allowWhatsapp) sendWhatsapp = true;
+    else if (rule.allowSms) sendSms = true;
+  }
+
+  return {
+    sendWhatsapp,
+    sendSms,
+    sendEmail: Boolean(rule.sendEmail),
+  };
+}
+
+async function dispatchAdminEventAlert(params: {
+  notifSettings: NotificationSettings;
+  settings: ReturnType<typeof getSiteSettings>;
+  eventKey: AdminNotificationEventKey;
+  subject: string;
+  messageBody: string;
+  templateContext?: {
+    eventCode: string;
+    customerSummary: string;
+    headline: string;
+    timeLabel: string;
+    amountLabel: string;
+  };
+}): Promise<void> {
+  const { notifSettings, settings, eventKey, subject, messageBody, templateContext } = params;
+  const adminAlerts = notifSettings.adminAlerts;
+  const rule = adminAlerts?.events?.[eventKey];
+
+  const sendWhatsapp = rule ? rule.whatsapp : Boolean(adminAlerts?.newBookingSms);
+  const sendSmsFlag = rule ? rule.sms : false;
+  const sendEmailFlag = rule ? rule.email : Boolean(adminAlerts?.newBookingEmail ?? true);
+
+  const whatsappTarget =
+    adminAlerts?.alertWhatsappPhone?.trim() || adminAlerts?.alertPhone?.trim() || "";
+  const smsTarget = adminAlerts?.alertPhone?.trim() || whatsappTarget;
+  const emailTarget =
+    adminAlerts?.alertEmail?.trim() || process.env.ADMIN_ALERT_EMAIL || settings.email;
+
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const adminAlertTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_ADMIN_ALERT",
+    notifSettings.veblikaTemplates?.adminAlertName
+  );
+
+  const jobs: Promise<unknown>[] = [];
+
+  if (sendWhatsapp && whatsappTarget) {
+    jobs.push(
+      dispatchWhatsAppViaVeblika(
+        whatsappTarget,
+        messageBody,
+        adminAlertTpl && templateContext
+          ? {
+              name: adminAlertTpl,
+              language: tplLang,
+              bodyParams: [
+                templateContext.eventCode,
+                templateContext.customerSummary,
+                templateContext.headline,
+                templateContext.timeLabel,
+                templateContext.amountLabel,
+              ],
+            }
+          : undefined
+      )
+    );
+  }
+
+  if (sendSmsFlag && smsTarget) {
+    jobs.push(sendSMS(smsTarget, messageBody));
+  }
+
+  if (sendEmailFlag && emailTarget) {
+    jobs.push(
+      sendEmail({
+        to: emailTarget,
+        subject,
+        body: messageBody,
+      })
+    );
+  }
+
+  if (jobs.length > 0) {
+    await Promise.allSettled(jobs);
+  }
+}
+
 /**
- * Fired immediately after a booking is confirmed or paid.
+ * Fired when a booking is created (pending payment) or confirmed/paid.
  */
 export async function notifyBookingConfirmed(ctx: BookingNotificationContext): Promise<void> {
   const settings = getSiteSettings();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const siteUrl = getPublicSiteUrl();
 
   const startFormatted = formatIstDateTime(ctx.startDate);
   const endFormatted = formatIstDateTime(ctx.endDate);
+  const isPendingPayment =
+    ctx.bookingStatus === "pending" && ctx.paymentStatus !== "captured" && ctx.totalAmount > 0;
+  const amountText = `Rs.${ctx.totalAmount.toLocaleString("en-IN")}`;
 
-  const smsBody =
-    `Hi ${ctx.customerName}, your PrimeRides booking for ${ctx.carName} is confirmed! ` +
-    `Code: ${ctx.bookingCode}. Pickup: ${startFormatted}. ` +
-    `Complete your KYC at ${siteUrl}/account/documents prior to handover. Concierge: ${settings.whatsapp || "+91-90453-01702"}`;
+  const useCase: CustomerNotificationUseCaseKey = isPendingPayment
+    ? "bookingPending"
+    : "paymentDone";
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    useCase,
+    ctx.customerId
+  );
 
-  const promises: Promise<void>[] = [
-    sendSMS(ctx.customerPhone, smsBody),
-    sendWhatsAppNotification(ctx.customerPhone, smsBody),
-  ];
+  const smsBody = isPendingPayment
+    ? `Hi ${ctx.customerName}, your PrimeRides reservation ${ctx.bookingCode} for ${ctx.carName} is created and awaiting payment (${amountText}). Complete payment in your portal: ${siteUrl}/account/bookings`
+    : `Hi ${ctx.customerName}, your PrimeRides booking for ${ctx.carName} is confirmed! Code: ${ctx.bookingCode}. Pickup: ${startFormatted}. Complete your KYC at ${siteUrl}/account/documents prior to handover. Concierge: ${settings.whatsapp || "+91-90453-01702"}`;
 
-  if (ctx.customerEmail) {
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const bookingConfirmedTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_BOOKING_CONFIRMED",
+    notifSettings.veblikaTemplates?.bookingConfirmedName
+  );
+
+  const promises: Promise<unknown>[] = [];
+
+  if (channels.sendSms && ctx.customerPhone) {
+    promises.push(sendSMS(ctx.customerPhone, smsBody));
+  }
+
+  if (channels.sendWhatsapp && ctx.customerPhone) {
+    promises.push(
+      sendWhatsAppNotification(
+        ctx.customerPhone,
+        smsBody,
+        !isPendingPayment && bookingConfirmedTpl
+          ? {
+              name: bookingConfirmedTpl,
+              language: tplLang,
+              bodyParams: [
+                ctx.customerName,
+                ctx.bookingCode,
+                ctx.carName,
+                startFormatted,
+                endFormatted,
+                amountText,
+              ],
+            }
+          : bookingConfirmedTpl && isPendingPayment
+            ? {
+                name: bookingConfirmedTpl,
+                language: tplLang,
+                bodyParams: [
+                  ctx.customerName,
+                  ctx.bookingCode,
+                  `${ctx.carName} (Payment Pending)`,
+                  startFormatted,
+                  endFormatted,
+                  amountText,
+                ],
+              }
+            : undefined
+      )
+    );
+  }
+
+  // Operations Alert (WhatsApp 7015312155 / SMS / Email based on Admin routing settings)
+  const adminEventKey: AdminNotificationEventKey = isPendingPayment
+    ? "newBookingPending"
+    : "paymentDone";
+  const adminAlertTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_ADMIN_ALERT",
+    notifSettings.veblikaTemplates?.adminAlertName
+  );
+  const legacyNewBookingEnabled = Boolean(notifSettings.adminAlerts?.newBookingSms);
+  const matrixRule = notifSettings.adminAlerts?.events?.[adminEventKey];
+  const shouldSendAdminAlert = Boolean(
+    matrixRule
+      ? matrixRule.whatsapp || matrixRule.sms || matrixRule.email
+      : legacyNewBookingEnabled || notifSettings.adminAlerts?.newBookingEmail
+  );
+
+  if (shouldSendAdminAlert) {
+    const opsSummary = isPendingPayment
+      ? `NEW BOOKING (PAYMENT PENDING)\nCode: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nCar: ${ctx.carName}\nPickup: ${startFormatted}\nAmount Due: ${amountText}`
+      : `BOOKING CONFIRMED / PAYMENT DONE\nCode: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nCar: ${ctx.carName}\nPickup: ${startFormatted}\nTotal Paid: ${amountText}`;
+
+    // Preserve direct adminAlertTpl dispatch when configured even if only newBookingSms was toggled
+    if (!matrixRule && legacyNewBookingEnabled && adminAlertTpl && (notifSettings.adminAlerts?.alertWhatsappPhone || notifSettings.adminAlerts?.alertPhone)) {
+      const targetPhone = notifSettings.adminAlerts.alertWhatsappPhone || notifSettings.adminAlerts.alertPhone;
+      promises.push(
+        sendWhatsAppNotification(targetPhone, opsSummary, {
+          name: adminAlertTpl,
+          language: tplLang,
+          bodyParams: [ctx.bookingCode, ctx.customerName, ctx.carName, startFormatted, amountText],
+        })
+      );
+    } else {
+      promises.push(
+        dispatchAdminEventAlert({
+          notifSettings,
+          settings,
+          eventKey: adminEventKey,
+          subject: isPendingPayment
+            ? `[Operations] New Booking (Payment Pending) — ${ctx.bookingCode}`
+            : `[Operations] Booking Confirmed & Paid — ${ctx.bookingCode}`,
+          messageBody: opsSummary,
+          templateContext: {
+            eventCode: ctx.bookingCode,
+            customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+            headline: isPendingPayment ? `${ctx.carName} [PAYMENT PENDING]` : ctx.carName,
+            timeLabel: startFormatted,
+            amountLabel: amountText,
+          },
+        })
+      );
+    }
+  }
+
+  if (channels.sendEmail && ctx.customerEmail) {
     const htmlBody = renderBrandEmailTemplate({
-      title: "Reservation Confirmed",
-      badgeText: "Booking Confirmed",
-      badgeVariant: "gold",
+      title: isPendingPayment ? "Reservation Created — Payment Pending" : "Reservation Confirmed",
+      badgeText: isPendingPayment ? "Awaiting Payment" : "Booking Confirmed",
+      badgeVariant: isPendingPayment ? "gold" : "green",
       recipientName: ctx.customerName,
-      introText: "Your luxury driving experience has been reserved. Here are the full details of your upcoming booking:",
+      introText: isPendingPayment
+        ? "Your vehicle slot has been reserved cleanly while we await payment confirmation:"
+        : "Your luxury driving experience has been reserved and confirmed. Here are your booking details:",
       items: [
         { label: "Booking Code", value: ctx.bookingCode, isHighlight: true },
         { label: "Vehicle", value: ctx.carName },
         { label: "Pickup Schedule", value: startFormatted },
         { label: "Return Schedule", value: endFormatted },
         { label: "Pickup Hub", value: ctx.pickupLocation || "Doorstep Delivery" },
-        { label: "Total Paid", value: `₹${ctx.totalAmount.toLocaleString("en-IN")}`, isHighlight: true },
+        {
+          label: isPendingPayment ? "Amount Payable" : "Total Paid",
+          value: `₹${ctx.totalAmount.toLocaleString("en-IN")}`,
+          isHighlight: true,
+        },
       ],
-      warningText: "⚠️ Mandatory KYC: Please ensure you upload your valid Driving Licence and Aadhaar/Passport before arriving for vehicle handover.",
-      ctaText: "Upload KYC Documents",
-      ctaUrl: `${siteUrl}/account/documents`,
-      footerNote: `Need roadside assistance or customized delivery? WhatsApp our concierge at ${settings.whatsapp || "+91-90453-01702"}.`,
+      warningText:
+        "⚠️ Mandatory KYC: Please upload your valid Driving Licence and Aadhaar/Passport before arriving for vehicle handover.",
+      ctaText: isPendingPayment ? "Complete Payment Now" : "Upload KYC Documents",
+      ctaUrl: isPendingPayment ? `${siteUrl}/account/bookings` : `${siteUrl}/account/documents`,
+      footerNote: `Need assistance? WhatsApp our concierge at ${settings.whatsapp || "+91-90453-01702"}.`,
     });
 
     promises.push(
       sendEmail({
         to: ctx.customerEmail,
-        subject: `Reservation Confirmed — ${ctx.carName} (${ctx.bookingCode}) — PrimeRides`,
+        subject: isPendingPayment
+          ? `Reservation Pending Payment — ${ctx.carName} (${ctx.bookingCode}) — PrimeRides`
+          : `Reservation Confirmed — ${ctx.carName} (${ctx.bookingCode}) — PrimeRides`,
         body: smsBody,
         htmlBody,
-      })
-    );
-  }
-
-  // Alert operations team
-  const alertEmail = process.env.ADMIN_ALERT_EMAIL || settings.email;
-  if (alertEmail) {
-    promises.push(
-      sendEmail({
-        to: alertEmail,
-        subject: `[Operations Alert] New Booking Confirmed — ${ctx.bookingCode}`,
-        body: `New booking created:\nCode: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nCar: ${ctx.carName}\nPickup: ${startFormatted}\nTotal: ₹${ctx.totalAmount}`,
       })
     );
   }
@@ -457,18 +903,52 @@ export async function notifyBookingConfirmed(ctx: BookingNotificationContext): P
  */
 export async function notifyKycStatusChange(ctx: KycNotificationContext): Promise<void> {
   const settings = getSiteSettings();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const siteUrl = getPublicSiteUrl();
   const isApproved = ctx.status === "verified";
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "kycDecision",
+    ctx.customerId
+  );
 
   const smsBody = isApproved
     ? `Hi ${ctx.customerName}, great news! Your ${ctx.documentType} has been verified by PrimeRides. You are cleared for vehicle handover.`
     : `Hi ${ctx.customerName}, your ${ctx.documentType} could not be verified. ${ctx.rejectionReason ? `Reason: ${ctx.rejectionReason}. ` : ""}Please re-upload at ${siteUrl}/account/documents`;
 
-  const promises: Promise<void>[] = [
-    sendSMS(ctx.customerPhone, smsBody),
-  ];
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const kycTpl = isApproved
+    ? resolveTemplateSetting("VEBLIKA_TEMPLATE_KYC_APPROVED", notifSettings.veblikaTemplates?.kycApprovedName)
+    : resolveTemplateSetting("VEBLIKA_TEMPLATE_KYC_REJECTED", notifSettings.veblikaTemplates?.kycRejectedName);
 
-  if (ctx.customerEmail) {
+  const promises: Promise<unknown>[] = [];
+
+  if (channels.sendSms && ctx.customerPhone) {
+    promises.push(sendSMS(ctx.customerPhone, smsBody));
+  }
+
+  if (channels.sendWhatsapp && ctx.customerPhone) {
+    promises.push(
+      sendWhatsAppNotification(
+        ctx.customerPhone,
+        smsBody,
+        kycTpl
+          ? {
+              name: kycTpl,
+              language: tplLang,
+              bodyParams: isApproved
+                ? [ctx.customerName]
+                : [ctx.customerName, ctx.rejectionReason || "Please upload clearer documents in your account portal."],
+            }
+          : undefined
+      )
+    );
+  }
+
+  if (channels.sendEmail && ctx.customerEmail) {
     const htmlBody = renderBrandEmailTemplate({
       title: isApproved ? "KYC Documents Approved" : "KYC Action Required",
       badgeText: isApproved ? "Verification Complete" : "Action Required",
@@ -495,23 +975,86 @@ export async function notifyKycStatusChange(ctx: KycNotificationContext): Promis
     );
   }
 
+  if (notifSettings.adminAlerts?.events?.kycDecision) {
+    promises.push(
+      dispatchAdminEventAlert({
+        notifSettings,
+        settings,
+        eventKey: "kycDecision",
+        subject: `[Operations] KYC ${isApproved ? "Approved" : "Rejected"} — ${ctx.customerName}`,
+        messageBody: `KYC ${isApproved ? "VERIFIED" : "REJECTED"}: ${ctx.customerName} (${ctx.customerPhone}) — ${ctx.documentType}${ctx.rejectionReason ? ` | Reason: ${ctx.rejectionReason}` : ""}`,
+        templateContext: {
+          eventCode: isApproved ? "KYC-APPROVED" : "KYC-REJECTED",
+          customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+          headline: ctx.documentType,
+          timeLabel: formatIstDateTime(new Date()),
+          amountLabel: isApproved ? "Verified" : "Rejected",
+        },
+      })
+    );
+  }
+
   await Promise.allSettled(promises);
 }
 
 /**
- * Fired when a customer self-cancels a booking.
+ * Fired when a customer self-cancels a booking or an admin cancels it.
  */
 export async function notifyBookingCancelled(
-  ctx: Pick<BookingNotificationContext, "customerName" | "customerEmail" | "customerPhone" | "bookingCode" | "carName">
+  ctx: Pick<
+    BookingNotificationContext,
+    "customerId" | "customerName" | "customerEmail" | "customerPhone" | "bookingCode" | "carName"
+  >
 ): Promise<void> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const siteUrl = getPublicSiteUrl();
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "bookingStatusChange",
+    ctx.customerId
+  );
+
   const body =
     `Hi ${ctx.customerName}, your PrimeRides booking ${ctx.bookingCode} for ${ctx.carName} has been cancelled as requested. ` +
     `Refunds are processed within 5–7 business days per policy. Explore vehicles: ${siteUrl}/cars`;
 
-  const promises: Promise<void>[] = [sendSMS(ctx.customerPhone, body)];
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const cancelTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_BOOKING_CANCELLED",
+    notifSettings.veblikaTemplates?.bookingCancelledName
+  );
 
-  if (ctx.customerEmail) {
+  const promises: Promise<unknown>[] = [];
+
+  if (channels.sendSms && ctx.customerPhone) {
+    promises.push(sendSMS(ctx.customerPhone, body));
+  }
+
+  if (channels.sendWhatsapp && ctx.customerPhone) {
+    promises.push(
+      sendWhatsAppNotification(
+        ctx.customerPhone,
+        body,
+        cancelTpl
+          ? {
+              name: cancelTpl,
+              language: tplLang,
+              bodyParams: [
+                ctx.customerName,
+                ctx.bookingCode,
+                "Eligible refunds are processed within 5-7 business days per policy.",
+              ],
+            }
+          : undefined
+      )
+    );
+  }
+
+  if (channels.sendEmail && ctx.customerEmail) {
     const htmlBody = renderBrandEmailTemplate({
       title: "Booking Cancellation Confirmed",
       badgeText: "Booking Cancelled",
@@ -538,6 +1081,25 @@ export async function notifyBookingCancelled(
     );
   }
 
+  if (notifSettings.adminAlerts?.events?.bookingStatusChange) {
+    promises.push(
+      dispatchAdminEventAlert({
+        notifSettings,
+        settings,
+        eventKey: "bookingStatusChange",
+        subject: `[Operations] Booking Cancelled — ${ctx.bookingCode}`,
+        messageBody: `BOOKING CANCELLED\nCode: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nVehicle: ${ctx.carName}`,
+        templateContext: {
+          eventCode: ctx.bookingCode,
+          customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+          headline: `${ctx.carName} [CANCELLED]`,
+          timeLabel: formatIstDateTime(new Date()),
+          amountLabel: "Cancelled",
+        },
+      })
+    );
+  }
+
   await Promise.allSettled(promises);
 }
 
@@ -545,21 +1107,47 @@ export async function notifyBookingCancelled(
  * Fired when a password reset is requested.
  */
 export async function notifyPasswordReset(ctx: PasswordResetNotificationContext): Promise<void> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://primerides.in";
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
   const expiresIn = ctx.expiresInMinutes || 60;
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "passwordReset",
+    ctx.customerId,
+    ctx.preferredChannel
+  );
 
   const body =
     `Hi ${ctx.customerName}, you requested to reset your PrimeRides password. ` +
     `Use this link to set a new password: ${ctx.resetUrl} (Valid for ${expiresIn} minutes). ` +
     `If you did not request this, please ignore this message.`;
 
-  const promises: Promise<void>[] = [];
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const resetTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_PASSWORD_RESET",
+    notifSettings.veblikaTemplates?.passwordResetName
+  );
+
+  const promises: Promise<unknown>[] = [];
 
   if (ctx.customerPhone) {
-    promises.push(sendSMS(ctx.customerPhone, body));
+    if (channels.sendSms) {
+      promises.push(sendSMS(ctx.customerPhone, body));
+    }
+    if (channels.sendWhatsapp && resetTpl) {
+      promises.push(
+        sendWhatsAppNotification(ctx.customerPhone, body, {
+          name: resetTpl,
+          language: tplLang,
+          bodyParams: [ctx.resetUrl],
+        })
+      );
+    }
   }
 
-  if (ctx.customerEmail) {
+  if (channels.sendEmail && ctx.customerEmail) {
     const htmlBody = renderBrandEmailTemplate({
       title: "Reset Your Password",
       badgeText: "Security Notice",
@@ -577,6 +1165,438 @@ export async function notifyPasswordReset(ctx: PasswordResetNotificationContext)
         to: ctx.customerEmail,
         subject: "Reset your PrimeRides password",
         body,
+        htmlBody,
+      })
+    );
+  }
+
+  await Promise.allSettled(promises);
+}
+
+/**
+ * Dispatches a 6-digit OTP via WhatsApp (Veblika) and/or SMS depending on customer selection & Admin OTP policy.
+ */
+export async function sendCustomerOtpNotification(
+  ctx: CustomerOtpNotificationContext
+): Promise<{
+  channelUsed: "whatsapp" | "sms" | "both";
+  whatsappResult?: VeblikaDispatchResult;
+  smsDispatched: boolean;
+}> {
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "otp",
+    ctx.customerId,
+    ctx.channel
+  );
+
+  const purposeText =
+    ctx.purpose === "reset_password"
+      ? "password reset"
+      : ctx.purpose === "register"
+        ? "account registration"
+        : "sign in";
+  const greeting = ctx.customerName ? `Hi ${ctx.customerName}, ` : "";
+  const message = `${greeting}Your PrimeRides OTP for ${purposeText} is ${ctx.otp}. Valid for 10 minutes. Never share this code with anyone.`;
+
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const otpTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_OTP",
+    notifSettings.veblikaTemplates?.otpName
+  );
+
+  let whatsappResult: VeblikaDispatchResult | undefined;
+  let smsDispatched = false;
+
+  const jobs: Promise<unknown>[] = [];
+
+  if (channels.sendWhatsapp) {
+    jobs.push(
+      dispatchWhatsAppViaVeblika(
+        ctx.phone,
+        message,
+        otpTpl
+          ? {
+              name: otpTpl,
+              language: tplLang,
+              bodyParams: [ctx.otp],
+              buttons: [{ sub_type: "url", text: ctx.otp }],
+            }
+          : undefined
+      ).then((res) => {
+        whatsappResult = res;
+      })
+    );
+  }
+
+  if (channels.sendSms) {
+    smsDispatched = true;
+    jobs.push(sendSMS(ctx.phone, message));
+  }
+
+  await Promise.allSettled(jobs);
+
+  const channelUsed: "whatsapp" | "sms" | "both" =
+    channels.sendWhatsapp && channels.sendSms
+      ? "both"
+      : channels.sendWhatsapp
+        ? "whatsapp"
+        : "sms";
+
+  return { channelUsed, whatsappResult, smsDispatched };
+}
+
+/**
+ * Fired when a payment is pending verification (UPI UTR / Handover Cash/POS scheduled / Checkout pending).
+ */
+export async function notifyPaymentPending(ctx: PaymentEventNotificationContext): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const amountText = `Rs.${ctx.amount.toLocaleString("en-IN")}`;
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "paymentPending",
+    ctx.customerId
+  );
+
+  const methodLabel = ctx.method || "Manual / Pending Settlement";
+  const customerMsg =
+    `Hi ${ctx.customerName}, we recorded your pending payment update for booking ${ctx.bookingCode} ` +
+    `(${ctx.carName}, ${amountText} via ${methodLabel}${ctx.transactionRef ? `, Ref: ${ctx.transactionRef}` : ""}). ` +
+    `Our Finance desk is verifying this and will confirm shortly.`;
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  if (channels.sendWhatsapp && ctx.customerPhone) promises.push(sendWhatsAppNotification(ctx.customerPhone, customerMsg));
+  if (channels.sendEmail && ctx.customerEmail) {
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Payment Pending Verification — ${ctx.bookingCode} — PrimeRides`,
+        body: customerMsg,
+      })
+    );
+  }
+
+  const adminMsg =
+    `PAYMENT PENDING UPDATE\nBooking: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\n` +
+    `Car: ${ctx.carName}\nAmount: ${amountText}\nMethod: ${methodLabel}${ctx.transactionRef ? `\nRef/UTR: ${ctx.transactionRef}` : ""}`;
+
+  promises.push(
+    dispatchAdminEventAlert({
+      notifSettings,
+      settings,
+      eventKey: "paymentPending",
+      subject: `[Operations] Payment Pending Verification — ${ctx.bookingCode}`,
+      messageBody: adminMsg,
+      templateContext: {
+        eventCode: ctx.bookingCode,
+        customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+        headline: `Payment Pending (${methodLabel})`,
+        timeLabel: formatIstDateTime(new Date()),
+        amountLabel: amountText,
+      },
+    })
+  );
+
+  await Promise.allSettled(promises);
+}
+
+/**
+ * Fired when a Razorpay payment fails or an admin rejects a submitted UTR.
+ */
+export async function notifyPaymentFailed(ctx: PaymentEventNotificationContext): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const amountText = `Rs.${ctx.amount.toLocaleString("en-IN")}`;
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "paymentFailed",
+    ctx.customerId
+  );
+  const reasonText = ctx.reason || "Payment could not be completed.";
+  const siteUrl = getPublicSiteUrl();
+  const customerMsg =
+    `Hi ${ctx.customerName}, your payment of ${amountText} for booking ${ctx.bookingCode} (${ctx.carName}) did not succeed. ` +
+    `Reason: ${reasonText}. Please retry payment at ${siteUrl}/account/bookings`;
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  if (channels.sendWhatsapp && ctx.customerPhone) promises.push(sendWhatsAppNotification(ctx.customerPhone, customerMsg));
+  if (channels.sendEmail && ctx.customerEmail) {
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Payment Unsuccessful — ${ctx.bookingCode} — PrimeRides`,
+        body: customerMsg,
+      })
+    );
+  }
+
+  const adminMsg =
+    `PAYMENT FAILED / REJECTED\nBooking: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\n` +
+    `Car: ${ctx.carName}\nAmount: ${amountText}\nReason: ${reasonText}`;
+
+  promises.push(
+    dispatchAdminEventAlert({
+      notifSettings,
+      settings,
+      eventKey: "paymentFailed",
+      subject: `[Operations] Payment Failed — ${ctx.bookingCode}`,
+      messageBody: adminMsg,
+      templateContext: {
+        eventCode: ctx.bookingCode,
+        customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+        headline: `Payment Failed (${reasonText.slice(0, 40)})`,
+        timeLabel: formatIstDateTime(new Date()),
+        amountLabel: amountText,
+      },
+    })
+  );
+
+  await Promise.allSettled(promises);
+}
+
+/**
+ * Fired when an admin updates a booking's operational lifecycle status (confirmed/active/completed).
+ */
+export async function notifyBookingStatusUpdate(
+  ctx: BookingStatusUpdateNotificationContext
+): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "bookingStatusChange",
+    ctx.customerId
+  );
+
+  const label = ctx.toStatus.toUpperCase();
+  const customerMsg =
+    `Hi ${ctx.customerName}, your PrimeRides booking ${ctx.bookingCode} (${ctx.carName}) status is now ${label}.` +
+    (ctx.reason ? ` Note: ${ctx.reason}` : "");
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  if (channels.sendWhatsapp && ctx.customerPhone) promises.push(sendWhatsAppNotification(ctx.customerPhone, customerMsg));
+  if (channels.sendEmail && ctx.customerEmail) {
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Trip Status Update (${label}) — ${ctx.bookingCode}`,
+        body: customerMsg,
+      })
+    );
+  }
+
+  const adminMsg =
+    `BOOKING STATUS UPDATED -> ${label}\nCode: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nVehicle: ${ctx.carName}${ctx.reason ? `\nNote: ${ctx.reason}` : ""}`;
+
+  promises.push(
+    dispatchAdminEventAlert({
+      notifSettings,
+      settings,
+      eventKey: "bookingStatusChange",
+      subject: `[Operations] Booking ${label} — ${ctx.bookingCode}`,
+      messageBody: adminMsg,
+      templateContext: {
+        eventCode: ctx.bookingCode,
+        customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+        headline: `${ctx.carName} -> ${label}`,
+        timeLabel: formatIstDateTime(new Date()),
+        amountLabel: label,
+      },
+    })
+  );
+
+  await Promise.allSettled(promises);
+}
+
+/**
+ * Fired when a refund is initiated, processed, or failed.
+ */
+export async function notifyRefundUpdate(ctx: RefundNotificationContext): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "refundUpdate",
+    ctx.customerId
+  );
+  const amountText = `Rs.${ctx.amount.toLocaleString("en-IN")}`;
+  const statusLabel = ctx.status.toUpperCase();
+
+  const customerMsg =
+    `Hi ${ctx.customerName}, your refund of ${amountText} for booking ${ctx.bookingCode} is ${statusLabel}` +
+    `${ctx.refundRef ? ` (Ref: ${ctx.refundRef})` : ""}.`;
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  if (channels.sendWhatsapp && ctx.customerPhone) promises.push(sendWhatsAppNotification(ctx.customerPhone, customerMsg));
+  if (channels.sendEmail && ctx.customerEmail) {
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Refund ${statusLabel} — ${ctx.bookingCode} — PrimeRides`,
+        body: customerMsg,
+      })
+    );
+  }
+
+  const adminMsg =
+    `REFUND ${statusLabel}\nBooking: ${ctx.bookingCode}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nAmount: ${amountText}${ctx.refundRef ? `\nRef: ${ctx.refundRef}` : ""}`;
+
+  promises.push(
+    dispatchAdminEventAlert({
+      notifSettings,
+      settings,
+      eventKey: "refundUpdate",
+      subject: `[Operations] Refund ${statusLabel} — ${ctx.bookingCode}`,
+      messageBody: adminMsg,
+      templateContext: {
+        eventCode: ctx.bookingCode,
+        customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+        headline: `Refund ${statusLabel}`,
+        timeLabel: formatIstDateTime(new Date()),
+        amountLabel: amountText,
+      },
+    })
+  );
+
+  await Promise.allSettled(promises);
+}
+
+/**
+ * Fired when a customer uploads a new KYC document for verification.
+ */
+export async function notifyKycSubmitted(ctx: KycSubmittedNotificationContext): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const msg =
+    `NEW KYC UPLOADED FOR REVIEW\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\nDocument Type: ${ctx.documentType}`;
+
+  await dispatchAdminEventAlert({
+    notifSettings,
+    settings,
+    eventKey: "kycSubmitted",
+    subject: `[Operations] New KYC Document Uploaded — ${ctx.customerName}`,
+    messageBody: msg,
+    templateContext: {
+      eventCode: `KYC-${ctx.customerId || "NEW"}`,
+      customerSummary: `${ctx.customerName} (${ctx.customerPhone})`,
+      headline: `KYC Upload: ${ctx.documentType}`,
+      timeLabel: formatIstDateTime(new Date()),
+      amountLabel: "Pending Review",
+    },
+  });
+}
+
+/**
+ * Fired when a website visitor submits a concierge / contact inquiry lead.
+ */
+export async function notifyNewLead(ctx: NewLeadNotificationContext): Promise<void> {
+  const settings = getSiteSettings();
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const msg =
+    `NEW WEBSITE LEAD / INQUIRY\nName: ${ctx.name}\nPhone: ${ctx.phone}` +
+    `${ctx.pickupCity ? `\nHub: ${ctx.pickupCity}` : ""}` +
+    `${ctx.carType ? `\nVehicle: ${ctx.carType}` : ""}` +
+    `${ctx.message ? `\nNote: ${ctx.message}` : ""}`;
+
+  await dispatchAdminEventAlert({
+    notifSettings,
+    settings,
+    eventKey: "newLead",
+    subject: `[Operations] New Concierge Lead — ${ctx.name}`,
+    messageBody: msg,
+    templateContext: {
+      eventCode: "NEW-LEAD",
+      customerSummary: `${ctx.name} (${ctx.phone})`,
+      headline: ctx.carType || "General Rental Inquiry",
+      timeLabel: formatIstDateTime(new Date()),
+      amountLabel: ctx.pickupCity || "Web Lead",
+    },
+  });
+}
+
+/**
+ * Sends a one-time payment reminder to a customer whose booking is still pending
+ * after closing checkout or leaving the site without completing payment.
+ */
+export async function notifyPaymentPendingReminder(
+  ctx: PaymentPendingReminderContext
+): Promise<void> {
+  const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
+  const siteUrl = getPublicSiteUrl();
+  const amountText = `Rs.${Math.max(0, Math.round(ctx.amountDue)).toLocaleString("en-IN")}`;
+  const channels = await resolveCustomerDeliveryChannels(
+    notifSettings,
+    "bookingPending",
+    ctx.customerId
+  );
+
+  const expiryHint =
+    ctx.expiresInMinutes && ctx.expiresInMinutes > 0
+      ? ` within ${ctx.expiresInMinutes} minutes`
+      : " soon";
+
+  const customerMsg =
+    `Hi ${ctx.customerName}, your PrimeRides booking ${ctx.bookingCode} (${ctx.carName}) ` +
+    `is awaiting payment of ${amountText}. Please pay your amount${expiryHint} to confirm your booking before the hold expires: ${siteUrl}/account/payments`;
+
+  const tplLang =
+    process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
+    notifSettings.veblikaTemplates?.language ||
+    "en";
+  const reminderTpl = resolveTemplateSetting(
+    "VEBLIKA_TEMPLATE_PAYMENT_REMINDER",
+    notifSettings.veblikaTemplates?.paymentReminderName
+  );
+
+  const promises: Promise<unknown>[] = [];
+  if (channels.sendSms && ctx.customerPhone) {
+    promises.push(sendSMS(ctx.customerPhone, customerMsg));
+  }
+  if (channels.sendWhatsapp && ctx.customerPhone) {
+    promises.push(
+      sendWhatsAppNotification(
+        ctx.customerPhone,
+        customerMsg,
+        reminderTpl
+          ? {
+              name: reminderTpl,
+              language: tplLang,
+              bodyParams: [ctx.customerName, ctx.bookingCode, ctx.carName, amountText],
+            }
+          : undefined
+      )
+    );
+  }
+  if (channels.sendEmail && ctx.customerEmail) {
+    const htmlBody = renderBrandEmailTemplate({
+      title: "Complete Payment to Confirm Your Booking",
+      badgeText: "Payment Pending",
+      badgeVariant: "gold",
+      recipientName: ctx.customerName,
+      introText: `Your reservation ${ctx.bookingCode} for ${ctx.carName} is temporarily held for you. Complete your payment of ${amountText}${expiryHint} so your vehicle stays reserved.`,
+      items: [
+        { label: "Booking Reference", value: ctx.bookingCode },
+        { label: "Vehicle", value: ctx.carName },
+        { label: "Amount Due", value: amountText, isHighlight: true },
+      ],
+      ctaText: "Complete Payment Now",
+      ctaUrl: `${siteUrl}/account/payments`,
+      footerNote: "Unpaid pending holds automatically release after 30 minutes.",
+    });
+    promises.push(
+      sendEmail({
+        to: ctx.customerEmail,
+        subject: `Complete payment to confirm booking ${ctx.bookingCode} — PrimeRides`,
+        body: customerMsg,
         htmlBody,
       })
     );

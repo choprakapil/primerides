@@ -67,6 +67,8 @@ export interface TaxInvoiceData {
     totalGst: number;
     securityDeposit: number;
     grandTotal: number;
+    totalPaid?: number;
+    balanceDue?: number;
     isInterState?: boolean;
   };
   payment?: {
@@ -74,6 +76,8 @@ export interface TaxInvoiceData {
     method?: string;
     transactionRef?: string;
     paidAt?: string | Date;
+    totalPaid?: number;
+    balanceDue?: number;
   };
 }
 
@@ -175,8 +179,32 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
   setLineWidth(0.8);
   drawRect(370, 786, 189.28, 38, true, true);
 
-  drawText("TAX INVOICE", 380, 810, "/F2", 12, [0.12, 0.12, 0.15]);
-  drawText("ORIGINAL FOR RECIPIENT", 380, 798, "/F2", 7.5, [0.773, 0.608, 0.153]);
+  const computedTotalPaid = Number(
+    data.financials.totalPaid ??
+      (data.payment?.status === "successful" ? data.financials.grandTotal : 0)
+  );
+  const isInvoiceFullyPaid =
+    computedTotalPaid >= data.financials.grandTotal && data.financials.grandTotal > 0;
+  const docHeaderTitle = isInvoiceFullyPaid
+    ? "TAX INVOICE"
+    : computedTotalPaid > 0
+      ? "PARTIAL INVOICE"
+      : "PROFORMA INVOICE";
+  const docHeaderSubtitle = isInvoiceFullyPaid
+    ? "ORIGINAL FOR RECIPIENT - PAID IN FULL"
+    : computedTotalPaid > 0
+      ? "PARTIAL PAYMENT RECORDED"
+      : "PAYMENT PENDING / ESTIMATE";
+
+  drawText(docHeaderTitle, 380, 810, "/F2", 11.5, [0.12, 0.12, 0.15]);
+  drawText(
+    docHeaderSubtitle,
+    380,
+    798,
+    "/F2",
+    7,
+    isInvoiceFullyPaid ? [0.1, 0.5, 0.2] : [0.773, 0.55, 0.1]
+  );
   drawText("Under Section 31 of CGST Act, 2017", 380, 790, "/F1", 7, [0.45, 0.45, 0.5]);
 
   // Supplier Corporate Details
@@ -358,7 +386,11 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
     "Security Deposit is a 100% refundable advance against vehicle return",
     "and toll settlement. In compliance with GST rules, deposits are strictly",
     "excluded from the taxable base and attract 0% GST liability.",
-    "Payment has been captured online. Invoices are valid proof of supply.",
+    isInvoiceFullyPaid
+      ? "Payment has been captured in full. Invoices are valid proof of supply."
+      : computedTotalPaid > 0
+        ? "Partial payment captured. Balance is payable upon vehicle handover."
+        : "Payment pending settlement. Balance is payable upon vehicle handover.",
     "Jurisdiction: Courts of New Delhi, India.",
   ];
   let nty = calcTop - 34;
@@ -407,13 +439,34 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
     isHighlight: true,
   });
 
+  const paidAmount = Number(
+    data.financials.totalPaid ??
+      (data.payment?.status === "successful" ? data.financials.grandTotal : 0)
+  );
+  const dueAmount = Number(
+    data.financials.balanceDue ??
+      Math.max(0, data.financials.grandTotal - paidAmount)
+  );
+
+  summaryRows.push({
+    label: "Amount Paid / Captured:",
+    amount: formatInr(paidAmount),
+    isBold: true,
+  });
+
+  summaryRows.push({
+    label: "Balance Due / Outstanding:",
+    amount: formatInr(dueAmount),
+    isBold: true,
+  });
+
   for (const sr of summaryRows) {
-    const rowH = sr.isHighlight ? 22 : 16;
+    const rowH = sr.isHighlight ? 20 : 15;
     if (sr.isHighlight) {
       setFillColor(0.773, 0.608, 0.153);
       drawRect(calcBoxX, ty - rowH, calcBoxW, rowH, true, false);
-      drawText(sr.label, calcBoxX + 8, ty - 15, "/F2", 8.5, [1, 1, 1]);
-      drawRightText(sr.amount, rightMargin - 8, ty - 15, "/F2", 9.5, [1, 1, 1]);
+      drawText(sr.label, calcBoxX + 8, ty - 14, "/F2", 8.5, [1, 1, 1]);
+      drawRightText(sr.amount, rightMargin - 8, ty - 14, "/F2", 9.5, [1, 1, 1]);
     } else {
       setFillColor(sr.isBold ? 0.95 : 0.98, sr.isBold ? 0.96 : 0.98, 0.99);
       setStrokeColor(0.88, 0.88, 0.92);
@@ -425,31 +478,87 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
   }
 
   // 6. Payment & Verification Clearance Stamp
-  const stampTop = ty - 20;
-  setFillColor(0.96, 0.98, 0.96);
-  setStrokeColor(0.3, 0.7, 0.4);
-  setLineWidth(1);
-  drawRect(leftMargin, stampTop - 45, contentWidth, 45, true, true);
+  const stampTop = ty - 18;
+  const isPaid = paidAmount >= data.financials.grandTotal && data.financials.grandTotal > 0;
+  const isPartial = paidAmount > 0 && !isPaid;
 
-  drawText("PAYMENT VERIFICATION & SETTLEMENT CONFIRMATION", leftMargin + 12, stampTop - 15, "/F2", 8.5, [0.1, 0.5, 0.2]);
-  const pStatus = (data.payment?.status || "successful").toUpperCase();
-  const pRef = data.payment?.transactionRef || data.bookingCode;
-  drawText(
-    `Payment Status: ${pStatus}  |  Transaction Reference: ${pRef}  |  Settlement Method: Online Gateway (Razorpay/UPI)`,
-    leftMargin + 12,
-    stampTop - 28,
-    "/F1",
-    7.5,
-    [0.2, 0.3, 0.2]
-  );
-  drawText(
-    "All charges fully captured and accounted in the PrimeRides enterprise financial ledger.",
-    leftMargin + 12,
-    stampTop - 39,
-    "/F1",
-    7,
-    [0.4, 0.5, 0.4]
-  );
+  if (isPaid) {
+    // Green: Paid in Full
+    setFillColor(0.96, 0.98, 0.96);
+    setStrokeColor(0.3, 0.7, 0.4);
+    setLineWidth(1);
+    drawRect(leftMargin, stampTop - 45, contentWidth, 45, true, true);
+
+    drawText("PAYMENT VERIFICATION & SETTLEMENT CONFIRMATION", leftMargin + 12, stampTop - 15, "/F2", 8.5, [0.1, 0.5, 0.2]);
+    const pRef = data.payment?.transactionRef || data.bookingCode;
+    const pMethod = data.payment?.method || "Online Gateway (Razorpay/UPI)";
+    drawText(
+      `Payment Status: FULLY PAID  |  Transaction Reference: ${pRef}  |  Settlement Method: ${pMethod}`,
+      leftMargin + 12,
+      stampTop - 28,
+      "/F1",
+      7.5,
+      [0.2, 0.3, 0.2]
+    );
+    drawText(
+      "All charges fully captured and accounted in the PrimeRides enterprise financial ledger.",
+      leftMargin + 12,
+      stampTop - 39,
+      "/F1",
+      7,
+      [0.4, 0.5, 0.4]
+    );
+  } else if (isPartial) {
+    // Blue/Cyan: Partially Paid
+    setFillColor(0.95, 0.97, 1.0);
+    setStrokeColor(0.2, 0.5, 0.85);
+    setLineWidth(1);
+    drawRect(leftMargin, stampTop - 45, contentWidth, 45, true, true);
+
+    drawText("PARTIAL PAYMENT RECORDED - BALANCE DUE AT HANDOVER", leftMargin + 12, stampTop - 15, "/F2", 8.5, [0.1, 0.35, 0.7]);
+    const pMethod = data.payment?.method || "Online Payment";
+    drawText(
+      `Payment Status: PARTIAL  |  Amount Settled: ${formatInr(paidAmount)}  |  Balance Due: ${formatInr(dueAmount)}`,
+      leftMargin + 12,
+      stampTop - 28,
+      "/F1",
+      7.5,
+      [0.15, 0.25, 0.4]
+    );
+    drawText(
+      `Partial settlement received via ${pMethod}. The outstanding balance of ${formatInr(dueAmount)} must be cleared before or at curbside handover.`,
+      leftMargin + 12,
+      stampTop - 39,
+      "/F1",
+      7,
+      [0.3, 0.4, 0.5]
+    );
+  } else {
+    // Amber/Orange: Unpaid / Proforma
+    setFillColor(0.99, 0.97, 0.92);
+    setStrokeColor(0.85, 0.65, 0.2);
+    setLineWidth(1);
+    drawRect(leftMargin, stampTop - 45, contentWidth, 45, true, true);
+
+    drawText("PROFORMA TAX INVOICE - PAYMENT PENDING SETTLEMENT", leftMargin + 12, stampTop - 15, "/F2", 8.5, [0.75, 0.45, 0.05]);
+    const pMethod = data.payment?.method || "Curbside Handover / Online Gateway";
+    drawText(
+      `Payment Status: PENDING (UNPAID)  |  Balance Due: ${formatInr(dueAmount)}  |  Scheduled Collection: ${pMethod}`,
+      leftMargin + 12,
+      stampTop - 28,
+      "/F1",
+      7.5,
+      [0.5, 0.35, 0.1]
+    );
+    drawText(
+      "No payment has been captured yet. Total amount is payable prior to or at vehicle curbside handover via Cash, Card, or UPI.",
+      leftMargin + 12,
+      stampTop - 39,
+      "/F1",
+      7,
+      [0.55, 0.4, 0.15]
+    );
+  }
 
   // 7. Footer & Statutory Certification
   const footerY = 55;
@@ -578,7 +687,41 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
     booking.total_amount || snapData.grandTotal || taxableAmount + totalGst + securityDeposit
   );
 
-  const latestPayment = booking.payments?.[0];
+  const successfulPayments = (booking.payments || []).filter(
+    (p: any) => p.status === "successful" || p.status === "captured"
+  );
+  const totalPaid = successfulPayments.reduce(
+    (sum: number, p: any) => sum + Number(p.amount || 0),
+    0
+  );
+  const isPaidInFull = totalPaid >= grandTotal && grandTotal > 0;
+  const isPartiallyPaid = totalPaid > 0 && !isPaidInFull;
+  const balanceDue = Math.max(0, grandTotal - totalPaid);
+  const latestCapturedPayment = successfulPayments[0] || booking.payments?.[0];
+
+  const paymentMethodLabel = latestCapturedPayment?.payment_method
+    ? latestCapturedPayment.payment_method === "handover_cod"
+      ? "Curbside Handover (COD / POS)"
+      : latestCapturedPayment.payment_method === "upi"
+        ? "UPI Transfer"
+        : latestCapturedPayment.payment_method === "razorpay"
+          ? "Razorpay Gateway"
+          : latestCapturedPayment.payment_method
+    : booking.notes?.toLowerCase().includes("handover")
+      ? "Curbside Handover (Scheduled)"
+      : "Pending Online Settlement";
+
+  const paymentStatus = isPaidInFull
+    ? "successful"
+    : isPartiallyPaid
+      ? "partial"
+      : "pending";
+
+  const paymentTxnRef = latestCapturedPayment?.transaction_ref
+    ? latestCapturedPayment.transaction_ref
+    : isPaidInFull
+      ? booking.idempotency_key || booking.booking_code
+      : "UNPAID_BALANCE";
 
   return {
     bookingCode: booking.booking_code,
@@ -629,18 +772,17 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
       totalGst,
       securityDeposit,
       grandTotal,
+      totalPaid,
+      balanceDue,
       isInterState,
     },
     payment: {
-      status:
-        latestPayment?.status ||
-        (["confirmed", "active", "completed"].includes(booking.status)
-          ? "successful"
-          : booking.status),
-      method: latestPayment?.payment_method || "Online Payment",
-      transactionRef:
-        latestPayment?.transaction_ref || booking.idempotency_key || booking.booking_code,
-      paidAt: latestPayment?.created_at || booking.created_at,
+      status: paymentStatus,
+      method: paymentMethodLabel,
+      transactionRef: paymentTxnRef,
+      paidAt: latestCapturedPayment?.created_at || undefined,
+      totalPaid,
+      balanceDue,
     },
   };
 }

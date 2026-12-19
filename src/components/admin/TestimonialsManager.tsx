@@ -14,6 +14,7 @@ import {
   ExternalLink,
   ShieldCheck,
   User,
+  FolderOpen,
 } from "lucide-react";
 import {
   PageContainer,
@@ -24,6 +25,7 @@ import {
   AdminBadge,
   AdminTextarea,
   AdminEmptyState,
+  MediaPickerModal,
 } from "@/components/admin/ui";
 
 export interface TestimonialItem {
@@ -69,6 +71,7 @@ export default function TestimonialsManager({
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
   // Delete State
   const [deletingItem, setDeletingItem] = useState<TestimonialItem | null>(null);
@@ -283,7 +286,7 @@ export default function TestimonialsManager({
                 <small className="text-muted text-uppercase fw-semibold d-block" style={{ fontSize: "11px" }}>Average Rating</small>
                 <h3 className="fw-bold text-warning mb-0 mt-1 d-flex align-items-center gap-1.5">
                   <span>{stats.averageRating}</span>
-                  <Star className="w-4 h-4 fill-warning text-warning" />
+                  <Star className="w-4 h-4 fill-[#c59b27] text-[#c59b27]" />
                 </h3>
               </div>
               <div className="avatar rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style={{ width: "44px", height: "44px" }}>
@@ -297,12 +300,12 @@ export default function TestimonialsManager({
       {/* Filter Toolbar */}
       <div className="card border mb-4">
         <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <ul className="nav nav-pills nav-pills-custom p-1 bg-light rounded-pill mb-0" role="tablist">
+          <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
             <li className="nav-item">
               <button
                 type="button"
                 onClick={() => setFilterFeatured("all")}
-                className={`nav-link rounded-pill ${filterFeatured === "all" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "all" ? "active" : ""}`}
               >
                 All ({testimonials.length})
               </button>
@@ -311,7 +314,7 @@ export default function TestimonialsManager({
               <button
                 type="button"
                 onClick={() => setFilterFeatured("featured")}
-                className={`nav-link rounded-pill ${filterFeatured === "featured" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "featured" ? "active" : ""}`}
               >
                 Featured ({stats.featured})
               </button>
@@ -320,7 +323,7 @@ export default function TestimonialsManager({
               <button
                 type="button"
                 onClick={() => setFilterFeatured("archived")}
-                className={`nav-link rounded-pill ${filterFeatured === "archived" ? "active" : ""}`}
+                className={`nav-link ${filterFeatured === "archived" ? "active" : ""}`}
               >
                 Hidden ({testimonials.length - stats.featured})
               </button>
@@ -508,13 +511,25 @@ export default function TestimonialsManager({
             <label className="block text-xs font-bold text-slate-700 mb-1">
               Avatar Image URL
             </label>
-            <input
-              type="text"
-              value={formData.avatar_url}
-              onChange={(e) => setFormData({ ...formData, avatar_url: e.target.value })}
-              placeholder="/assets/img/team/1.jpg or https://..."
-              className="w-full h-[40px] px-3.5 rounded-xl border border-slate-300 text-xs text-[#1c274c] focus:outline-none focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20"
-            />
+            <div className="flex flex-wrap sm:flex-nowrap gap-2">
+              <input
+                type="text"
+                value={formData.avatar_url}
+                onChange={(e) => setFormData({ ...formData, avatar_url: e.target.value })}
+                placeholder="/assets/img/team/1.jpg or https://..."
+                className="flex-1 min-w-0 h-[40px] px-3.5 rounded-xl border border-slate-300 text-xs text-[#1c274c] focus:outline-none focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20"
+              />
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<FolderOpen className="w-3.5 h-3.5" />}
+                onClick={() => setIsMediaPickerOpen(true)}
+                className="h-[40px] shrink-0"
+              >
+                Media Library
+              </AdminButton>
+            </div>
           </div>
 
           <div>
@@ -576,6 +591,13 @@ export default function TestimonialsManager({
           </div>
         </div>
       </AdminModal>
+      <MediaPickerModal
+        isOpen={isMediaPickerOpen}
+        onClose={() => setIsMediaPickerOpen(false)}
+        defaultFolder="cms"
+        currentUrl={formData.avatar_url || undefined}
+        onSelect={(url) => setFormData((prev) => ({ ...prev, avatar_url: url }))}
+      />
     </PageContainer>
   );
 }

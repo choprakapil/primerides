@@ -43,6 +43,7 @@ export default async function AdminStaffPage({
     email: u.email,
     role: u.role,
     permissions: Array.isArray(u.permissions) ? (u.permissions as string[]) : [],
+    is_active: u.is_active,
     created_at: u.created_at.toISOString(),
   }));
 
@@ -64,6 +65,7 @@ export default async function AdminStaffPage({
         staffList={sanitizedStaff}
         allPermissions={serializedPermissions}
         currentAdminEmail={admin.email}
+        currentAdminRole={admin.role}
         paramsError={params?.error}
         paramsSuccess={params?.success}
       />

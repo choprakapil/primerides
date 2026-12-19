@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifyAccessToken } from "./server/auth/jwt";
+import { getPublicSiteUrl, resolveSafeRedirectUrl } from "./lib/public-url";
 
 const ALLOWED_ORIGIN_PATTERNS = [
-  process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  getPublicSiteUrl(),
+  "https://new.primerides.in",
+  "https://primerides.in",
+  "https://www.primerides.in",
   "http://localhost:3000",
   "http://localhost:8081", // Expo local web bundler
   "http://localhost:19006", // Expo legacy web port
@@ -54,36 +58,45 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/login")) {
     const adminToken = req.cookies.get("primerides_admin_token")?.value;
     if (!adminToken) {
-      return NextResponse.redirect(new URL("/admin/login", req.url));
+      return NextResponse.redirect(resolveSafeRedirectUrl(req, "/admin/login"));
     }
 
     const payload = await verifyAccessToken(adminToken);
     // Explicit type isolation: Only type === 'admin' can access /admin
     if (!payload || payload.type !== "admin") {
-      const response = NextResponse.redirect(new URL("/admin/login", req.url));
+      const response = NextResponse.redirect(resolveSafeRedirectUrl(req, "/admin/login"));
       response.cookies.delete("primerides_admin_token");
       return response;
     }
+
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-admin-pathname", pathname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // 3. CUSTOMER ACCOUNT GUARD (Strictly requires CustomerUser session via primerides_customer_token)
+  // R-05: exemptions are exact-segment aware — "/account/forgot-password-evil"
+  // and similar siblings do NOT inherit the recovery/login exemptions.
+  const isExactOrSubpath = (base: string) =>
+    pathname === base || pathname.startsWith(`${base}/`);
   if (
     pathname.startsWith("/account") &&
-    !pathname.startsWith("/account/login") &&
-    !pathname.startsWith("/account/register")
+    !isExactOrSubpath("/account/login") &&
+    !isExactOrSubpath("/account/register") &&
+    // WS6.1: password-recovery routes must be reachable by logged-out users.
+    !isExactOrSubpath("/account/forgot-password") &&
+    !isExactOrSubpath("/account/reset-password")
   ) {
     const customerToken = req.cookies.get("primerides_customer_token")?.value;
     if (!customerToken) {
-      const loginUrl = new URL("/account/login", req.url);
-      loginUrl.searchParams.set("callbackUrl", pathname);
+      const loginUrl = resolveSafeRedirectUrl(req, "/account/login", { callbackUrl: pathname });
       return NextResponse.redirect(loginUrl);
     }
 
     const payload = await verifyAccessToken(customerToken);
     // Explicit type isolation: Only type === 'customer' can access /account
     if (!payload || payload.type !== "customer") {
-      const loginUrl = new URL("/account/login", req.url);
-      loginUrl.searchParams.set("callbackUrl", pathname);
+      const loginUrl = resolveSafeRedirectUrl(req, "/account/login", { callbackUrl: pathname });
       const response = NextResponse.redirect(loginUrl);
       response.cookies.delete("primerides_customer_token");
       return response;

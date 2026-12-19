@@ -112,37 +112,39 @@ export default async function TermsPage() {
       <PageHeader
         title="Terms & Conditions"
         breadcrumb="Terms & Conditions"
+        containerClassName="pt-20 md:pt-28 pb-2"
       />
 
-      <section className="section-padding bg-light">
+      <section className="py-4 py-md-5 bg-light">
         <div className="container">
-          <div className="row g-4">
+          <div className="row g-3 g-md-4">
             {/* Table of Contents Sticky Sidebar */}
             <div className="col-lg-4">
               <div
-                className="bg-white p-4 rounded-4 shadow-sm position-sticky"
+                className="bg-white p-3 p-sm-4 rounded-4 shadow-sm position-sticky overflow-hidden"
                 style={{ top: "100px", border: "1px solid var(--border-color, #e2e8f0)" }}
               >
                 <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                   <i className="fa-solid fa-scale-balanced" style={{ color: "var(--primary-color, #c59b27)" }}></i>
-                  <h6 className="fw-bold mb-0 text-dark">Agreement Sections</h6>
+                  <h6 className="fw-bold mb-0" style={{ color: "#090e1a" }}>Agreement Sections</h6>
                 </div>
                 <nav className="d-flex flex-column gap-2">
                   {DEFAULT_TERMS_SECTIONS.map((s) => (
                     <a
                       key={s.id}
                       href={`#${s.id}`}
-                      className="text-decoration-none text-secondary fs-14 py-1 d-flex align-items-center justify-content-between hover-gold"
+                      className="text-decoration-none fs-14 py-1 d-flex align-items-center justify-content-between gap-2 hover-gold"
+                      style={{ color: "#475569" }}
                     >
-                      <span>{s.title}</span>
-                      <i className="fa-solid fa-chevron-right fs-12 text-muted"></i>
+                      <span className="min-w-0 text-truncate">{s.title}</span>
+                      <i className="fa-solid fa-chevron-right fs-12 flex-shrink-0" style={{ color: "#94a3b8" }}></i>
                     </a>
                   ))}
                 </nav>
 
                 <div className="mt-4 pt-3 border-top">
-                  <div className="d-flex align-items-center gap-2 text-muted fs-13 mb-2">
-                    <i className="fa-solid fa-circle-info text-warning"></i>
+                  <div className="d-flex align-items-center gap-2 fs-13 mb-2" style={{ color: "#64748b" }}>
+                    <i className="fa-solid fa-circle-info" style={{ color: "#c59b27" }}></i>
                     <span>Effective: September 2026</span>
                   </div>
                   <Link href="/privacy" className="btn btn-outline-dark btn-sm w-100 rounded-pill mt-2">
@@ -153,32 +155,32 @@ export default async function TermsPage() {
             </div>
 
             {/* Main Legal Content */}
-            <div className="col-lg-8">
+            <div className="col-lg-8 min-w-0">
               {dynamicClauses.length > 0 && (
                 <div
-                  className="bg-white p-4 rounded-4 shadow-sm mb-4"
+                  className="p-3 p-sm-4 rounded-4 shadow-sm mb-3 mb-md-4 overflow-hidden"
                   style={{ border: "1px solid rgba(197, 155, 39, 0.35)", background: "#fdfbf7" }}
                 >
                   <span
-                    className="badge mb-2 px-3 py-2 rounded-pill"
-                    style={{ background: "rgba(197, 155, 39, 0.15)", color: "var(--primary-color, #c59b27)" }}
+                    className="badge mb-2 px-3 py-1.5 rounded-pill"
+                    style={{ background: "rgba(197, 155, 39, 0.15)", color: "#855f13", fontWeight: 700 }}
                   >
                     Active Policy Addendum
                   </span>
-                  <h5 className="fw-bold text-dark mb-3">{policies.title}</h5>
-                  <p className="text-secondary fs-14 mb-3">{policies.description}</p>
+                  <h5 className="fw-bold mb-2" style={{ color: "#090e1a", fontSize: "1.1rem" }}>{policies.title}</h5>
+                  <p className="fs-14 mb-3" style={{ color: "#475569" }}>{policies.description}</p>
                   <div className="d-flex flex-column gap-3">
                     {dynamicClauses.map((clause) => (
-                      <div key={clause.id} className="p-3 bg-white rounded-3 border">
-                        <div className="d-flex justify-content-between align-items-center mb-2">
-                          <strong className="text-dark fs-14">{clause.title}</strong>
-                          <span className="badge bg-secondary-subtle text-secondary fs-11">{clause.category}</span>
+                      <div key={clause.id} className="p-3 bg-white rounded-3 border overflow-hidden">
+                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                          <strong className="fs-14" style={{ color: "#090e1a" }}>{clause.title}</strong>
+                          <span className="badge bg-secondary-subtle fs-11" style={{ color: "#334155" }}>{clause.category}</span>
                         </div>
-                        <p className="text-secondary fs-13 mb-2">{clause.content}</p>
+                        <p className="fs-13 mb-2" style={{ color: "#475569", overflowWrap: "anywhere" }}>{clause.content}</p>
                         {clause.points && clause.points.length > 0 && (
-                          <ul className="mb-0 ps-3 text-secondary fs-13">
+                          <ul className="mb-0 ps-3 fs-13" style={{ color: "#475569" }}>
                             {clause.points.map((pt, pIdx) => (
-                              <li key={pIdx} className="mb-1">
+                              <li key={pIdx} className="mb-1" style={{ overflowWrap: "anywhere" }}>
                                 {pt}
                               </li>
                             ))}
@@ -190,33 +192,40 @@ export default async function TermsPage() {
                 </div>
               )}
 
-              <div className="d-flex flex-column gap-4">
+              <div className="d-flex flex-column gap-3 gap-md-4">
                 {DEFAULT_TERMS_SECTIONS.map((section) => (
                   <div
                     key={section.id}
                     id={section.id}
-                    className="bg-white p-4 rounded-4 shadow-sm"
+                    className="bg-white p-3 p-sm-4 rounded-4 shadow-sm overflow-hidden"
                     style={{ border: "1px solid var(--border-color, #e2e8f0)" }}
                   >
-                    <h5 className="fw-bold text-dark pb-2 mb-3 border-bottom d-flex align-items-center gap-2">
+                    <h5
+                      className="fw-bold pb-2 mb-3 border-bottom d-flex align-items-center gap-2"
+                      style={{ color: "#090e1a", fontSize: "1.05rem" }}
+                    >
                       <span
-                        className="rounded-circle d-inline-flex align-items-center justify-content-center"
+                        className="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
                         style={{
                           width: "8px",
                           height: "8px",
                           background: "var(--primary-color, #c59b27)",
                         }}
                       />
-                      {section.title}
+                      <span>{section.title}</span>
                     </h5>
                     <ul className="list-unstyled mb-0 d-flex flex-column gap-2">
                       {section.content.map((item, idx) => (
-                        <li key={idx} className="d-flex align-items-start gap-2 text-secondary fs-14">
+                        <li
+                          key={idx}
+                          className="d-flex align-items-start gap-2 fs-14"
+                          style={{ color: "#475569", overflowWrap: "anywhere" }}
+                        >
                           <i
-                            className="fa-solid fa-check mt-1"
+                            className="fa-solid fa-check mt-1 flex-shrink-0"
                             style={{ color: "var(--primary-color, #c59b27)", fontSize: "12px" }}
                           ></i>
-                          <span>{item}</span>
+                          <span className="min-w-0">{item}</span>
                         </li>
                       ))}
                     </ul>
@@ -225,22 +234,28 @@ export default async function TermsPage() {
 
                 {/* Assistance Bar */}
                 <div
-                  className="p-4 rounded-4 shadow-sm text-center"
+                  className="p-3.5 p-sm-4 rounded-4 shadow-sm text-center overflow-hidden"
                   style={{
                     background: "linear-gradient(135deg, #090e1a 0%, #151e32 100%)",
-                    border: "1px solid rgba(197, 155, 39, 0.3)",
-                    color: "#fff",
+                    border: "1px solid rgba(197, 155, 39, 0.35)",
+                    color: "#ffffff",
                   }}
                 >
-                  <h5 className="fw-bold mb-2">Have Questions About Rental Agreements?</h5>
-                  <p className="text-white-50 fs-14 mb-3">
+                  <h5 className="fw-bold mb-2" style={{ color: "#ffffff", fontSize: "1.15rem" }}>
+                    Have Questions About Rental Agreements?
+                  </h5>
+                  <p className="mb-3 mx-auto" style={{ color: "#cbd5e1", fontSize: "13.5px", maxWidth: "460px", lineHeight: 1.55 }}>
                     Our 24/7 mobility legal &amp; concierge desk is here to clarify any clause or condition.
                   </p>
-                  <div className="d-flex justify-content-center gap-3 flex-wrap">
-                    <Link href="/contact" className="btn-prime py-2 px-4 rounded-pill fs-14 text-decoration-none">
-                      Contact Legal Concierge &rarr;
+                  <div className="d-flex justify-content-center align-items-center gap-2.5 flex-wrap">
+                    <Link href="/contact" className="modern-card-btn text-decoration-none">
+                      Contact Legal Desk &rarr;
                     </Link>
-                    <Link href="/privacy" className="btn btn-outline-light py-2 px-4 rounded-pill fs-14">
+                    <Link
+                      href="/privacy"
+                      className="btn btn-outline-light rounded-pill px-4 py-2 fw-semibold"
+                      style={{ fontSize: "12.5px" }}
+                    >
                       Review Privacy Policy
                     </Link>
                   </div>

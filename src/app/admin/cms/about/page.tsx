@@ -12,6 +12,8 @@ import {
   Target,
   Sparkles,
   TrendingUp,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import {
   AdminCard,
@@ -73,7 +75,7 @@ export default function AdminCmsAboutPage() {
         description="Edit the company narrative, mission & vision statements, impact statistics, and leadership promises displayed on the /about page."
         icon={<Users className="w-5 h-5 text-[#c59b27]" />}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/about"
               target="_blank"
@@ -226,6 +228,92 @@ export default function AdminCmsAboutPage() {
                 className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
               />
             </div>
+          </div>
+        </AdminCard>
+
+        {/* Core Brand Values & Promises (AboutSection) */}
+        <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#c59b27]" />
+              <h3 className="font-bold text-sm text-slate-900">
+                Core Brand Values ({(aboutData.values || []).length})
+              </h3>
+            </div>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setAboutData((prev) => ({
+                  ...prev,
+                  values: [
+                    ...(prev.values || []),
+                    {
+                      title: "New Brand Promise",
+                      description: "Describe this PrimeRides hospitality or fleet standard.",
+                      icon: "ShieldCheck",
+                    },
+                  ],
+                }))
+              }
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Value Card</span>
+            </AdminButton>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(aboutData.values || []).map((val, idx) => (
+              <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Promise #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAboutData((prev) => ({
+                        ...prev,
+                        values: (prev.values || []).filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer"
+                    title="Remove Value"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={val.title}
+                  onChange={(e) =>
+                    setAboutData((prev) => ({
+                      ...prev,
+                      values: (prev.values || []).map((item, i) =>
+                        i === idx ? { ...item, title: e.target.value } : item
+                      ),
+                    }))
+                  }
+                  placeholder="Value Title"
+                  className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white outline-none focus:ring-1 focus:ring-[#c59b27]"
+                />
+                <textarea
+                  rows={2}
+                  value={val.description}
+                  onChange={(e) =>
+                    setAboutData((prev) => ({
+                      ...prev,
+                      values: (prev.values || []).map((item, i) =>
+                        i === idx ? { ...item, description: e.target.value } : item
+                      ),
+                    }))
+                  }
+                  placeholder="Value Description"
+                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white outline-none focus:ring-1 focus:ring-[#c59b27]"
+                />
+              </div>
+            ))}
           </div>
         </AdminCard>
       </div>

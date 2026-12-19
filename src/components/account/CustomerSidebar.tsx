@@ -18,6 +18,7 @@ interface CustomerSidebarProps {
     fullName?: string;
     phone?: string;
     email?: string | null;
+    avatarUrl?: string | null;
   } | null;
   isOpen?: boolean;
   onClose?: () => void;
@@ -28,9 +29,9 @@ const customerNav = [
     name: "Overview",
     href: "/account",
     icon: Compass,
-    iconBg: "bg-purple-100",
-    iconColor: "text-purple-600",
-    iconBorder: "border-purple-200/80",
+    iconBg: "bg-amber-100",
+    iconColor: "text-amber-800",
+    iconBorder: "border-amber-200/80",
   },
   {
     name: "My Bookings",
@@ -77,15 +78,18 @@ export default function CustomerSidebar({
     <>
       {/* Mobile Backdrop */}
       {isOpen && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 z-3 d-xl-none"
+        <button
+          type="button"
+          className="customer-portal-backdrop position-fixed top-0 start-0 w-100 h-100 border-0 d-xl-none"
           onClick={onClose}
+          aria-label="Close account navigation"
         />
       )}
 
       <aside
-        className={`app-menubar ${isOpen ? "open" : ""}`}
+        className={`app-menubar customer-portal-sidebar ${isOpen ? "open" : ""}`}
         id="appMenubar"
+        aria-label="Account navigation"
         style={{
           display: "flex",
           flexDirection: "column",
@@ -102,10 +106,20 @@ export default function CustomerSidebar({
             onClick={onClose}
           >
             <div
-              className="avatar avatar-sm bg-primary text-white rounded-3 d-flex align-items-center justify-content-center fw-bold shadow-sm"
-              style={{ width: "34px", height: "34px", fontSize: "13px" }}
+              className="rounded-3 d-flex align-items-center justify-content-center shrink-0 overflow-hidden shadow-sm"
+              style={{
+                width: "36px",
+                height: "36px",
+                background: "#090e1a",
+                border: "1px solid rgba(197, 155, 39, 0.45)",
+                padding: "3px",
+              }}
             >
-              PR
+              <img
+                src="/assets/img/PRLogo.png"
+                alt="PrimeRides"
+                className="w-100 h-100 object-contain"
+              />
             </div>
             <div className="d-flex flex-column">
               <span className="fw-bold fs-5 text-dark mb-0 lh-1">PrimeRides</span>
@@ -160,12 +174,25 @@ export default function CustomerSidebar({
         {/* Footer */}
         <div className="app-footer border-top p-3 bg-light shrink-0">
           <div className="d-flex align-items-center justify-content-between">
-            <div className="d-flex align-items-center gap-2 overflow-hidden">
+            <Link
+              href="/account/profile"
+              onClick={onClose}
+              className="d-flex align-items-center gap-2 overflow-hidden text-decoration-none"
+            >
               <div
-                className="avatar avatar-sm rounded-circle bg-primary-subtle text-primary fw-bold d-flex align-items-center justify-content-center shrink-0"
-                style={{ width: "34px", height: "34px", fontSize: "12px" }}
+                className="pr-portal-avatar-circle d-flex align-items-center justify-content-center fw-bold shrink-0"
+                style={{ width: "34px", height: "34px", minWidth: "34px", minHeight: "34px", fontSize: "12px" }}
               >
-                {customer?.fullName ? customer.fullName.substring(0, 2).toUpperCase() : "CU"}
+                {customer?.avatarUrl ? (
+                  <img
+                    src={customer.avatarUrl}
+                    alt={customer.fullName || "Profile photo"}
+                    className="w-100 h-100"
+                    style={{ objectFit: "cover" }}
+                  />
+                ) : (
+                  <span>{customer?.fullName ? customer.fullName.substring(0, 2).toUpperCase() : "CU"}</span>
+                )}
               </div>
               <div className="overflow-hidden">
                 <div className="fw-bold text-dark text-truncate lh-sm" style={{ fontSize: "13px" }}>
@@ -175,7 +202,7 @@ export default function CustomerSidebar({
                   {customer?.phone || "Signed In"}
                 </small>
               </div>
-            </div>
+            </Link>
 
             <form action={customerLogoutAction} className="m-0">
               <button

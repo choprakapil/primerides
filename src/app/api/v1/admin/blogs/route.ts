@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiSuccess, apiCreated, apiError } from "@/server/utils/api-response";
@@ -107,6 +108,10 @@ export async function POST(req: NextRequest) {
         after_state: blog as any,
       },
     });
+
+    revalidatePath("/blogs");
+    revalidatePath(`/blogs/${blog.slug}`);
+    revalidatePath("/");
 
     return apiCreated(blog, "Blog article published successfully.");
   } catch (error: any) {

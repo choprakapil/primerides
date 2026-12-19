@@ -54,11 +54,13 @@ interface LocationsManagerProps {
     totalVehiclesAssigned: number;
     totalReservations: number;
   };
+  canManage?: boolean;
 }
 
 export default function LocationsManager({
   initialLocations,
   stats: initialStats,
+  canManage = true,
 }: LocationsManagerProps) {
   const [locations, setLocations] = useState<LocationItem[]>(initialLocations);
   const [stats, setStats] = useState(initialStats);
@@ -122,6 +124,7 @@ export default function LocationsManager({
   };
 
   const handleOpenCreate = () => {
+    if (!canManage) return;
     setEditingItem(null);
     setFormData({
       city: "Delhi NCR",
@@ -136,6 +139,7 @@ export default function LocationsManager({
   };
 
   const handleOpenEdit = (item: LocationItem) => {
+    if (!canManage) return;
     setEditingItem(item);
     setFormData({
       city: item.city,
@@ -150,6 +154,7 @@ export default function LocationsManager({
   };
 
   const handleToggleActive = async (item: LocationItem) => {
+    if (!canManage) return;
     try {
       const newStatus = !item.is_active;
       const res = await fetch(`/api/v1/admin/locations/${item.id}`, {
@@ -241,20 +246,22 @@ export default function LocationsManager({
         actions={
           <div className="d-flex align-items-center gap-2">
             <AdminButton
-              variant="secondary"
+              variant="white"
               onClick={refreshList}
               disabled={isLoading}
               icon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#c59b27]" : ""}`} />}
             >
               Refresh
             </AdminButton>
-            <AdminButton
-              variant="primary"
-              onClick={handleOpenCreate}
-              icon={<Plus className="w-4 h-4" />}
-            >
-              Add New Hub
-            </AdminButton>
+            {canManage && (
+              <AdminButton
+                variant="primary"
+                onClick={handleOpenCreate}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                Add New Hub
+              </AdminButton>
+            )}
           </div>
         }
       />
@@ -352,35 +359,38 @@ export default function LocationsManager({
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl">
+        <div className="admin-pill-bar" role="tablist" aria-label="Filter hubs by city">
           <button
             type="button"
+            role="tab"
+            aria-selected={filterCity === "all"}
             onClick={() => setFilterCity("all")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              filterCity === "all"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
+            className={`admin-pill-btn ${filterCity === "all" ? "active" : ""}`}
           >
-            All Cities ({locations.length})
+            <span>All Cities</span>
+            <span className="admin-pill-count">{locations.length}</span>
           </button>
-          {uniqueCities.map((city) => (
-            <button
-              key={city}
-              type="button"
-              onClick={() => setFilterCity(city)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                filterCity === city
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {city}
-            </button>
-          ))}
+          {uniqueCities.map((city) => {
+            const cityCount = locations.filter((l) => l.city === city).length;
+            const isSelected = filterCity === city;
+            return (
+              <button
+                key={city}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setFilterCity(city)}
+                className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+              >
+                <MapPin className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{city}</span>
+                <span className="admin-pill-count">{cityCount}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="relative min-w-[260px] sm:min-w-[300px]">
+        <div className="relative w-full sm:w-auto sm:min-w-[280px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             id="admin-search-locations"
@@ -402,132 +412,171 @@ export default function LocationsManager({
           title="No rental hubs found"
           description="Create your first regional operations hub to assign fleet vehicles and enable city-specific reservations."
           action={
-            <AdminButton variant="primary" onClick={handleOpenCreate} icon={<Plus className="w-4 h-4" />}>
-              Add Rental Hub
-            </AdminButton>
+            canManage ? (
+              <AdminButton variant="primary" onClick={handleOpenCreate} icon={<Plus className="w-4 h-4" />}>
+                Add Rental Hub
+              </AdminButton>
+            ) : undefined
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filteredLocations.map((hub) => (
-            <div
-              key={hub.id}
-              className="group h-full bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:border-[#c59b27]/60 hover:shadow-md transition-all duration-300 flex flex-col justify-between overflow-hidden relative"
-            >
-              {/* Top Accent Gradient on Hover */}
-              <div className="h-1 w-full bg-gradient-to-r from-transparent via-[#c59b27] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 shrink-0" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {filteredLocations.map((hub) => {
+            const isLucknow = (hub.city || hub.name || "").toLowerCase().includes("luck");
+            const hubImg = `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`;
+            const highlightTag = isLucknow ? "Doorstep Delivery Hub" : "Airport Terminal 3 Hub";
 
-              <div className="p-5 flex flex-col flex-1">
-                {/* Top Hub Card Header */}
-                <div className="flex items-start justify-between gap-3 mb-3.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100/80 flex items-center justify-center shrink-0 shadow-2xs">
-                      <MapPin className="w-5 h-5 text-indigo-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4
-                        className="text-base font-extrabold text-[#1c274c] group-hover:text-[#c59b27] transition-colors leading-snug truncate"
-                        title={hub.name}
-                      >
-                        {hub.name}
-                      </h4>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                        <span className="font-semibold text-slate-700">
-                          {hub.name.toLowerCase() === hub.city.toLowerCase() ? "Regional Hub" : hub.city}
-                        </span>
-                        <span>•</span>
-                        <span className="font-mono text-[10.5px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200/80">
-                          {hub.slug}
-                        </span>
-                      </div>
-                    </div>
+            return (
+              <div
+                key={hub.id}
+                className="group bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:border-[#c59b27]/60 hover:shadow-lg transition-all duration-300 flex flex-col justify-between overflow-hidden relative"
+              >
+                {/* Top Landmark Image Banner */}
+                <div className="relative h-48 w-full overflow-hidden bg-slate-900">
+                  <img
+                    src={hubImg}
+                    alt={`${hub.name} Rental Hub`}
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
+
+                  {/* Tag Badge */}
+                  <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5 px-3 py-1 bg-black/60 backdrop-blur-md text-amber-300 border border-amber-400/30 rounded-full text-xs font-bold shadow-md">
+                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{highlightTag}</span>
                   </div>
 
+                  {/* Active Status Badge */}
                   <button
                     type="button"
                     onClick={() => handleToggleActive(hub)}
                     title={hub.is_active ? "Click to deactivate this hub" : "Click to activate this hub"}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all shadow-2xs shrink-0 cursor-pointer ${
+                    className={`absolute top-3.5 right-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold backdrop-blur-md shadow-md transition-all cursor-pointer ${
                       hub.is_active
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-300/80 hover:bg-emerald-100"
-                        : "bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200"
+                        ? "bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-900"
+                        : "bg-slate-900/80 text-slate-300 border border-slate-600 hover:bg-slate-800"
                     }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        hub.is_active ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                      className={`w-2 h-2 rounded-full ${
+                        hub.is_active ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
                       }`}
                     />
-                    <span>{hub.is_active ? "Active" : "Disabled"}</span>
+                    <span>{hub.is_active ? "Operational" : "Disabled"}</span>
                   </button>
-                </div>
 
-                {/* Hub Address */}
-                <div className="flex items-start gap-2 text-xs text-slate-600 my-2 min-h-[38px] bg-slate-50/70 rounded-xl p-2.5 border border-slate-100/90">
-                  <Compass className="w-3.5 h-3.5 text-[#c59b27] shrink-0 mt-0.5" />
-                  <span className="line-clamp-2 leading-relaxed">
-                    {hub.address || "Address details not yet specified for this pickup location."}
-                  </span>
-                </div>
-
-                {/* Symmetrical 2-Column Metrics */}
-                <div className="grid grid-cols-2 gap-2 pt-3 mt-auto border-t border-slate-100">
-                  <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
-                    <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider block">
-                      Assigned Fleet
-                    </span>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <Car className="w-4 h-4 text-purple-600 shrink-0" />
-                      <span className="font-extrabold text-[#1c274c] text-sm">{hub._count.cars} Vehicles</span>
+                  {/* Bottom Overlay Title on Image */}
+                  <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between">
+                    <div>
+                      <h3
+                        className="text-xl font-black !text-white hub-card-title drop-shadow tracking-tight mb-0.5"
+                        style={{ color: "#ffffff" }}
+                      >
+                        {hub.name}
+                      </h3>
+                      <p className="text-xs font-medium !text-slate-200 hub-card-sub drop-shadow flex items-center gap-1.5 mb-0" style={{ color: "#e2e8f0" }}>
+                        <span className="font-semibold !text-white hub-card-sub" style={{ color: "#ffffff" }}>{hub.city}</span>
+                        <span className="!text-slate-300">•</span>
+                        <span className="font-mono text-[11px] !text-amber-300" style={{ color: "#fcd34d" }}>/{hub.slug}</span>
+                      </p>
                     </div>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
-                    <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider block">
-                      Reservations
-                    </span>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <CalendarCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="font-extrabold text-[#1c274c] text-sm">{hub._count.bookings} Trips</span>
+                    <div className="flex items-center gap-1 px-2.5 py-1 bg-black/40 backdrop-blur-md rounded-lg !text-white text-xs font-bold border border-white/20 shadow-sm" style={{ color: "#ffffff" }}>
+                      <Car className="w-3.5 h-3.5 text-amber-300" />
+                      <span>{hub._count.cars} Fleet</span>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Card Actions Footer */}
-              <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
-                <Link
-                  href={`/admin/cars?location=${hub.id}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:border-[#c59b27] bg-white hover:bg-amber-50/60 text-slate-700 hover:text-[#c59b27] text-xs font-bold transition-all shadow-2xs"
-                >
-                  <Eye className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>View Cars ({hub._count.cars})</span>
-                </Link>
+                {/* Hub Details Body */}
+                <div className="p-5 flex flex-col flex-1">
+                  {/* Hub Address */}
+                  <div className="flex items-start gap-2.5 text-xs text-slate-700 bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 mb-3">
+                    <Compass className="w-4 h-4 text-[#c59b27] shrink-0 mt-0.5" />
+                    <span className="leading-relaxed font-medium">
+                      {hub.address || "Address details not yet specified for this pickup location."}
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(hub)}
-                    className="w-9.5 h-9.5 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                    title="Edit Hub Details"
+                  {/* 2-Column Metrics */}
+                  <div className="grid grid-cols-2 gap-3 mt-auto pt-2">
+                    <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-between">
+                      <div>
+                        <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider block">
+                          Assigned Fleet
+                        </span>
+                        <span className="font-extrabold text-[#1c274c] text-sm mt-0.5 block">
+                          {hub._count.cars} Vehicles
+                        </span>
+                      </div>
+                      <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                        <Car className="w-4 h-4" />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-between">
+                      <div>
+                        <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider block">
+                          Total Reservations
+                        </span>
+                        <span className="font-extrabold text-[#1c274c] text-sm mt-0.5 block">
+                          {hub._count.bookings} Trips
+                        </span>
+                      </div>
+                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <CalendarCheck className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card Actions Footer */}
+                <div className="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <Link
+                    href={`/admin/cars?location=${hub.id}`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:border-[#c59b27] bg-white hover:bg-amber-50/60 text-slate-700 hover:text-[#c59b27] text-xs font-bold transition-all shadow-2xs"
                   >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeletingItem(hub);
-                      setDeleteError(null);
-                    }}
-                    className="w-9.5 h-9.5 rounded-xl border border-rose-200 hover:border-rose-400 bg-rose-50/80 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                    title="Remove Hub"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <Eye className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>View Cars ({hub._count.cars})</span>
+                  </Link>
+
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`/cars?location=${encodeURIComponent(hub.city)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-9 h-9 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all shadow-2xs"
+                      title="View Public Cars in this City"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(hub)}
+                          className="w-9 h-9 rounded-xl border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+                          title="Edit Hub Details"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingItem(hub);
+                            setDeleteError(null);
+                          }}
+                          className="w-9 h-9 rounded-xl border border-rose-200 hover:border-rose-400 bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+                          title="Remove Hub"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
