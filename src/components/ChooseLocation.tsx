@@ -136,8 +136,16 @@ export default function ChooseLocation({ initialLocations, sectionConfig }: Choo
                   <div className="d-flex flex-wrap align-items-center gap-2">
                     <Link
                       href={loc.href}
-                      className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none"
-                      style={{ padding: "8px 20px", fontSize: "12.5px", borderRadius: "30px", border: "none" }}
+                      className="btn-prime d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none text-nowrap"
+                      style={{
+                        height: "40px",
+                        minHeight: "40px",
+                        padding: "0 20px",
+                        fontSize: "12.5px",
+                        lineHeight: 1,
+                        borderRadius: "30px",
+                        border: "1px solid transparent",
+                      }}
                     >
                       <span>{sectionConfig?.ctaText || "Explore Cars"}</span>
                       <i className="fa-solid fa-arrow-right ms-1"></i>
@@ -150,10 +158,13 @@ export default function ChooseLocation({ initialLocations, sectionConfig }: Choo
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn d-inline-flex align-items-center gap-1.5 text-decoration-none fw-bold"
+                        className="d-inline-flex align-items-center justify-content-center gap-1.5 text-decoration-none fw-bold text-nowrap"
                         style={{
-                          padding: "8px 16px",
+                          height: "40px",
+                          minHeight: "40px",
+                          padding: "0 18px",
                           fontSize: "12.5px",
+                          lineHeight: 1,
                           borderRadius: "30px",
                           background: "#ecfdf5",
                           color: "#15803d",

@@ -198,8 +198,17 @@ export default function LocationsPageClient({
                         <div className="d-flex flex-wrap align-items-center gap-2 mt-auto pt-2">
                           <Link
                             href={`/cars?location=${encodeURIComponent(loc.name)}`}
-                            className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none text-nowrap"
-                            style={{ padding: "9px 20px", fontSize: "12.5px", lineHeight: 1.2, borderRadius: "30px", border: "none", whiteSpace: "nowrap" }}
+                            className="btn-prime d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none text-nowrap"
+                            style={{
+                              height: "40px",
+                              minHeight: "40px",
+                              padding: "0 20px",
+                              fontSize: "12.5px",
+                              lineHeight: 1,
+                              borderRadius: "30px",
+                              border: "1px solid transparent",
+                              whiteSpace: "nowrap",
+                            }}
                           >
                             <span>{loc.exploreBtnText}</span>
                             <i className="fa-solid fa-arrow-right ms-1"></i>
@@ -208,8 +217,19 @@ export default function LocationsPageClient({
                             href={`https://api.whatsapp.com/send?phone=${cardWaDigits}&text=Hi%20PrimeRides,%20I%20need%20a%20car%20in%20${encodeURIComponent(loc.name)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="btn btn-outline-secondary d-inline-flex align-items-center gap-2 text-decoration-none text-nowrap"
-                            style={{ padding: "8px 16px", fontSize: "12.5px", lineHeight: 1.2, borderRadius: "30px", whiteSpace: "nowrap" }}
+                            className="d-inline-flex align-items-center justify-content-center gap-1.5 text-decoration-none fw-bold text-nowrap"
+                            style={{
+                              height: "40px",
+                              minHeight: "40px",
+                              padding: "0 18px",
+                              fontSize: "12.5px",
+                              lineHeight: 1,
+                              borderRadius: "30px",
+                              background: "#ecfdf5",
+                              color: "#15803d",
+                              border: "1px solid #bbf7d0",
+                              whiteSpace: "nowrap",
+                            }}
                           >
                             <i className="fa-brands fa-whatsapp text-success"></i>
                             <span>{loc.whatsappBtnText}</span>
