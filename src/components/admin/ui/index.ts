@@ -40,6 +40,8 @@ export {
 } from "./AdminInput";
 export { AdminImageUpload } from "./AdminImageUpload";
 export { MediaPickerModal } from "./MediaPickerModal";
+export { AdminIconPicker } from "./AdminIconPicker";
+export { RichHtmlEditor } from "./RichHtmlEditor";
 
 // Dialog & Overlay Primitives
 export { default as AdminModal } from "./AdminModal";

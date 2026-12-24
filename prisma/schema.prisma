@@ -518,6 +518,8 @@ model Testimonial {
 model PageMeta {
   id               Int       @id @default(autoincrement())
   route_path       String    @unique @db.VarChar(255)
+  page_title       String?   @db.VarChar(255)
+  breadcrumb_label String?   @db.VarChar(255)
   meta_title       String    @db.VarChar(255)
   meta_description String?   @db.Text
   meta_keywords    String?   @db.Text
@@ -526,6 +528,8 @@ model PageMeta {
   og_image         String?   @db.VarChar(500)
   canonical_url    String?   @db.VarChar(500)
   robots           String    @default("index, follow") @db.VarChar(100)
+  custom_head_html String?   @db.Text
+  bottom_seo_html  String?   @db.Text
   created_at       DateTime  @default(now())
   updated_at       DateTime  @updatedAt
 

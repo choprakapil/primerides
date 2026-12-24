@@ -36,6 +36,7 @@ import {
   PageHeader,
   AdminButton,
   AdminBadge,
+  AdminIconPicker,
   MediaPickerModal,
 } from "@/components/admin/ui";
 import TrendArrowBadge from "@/components/admin/ui/TrendArrowBadge";
@@ -349,124 +350,6 @@ export default function AdminCmsHeaderPage() {
         </div>
       </div>
 
-      {/* Live Interactive Header Simulation Strip */}
-      <div
-        className={`card border-0 rounded-4 p-4 shadow-sm mb-4 position-relative overflow-hidden transition-all ${
-          simScrolled
-            ? "bg-dark text-white"
-            : "bg-slate-900 text-white"
-        }`}
-        style={{
-          background: simScrolled
-            ? "linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(2, 6, 23, 0.98))"
-            : "linear-gradient(135deg, rgba(9, 14, 26, 0.95), rgba(15, 23, 42, 0.95))",
-          boxShadow: "0 10px 30px rgba(0,0,0,0.15)",
-        }}
-      >
-        <div className="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary border-opacity-25 pb-2.5 flex-wrap gap-2">
-          <div className="d-flex align-items-center gap-2 text-warning text-xs fw-bold text-uppercase tracking-wider">
-            <Sparkles className="w-4 h-4" />
-            <span>Live Navbar Simulation Strip (WYSIWYG)</span>
-          </div>
-          <div className="d-flex align-items-center gap-3">
-            <label className="d-flex align-items-center gap-1.5 text-xs text-light opacity-75 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={simScrolled}
-                onChange={(e) => setSimScrolled(e.target.checked)}
-                className="form-check-input mt-0"
-              />
-              <span>Simulate Sticky Scrolled Glass State</span>
-            </label>
-            <span className="badge bg-secondary bg-opacity-50 text-light rounded-pill px-2.5 py-1 text-[10px]">
-              Desktop Simulation
-            </span>
-          </div>
-        </div>
-
-        <div
-          className="d-flex align-items-center justify-content-between flex-wrap gap-3 py-2 px-3.5 rounded-3"
-          style={{
-            background: simScrolled ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
-            backdropFilter: "blur(10px)",
-            border: "1px solid rgba(255,255,255,0.08)",
-          }}
-        >
-          {/* Brand Logo Display */}
-          <div className="d-flex align-items-center gap-2 py-1">
-            <img
-              src={headerConfig.logoUrl || "/assets/img/PRLogo.png"}
-              alt="PrimeRides Brand Logo Live Preview"
-              style={{
-                height: `${headerConfig.logoHeight || 44}px`,
-                maxWidth: "180px",
-                objectFit: "contain",
-                transition: "all 0.2s ease",
-              }}
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = "/assets/img/PRLogo.png";
-              }}
-            />
-          </div>
-
-          {/* Navigation Links Simulation */}
-          <div className="d-none d-lg-flex align-items-center gap-4">
-            {headerConfig.menuItems
-              .filter((m) => m.isVisible)
-              .map((item) => (
-                <span
-                  key={item.id}
-                  className="text-light text-xs fw-bold tracking-wider opacity-85 hover:opacity-100"
-                  style={{
-                    letterSpacing: "0.04em",
-                    cursor: "pointer",
-                    transition: "all 0.2s ease",
-                  }}
-                >
-                  {item.label}
-                </span>
-              ))}
-          </div>
-
-          {/* Action Buttons Simulation */}
-          <div className="d-flex align-items-center gap-2.5">
-            {headerConfig.buttons.phoneButton.enabled && (
-              <span
-                className="badge px-3 py-2 rounded-pill text-[11px] fw-bold d-inline-flex align-items-center gap-1.5 shadow-sm"
-                style={{
-                  background: "rgba(197, 155, 39, 0.2)",
-                  color: "#c59b27",
-                  border: "1px solid rgba(197, 155, 39, 0.4)",
-                }}
-              >
-                <Phone className="w-3 h-3" />
-                {headerConfig.buttons.phoneButton.label}
-              </span>
-            )}
-
-            {headerConfig.buttons.whatsappButton?.enabled && (
-              <span
-                className="badge px-3 py-2 rounded-pill text-[11px] fw-bold d-inline-flex align-items-center gap-1.5 shadow-sm"
-                style={{
-                  background: "linear-gradient(135deg, #25D366, #128C7E)",
-                  color: "#ffffff",
-                }}
-              >
-                <MessageSquare className="w-3 h-3" />
-                {headerConfig.buttons.whatsappButton.label}
-              </span>
-            )}
-
-            {headerConfig.buttons.authButton.enabled && (
-              <span className="badge bg-white text-dark px-3.5 py-2 rounded-pill text-[11px] fw-bold shadow-sm">
-                <User className="w-3 h-3 me-1 text-primary" />
-                {headerConfig.buttons.authButton.label}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Navigation Sub-Tabs Pills */}
       <div className="mb-4">
         <ul className="nav nav-pills nav-pills-custom mb-0">
@@ -697,7 +580,7 @@ export default function AdminCmsHeaderPage() {
       {activeTab === "logo" && (
         <div className="row g-4">
           {/* Logo Upload Card */}
-          <div className="col-12 col-xl-7">
+          <div className="col-12">
             <div className="card border pastel-card pastel-card-mint h-100">
               <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-3.5">
                 <div className="d-flex align-items-center gap-2">
@@ -819,52 +702,6 @@ export default function AdminCmsHeaderPage() {
               </div>
             </div>
           </div>
-
-          {/* Logo Visual Preview Test Card */}
-          <div className="col-12 col-xl-5">
-            <div className="card border pastel-card pastel-card-sky h-100">
-              <div className="card-header bg-transparent border-bottom p-3.5">
-                <h6 className="mb-0 fw-bold text-dark">Logo Render Quality Test</h6>
-              </div>
-              <div className="card-body p-4 space-y-4">
-                {/* Dark Background Render */}
-                <div>
-                  <div className="text-muted text-xs font-semibold mb-2">Dark Navigation Background (Actual Navbar)</div>
-                  <div
-                    className="p-4 rounded-4 text-center d-flex align-items-center justify-content-center"
-                    style={{ background: "#090e1a", minHeight: "110px", border: "1px solid #1e293b" }}
-                  >
-                    <img
-                      src={headerConfig.logoUrl || "/assets/img/PRLogo.png"}
-                      alt="PrimeRides Brand Logo Render on Dark Navbar"
-                      style={{
-                        height: `${headerConfig.logoHeight || 44}px`,
-                        objectFit: "contain",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Light Background Render */}
-                <div>
-                  <div className="text-muted text-xs font-semibold mb-2">Light Background (Daylight Inspection)</div>
-                  <div
-                    className="p-4 rounded-4 text-center d-flex align-items-center justify-content-center"
-                    style={{ background: "#f8fafc", minHeight: "110px", border: "1px solid #e2e8f0" }}
-                  >
-                    <img
-                      src={headerConfig.logoUrl || "/assets/img/PRLogo.png"}
-                      alt="PrimeRides Brand Logo Render on Light Background"
-                      style={{
-                        height: `${headerConfig.logoHeight || 44}px`,
-                        objectFit: "contain",
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -949,6 +786,25 @@ export default function AdminCmsHeaderPage() {
                   <div className="form-text text-muted text-[11px]">
                     Triggered when customer clicks the phone button.
                   </div>
+                </div>
+
+                <div className="pt-2 border-top">
+                  <AdminIconPicker
+                    label="Header Concierge Button Icon"
+                    value={headerConfig.buttons.phoneButton.icon || "fa-brands fa-whatsapp"}
+                    onChange={(val) =>
+                      setHeaderConfig({
+                        ...headerConfig,
+                        buttons: {
+                          ...headerConfig.buttons,
+                          phoneButton: {
+                            ...headerConfig.buttons.phoneButton,
+                            icon: val,
+                          },
+                        },
+                      })
+                    }
+                  />
                 </div>
               </div>
             </div>
@@ -1092,6 +948,25 @@ export default function AdminCmsHeaderPage() {
                       })
                     }
                     placeholder="Register / Login"
+                  />
+                </div>
+
+                <div className="pt-2 border-top mb-3">
+                  <AdminIconPicker
+                    label="Auth Button Icon"
+                    value={headerConfig.buttons.authButton.icon || "User"}
+                    onChange={(val) =>
+                      setHeaderConfig({
+                        ...headerConfig,
+                        buttons: {
+                          ...headerConfig.buttons,
+                          authButton: {
+                            ...headerConfig.buttons.authButton,
+                            icon: val,
+                          },
+                        },
+                      })
+                    }
                   />
                 </div>
 

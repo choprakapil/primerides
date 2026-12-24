@@ -1,6 +1,7 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getLocationsPageCmsConfigAsync } from "@/server/settings";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import LocationsManager from "@/components/admin/LocationsManager";
 import { PageContainer } from "@/components/admin/ui";
@@ -8,7 +9,7 @@ import { PageContainer } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Rental Hubs & Locations | PrimeRides Admin",
+  title: "Rental Hubs & /locations Page CMS | PrimeRides Admin",
 };
 
 export default async function AdminLocationsPage() {
@@ -27,18 +28,21 @@ export default async function AdminLocationsPage() {
     );
   }
 
-  const locations = await prisma.location.findMany({
-    where: { deleted_at: null },
-    include: {
-      _count: {
-        select: {
-          cars: { where: { deleted_at: null } },
-          bookings: { where: { deleted_at: null } },
+  const [locations, cmsConfig] = await Promise.all([
+    prisma.location.findMany({
+      where: { deleted_at: null },
+      include: {
+        _count: {
+          select: {
+            cars: { where: { deleted_at: null } },
+            bookings: { where: { deleted_at: null } },
+          },
         },
       },
-    },
-    orderBy: { sort_order: "asc" },
-  });
+      orderBy: { sort_order: "asc" },
+    }),
+    getLocationsPageCmsConfigAsync(),
+  ]);
 
   const stats = {
     totalHubs: locations.length,
@@ -64,5 +68,12 @@ export default async function AdminLocationsPage() {
 
   const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE);
 
-  return <LocationsManager initialLocations={sanitized} stats={stats} canManage={canManage} />;
+  return (
+    <LocationsManager
+      initialLocations={sanitized}
+      initialCmsConfig={cmsConfig}
+      stats={stats}
+      canManage={canManage}
+    />
+  );
 }

@@ -97,27 +97,17 @@ export default function LiveFleetTelemetryCard({ dispatch }: LiveFleetTelemetryC
           </div>
         </div>
 
-        {/* Chauffeur Dispatch Readiness Footer */}
+        {/* Fleet Utilization Footer */}
         <div className="mt-3 pt-2.5 border-top border-amber-100 d-flex align-items-center justify-content-between flex-wrap gap-2 text-xs">
           <div className="d-flex align-items-center gap-1.5 text-muted font-medium">
             <UserCheck className="w-3.5 h-3.5 text-amber-700" />
-            <span>
-              Chauffeur Roster:{" "}
-              <strong className="text-dark">
-                {summary.availableDrivers} / {summary.totalDrivers} Available
-              </strong>
-              {summary.unassignedChauffeur > 0 && (
-                <span className="text-amber-700 font-semibold ms-1.5">
-                  • {summary.unassignedChauffeur} trip{summary.unassignedChauffeur === 1 ? "" : "s"} awaiting driver
-                </span>
-              )}
-            </span>
+            <span>Live Fleet Telemetry Active</span>
           </div>
           <Link
-            href="/admin/drivers"
+            href="/admin/cars"
             className="text-decoration-none fw-bold text-amber-800 d-inline-flex align-items-center gap-1 text-[11px]"
           >
-            <span>Manage Drivers</span>
+            <span>Manage Fleet</span>
             <ArrowUpRight className="w-3 h-3" />
           </Link>
         </div>

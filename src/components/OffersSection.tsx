@@ -1,43 +1,54 @@
 "use client";
 
 import React, { useState } from "react";
-import { MotionIcon } from "motion-icons-react";
-import { OFFERS_DATA } from "@/data";
+import SiteIcon from "@/components/SiteIcon";
 
 interface OffersSectionProps {
   initialOffers?: any[];
+  sectionConfig?: {
+    eyebrowIcon?: string;
+    eyebrow?: string;
+    title?: string;
+    titleHighlight?: string;
+    subtitle?: string;
+    codeLabel?: string;
+  };
 }
 
 const THEME_IDS = ["weekend", "first-ride", "monthly"];
 
-export default function OffersSection({ initialOffers }: OffersSectionProps) {
+export default function OffersSection({ initialOffers, sectionConfig }: OffersSectionProps) {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const offers = React.useMemo(() => {
-    if (Array.isArray(initialOffers) && initialOffers.length > 0) {
-      const fallbackImages = [
-        "/assets/img/cars/11.jpg",
-        "/assets/img/cars/7.jpg",
-        "/assets/img/cars/3.jpg",
-      ];
-      return initialOffers.slice(0, 3).map((c, idx) => {
-        const isPct = c.discount_type === "percentage";
-        const discountLabel = isPct ? `${c.discount_value}% OFF` : `₹${Number(c.discount_value).toLocaleString("en-IN")} FLAT OFF`;
-        const themeId = THEME_IDS[idx % THEME_IDS.length];
-
-        return {
-          id: themeId,
-          tag: isPct ? "Special Percentage Savings" : "Welcome Deal",
-          title: c.description || `Exclusive Savings with Code ${c.code}`,
-          discount: discountLabel,
-          code: c.code,
-          subtext: "Valid on luxury self-drive fleet in Delhi NCR & Lucknow.",
-          carImg: fallbackImages[idx % fallbackImages.length],
-        };
-      });
+    if (!Array.isArray(initialOffers) || initialOffers.length === 0) {
+      return [];
     }
-    return OFFERS_DATA;
+    const fallbackImages = [
+      "/assets/img/cars/11.jpg",
+      "/assets/img/cars/7.jpg",
+      "/assets/img/cars/3.jpg",
+    ];
+    return initialOffers.slice(0, 3).map((c, idx) => {
+      const isPct = c.discount_type === "percentage";
+      const discountLabel = isPct
+        ? `${c.discount_value}% OFF`
+        : `₹${Number(c.discount_value).toLocaleString("en-IN")} FLAT OFF`;
+      const themeId = THEME_IDS[idx % THEME_IDS.length];
+
+      return {
+        id: themeId,
+        tag: isPct ? "Special Percentage Savings" : "Welcome Deal",
+        title: c.description || `Exclusive Savings with Code ${c.code}`,
+        discount: discountLabel,
+        code: c.code,
+        subtext: "Valid on luxury self-drive fleet in Delhi NCR & Lucknow.",
+        carImg: fallbackImages[idx % fallbackImages.length],
+      };
+    });
   }, [initialOffers]);
+
+  if (offers.length === 0) return null;
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -54,14 +65,15 @@ export default function OffersSection({ initialOffers }: OffersSectionProps) {
         <div className="d-flex flex-column flex-md-row align-items-md-end justify-content-between mb-3">
           <div>
             <div className="offers-pill-badge d-inline-flex align-items-center gap-2 mb-2">
-              <MotionIcon name="Sparkles" size={13} color="#c59b27" />
-              <span className="fw-bold">PROMO DEALS &amp; COUPONS</span>
+              <SiteIcon icon={sectionConfig?.eyebrowIcon} fallback="Sparkles" size={13} className="text-gold" />
+              <span className="fw-bold">{sectionConfig?.eyebrow || "PROMO DEALS & COUPONS"}</span>
             </div>
             <h2 className="offers-section-title mb-1">
-              Exclusive <span>Offers</span>
+              {sectionConfig?.title || "Exclusive"}{" "}
+              <span>{sectionConfig?.titleHighlight || "Offers"}</span>
             </h2>
             <p className="offers-section-subtext mb-0">
-              Grab the best deals and make your journey more exciting.
+              {sectionConfig?.subtitle || "Grab the best deals and make your journey more exciting."}
             </p>
           </div>
         </div>
@@ -105,7 +117,7 @@ export default function OffersSection({ initialOffers }: OffersSectionProps) {
                       className="promo-code-btn d-inline-flex align-items-center gap-2"
                       title="Click to copy coupon code"
                     >
-                      <span className="promo-code-label">Code</span>
+                      <span className="promo-code-label">{sectionConfig?.codeLabel || "Code"}</span>
                       <strong>{offer.code}</strong>
                       <i
                         className={"fa-solid ms-1 " + (copiedCode === offer.code ? "fa-check text-success" : "fa-copy text-muted")}

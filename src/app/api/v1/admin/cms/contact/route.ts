@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
 /**
  * PUT /api/v1/admin/cms/contact
- * Updates and persists contact and concierge details to persistedContact.json and site settings
+ * Updates and persists contact details, icons, and office address CRUD list
  */
 export async function PUT(req: NextRequest) {
   try {
@@ -37,33 +37,41 @@ export async function PUT(req: NextRequest) {
     if (!body) return apiError("Invalid request body.", 400);
 
     const updated = await saveContactConfigAsync({
+      eyebrowIcon: body.eyebrowIcon,
       eyebrow: body.eyebrow,
       title: body.title,
       subtitle: body.subtitle,
+      hubsHeading: body.hubsHeading,
+      hubsCardIcon: body.hubsCardIcon,
+      formTitle: body.formTitle,
+      formSubtitle: body.formSubtitle,
+      submitButtonText: body.submitButtonText,
+      submitIcon: body.submitIcon,
+      formFooterNote: body.formFooterNote,
       phone: body.phone,
+      phoneIcon: body.phoneIcon,
       whatsapp: body.whatsapp,
+      whatsappIcon: body.whatsappIcon,
       email: body.email,
+      emailIcon: body.emailIcon,
       supportEmail: body.supportEmail,
-      addressDelhi: body.addressDelhi,
-      addressGurgaon: body.addressGurgaon,
-      addressLucknow: body.addressLucknow,
-      timings: body.timings,
+      offices: Array.isArray(body.offices) ? body.offices : undefined,
     });
 
-    // Also sync the site-wide contact info
+    const firstThree = updated.offices || [];
     await saveSiteSettingsAsync({
-      phone: body.phone,
-      whatsapp: body.whatsapp,
-      email: body.email,
-      supportEmail: body.supportEmail,
+      phone: updated.phone,
+      whatsapp: updated.whatsapp,
+      email: updated.email,
+      supportEmail: updated.supportEmail,
       addresses: {
-        delhi: body.addressDelhi,
-        gurgaon: body.addressGurgaon,
-        lucknow: body.addressLucknow,
+        delhi: firstThree[0]?.address || "",
+        gurgaon: firstThree[1]?.address || "",
+        lucknow: firstThree[2]?.address || "",
       },
     });
 
-    return apiSuccess(updated, "Contact & concierge details saved and published successfully.");
+    return apiSuccess(updated, "Contact & office addresses saved and published successfully.");
   } catch (error: any) {
     console.error("[API Admin Contact CMS PUT] Error:", error);
     return apiError(error.message || "Failed to update contact settings.", 500);

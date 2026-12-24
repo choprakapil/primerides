@@ -12,6 +12,7 @@ import {
   MessageSquareText as InquiryIcon,
   User,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import {
   AdminCard,
@@ -83,6 +84,21 @@ export default function AdminLeadsPage() {
       }
     } catch (err) {
       console.error("Failed to update lead status:", err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteLead = async (leadId: number) => {
+    if (!confirm("Delete this inquiry lead?")) return;
+    setUpdatingId(leadId);
+    try {
+      const res = await fetch(`/api/v1/admin/leads?id=${leadId}`, { method: "DELETE" });
+      if (res.ok) {
+        setLeads((prev) => prev.filter((l) => l.id !== leadId));
+      }
+    } catch (err) {
+      console.error("Failed to delete lead:", err);
     } finally {
       setUpdatingId(null);
     }
@@ -286,16 +302,27 @@ export default function AdminLeadsPage() {
                   </TableCell>
 
                   <TableCell className="text-right">
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md bg-[#25D366]/10 text-[#128C7E] border border-[#25D366]/30 hover:bg-[#25D366]/20 transition-colors"
-                      title="Open WhatsApp chat with customer"
-                    >
-                      <MessageSquareText className="w-3 h-3" />
-                      <span>WhatsApp</span>
-                    </a>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md bg-[#25D366]/10 text-[#128C7E] border border-[#25D366]/30 hover:bg-[#25D366]/20 transition-colors"
+                        title="Open WhatsApp chat with customer"
+                      >
+                        <MessageSquareText className="w-3 h-3" />
+                        <span>WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={updatingId === lead.id}
+                        onClick={() => handleDeleteLead(lead.id)}
+                        className="p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        title="Delete Lead"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </TableCell>
                 </TableRow>
               );

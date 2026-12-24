@@ -2,21 +2,17 @@
 
 # Session State: PrimeRides
 
-- **Last Session Date:** 2026-11-13
-- **Active Task:** Sitewide Canonical Car Card Design Standardization
-- **Task Status:** COMPLETE & VERIFIED
-  - Standardized the finalized homepage "Most Booked Cars" (`.modern-car-card`) design across:
-    1. **Public Fleet Catalog (`/cars`)** (`src/components/fleet/CarSearchCard.tsx`): 3-column responsive grid, exact dark badges, category pill, location badge, specs row with icons, gold price display, interactive KM package selection pills, and gold gradient "View Details & Book" button.
-    2. **Car Detail Recommendation Section (`/cars/[slug]`)** (`src/app/cars/[slug]/page.tsx`): Unified lower recommendation cards ("Other Cars Available in [City]") using identical `.modern-car-card` structure.
-    3. **Admin Fleet Inventory (`/admin/cars`)** (`src/components/admin/FleetManager.tsx`): Standardized `FleetCarCard` with `.modern-car-card` tokens, luxury badges, specs, KM package selection, and integrated administrative actions (Edit Vehicle, Hub Deploy, Live Preview, Delete).
-    4. **Global Design System (`src/app/globals.css`)**: Injected the full `.modern-car-card`, `.modern-km-packages`, `.km-pill-btn`, `.km-checkbox` rules for cross-surface styling parity.
-  - Verification:
-    - `npx vitest run`: All 38 test suites passing (202/202 tests).
-    - `npm run build`: All 84/84 routes compile cleanly.
-    - Production live server (`201.18.199.9`): Rsynced, built, and PM2 reloaded.
-    - Verified with live screenshots:
-      - `live_cars_catalog_cards_view.png` (`https://new.primerides.in/cars`)
-      - `live_fortuner_lower_cards_unified.png` (`https://new.primerides.in/cars/fortuner-suv`)
-      - `live_admin_cars_buttons_view.png` (`https://new.primerides.in/admin/cars`)
-- **Next Task:** As directed by user (Razorpay live payment flow, additional enhancements).
-- **Active Branches/Working Tree:** `main` (commit: `c339213` pushed to origin)
+- **Last Session Date:** 2026-12-20
+- **Previous Task:** Sitewide Canonical Car Card Design Standardization (2026-11-13; see prior record below).
+- **Active Task:** Homepage hero poster and lower-section visual alignment
+- **Task Status:** COMPLETE for this requested UI pass
+- **Files changed in this pass:** `src/components/HeroSection.tsx`, `src/components/HowItWorksSection.tsx`, `public/assets/css/style.css`, `public/assets/img/hero-video-poster.jpg`
+- **Changes:** Captured and cropped the hero video at 1 second for its poster; reused the existing mountain-road hero image as the Why PrimeRides panel background with a dark readability overlay; removed the Process section's dark band and aligned its heading with the shared section heading style.
+- **Verification:** Visually checked the hero poster, Why PrimeRides panel, and Process section in local Chrome. `git diff --check` passed. No test suite or build was run.
+- **Next:** Await user review or the next homepage design request.
+
+## Previous Verified Session — 2026-11-13
+
+- Standardized the finalized homepage "Most Booked Cars" design across the public fleet catalog, car-detail recommendations, admin fleet inventory, and global design styles.
+- Verification recorded at the time: 38 test suites (202/202 tests), all 84 routes built, and live screenshots on `https://new.primerides.in`.
+- Previous branch record: `main` at `c339213`.

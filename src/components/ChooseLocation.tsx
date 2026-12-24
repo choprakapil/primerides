@@ -2,54 +2,70 @@
 
 import React from "react";
 import Link from "next/link";
-import { MotionIcon } from "motion-icons-react";
+import SiteIcon from "@/components/SiteIcon";
+import type { HomepageHubItem } from "@/types/siteSettings";
 
 interface ChooseLocationProps {
   initialLocations?: any[];
+  sectionConfig?: {
+    eyebrowIcon?: string;
+    eyebrow?: string;
+    title?: string;
+    titleHighlight?: string;
+    subtitle?: string;
+    ctaText?: string;
+    hubs?: HomepageHubItem[];
+  };
 }
 
-export default function ChooseLocation({ initialLocations }: ChooseLocationProps) {
-  const fallbackLocations = [
-    {
-      id: "delhi",
-      city: "Delhi NCR",
-      subtitle: "Capital Region & Hub",
-      desc: "IGI Airport T1/T2/T3, Aerocity, Gurugram Cyber Hub, Noida & 24/7 doorstep delivery across Delhi NCR.",
-      img: "/assets/img/locations/delhi.jpg",
-      carsCount: "50+ Cars Available",
-      highlight: "Airport Hub",
-      badgeIcon: "fa-plane-arrival",
-    },
-    {
-      id: "lucknow",
-      city: "Lucknow",
-      subtitle: "City of Nawabs & UP Hub",
-      desc: "Chaudhary Charan Singh Airport, Gomti Nagar, Hazratganj, and premium outstation self-drive rentals.",
-      img: "/assets/img/locations/lucknow.jpg",
-      carsCount: "30+ Cars Available",
-      highlight: "Doorstep Drop",
-      badgeIcon: "fa-map-pin",
-    },
-  ];
-
+export default function ChooseLocation({ initialLocations, sectionConfig }: ChooseLocationProps) {
   const locationsList = React.useMemo(() => {
-    if (Array.isArray(initialLocations) && initialLocations.length > 0) {
+    if (Array.isArray(sectionConfig?.hubs)) {
+      return sectionConfig.hubs.map((hub) => ({
+        id: hub.id || hub.city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        city: hub.city,
+        highlight: hub.tag || "Operating Hub",
+        badgeIcon: hub.badgeIcon || "PlaneLanding",
+        fleetCount: hub.fleetCount || "Verified Fleet",
+        desc: hub.desc || "",
+        img: hub.img || "/assets/img/locations/delhi.jpg",
+        href: hub.href || `/cars?location=${encodeURIComponent(hub.city)}`,
+        whatsappEnabled: hub.whatsappEnabled !== false,
+        whatsappLabel: hub.whatsappLabel || "WhatsApp",
+        whatsappNumber: hub.whatsappNumber || "+919045301702",
+        whatsappMessage:
+          hub.whatsappMessage ||
+          `Hi PrimeRides ${hub.city} Hub, I would like to book a self-drive car.`,
+      }));
+    }
+
+    if (Array.isArray(initialLocations)) {
       return initialLocations.map((loc) => {
-        const isLucknow = (loc.city || loc.name || "").toLowerCase().includes("luck");
+        const city = loc.city || loc.name || "";
+        const isLucknow = city.toLowerCase().includes("luck");
         return {
-          id: loc.slug || (loc.city || loc.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-          city: loc.city || loc.name,
-          subtitle: `${loc.city || loc.name} Mobility Hub`,
-          desc: loc.address || `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${loc.city || loc.name}.`,
+          id: loc.slug || city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+          city,
+          desc:
+            loc.address ||
+            `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${city}.`,
           img: `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`,
-          carsCount: "Verified Fleet",
+          fleetCount: "Verified Fleet",
           highlight: isLucknow ? "Express Delivery" : "Airport Terminal 3 Hub",
-          badgeIcon: isLucknow ? "fa-map-pin" : "fa-plane-arrival",
+          badgeIcon: isLucknow ? "MapPin" : "PlaneLanding",
+          href: `/cars?location=${encodeURIComponent(city)}`,
+          whatsappEnabled: true,
+          whatsappLabel: "WhatsApp",
+          whatsappNumber: "+919045301702",
+          whatsappMessage: `Hi PrimeRides ${city} Hub, I would like to book a self-drive car.`,
         };
       });
     }
-    return fallbackLocations;
-  }, [initialLocations]);
+
+    return [];
+  }, [sectionConfig?.hubs, initialLocations]);
+
+  if (locationsList.length === 0) return null;
 
   return (
     <section className="choose-location-section position-relative overflow-hidden">
@@ -75,14 +91,15 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
         {/* Section Heading */}
         <div className="text-center mb-5">
           <div className="location-pill-badge d-inline-flex align-items-center gap-2 mb-2">
-            <MotionIcon name="MapPin" animation="bounce" trigger="always" size={13} color="#c59b27" />
-            <span className="fw-bold">EXPLORE BY DESTINATION</span>
+            <SiteIcon icon={sectionConfig?.eyebrowIcon} fallback="MapPin" size={13} className="text-gold" />
+            <span className="fw-bold">{sectionConfig?.eyebrow || "EXPLORE BY DESTINATION"}</span>
           </div>
           <h2 className="choose-location-title mb-2">
-            Choose Your <span>Location</span>
+            {sectionConfig?.title || "Choose Your"}{" "}
+            <span>{sectionConfig?.titleHighlight || "Location"}</span>
           </h2>
           <p className="choose-location-subtext mb-0">
-            Pick a city and start your self-drive journey with PrimeRides.
+            {sectionConfig?.subtitle || "Pick a city and start your self-drive journey with PrimeRides."}
           </p>
         </div>
 
@@ -98,8 +115,8 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
                     alt={`${loc.city} PrimeRides Luxury Car Rental Hub`}
                     className="location-card-img"
                   />
-                  <div className="location-card-tag position-absolute top-0 start-0 m-2">
-                    <i className={`fa-solid ${loc.badgeIcon} me-1`}></i>
+                  <div className="location-card-tag position-absolute top-0 start-0 m-2 d-inline-flex align-items-center gap-1">
+                    <SiteIcon icon={loc.badgeIcon} fallback="MapPin" size={12} />
                     <span>{loc.highlight}</span>
                   </div>
                 </div>
@@ -107,27 +124,46 @@ export default function ChooseLocation({ initialLocations }: ChooseLocationProps
                 {/* City Details */}
                 <div className="location-card-body d-flex flex-column justify-content-between flex-grow-1 w-100">
                   <div>
-                    <div className="d-flex justify-content-between align-items-start mb-1">
+                    <div className="d-flex justify-content-between align-items-start mb-1 gap-2">
                       <h3 className="location-city-name mb-0">{loc.city}</h3>
-                      <span className="location-fleet-count">
-                        <i className="fa-solid fa-car me-1 text-gold"></i> {loc.carsCount}
+                      <span className="location-fleet-count d-inline-flex align-items-center gap-1">
+                        <i className="fa-solid fa-car text-gold"></i> {loc.fleetCount}
                       </span>
                     </div>
-                    <p className="location-city-desc mb-3">
-                      {loc.desc}
-                    </p>
+                    <p className="location-city-desc mb-3">{loc.desc}</p>
                   </div>
 
-                  {/* Explore Cars Button */}
-                  <div>
+                  <div className="d-flex flex-wrap align-items-center gap-2">
                     <Link
-                      href={`/cars?location=${encodeURIComponent(loc.city)}`}
+                      href={loc.href}
                       className="btn-prime d-inline-flex align-items-center gap-2 text-decoration-none"
-                      style={{ padding: "8px 24px", fontSize: "13px", borderRadius: "30px", border: "none" }}
+                      style={{ padding: "8px 20px", fontSize: "12.5px", borderRadius: "30px", border: "none" }}
                     >
-                      <span>Explore Cars</span>
+                      <span>{sectionConfig?.ctaText || "Explore Cars"}</span>
                       <i className="fa-solid fa-arrow-right ms-1"></i>
                     </Link>
+
+                    {loc.whatsappEnabled && loc.whatsappNumber && (
+                      <a
+                        href={`https://api.whatsapp.com/send?phone=${loc.whatsappNumber.replace(/[^0-9]/g, "")}&text=${encodeURIComponent(
+                          loc.whatsappMessage
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn d-inline-flex align-items-center gap-1.5 text-decoration-none fw-bold"
+                        style={{
+                          padding: "8px 16px",
+                          fontSize: "12.5px",
+                          borderRadius: "30px",
+                          background: "#ecfdf5",
+                          color: "#15803d",
+                          border: "1px solid #bbf7d0",
+                        }}
+                      >
+                        <i className="fa-brands fa-whatsapp" aria-hidden="true"></i>
+                        <span>{loc.whatsappLabel}</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>

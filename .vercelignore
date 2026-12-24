@@ -1,0 +1,17 @@
+/node_modules/
+/.next/
+/.vercel/
+/.env
+/.env.*
+/apps/
+/__tests__/
+/docs/
+/scratch/
+/storage/
+*.tsbuildinfo
+/CONTENT_AUDIT.md
+/ECOSYSTEM_AUDIT.md
+/FIX_TRACKER.md
+/PROJECT_CHECKLIST.md
+/RISK_AUDIT.md
+/RISK_FIX_TRACKER.md

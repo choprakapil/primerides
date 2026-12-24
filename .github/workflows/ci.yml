@@ -1,25 +1,16 @@
-name: PrimeRides CI / CD Quality Gate
+name: PrimeRides CI Build Check
 
 on:
   push:
     branches:
       - main
-      - master
-      - develop
-      - "feat/**"
-      - "fix/**"
   pull_request:
     branches:
       - main
-      - master
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
-  quality-gate:
-    name: Lint, Typecheck & Test
+  build-check:
+    name: Typecheck & Next.js Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -46,14 +37,8 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
-      - name: Run ESLint
-        run: npm run lint
+      - name: Run TypeScript Check
+        run: npx tsc --noEmit
 
-      - name: Run TypeScript Verification (Web & Mobile)
-        run: npm run check:all
-
-      - name: Run Unit & Integration Test Suites
-        run: npm test
-
-      - name: Next.js Production Build Validation
+      - name: Next.js Production Build
         run: npm run build

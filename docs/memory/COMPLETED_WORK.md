@@ -177,3 +177,11 @@
 6. **Antigravity Control Center Deep Scan Synchronization:**
    - Updated `pending`, `events`, `architecture`, and `team` in `Antigravity_Control_Center/src/main.jsx` with the exact pending development roadmap (Razorpay Phase 5, Customer Cancel, Audit logs UI, Notification worker, 10x Load test).
    - TypeScript validation passed with 0 errors across the entire repository.
+[STATE]
+
+## Homepage Hero Poster and Why/Process Visual Alignment (2026-12-20)
+- Captured a frame at 1 second from `public/assets/video/vroomo-car-rental-video.mp4`, cropped the browser viewport to the actual 16:9 video area, and saved it as `public/assets/img/hero-video-poster.jpg`.
+- Updated `src/components/HeroSection.tsx` to use the new video-frame poster instead of the mountain-road photo.
+- Reused `/assets/img/hero-roadtrip.jpg` as the background image for the Why PrimeRides panel, with a dark overlay to preserve text contrast.
+- Removed the dark/white split background from the Process section and standardized its heading with the shared section subtitle and title classes.
+- Local Chrome visual check covered the hero, Why panel, and Process section. `git diff --check` passed. No test/build was run.

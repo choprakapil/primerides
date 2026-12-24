@@ -55,13 +55,26 @@ export interface HeaderConfig {
 }
 
 export interface FooterConfig {
-  aboutText: string;
   copyrightText: string;
   quickLinks: { label: string; href: string }[];
   cityHubs: { name: string; tag: string }[];
   supportPhone: string;
   supportEmail: string;
-  hours: string;
+  brandDisplayName?: string;
+  supportHeading?: string;
+  categoriesHeading?: string;
+  linksHeading?: string;
+  policiesHeading?: string;
+  contactHeading?: string;
+  locationSummary?: string;
+  designCredit?: string;
+  categoryLinks?: { label: string; href: string }[];
+  policyLinks?: { label: string; href: string }[];
+  socialLinks?: {
+    facebook?: string;
+    instagram?: string;
+    showWhatsapp?: boolean;
+  };
 }
 
 export type CustomerNotificationChannel = "whatsapp" | "sms" | "both";
@@ -214,7 +227,6 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
 };
 
 export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
-  aboutText: "PrimeRides is Delhi NCR & Lucknow's premier luxury self-drive mobility service offering 50+ flagship SUVs, 4x4s, and executive sedans with unlimited KMs and 24/7 doorstep airport delivery.",
   copyrightText: "© 2026 PrimeRides Mobility Private Limited. All rights reserved.",
   quickLinks: [
     { label: "Home", href: "/" },
@@ -232,7 +244,31 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   ],
   supportPhone: "+91 90453 01702",
   supportEmail: "support@primerides.in",
-  hours: "24 Hours / 7 Days (Doorstep Airport Delivery)",
+  brandDisplayName: "PrimeRides",
+  supportHeading: "24/7 CUSTOMER SUPPORT",
+  categoriesHeading: "FLEET CATEGORIES",
+  linksHeading: "IMPORTANT LINKS",
+  policiesHeading: "POLICIES",
+  contactHeading: "CONTACT DETAILS",
+  locationSummary: "Delhi NCR & Lucknow, India",
+  designCredit: "Designed by Book MY Digital",
+  categoryLinks: [
+    { label: "Economy Hatchbacks", href: "/cars?category=hatchback" },
+    { label: "Compact Urban SUVs", href: "/cars?category=compact-suv" },
+    { label: "Adventure 4x4 Thar", href: "/cars?category=adventure" },
+    { label: "7-Seater Innova / Fortuner", href: "/cars?category=suv" },
+    { label: "Luxury Executive Fleet", href: "/cars?category=luxury" },
+  ],
+  policyLinks: [
+    { label: "Privacy Policy", href: "/privacy" },
+    { label: "Terms & Conditions", href: "/terms" },
+    { label: "Refund Policy", href: "/terms#cancellation" },
+  ],
+  socialLinks: {
+    facebook: "https://facebook.com/primerides",
+    instagram: "https://instagram.com/primerides.in",
+    showWhatsapp: true,
+  },
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -308,6 +344,38 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   },
 };
 
+export interface HomepageHubItem {
+  id: string;
+  city: string;
+  fleetCount: string;
+  desc: string;
+  tag: string;
+  badgeIcon?: string;
+  img?: string;
+  href?: string;
+  whatsappEnabled?: boolean;
+  whatsappLabel?: string;
+  whatsappNumber?: string;
+  whatsappMessage?: string;
+}
+
+export interface WeddingChauffeurConfig {
+  enabled: boolean;
+  eyebrowIcon?: string;
+  eyebrow: string;
+  title: string;
+  titleHighlight: string;
+  subtitle: string;
+  bgImage: string;
+  imageBadge?: string;
+  highlights: { icon: string; title: string; desc: string }[];
+  primaryCtaText: string;
+  primaryCtaHref: string;
+  secondaryCtaText: string;
+  whatsappNumber: string;
+  whatsappMessage: string;
+}
+
 export interface HomepageConfig {
   heroData: {
     badgeText: string;
@@ -315,17 +383,37 @@ export interface HomepageConfig {
     titleLine2: string;
     subtext: string;
     bgImage: string;
+    mediaMode?: "video" | "image";
+    videoUrl?: string;
+    posterImage?: string;
+    enableMonthlyMode?: boolean;
+    dailyLabel?: string;
+    dailyIcon?: string;
+    monthlyLabel?: string;
+    monthlyIcon?: string;
+    cityLabel?: string;
+    pickupLabel?: string;
+    dropoffLabel?: string;
+    startDateLabel?: string;
+    monthlyStartDateLabel?: string;
+    returnDateLabel?: string;
+    planDurationLabel?: string;
+    monthlyPlanValueText?: string;
+    searchCtaText?: string;
     usp1: string;
+    usp1Icon?: string;
     usp2: string;
+    usp2Icon?: string;
     usp3: string;
+    usp3Icon?: string;
+    cityIcon?: string;
+    pickupIcon?: string;
+    dropoffIcon?: string;
+    startDateIcon?: string;
+    returnDateIcon?: string;
+    monthlyPlanIcon?: string;
   };
-  hubs: {
-    id: string;
-    city: string;
-    fleetCount: string;
-    desc: string;
-    tag: string;
-  }[];
+  hubs: HomepageHubItem[];
   trustHighlights: {
     title: string;
     desc: string;
@@ -336,6 +424,7 @@ export interface HomepageConfig {
   offers: any[];
   reviews: any[];
   seoGuide?: {
+    richHtml?: string;
     heading: string;
     subtitle: string;
     introHeading: string;
@@ -357,9 +446,92 @@ export interface HomepageConfig {
     }[];
     popularSearches: string[];
   };
+  sections?: {
+    locationsSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      ctaText: string;
+    };
+    fleetSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      cardButtonText: string;
+    };
+    offersSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      codeLabel: string;
+    };
+    weddingSection?: WeddingChauffeurConfig;
+    aboutSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      ratingValue: string;
+      ratingCaption: string;
+      ratingImage?: string;
+      benefits: { icon: string; title: string; desc: string }[];
+      facts: { value: number; decimals: number; suffix: string; label: string }[];
+      processEyebrowIcon?: string;
+      processEyebrow: string;
+      processTitle: string;
+      processTitleHighlight: string;
+      processSteps: { number: string; icon: string; title: string; description: string }[];
+    };
+    testimonialsSection?: {
+      badgeText: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+    };
+    blogSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      cardButtonText: string;
+      viewAllButtonText?: string;
+      viewAllButtonHref?: string;
+    };
+    faqSection?: {
+      eyebrowIcon?: string;
+      eyebrow: string;
+      title: string;
+      titleHighlight: string;
+      subtitle: string;
+      ctaText: string;
+      ctaHref: string;
+    };
+    seoSection?: {
+      expandButtonText: string;
+      collapseButtonText: string;
+      keywordsLabel: string;
+    };
+  };
+  pages?: {
+    locationsPage?: {
+      stripText: string;
+      primaryButtonText: string;
+      primaryButtonHref: string;
+      secondaryButtonText: string;
+    };
+  };
 }
 
 export interface AboutConfig {
+  eyebrowIcon?: string;
   eyebrow: string;
   pageTitle: string;
   subtitle: string;
@@ -374,6 +546,15 @@ export interface AboutConfig {
     description: string;
     icon: string;
   }[];
+  videoBanner?: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    buttonText: string;
+    buttonHref: string;
+    youtubeUrl: string;
+    bgImage: string;
+  };
 }
 
 export interface PolicyClause {
@@ -387,23 +568,99 @@ export interface PolicyClause {
   isActive: boolean;
 }
 
+export interface PolicyDocumentSection {
+  id: string;
+  title: string;
+  content: string[];
+}
+
+export interface CommercialTermsConfig {
+  enabled: boolean;
+  checkboxLabel: string;
+  linkLabel: string;
+  pdfUrl: string;
+  hoverTitle: string;
+  points: string[];
+}
+
+export interface BookingPaymentConfig {
+  minAdvancePercentage: number;
+  advanceLabel: string;
+  advanceSubtext: string;
+  fullLabel: string;
+  fullSubtext: string;
+}
+
 export interface PoliciesConfig {
   eyebrow: string;
   title: string;
   description: string;
   clauses: PolicyClause[];
+  commercialTerms?: CommercialTermsConfig;
+  bookingPayment?: BookingPaymentConfig;
+  termsPageTitle?: string;
+  termsBreadcrumb?: string;
+  termsSidebarHeading?: string;
+  termsAddendumBadge?: string;
+  termsEffectiveDate?: string;
+  termsCtaHeading?: string;
+  termsCtaSubtitle?: string;
+  termsCtaPrimaryText?: string;
+  termsCtaPrimaryHref?: string;
+  termsCtaSecondaryText?: string;
+  termsCtaSecondaryHref?: string;
+  termsSections?: PolicyDocumentSection[];
+  privacyPageTitle?: string;
+  privacyBreadcrumb?: string;
+  privacySidebarHeading?: string;
+  privacyUpdatedLabel?: string;
+  privacyBannerTitle?: string;
+  privacyBannerBody?: string;
+  privacyCtaHeading?: string;
+  privacyCtaSubtitle?: string;
+  privacyCtaPrimaryText?: string;
+  privacyCtaPrimaryHref?: string;
+  privacyCtaSecondaryText?: string;
+  privacyCtaSecondaryHref?: string;
+  privacySections?: PolicyDocumentSection[];
 }
 
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
   heroData: {
-    badgeText: "LUXURY & SELF-DRIVE FLEET DELHI NCR",
-    titleLine1: "Make Your Ride Easy &",
-    titleLine2: "Fast with PrimeRides",
-    subtext: "More than 50+ luxury sedans, 4x4 SUVs, and premium self-drive cars near your location across Delhi NCR for the ultimate driving experience.",
-    bgImage: "/assets/img/banner_1.png",
-    usp1: "Zero Security Deposit",
-    usp2: "Instant Airport Delivery",
-    usp3: "Unlimited KMs Fleet",
+    badgeText: "DELHI NCR & LUCKNOW · PREMIUM SELF-DRIVE",
+    titleLine1: "The open road",
+    titleLine2: "is yours.",
+    subtext: "Premium cars for city days, weekend escapes and the long way around.",
+    bgImage: "/assets/img/hero-video-poster.jpg",
+    mediaMode: "video",
+    videoUrl: "/assets/video/vroomo-car-rental-video.mp4",
+    posterImage: "/assets/img/hero-video-poster.jpg",
+    enableMonthlyMode: true,
+    dailyLabel: "Daily",
+    dailyIcon: "Clock",
+    monthlyLabel: "Monthly",
+    monthlyIcon: "Calendar",
+    cityLabel: "City",
+    pickupLabel: "Pick-up",
+    dropoffLabel: "Drop-off",
+    startDateLabel: "Pick-up date & time",
+    monthlyStartDateLabel: "Start date & time",
+    returnDateLabel: "Return date & time",
+    planDurationLabel: "Plan duration",
+    monthlyPlanValueText: "Monthly rental plan",
+    searchCtaText: "Explore cars",
+    usp1: "Clear, simple rentals",
+    usp1Icon: "ShieldCheck",
+    usp2: "Airport handover",
+    usp2Icon: "PlaneLanding",
+    usp3: "Monthly plans",
+    usp3Icon: "Infinity",
+    cityIcon: "MapPin",
+    pickupIcon: "MapPin",
+    dropoffIcon: "Navigation",
+    startDateIcon: "Calendar",
+    returnDateIcon: "Calendar",
+    monthlyPlanIcon: "CalendarCheck",
   },
   hubs: [
     {
@@ -412,6 +669,13 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       fleetCount: "50+ Cars Available",
       desc: "IGI Airport T1/T2/T3, Aerocity, Gurugram Cyber Hub, Noida & 24/7 doorstep delivery across Delhi NCR.",
       tag: "Airport Hub",
+      badgeIcon: "PlaneLanding",
+      img: "/assets/img/locations/delhi.jpg",
+      href: "/cars?location=Delhi%20NCR",
+      whatsappEnabled: true,
+      whatsappLabel: "WhatsApp Delhi Hub",
+      whatsappNumber: "+919045301702",
+      whatsappMessage: "Hi PrimeRides Delhi NCR Hub, I would like to book a self-drive car.",
     },
     {
       id: "lucknow",
@@ -419,6 +683,13 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       fleetCount: "30+ Cars Available",
       desc: "Chaudhary Charan Singh Airport, Gomti Nagar, Hazratganj, and premium outstation self-drive rentals.",
       tag: "Doorstep Drop",
+      badgeIcon: "MapPin",
+      img: "/assets/img/locations/lucknow.jpg",
+      href: "/cars?location=Lucknow",
+      whatsappEnabled: true,
+      whatsappLabel: "WhatsApp Lucknow Hub",
+      whatsappNumber: "+919045301702",
+      whatsappMessage: "Hi PrimeRides Lucknow Hub, I would like to book a self-drive car.",
     },
   ],
   trustHighlights: [
@@ -547,9 +818,131 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       "IGI Airport Car Rental",
     ],
   },
+  sections: {
+    locationsSection: {
+      eyebrowIcon: "MapPin",
+      eyebrow: "EXPLORE OUR HUBS",
+      title: "Select Your",
+      titleHighlight: "Rental Location",
+      subtitle: "Choose your pickup hub across Delhi NCR & Lucknow for express curbside handover.",
+      ctaText: "View Cars",
+    },
+    fleetSection: {
+      eyebrowIcon: "Flame",
+      eyebrow: "Top-Rated Fleet",
+      title: "Most Booked",
+      titleHighlight: "Cars",
+      subtitle: "Our highest-rated self-drive SUVs, 4x4s, and premium vehicles across Delhi NCR with unlimited kilometers and zero hidden fees.",
+      cardButtonText: "View Details & Book",
+    },
+    offersSection: {
+      eyebrowIcon: "Sparkles",
+      eyebrow: "PROMO DEALS & COUPONS",
+      title: "Exclusive",
+      titleHighlight: "Offers",
+      subtitle: "Grab the best deals and make your journey more exciting.",
+      codeLabel: "Code",
+    },
+    weddingSection: {
+      enabled: true,
+      eyebrowIcon: "Crown",
+      eyebrow: "WEDDING & VIP CHAUFFEUR",
+      title: "Wedding & Luxury Cars",
+      titleHighlight: "With Chauffeur",
+      subtitle:
+        "Arrive in unmistakable grandeur. Book flagship SUVs, executive sedans, and decorated wedding convoys with trained, uniformed chauffeurs across Delhi NCR & Lucknow.",
+      bgImage: "/assets/img/cars/11.jpg",
+      imageBadge: "VIP Event Concierge • Bridal Decor Ready",
+      highlights: [
+        { icon: "fa-solid fa-user-tie", title: "Uniformed Chauffeurs", desc: "Courteous, route-trained event drivers" },
+        { icon: "Sparkles", title: "Bridal & VIP Decor Ready", desc: "Clean floral-safe finishes & punctual arrivals" },
+        { icon: "Clock", title: "Flexible Event Packages", desc: "4 hr, 8 hr, full-day & multi-car convoys" },
+      ],
+      primaryCtaText: "Explore Luxury Fleet",
+      primaryCtaHref: "/cars?category=luxury",
+      secondaryCtaText: "Book on WhatsApp",
+      whatsappNumber: "+919045301702",
+      whatsappMessage: "Hi PrimeRides, I want to inquire about Wedding / Luxury Cars with Chauffeur.",
+    },
+    aboutSection: {
+      eyebrowIcon: "Sparkles",
+      eyebrow: "The PrimeRides Advantage",
+      title: "Why Drivers Prefer",
+      titleHighlight: "PrimeRides",
+      subtitle: "Straightforward rentals, dependable cars, and support for every trip.",
+      ratingValue: "4.9 / 5",
+      ratingCaption: "10,000+ happy explorers",
+      ratingImage: "/assets/img/cars/1.jpg",
+      benefits: [
+        { icon: "ShieldCheck", title: "Zero Security Deposit", desc: "Fast digital KYC with instant 24-hr refund." },
+        { icon: "Plane", title: "15-Min Airport Delivery", desc: "Direct handover at IGI T1, T2 & T3 arrivals." },
+        { icon: "Infinity", title: "Unlimited Kilometers", desc: "Drive to Himachal & Rajasthan with no per-KM limits." },
+        { icon: "Wrench", title: "100% Inspected Fleet", desc: "50-point mechanical check before every booking." },
+        { icon: "MapPin", title: "Convenient Pickup", desc: "Choose a pickup point that works for your journey." },
+        { icon: "Calendar", title: "Flexible Trip Dates", desc: "Plan your rental around your travel schedule." },
+        { icon: "CreditCard", title: "Clear Rental Details", desc: "Review your booking and rental terms upfront." },
+        { icon: "Headphones", title: "Booking Assistance", desc: "Get help with questions about your reservation." },
+      ],
+      facts: [
+        { value: 16, decimals: 0, suffix: "K+", label: "Happy Customers" },
+        { value: 100, decimals: 0, suffix: "+", label: "Count Of Cars" },
+        { value: 350, decimals: 0, suffix: "K+", label: "Total Kilometers" },
+        { value: 2547, decimals: 0, suffix: "+", label: "Total Bookings" },
+      ],
+      processEyebrowIcon: "Route",
+      processEyebrow: "How We Work",
+      processTitle: "Book Your Car in",
+      processTitleHighlight: "4 Easy Steps",
+      processSteps: [
+        { number: "01", icon: "fa-solid fa-location-dot", title: "Select Your Location", description: "Choose your pickup location, destination and travel dates to explore available car rental options." },
+        { number: "02", icon: "fa-solid fa-car-side", title: "Choose Your Car", description: "Browse our range of self-drive cars, including SUVs, sedans and hatchbacks, and select the right vehicle for your journey." },
+        { number: "03", icon: "fa-solid fa-gear", title: "Confirm Your Booking", description: "Review your rental details, check the pricing and complete your self-drive car booking online." },
+        { number: "04", icon: "fa-solid fa-car", title: "Pick Up & Start Driving", description: "Collect your booked car from the selected pickup point or opt for available doorstep delivery and enjoy your journey." },
+      ],
+    },
+    testimonialsSection: {
+      badgeText: "4.9 ★ GOOGLE REVIEWS (500+ VERIFIED)",
+      title: "Trusted By",
+      titleHighlight: "10,000+ Explorers",
+      subtitle: "Read authentic Google reviews from road-trippers who explored India with PrimeRides.",
+    },
+    blogSection: {
+      eyebrowIcon: "Newspaper",
+      eyebrow: "Road Trip Journal",
+      title: "Latest From Our",
+      titleHighlight: "Travel Desk",
+      subtitle: "Expert driving tips, scenic highway itineraries, mountain pass guides, and road-trip planning advice.",
+      cardButtonText: "Read Article",
+      viewAllButtonText: "View All Road Trip Guides",
+      viewAllButtonHref: "/blogs",
+    },
+    faqSection: {
+      eyebrowIcon: "HelpCircle",
+      eyebrow: "Help & Clarity",
+      title: "Frequently Asked",
+      titleHighlight: "Questions",
+      subtitle: "Everything you need to know about deposits, KYC documents, outstation permits, and roadside assistance.",
+      ctaText: "View Full FAQ & Policies",
+      ctaHref: "/faq",
+    },
+    seoSection: {
+      expandButtonText: "Read Full SEO Guide",
+      collapseButtonText: "Show Less Content",
+      keywordsLabel: "Popular Searches & Keywords:",
+    },
+  },
+  pages: {
+    locationsPage: {
+      stripText: "24/7 Doorstep Delivery & Curbside Airport Handover across Delhi NCR & Lucknow",
+      primaryButtonText: "Browse Live Fleet",
+      primaryButtonHref: "/cars",
+      secondaryButtonText: "WhatsApp Concierge",
+    },
+  },
 };
 
 export const DEFAULT_ABOUT_CONFIG: AboutConfig = {
+  eyebrowIcon: "Sparkles",
   eyebrow: "ABOUT PRIMERIDES",
   pageTitle: "Redefining Luxury & Self-Drive Mobility",
   subtitle: "Born in Delhi NCR, PrimeRides empowers discerning travelers, corporate executives, and road-trippers with immaculate, top-tier self-drive vehicles.",
@@ -581,12 +974,42 @@ export const DEFAULT_ABOUT_CONFIG: AboutConfig = {
       icon: "Clock",
     },
   ],
+  videoBanner: {
+    eyebrow: "Experience The Journey",
+    title: "Clean Cars. Smooth Highways. Unforgettable Memories.",
+    subtitle: "From scenic mountain getaways in Himachal to smooth high-speed expressways to Rajasthan, experience the real thrill of self-drive freedom.",
+    buttonText: "Book Your Next Journey",
+    buttonHref: "/cars",
+    youtubeUrl: "https://www.youtube-nocookie.com/embed/L_LUpnjgPso?autoplay=1",
+    bgImage: "/assets/img/slider/5.jpg",
+  },
 };
 
 export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
   eyebrow: "PrimeRides Compliance & Legal",
   title: "Rental Policies, Security & Terms of Service",
   description: "Mandatory customer self-drive terms, security deposit refund schedules, insurance liability, and traffic compliance obligations.",
+  commercialTerms: {
+    enabled: true,
+    checkboxLabel: "I have read and agree to the",
+    linkLabel: "Key Commercial Terms (PDF)",
+    pdfUrl: "",
+    hoverTitle: "Key Commercial Terms Summary",
+    points: [
+      "Valid physical original Driving License (min 1 year old) & Govt Photo ID (Aadhaar/Passport) required at handover.",
+      "Refundable security deposit is released within 48–72 hours post trip inspection & FASTag toll reconciliation.",
+      "Minimum booking advance locks vehicle dates immediately; remaining balance is settled before/at handover.",
+      "Like-to-like fuel policy applies. Smoking inside the vehicle incurs a ₹2,000 deep-sanitization penalty.",
+      "Extra kilometers beyond your chosen package are billed transparently at the plan's listed per-KM rate.",
+    ],
+  },
+  bookingPayment: {
+    minAdvancePercentage: 20,
+    advanceLabel: "Minimum Advance Payment",
+    advanceSubtext: "Pay the minimum percentage now to confirm & lock your car",
+    fullLabel: "Full Booking Payment (100%)",
+    fullSubtext: "Settle 100% of total payable now with zero pending balance at pickup",
+  },
   clauses: [
     {
       id: "rental-terms",
@@ -663,49 +1086,367 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
       lastUpdated: "2026-03-01",
       isActive: true,
     }
-  ]
+  ],
+  termsPageTitle: "Terms & Conditions",
+  termsBreadcrumb: "Terms & Conditions",
+  termsSidebarHeading: "Agreement Sections",
+  termsAddendumBadge: "Active Policy Addendum",
+  termsEffectiveDate: "Effective: September 2026",
+  termsCtaHeading: "Have Questions About Rental Agreements?",
+  termsCtaSubtitle: "Our 24/7 mobility legal & concierge desk is here to clarify any clause or condition.",
+  termsCtaPrimaryText: "Contact Legal Desk",
+  termsCtaPrimaryHref: "/contact",
+  termsCtaSecondaryText: "Review Privacy Policy",
+  termsCtaSecondaryHref: "/privacy",
+  termsSections: [
+    {
+      id: "eligibility",
+      title: "1. Eligibility & Documentation",
+      content: [
+        "Renters must be at least 21 years of age and hold a valid Indian driving licence (minimum 1 year old) or valid International Driving Permit (IDP).",
+        "A government-issued photo ID (Aadhaar / Passport) must be presented at the time of vehicle handover for instant verification.",
+        "PrimeRides reserves the right to refuse rental at its sole discretion if documentation is incomplete or if the renter is deemed unfit to drive.",
+      ],
+    },
+    {
+      id: "booking",
+      title: "2. Bookings & Reservations",
+      content: [
+        "All bookings are confirmed only after receipt of a booking confirmation email/SMS with a unique reservation code.",
+        "Prices are quoted inclusive of the selected KM package. Additional kilometres are billed at the rate specified in your rental plan.",
+        "Booking modifications (date/vehicle changes) are subject to fleet availability and may result in price adjustments.",
+      ],
+    },
+    {
+      id: "cancellation",
+      title: "3. Cancellation & Refund Policy",
+      content: [
+        "Cancellations made more than 24 hours before the pickup time are eligible for a full refund (excluding payment gateway charges).",
+        "Cancellations made 12–24 hours before pickup attract a 50% cancellation fee.",
+        "Cancellations made less than 12 hours before pickup, or no-shows, are non-refundable.",
+        "Security deposits are refunded in full within 5–7 business days after vehicle inspection and FASTag toll reconciliation.",
+      ],
+    },
+    {
+      id: "security-deposit",
+      title: "4. Security Deposit",
+      content: [
+        "A refundable security deposit is collected at the time of booking or vehicle curbside handover.",
+        "The deposit will be forfeited in cases of vehicle damage, traffic violations, toll evasion, or breach of these terms.",
+        "PrimeRides will provide an itemised deduction statement before any deposit is retained.",
+      ],
+    },
+    {
+      id: "vehicle-use",
+      title: "5. Permitted Vehicle Use",
+      content: [
+        "Vehicles must be driven only by the registered renter unless an additional authorised driver is declared and approved at booking.",
+        "Smoking inside the vehicle is strictly prohibited. A deep sanitization fee of ₹2,000 will be charged for violations.",
+        "Vehicles must not be used for any commercial taxi purpose, sub-letting, racing, off-roading, towing, or transporting goods.",
+      ],
+    },
+    {
+      id: "fuel",
+      title: "6. Fuel Policy",
+      content: [
+        "All vehicles are delivered on a like-to-like fuel policy. Return the vehicle with the same fuel level as dispatched.",
+        "If the vehicle is returned with less fuel, the difference will be charged at current market fuel rates plus a nominal service fee.",
+      ],
+    },
+    {
+      id: "damage",
+      title: "7. Damage & Liability",
+      content: [
+        "The renter is responsible for vehicle custody during the rental period. Comprehensive commercial insurance protects against major accidental loss.",
+        "Minor damage (scratches, dents) not covered by insurance will be billed at actual authorised workshop repair cost.",
+        "In the event of an accident, the renter must immediately inform PrimeRides 24/7 concierge and assist in documentation.",
+      ],
+    },
+    {
+      id: "interstate",
+      title: "8. Interstate Travel & Permits",
+      content: [
+        "All PrimeRides vehicles have commercial self-drive all-India permits. Interstate travel must be declared at reservation.",
+        "FASTag electronic tolls are billed automatically based on actual usage during the rental duration.",
+        "Travel to neighbouring countries (Nepal, Bhutan) is strictly prohibited.",
+      ],
+    },
+    {
+      id: "disputes",
+      title: "9. Governing Law",
+      content: [
+        "Any disputes arising from this agreement shall be subject to the exclusive jurisdiction of courts in Delhi NCR.",
+        "For operational assistance, reach our concierge at info@primerides.in or call +91 90453 01702.",
+      ],
+    },
+  ],
+  privacyPageTitle: "Privacy Policy",
+  privacyBreadcrumb: "Privacy Policy",
+  privacySidebarHeading: "Privacy Sections",
+  privacyUpdatedLabel: "Updated: September 2026",
+  privacyBannerTitle: "Our Privacy Commitment",
+  privacyBannerBody: "PrimeRides never sells your personal data. We collect only what is strictly necessary to provide safe, verified, and legal vehicle mobility services across Delhi NCR and Lucknow.",
+  privacyCtaHeading: "Questions Regarding Your Personal Data?",
+  privacyCtaSubtitle: "Our Data Protection Officer and compliance desk are available at privacy@primerides.in.",
+  privacyCtaPrimaryText: "Contact Privacy Desk",
+  privacyCtaPrimaryHref: "/contact",
+  privacyCtaSecondaryText: "Review Rental Terms",
+  privacyCtaSecondaryHref: "/terms",
+  privacySections: [
+    {
+      id: "data-collected",
+      title: "1. Data We Collect",
+      content: [
+        "Account information: full name, email address, mobile number, and password (stored as a secure salted hash — never in plain text).",
+        "Identity documents: driving licence (front and back), Aadhaar card, or passport — collected solely for KYC verification prior to vehicle dispatch.",
+        "Booking data: rental dates, vehicle category, pickup/drop locations, KM packages selected, and transaction payment IDs.",
+        "Payment safety: We partner with RBI-licensed payment gateways (e.g. Razorpay). PrimeRides never stores credit/debit card numbers or CVV codes.",
+        "Device & telemetry data: IP address, device model, and crash logs — strictly utilized for fraud prevention and service stability.",
+      ],
+    },
+    {
+      id: "use-of-data",
+      title: "2. How We Use Your Data",
+      content: [
+        "To process, execute, and verify your self-drive vehicle reservation.",
+        "To perform identity validation and ensure driver eligibility prior to vehicle handover.",
+        "To dispatch real-time booking vouchers, vehicle status updates, and emergency roadside alerts via SMS and WhatsApp.",
+        "To prevent unauthorized vehicle use, investigate damage disputes, and enforce traffic compliance.",
+        "We strictly adhere to a zero-spam policy: We NEVER sell or broker personal contact information to third-party advertisers.",
+      ],
+    },
+    {
+      id: "data-sharing",
+      title: "3. Authorized Data Sharing",
+      content: [
+        "Payment Gateways: Customer identification and booking sums are shared securely with encrypted payment gateways.",
+        "SMS & Communication Gateways: Mobile numbers are transmitted to licensed telecom aggregators solely for transactional alert delivery.",
+        "Law Enforcement: Records may be disclosed when required by court orders, statutory regulations, or to report vehicle theft.",
+        "No Commercial Third Parties: We do not license or disclose customer profiles to marketing agencies.",
+      ],
+    },
+    {
+      id: "data-retention",
+      title: "4. Data Retention & Safeguards",
+      content: [
+        "Customer account profiles remain active until deletion is requested by the registered account owner.",
+        "KYC documentation is retained in compliance with Indian regulatory and transport authority guidelines.",
+        "Financial and booking transaction records are maintained for statutory audit and tax filing compliance.",
+        "You may request deletion of discretionary personal data by writing to privacy@primerides.in.",
+      ],
+    },
+    {
+      id: "data-security",
+      title: "5. Security Infrastructure",
+      content: [
+        "All web and mobile sessions are encrypted end-to-end via TLS 1.3 cryptographic protocols.",
+        "Customer credentials and tokens are secured using industry-standard hashing algorithms.",
+        "Access to administrative portals requires verified multi-factor staff authentication and audit logging.",
+        "Curbside vehicle condition inspection media is archived in access-controlled cloud repositories.",
+      ],
+    },
+    {
+      id: "your-rights",
+      title: "6. Your Privacy Rights",
+      content: [
+        "Access & Correction: You may review and update your profile details anytime via your PrimeRides customer dashboard.",
+        "Data Portability: You may request an export of your historical reservation records.",
+        "Consent Withdrawal: You may opt out of promotional communications with a single tap or email request.",
+        "Our compliance grievance desk responds to all formal privacy inquiries within 48 business hours.",
+      ],
+    },
+  ],
 };
 
+export interface ContactOfficeItem {
+  id: string;
+  title: string;
+  address: string;
+  icon?: string;
+}
+
 export interface ContactConfig {
+  eyebrowIcon?: string;
   eyebrow: string;
   title: string;
   subtitle: string;
+  hubsHeading?: string;
+  hubsCardIcon?: string;
+  formTitle?: string;
+  formSubtitle?: string;
+  submitButtonText?: string;
+  submitIcon?: string;
+  formFooterNote?: string;
   phone: string;
+  phoneIcon?: string;
   whatsapp: string;
+  whatsappIcon?: string;
   email: string;
+  emailIcon?: string;
   supportEmail: string;
-  addressDelhi: string;
-  addressGurgaon: string;
-  addressLucknow: string;
-  timings: string;
+  offices: ContactOfficeItem[];
 }
 
 export const DEFAULT_CONTACT_CONFIG: ContactConfig = {
+  eyebrowIcon: "Headphones",
   eyebrow: "GET IN TOUCH",
   title: "24/7 Curbside & Doorstep Concierge",
   subtitle:
     "Have questions regarding airport pickup, unlimited kilometers, or custom wedding fleet rental? Our concierge desk is active 24/7 across Delhi NCR & Lucknow.",
+  hubsHeading: "Our Office Addresses & Valet Hubs",
+  hubsCardIcon: "Building2",
+  formTitle: "Quick Rental Inquiry",
+  formSubtitle: "Share your preferred vehicle, pickup hub, or doorstep address to connect directly on WhatsApp.",
+  submitButtonText: "Send Inquiry on WhatsApp",
+  submitIcon: "fa-brands fa-whatsapp",
+  formFooterNote: "Verified commercial fleet • Instant WhatsApp assistance • Delhi NCR & Lucknow",
   phone: "+91 90453 01702",
+  phoneIcon: "PhoneCall",
   whatsapp: "+91 90453 01702",
+  whatsappIcon: "fa-brands fa-whatsapp",
   email: "concierge@primerides.in",
+  emailIcon: "Mail",
   supportEmail: "support@primerides.in",
-  addressDelhi: "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
-  addressGurgaon: "DLF Cyber City Building 10 Executive Center, Gurugram",
-  addressLucknow: "Chaudhary Charan Singh International Airport & Gomti Nagar, Lucknow",
-  timings: "24 Hours / 7 Days a Week (Doorstep & Curbside Airport Delivery)",
+  offices: [
+    {
+      id: "office-delhi",
+      title: "Delhi Hub",
+      address: "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
+      icon: "PlaneLanding",
+    },
+    {
+      id: "office-gurugram",
+      title: "Gurugram Hub",
+      address: "DLF Cyber City Building 10 Executive Center, Gurugram",
+      icon: "Building2",
+    },
+    {
+      id: "office-lucknow",
+      title: "Lucknow Hub",
+      address: "Chaudhary Charan Singh International Airport & Gomti Nagar, Lucknow",
+      icon: "MapPin",
+    },
+  ],
 };
 
 export interface FleetCmsConfig {
+  eyebrowIcon?: string;
   eyebrow: string;
   title: string;
   subtitle: string;
 }
 
 export const DEFAULT_FLEET_CMS_CONFIG: FleetCmsConfig = {
+  eyebrowIcon: "Car",
   eyebrow: "PREMIUM SELF-DRIVE COLLECTION",
-  title: "Explore Our Luxury Fleet",
+  title: "Verified Car Rental Fleet",
   subtitle:
     "From mountain-dominating 4x4 SUVs to executive long-wheelbase sedans, choose your ideal drive with unlimited kilometers and zero security deposit.",
+};
+
+export interface LocationCardVisualConfig {
+  image?: string;
+  tagLabel?: string;
+  tagIcon?: string;
+  fleetBadgeText?: string;
+  subtext?: string;
+  hubPoints?: string[];
+  exploreBtnText?: string;
+  whatsappBtnText?: string;
+  whatsappNumber?: string;
+}
+
+export interface LocationsPageCmsConfig {
+  stripText: string;
+  primaryButtonText: string;
+  primaryButtonHref: string;
+  secondaryButtonText: string;
+  whatsappNumber?: string;
+  emptyStateText: string;
+  hubMetaBySlug: Record<string, LocationCardVisualConfig>;
+  assistanceSection: {
+    badge: string;
+    title: string;
+    description: string;
+    bullets: string[];
+    faqCards: { question: string; answer: string }[];
+  };
+}
+
+export const DEFAULT_LOCATIONS_PAGE_CMS_CONFIG: LocationsPageCmsConfig = {
+  stripText: "24/7 Doorstep Delivery & Curbside Airport Handover across Delhi NCR & Lucknow",
+  primaryButtonText: "Browse Live Fleet",
+  primaryButtonHref: "/cars",
+  secondaryButtonText: "WhatsApp Concierge",
+  whatsappNumber: "",
+  emptyStateText: "No active operating locations are currently published.",
+  hubMetaBySlug: {
+    "delhi-ncr": {
+      image: "/assets/img/locations/delhi.jpg",
+      tagLabel: "Airport Terminal 3 Hub",
+      tagIcon: "PlaneLanding",
+      fleetBadgeText: "Verified Fleet",
+      subtext:
+        "Doorstep delivery across Delhi, Gurgaon Cyber City, Noida, Greater Noida, Ghaziabad & Faridabad. 24/7 IGI Airport T1, T2 & T3 terminal delivery.",
+      hubPoints: [
+        "IGI Airport (T1, T2, T3)",
+        "Gurgaon Cyber City",
+        "Noida Sector 62 & 18",
+      ],
+      exploreBtnText: "Explore Cars",
+      whatsappBtnText: "Concierge",
+      whatsappNumber: "",
+    },
+    lucknow: {
+      image: "/assets/img/locations/lucknow.jpg",
+      tagLabel: "Express Delivery",
+      tagIcon: "MapPin",
+      fleetBadgeText: "Verified Fleet",
+      subtext:
+        "Explore the City of Nawabs & fast connectivity via Agra-Lucknow & Purvanchal Expressways. Doorstep delivery at CCS Airport & Gomti Nagar.",
+      hubPoints: [
+        "Chaudhary Charan Singh Airport (Amausi)",
+        "Gomti Nagar & Hazratganj",
+        "Charbagh Railway Station",
+      ],
+      exploreBtnText: "Explore Cars",
+      whatsappBtnText: "Concierge",
+      whatsappNumber: "",
+    },
+  },
+  assistanceSection: {
+    badge: "Airport & Intercity Assistance",
+    title: "Curbside Handover at IGI T1/T2/T3 & CCS Lucknow",
+    description:
+      "Fly in and drive out within 15 minutes. Our executive meets you right outside the arrivals gate with sanitized keys, pre-inspected condition video, and digital handover signature.",
+    bullets: [
+      "Zero Airport Surcharge or Hidden Terminal Parking Fees",
+      "Valid All-India Permits & FASTag Auto-Toll Enabled",
+      "24x7 Roadside Assistance & Instant Replacement Guarantee",
+    ],
+    faqCards: [
+      {
+        question: "Can I drive between Delhi & Lucknow?",
+        answer:
+          "Yes! All PrimeRides vehicles are authorized commercial self-drive rentals with state toll taxes paid and full expressway clearance.",
+      },
+      {
+        question: "How is security deposit refunded?",
+        answer:
+          "Zero-hassle automated refunds! Your security deposit is credited back to your original payment method after vehicle return inspection.",
+      },
+      {
+        question: "What documents are required?",
+        answer:
+          "Original Driving License (valid for Light Motor Vehicle) and government identity proof (Aadhaar or Passport). Verification is instant via our portal.",
+      },
+      {
+        question: "Is fuel included in rental?",
+        answer:
+          "Rentals are provided on a like-to-like fuel policy. Return the vehicle with the same fuel level as dispatched to avoid refuel service charges.",
+      },
+    ],
+  },
 };
 
 

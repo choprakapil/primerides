@@ -37,6 +37,7 @@ export async function PUT(req: NextRequest) {
     if (!body) return apiError("Invalid request body.", 400);
 
     const updated = await saveFleetConfigAsync({
+      eyebrowIcon: body.eyebrowIcon,
       eyebrow: body.eyebrow,
       title: body.title,
       subtitle: body.subtitle,

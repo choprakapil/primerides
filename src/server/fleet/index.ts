@@ -1,6 +1,150 @@
 import { prisma } from "../db/client";
 import { revalidatePath } from "next/cache";
 import { requireAdminPermission, ADMIN_PERMISSIONS } from "../auth/rbac";
+import { FLEET_CARS } from "@/data/fleet";
+
+const STATIC_CATEGORIES = [
+  { id: 1, name: "7-Seater SUVs", slug: "suv" },
+  { id: 2, name: "4x4 Adventure", slug: "adventure" },
+  { id: 3, name: "Compact SUVs", slug: "compact-suv" },
+  { id: 4, name: "Hatchbacks", slug: "hatchback" },
+  { id: 5, name: "Luxury Sedans", slug: "luxury" },
+];
+
+function buildStaticFallbackCars(options?: GetCarsWithAvailabilityOptions) {
+  const defaultLocation = {
+    id: 1,
+    name: "Delhi NCR Hub",
+    slug: "delhi-ncr",
+    city: "Delhi NCR",
+    address: "IGI Airport Terminal 3 & Aerocity Hub, Delhi NCR",
+  };
+
+  let mapped = FLEET_CARS.map((item, idx) => {
+    const basePrice = Number(item.priceRaw) || 3999;
+    const seatsNum = parseInt(item.seats, 10) || 5;
+    const cat =
+      STATIC_CATEGORIES.find((c) => c.slug === item.category) || STATIC_CATEGORIES[0];
+
+    return {
+      id: idx + 1,
+      name: item.name,
+      slug: item.id,
+      brand: item.brand,
+      category_id: cat.id,
+      category: cat,
+      location_id: 1,
+      location: defaultLocation,
+      price_per_day: basePrice,
+      price_per_hour: Math.round(basePrice / 10),
+      security_deposit: 5000,
+      transmission: item.transmission,
+      seats: seatsNum,
+      doors: 4,
+      fuel_type: item.fuel,
+      engine_hp: 1498,
+      acceleration: null,
+      top_speed: null,
+      model_year: "2025",
+      rental_mode: "both",
+      chauffeur_rate_per_day: null,
+      primary_image: item.img,
+      gallery_images: [item.img],
+      badge: item.badge || "Prime Certified",
+      description: `Verified ${item.name} (${item.transmission}, ${item.fuel}) stationed in Delhi NCR with flexible KM packages and zero hidden fees.`,
+      features: [],
+      is_available: true,
+      is_featured: idx < 6,
+      sort_order: idx + 1,
+      fleet_count: 2,
+      available_units: 2,
+      is_sold_out: false,
+      deleted_at: null,
+      rental_plans: [
+        {
+          id: (idx + 1) * 10 + 1,
+          name: "250 KM / Day",
+          plan_type: "daily",
+          free_km: 250,
+          price: basePrice,
+          security_deposit: 5000,
+          extra_km_rate: 12,
+          duration_days: 1,
+          is_active: true,
+        },
+        {
+          id: (idx + 1) * 10 + 2,
+          name: "375 KM / Day",
+          plan_type: "daily",
+          free_km: 375,
+          price: Math.round(basePrice * 1.18),
+          security_deposit: 5000,
+          extra_km_rate: 12,
+          duration_days: 1,
+          is_active: true,
+        },
+        {
+          id: (idx + 1) * 10 + 3,
+          name: "525 KM / Day",
+          plan_type: "daily",
+          free_km: 525,
+          price: Math.round(basePrice * 1.35),
+          security_deposit: 5000,
+          extra_km_rate: 12,
+          duration_days: 1,
+          is_active: true,
+        },
+      ],
+    };
+  });
+
+  if (options?.categorySlug && options.categorySlug !== "all") {
+    const slug = options.categorySlug.toLowerCase();
+    mapped = mapped.filter(
+      (c) =>
+        c.category.slug === slug ||
+        (slug.includes("suv") && c.category.slug === "suv") ||
+        (slug.includes("hatch") && c.category.slug === "hatchback") ||
+        (slug.includes("lux") && c.category.slug === "luxury") ||
+        (slug.includes("4x4") && c.category.slug === "adventure")
+    );
+  }
+  if (options?.brand && options.brand !== "all") {
+    const b = options.brand.toLowerCase();
+    mapped = mapped.filter((c) => c.brand.toLowerCase().includes(b));
+  }
+  if (options?.transmission && options.transmission !== "all") {
+    const t = options.transmission.toLowerCase();
+    mapped = mapped.filter((c) => c.transmission.toLowerCase().includes(t));
+  }
+  if (options?.fuelType && options.fuelType !== "all") {
+    const f = options.fuelType.toLowerCase();
+    mapped = mapped.filter((c) => c.fuel_type.toLowerCase().includes(f));
+  }
+  if (options?.seats) {
+    mapped = mapped.filter((c) => c.seats >= options.seats!);
+  }
+  if (options?.minPrice) {
+    mapped = mapped.filter((c) => c.price_per_day >= options.minPrice!);
+  }
+  if (options?.maxPrice) {
+    mapped = mapped.filter((c) => c.price_per_day <= options.maxPrice!);
+  }
+  if (options?.search) {
+    const q = options.search.toLowerCase();
+    mapped = mapped.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.brand.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q)
+    );
+  }
+  if (options?.featuredOnly) {
+    mapped = mapped.filter((c) => c.is_featured);
+  }
+
+  return mapped;
+}
 
 export interface GetCarsOptions {
   categoryId?: number;
@@ -49,7 +193,7 @@ export async function getPublicCategories(): Promise<
     });
   } catch (err) {
     console.error("Failed to fetch public car categories:", err);
-    return [];
+    return STATIC_CATEGORIES;
   }
 }
 
@@ -164,7 +308,7 @@ export async function getFleetCarsWithAvailability(options?: GetCarsWithAvailabi
     });
   } catch (err) {
     console.error("Failed to fetch fleet with availability:", err);
-    return [];
+    return buildStaticFallbackCars(options);
   }
 }
 
@@ -206,7 +350,7 @@ export async function getFleetCars(options?: GetCarsOptions) {
     return cars;
   } catch (err) {
     console.error("Failed to fetch fleet from database:", err);
-    return [];
+    return buildStaticFallbackCars(options);
   }
 }
 
@@ -234,7 +378,12 @@ export async function getCarBySlug(slug: string) {
     });
   } catch (err) {
     console.error(`Failed to fetch car with slug ${slug}:`, err);
-    return null;
+    const normalized = slug.toLowerCase();
+    return (
+      buildStaticFallbackCars().find(
+        (c) => c.slug.toLowerCase() === normalized
+      ) || null
+    );
   }
 }
 

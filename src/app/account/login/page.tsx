@@ -3,6 +3,9 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ShieldCheck } from "lucide-react";
 import CustomerLoginClient from "@/components/account/CustomerLoginClient";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import {
   maskPhoneForDisplay,
   PENDING_VERIFY_COOKIE_NAME,
@@ -10,6 +13,13 @@ import {
 } from "@/server/auth/otp";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  return buildPageMetadata("/account/login", {
+    title: "Customer Sign In — PrimeRides Portal",
+    description: "Sign in to manage your PrimeRides self-drive bookings, KYC verification, and invoices.",
+  });
+}
 
 export default async function CustomerLoginPage({
   searchParams,
@@ -35,9 +45,13 @@ export default async function CustomerLoginPage({
     }
   }
 
+  const seoMeta = await getPageMeta("/account/login");
+
   return (
-    <div
-      className="customer-auth-page"
+    <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
+      <div
+        className="customer-auth-page"
       style={{
         minHeight: "100vh",
         width: "100%",
@@ -167,5 +181,7 @@ export default async function CustomerLoginPage({
         </div>
       </div>
     </div>
+    <BottomSeoSection html={seoMeta?.bottom_seo_html} />
+    </>
   );
 }

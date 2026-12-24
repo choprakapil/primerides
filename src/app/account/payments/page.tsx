@@ -2,6 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
+import { getPoliciesConfigAsync } from "@/server/settings";
 import PaymentsLedgerClient from "@/components/account/PaymentsLedgerClient";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,11 @@ export default async function CustomerPaymentsPage() {
     redirect("/account/login?callbackUrl=/account/payments");
   }
 
-  const [rawPayments, stats, rawUnpaidBookings] = await Promise.all([
+  const [rawPayments, stats, rawUnpaidBookings, policies] = await Promise.all([
     getCustomerPayments(customer.id),
     getCustomerPortalStats(customer.id),
     getCustomerUnpaidBookings(customer.id),
+    getPoliciesConfigAsync(),
   ]);
 
   const payments = JSON.parse(JSON.stringify(rawPayments));
@@ -159,6 +161,7 @@ export default async function CustomerPaymentsPage() {
       <PaymentsLedgerClient
         initialPayments={payments}
         initialUnpaidBookings={unpaidBookings}
+        bookingPaymentConfig={policies.bookingPayment}
         customerEmail={customer.email || undefined}
         customerPhone={customer.phone}
         customerName={customer.fullName}

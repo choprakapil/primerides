@@ -1,48 +1,52 @@
 import React from "react";
 import PageHeader from "@/components/PageHeader";
 import FaqSection from "@/components/FaqSection";
-import { getPageMeta } from "@/server/seo";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { prisma } from "@/server/db/client";
+import { getHomepageConfigAsync } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function generateMetadata() {
-  const customMeta = await getPageMeta("/faq");
-  return {
-    title: customMeta?.meta_title || "Rental FAQs & Policies - Primerides Self Drive Delhi NCR",
+  return buildPageMetadata("/faq", {
+    title: "Rental FAQs & Policies - PrimeRides Self Drive Delhi NCR",
     description:
-      customMeta?.meta_description ||
       "Find answers to all frequently asked questions regarding documents, deposits, outstation permits, unlimited KMs, and roadside assistance.",
-    keywords: customMeta?.meta_keywords ? customMeta.meta_keywords.split(",") : undefined,
-    openGraph: {
-      title: customMeta?.og_title || customMeta?.meta_title || "Rental FAQs & Policies - Primerides",
-      description: customMeta?.og_description || customMeta?.meta_description || "",
-      images: customMeta?.og_image ? [customMeta.og_image] : undefined,
-    },
-  };
+  });
 }
 
 export default async function FaqPage() {
-  let dbFaqs: Array<{ id: number; question: string; answer: string; category?: string }> = [];
-  try {
-    const rawFaqs = await prisma.fAQ.findMany({
-      where: { deleted_at: null, is_active: true },
-      orderBy: { sort_order: "asc" },
-      select: { id: true, question: true, answer: true, category: true },
-    });
-    dbFaqs = rawFaqs;
-  } catch (error) {
-    console.error("[FAQ Page] Failed to query live FAQs:", error);
-  }
+  const [rawFaqs, homepage, seoMeta] = await Promise.all([
+    prisma.fAQ
+      .findMany({
+        where: { deleted_at: null, is_active: true },
+        orderBy: { sort_order: "asc" },
+        select: { id: true, question: true, answer: true, category: true },
+      })
+      .catch((error) => {
+        console.error("[FAQ Page] Failed to query live FAQs:", error);
+        return [];
+      }),
+    getHomepageConfigAsync(),
+    getPageMeta("/faq"),
+  ]);
 
   return (
     <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <PageHeader
-        title="Frequently Asked Questions"
-        breadcrumb="FAQs & Rental Policies"
+        title={seoMeta?.page_title?.trim() || "Frequently Asked Questions"}
+        breadcrumb={seoMeta?.breadcrumb_label?.trim() || "FAQs & Rental Policies"}
       />
-      <FaqSection showAll={true} items={dbFaqs.length > 0 ? dbFaqs : undefined} />
+      <FaqSection
+        showAll={true}
+        items={rawFaqs}
+        sectionConfig={homepage.sections?.faqSection}
+      />
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>
   );
 }

@@ -2,16 +2,26 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { BLOG_POSTS } from "@/data/blogs";
 import CarouselControls from "@/components/CarouselControls";
+import SiteIcon from "@/components/SiteIcon";
 
 interface BlogSectionProps {
   initialBlogs?: any[];
+  sectionConfig?: {
+    eyebrowIcon?: string;
+    eyebrow?: string;
+    title?: string;
+    titleHighlight?: string;
+    subtitle?: string;
+    cardButtonText?: string;
+    viewAllButtonText?: string;
+    viewAllButtonHref?: string;
+  };
 }
 
-export default function BlogSection({ initialBlogs }: BlogSectionProps = {}) {
+export default function BlogSection({ initialBlogs, sectionConfig }: BlogSectionProps = {}) {
   const posts = React.useMemo(() => {
-    const list = Array.isArray(initialBlogs) && initialBlogs.length > 0 ? initialBlogs : BLOG_POSTS;
+    const list = Array.isArray(initialBlogs) ? initialBlogs : [];
     return list.map((b: any) => ({
       slug: b.slug,
       title: b.title,
@@ -84,6 +94,8 @@ export default function BlogSection({ initialBlogs }: BlogSectionProps = {}) {
 
   const gap = 24;
 
+  if (posts.length === 0) return null;
+
   return (
     <section
       className="section-padding section-alt"
@@ -95,14 +107,17 @@ export default function BlogSection({ initialBlogs }: BlogSectionProps = {}) {
         {/* Header: Left-aligned Headings + Top Right Arrow Controls */}
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4">
           <div className="section-header-block text-start mb-0">
-            <span className="section-subtitle-tag">
-              <i className="fa-solid fa-newspaper"></i> Road Trip Journal
+            <span className="section-subtitle-tag d-inline-flex align-items-center gap-2">
+              <SiteIcon icon={sectionConfig?.eyebrowIcon} fallback="Newspaper" size={13} className="text-gold" />{" "}
+              {sectionConfig?.eyebrow || "Road Trip Journal"}
             </span>
             <h2 className="section-title-large mb-2">
-              Latest From Our <span>Travel Desk</span>
+              {sectionConfig?.title || "Latest From Our"}{" "}
+              <span>{sectionConfig?.titleHighlight || "Travel Desk"}</span>
             </h2>
             <p className="mb-0" style={{ maxWidth: "680px" }}>
-              Expert driving tips, scenic highway itineraries, mountain pass guides, and road-trip planning advice.
+              {sectionConfig?.subtitle ||
+                "Expert driving tips, scenic highway itineraries, mountain pass guides, and road-trip planning advice."}
             </p>
           </div>
 
@@ -165,7 +180,7 @@ export default function BlogSection({ initialBlogs }: BlogSectionProps = {}) {
                         href={"/blogs/" + b.slug}
                         className="blog-link"
                       >
-                        <span>Read Article</span>
+                        <span>{sectionConfig?.cardButtonText || "Read Article"}</span>
                         <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
                       </Link>
                     </div>
@@ -179,8 +194,8 @@ export default function BlogSection({ initialBlogs }: BlogSectionProps = {}) {
 
         {/* View All Guides Link */}
         <div className="text-center mt-4">
-          <Link href="/blogs" className="btn-prime-outline blog-view-all-btn">
-            View All Road Trip Guides <i className="fa-solid fa-arrow-right ms-2"></i>
+          <Link href={sectionConfig?.viewAllButtonHref || "/blogs"} className="btn-prime-outline blog-view-all-btn">
+            {sectionConfig?.viewAllButtonText || "View All Road Trip Guides"} <i className="fa-solid fa-arrow-right ms-2"></i>
           </Link>
         </div>
       </div>

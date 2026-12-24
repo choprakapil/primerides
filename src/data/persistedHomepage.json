@@ -1,49 +1,63 @@
 {
   "heroData": {
-    "badgeText": "VERIFIED & TRUSTED CAR RENTAL SERVICE",
-    "titleLine1": "Experience Premium Driving",
-    "titleLine2": "Self Drive Car Rental in Delhi NCR & Lucknow",
-    "subtext": "Choose from 50+ premium sedans, 4x4 SUVs and executive cars with doorstep delivery or convenient airport pickup. Enjoy a seamless self-drive experience with transparent pricing and flexible rental plans.",
-    "bgImage": "/assets/img/banner_1.png",
-    "usp1": "50+ Cars Across Multiple Segments",
-    "usp2": "Doorstep Car Delivery Available",
-    "usp3": "Flexible Car Rental Packages"
+    "badgeText": "DELHI NCR & LUCKNOW · PREMIUM SELF-DRIVE",
+    "titleLine1": "The open road",
+    "titleLine2": "is yours.",
+    "subtext": "Premium cars for city days, weekend escapes and the long way around.",
+    "bgImage": "/assets/img/hero-video-poster.jpg",
+    "mediaMode": "video",
+    "videoUrl": "/assets/video/vroomo-car-rental-video.mp4",
+    "posterImage": "/assets/img/hero-video-poster.jpg",
+    "enableMonthlyMode": true,
+    "searchCtaText": "Explore cars",
+    "usp1": "Clear, simple rentals",
+    "usp1Icon": "ShieldCheck",
+    "usp2": "Airport handover",
+    "usp2Icon": "PlaneLanding",
+    "usp3": "Monthly plans",
+    "usp3Icon": "Infinity",
+    "cityIcon": "MapPin",
+    "pickupIcon": "MapPin",
+    "dropoffIcon": "Navigation",
+    "startDateIcon": "Calendar",
+    "returnDateIcon": "Calendar",
+    "monthlyPlanIcon": "CalendarCheck"
   },
   "hubs": [
     {
       "id": "delhi",
+      "tag": "Primary Hub",
       "city": "Delhi NCR",
-      "fleetCount": "50+ Premium Vehicles",
       "desc": "IGI Airport T1/T2/T3, Aerocity, Gurugram Cyber Hub, Noida & 24/7 doorstep delivery across Delhi NCR.",
-      "tag": "Primary Hub"
+      "fleetCount": "50+ Premium Vehicles"
     },
     {
       "id": "lucknow",
+      "tag": "Regional Hub",
       "city": "Lucknow",
-      "fleetCount": "30+ Premium Vehicles",
       "desc": "Chaudhary Charan Singh Airport, Gomti Nagar, Hazratganj, and premium outstation self-drive rentals.",
-      "tag": "Regional Hub"
+      "fleetCount": "30+ Premium Vehicles"
     }
   ],
   "trustHighlights": [
     {
-      "title": "Wide Range of Cars",
       "desc": "Choose from sedans, SUVs, hatchbacks and executive cars.",
+      "title": "Wide Range of Cars",
       "iconName": "Car"
     },
     {
-      "title": "Airport Pickup & Delivery",
       "desc": "Convenient car delivery and handover at IGI Airport.",
+      "title": "Airport Pickup & Delivery",
       "iconName": "MapPin"
     },
     {
-      "title": "Flexible Rental Packages",
       "desc": "Daily, weekly and monthly self-drive car rental options.",
+      "title": "Flexible Rental Packages",
       "iconName": "ShieldCheck"
     },
     {
-      "title": "24/7 Customer Assistance",
       "desc": "Get support whenever you need help during your journey.",
+      "title": "24/7 Customer Assistance",
       "iconName": "Headphones"
     }
   ],
@@ -59,24 +73,24 @@
     "benefitsHeading": "Why Book with PrimeRides?",
     "benefits": [
       {
-        "title": "Flexible KM Packages (300 / 450 / 600 km & Monthly)",
-        "desc": "Choose transparent daily or monthly kilometer packages tailored to city travel or outstation expeditions."
+        "desc": "Choose transparent daily or monthly kilometer packages tailored to city travel or outstation expeditions.",
+        "title": "Flexible KM Packages (300 / 450 / 600 km & Monthly)"
       },
       {
-        "title": "100% Refundable Security Deposit",
-        "desc": "Clear pre-trip refundable deposit terms released post-trip inspection and toll/challan reconciliation."
+        "desc": "Clear pre-trip refundable deposit terms released post-trip inspection and toll/challan reconciliation.",
+        "title": "100% Refundable Security Deposit"
       },
       {
-        "title": "Pre-Trip Inspected Fleet",
-        "desc": "Every vehicle undergoes safety inspection, cabin sanitization, and documentation verification prior to handover."
+        "desc": "Every vehicle undergoes safety inspection, cabin sanitization, and documentation verification prior to handover.",
+        "title": "Pre-Trip Inspected Fleet"
       },
       {
-        "title": "All-India Tourist Permits & FASTag",
-        "desc": "Every SUV and sedan is equipped with an active national FASTag and valid commercial permits."
+        "desc": "Every SUV and sedan is equipped with an active national FASTag and valid commercial permits.",
+        "title": "All-India Tourist Permits & FASTag"
       },
       {
-        "title": "24x7 Roadside Assistance (RSA)",
-        "desc": "Round-the-clock emergency concierge and breakdown coordination across our active corridors."
+        "desc": "Round-the-clock emergency concierge and breakdown coordination across our active corridors.",
+        "title": "24x7 Roadside Assistance (RSA)"
       }
     ],
     "routesHeading": "Popular Road Trip Routes from Delhi NCR & Lucknow",
@@ -84,14 +98,14 @@
     "roadTripRoutes": [
       {
         "id": "mountain-expeditions",
-        "title": "Himalayan & Mountain Expeditions",
         "route": "Delhi to Manali, Shimla, Spiti Valley, Rishikesh, Nainital, and Leh Ladakh.",
+        "title": "Himalayan & Mountain Expeditions",
         "recommendedCars": "Toyota Fortuner 4x4, Mahindra Thar ROXX 4x4"
       },
       {
         "id": "expressway-circuits",
-        "title": "Expressway & Heritage Circuits",
         "route": "Delhi to Jaipur, Agra, Udaipur, Jodhpur, and Lucknow via Agra-Lucknow Expressway.",
+        "title": "Expressway & Heritage Circuits",
         "recommendedCars": "Mahindra Scorpio-N, Toyota Fortuner 4x4"
       }
     ],
@@ -102,6 +116,181 @@
       "Fortuner 4x4 Rental Delhi NCR",
       "Mahindra Thar ROXX Rental",
       "IGI Airport Car Rental"
-    ]
+    ],
+    "richHtml": "<h3>Premium Self-Drive &amp; Chauffeur Rentals in Delhi NCR, Gurugram, Noida &amp; Lucknow</h3>\n<p>Welcome to PrimeRides, North India's luxury mobility platform. Whether you need a Toyota Fortuner 4x4 for mountain expeditions, a Scorpio-N for family road trips, or a Thar ROXX 4x4 for adventure routes, choose Self-Drive or Chauffeur-Driven bookings with transparent KM packages.</p>\n<h3>Airport &amp; Doorstep Handover at Delhi IGI Airport and Lucknow CCS Airport</h3>\n<p>Flying into Delhi NCR or Lucknow? Complete digital KYC before pickup and schedule curbside airport delivery or hub collection with transparent pricing and pre-trip vehicle inspection.</p>\n<h3>Why Book with PrimeRides?</h3><ul><li><strong>Flexible KM Packages (300 / 450 / 600 km &amp; Monthly):</strong> Choose transparent daily or monthly kilometer packages tailored to city travel or outstation expeditions.</li><li><strong>100% Refundable Security Deposit:</strong> Clear pre-trip refundable deposit terms released post-trip inspection and toll/challan reconciliation.</li><li><strong>Pre-Trip Inspected Fleet:</strong> Every vehicle undergoes safety inspection, cabin sanitization, and documentation verification prior to handover.</li><li><strong>All-India Tourist Permits &amp; FASTag:</strong> Every SUV and sedan is equipped with an active national FASTag and valid commercial permits.</li><li><strong>24x7 Roadside Assistance (RSA):</strong> Round-the-clock emergency concierge and breakdown coordination across our active corridors.</li></ul>\n<h3>Popular Road Trip Routes from Delhi NCR &amp; Lucknow</h3><ul><li><strong>Himalayan &amp; Mountain Expeditions:</strong> Delhi to Manali, Shimla, Spiti Valley, Rishikesh, Nainital, and Leh Ladakh. (Recommended: Toyota Fortuner 4x4, Mahindra Thar ROXX 4x4)</li><li><strong>Expressway &amp; Heritage Circuits:</strong> Delhi to Jaipur, Agra, Udaipur, Jodhpur, and Lucknow via Agra-Lucknow Expressway. (Recommended: Mahindra Scorpio-N, Toyota Fortuner 4x4)</li></ul>"
+  },
+  "sections": {
+    "locationsSection": {
+      "eyebrowIcon": "MapPin",
+      "eyebrow": "EXPLORE OUR HUBS",
+      "title": "Select Your",
+      "titleHighlight": "Rental Location",
+      "subtitle": "Choose your pickup hub across Delhi NCR & Lucknow for express curbside handover.",
+      "ctaText": "View Cars"
+    },
+    "fleetSection": {
+      "eyebrowIcon": "Flame",
+      "eyebrow": "Top-Rated Fleet",
+      "title": "Most Booked",
+      "titleHighlight": "Cars",
+      "subtitle": "Our highest-rated self-drive SUVs, 4x4s, and premium vehicles across Delhi NCR with unlimited kilometers and zero hidden fees.",
+      "cardButtonText": "View Details & Book"
+    },
+    "offersSection": {
+      "eyebrowIcon": "Sparkles",
+      "eyebrow": "PROMO DEALS & COUPONS",
+      "title": "Exclusive",
+      "titleHighlight": "Offers",
+      "subtitle": "Grab the best deals and make your journey more exciting.",
+      "codeLabel": "Code"
+    },
+    "aboutSection": {
+      "eyebrowIcon": "Sparkles",
+      "eyebrow": "The PrimeRides Advantage",
+      "title": "Why Drivers Prefer",
+      "titleHighlight": "PrimeRides",
+      "subtitle": "Straightforward rentals, dependable cars, and support for every trip.",
+      "ratingValue": "4.9 / 5",
+      "ratingCaption": "10,000+ happy explorers",
+      "ratingImage": "/assets/img/cars/1.jpg",
+      "benefits": [
+        {
+          "desc": "Fast digital KYC with instant 24-hr refund.",
+          "icon": "ShieldCheck",
+          "title": "Zero Security Deposit"
+        },
+        {
+          "desc": "Direct handover at IGI T1, T2 & T3 arrivals.",
+          "icon": "Plane",
+          "title": "15-Min Airport Delivery"
+        },
+        {
+          "desc": "Drive to Himachal & Rajasthan with no per-KM limits.",
+          "icon": "Infinity",
+          "title": "Unlimited Kilometers"
+        },
+        {
+          "desc": "50-point mechanical check before every booking.",
+          "icon": "Wrench",
+          "title": "100% Inspected Fleet"
+        },
+        {
+          "desc": "Choose a pickup point that works for your journey.",
+          "icon": "MapPin",
+          "title": "Convenient Pickup"
+        },
+        {
+          "desc": "Plan your rental around your travel schedule.",
+          "icon": "Calendar",
+          "title": "Flexible Trip Dates"
+        },
+        {
+          "desc": "Review your booking and rental terms upfront.",
+          "icon": "CreditCard",
+          "title": "Clear Rental Details"
+        },
+        {
+          "desc": "Get help with questions about your reservation.",
+          "icon": "Headphones",
+          "title": "Booking Assistance"
+        }
+      ],
+      "facts": [
+        {
+          "label": "Happy Customers",
+          "value": 16,
+          "suffix": "K+",
+          "decimals": 0
+        },
+        {
+          "label": "Count Of Cars",
+          "value": 100,
+          "suffix": "+",
+          "decimals": 0
+        },
+        {
+          "label": "Total Kilometers",
+          "value": 350,
+          "suffix": "K+",
+          "decimals": 0
+        },
+        {
+          "label": "Total Bookings",
+          "value": 2547,
+          "suffix": "+",
+          "decimals": 0
+        }
+      ],
+      "processEyebrowIcon": "Route",
+      "processEyebrow": "How We Work",
+      "processTitle": "Book Your Car in",
+      "processTitleHighlight": "4 Easy Steps",
+      "processSteps": [
+        {
+          "icon": "fa-location-dot",
+          "title": "Select Your Location",
+          "number": "01",
+          "description": "Choose your pickup location, destination and travel dates to explore available car rental options."
+        },
+        {
+          "icon": "fa-car-side",
+          "title": "Choose Your Car",
+          "number": "02",
+          "description": "Browse our range of self-drive cars, including SUVs, sedans and hatchbacks, and select the right vehicle for your journey."
+        },
+        {
+          "icon": "fa-gear",
+          "title": "Confirm Your Booking",
+          "number": "03",
+          "description": "Review your rental details, check the pricing and complete your self-drive car booking online."
+        },
+        {
+          "icon": "fa-car",
+          "title": "Pick Up & Start Driving",
+          "number": "04",
+          "description": "Collect your booked car from the selected pickup point or opt for available doorstep delivery and enjoy your journey."
+        }
+      ]
+    },
+    "testimonialsSection": {
+      "badgeText": "4.9 ★ GOOGLE REVIEWS (500+ VERIFIED)",
+      "title": "Trusted By",
+      "titleHighlight": "10,000+ Explorers",
+      "subtitle": "Read authentic Google reviews from road-trippers who explored India with PrimeRides."
+    },
+    "blogSection": {
+      "eyebrowIcon": "Newspaper",
+      "eyebrow": "Road Trip Journal",
+      "title": "Latest From Our",
+      "titleHighlight": "Travel Desk",
+      "subtitle": "Expert driving tips, scenic highway itineraries, mountain pass guides, and road-trip planning advice.",
+      "cardButtonText": "Read Article",
+      "viewAllButtonText": "View All Road Trip Guides",
+      "viewAllButtonHref": "/blogs"
+    },
+    "faqSection": {
+      "eyebrowIcon": "HelpCircle",
+      "eyebrow": "Help & Clarity",
+      "title": "Frequently Asked",
+      "titleHighlight": "Questions",
+      "subtitle": "Everything you need to know about deposits, KYC documents, outstation permits, and roadside assistance.",
+      "ctaText": "View Full FAQ & Policies",
+      "ctaHref": "/faq"
+    },
+    "seoSection": {
+      "expandButtonText": "Read Full SEO Guide",
+      "collapseButtonText": "Show Less Content",
+      "keywordsLabel": "Popular Searches & Keywords:"
+    }
+  },
+  "pages": {
+    "locationsPage": {
+      "stripText": "24/7 Doorstep Delivery & Curbside Airport Handover across Delhi NCR & Lucknow",
+      "primaryButtonText": "Browse Live Fleet",
+      "primaryButtonHref": "/cars",
+      "secondaryButtonText": "WhatsApp Concierge",
+      "title": "Delhi NCR & Lucknow Mobility Networks",
+      "breadcrumb": "Airport Hubs & Locations"
+    }
   }
 }

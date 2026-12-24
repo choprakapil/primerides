@@ -1,20 +1,22 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { REVIEWS_DATA as TESTIMONIALS_DATA } from "@/data";
 import CarouselControls from "@/components/CarouselControls";
 
 interface TestimonialsProps {
   initialTestimonials?: any[];
+  sectionConfig?: {
+    badgeText?: string;
+    title?: string;
+    titleHighlight?: string;
+    subtitle?: string;
+  };
 }
 
-export default function Testimonials({ initialTestimonials }: TestimonialsProps = {}) {
-  const [items, setItems] = useState(() => {
-    if (Array.isArray(initialTestimonials) && initialTestimonials.length > 0) {
-      return initialTestimonials;
-    }
-    return TESTIMONIALS_DATA;
-  });
+export default function Testimonials({ initialTestimonials, sectionConfig }: TestimonialsProps = {}) {
+  const [items, setItems] = useState<any[]>(() =>
+    Array.isArray(initialTestimonials) ? initialTestimonials : []
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [visibleCount, setVisibleCount] = useState(3);
   const [isPaused, setIsPaused] = useState(false);
@@ -22,12 +24,11 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
   const touchEndX = useRef<number | null>(null);
 
   useEffect(() => {
-    if (Array.isArray(initialTestimonials) && initialTestimonials.length > 0) {
+    if (Array.isArray(initialTestimonials)) {
       setItems(initialTestimonials);
+      return;
     }
-  }, [initialTestimonials]);
 
-  useEffect(() => {
     fetch("/api/v1/cms/testimonials")
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
@@ -37,7 +38,7 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
           ? json.data.testimonials
           : null;
 
-        if (json?.success && Array.isArray(rawList) && rawList.length > 0) {
+        if (json?.success && Array.isArray(rawList)) {
           const mapped = rawList.map((t: any) => ({
             id: `test-${t.id}`,
             name: t.client_name || t.name,
@@ -52,7 +53,7 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
         }
       })
       .catch((err) => console.error("Error loading testimonials:", err));
-  }, []);
+  }, [initialTestimonials]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -108,6 +109,8 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
 
   const dates = ["2 weeks ago", "1 month ago", "3 weeks ago", "5 days ago", "1 month ago", "2 months ago"];
 
+  if (items.length === 0) return null;
+
   return (
     <section
       className="section-padding section-white"
@@ -126,13 +129,14 @@ export default function Testimonials({ initialTestimonials }: TestimonialsProps 
                 <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
                 <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>
               </svg>
-              <span className="fw-bold">4.9 ★ GOOGLE REVIEWS (500+ VERIFIED)</span>
+              <span className="fw-bold">{sectionConfig?.badgeText || "4.9 ★ GOOGLE REVIEWS (500+ VERIFIED)"}</span>
             </div>
             <h2 className="section-title-large mb-2">
-              Trusted By <span>10,000+ Explorers</span>
+              {sectionConfig?.title || "Trusted By"}{" "}
+              <span>{sectionConfig?.titleHighlight || "10,000+ Explorers"}</span>
             </h2>
             <p className="mb-0" style={{ maxWidth: "680px" }}>
-              Read authentic Google reviews from road-trippers who explored India with PrimeRides.
+              {sectionConfig?.subtitle || "Read authentic Google reviews from road-trippers who explored India with PrimeRides."}
             </p>
           </div>
 

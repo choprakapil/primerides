@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { MotionIcon } from "motion-icons-react";
+import SiteIcon from "@/components/SiteIcon";
 
 export interface TrustItemType {
   icon?: string;
@@ -11,39 +11,13 @@ export interface TrustItemType {
   desc: string;
 }
 
-const DEFAULT_TRUST_ITEMS: TrustItemType[] = [
-  {
-    iconName: "Gauge",
-    animation: "pulse",
-    title: "Unlimited Kilometers",
-    desc: "No per-km limits or hidden penalties",
-  },
-  {
-    iconName: "MapPin",
-    animation: "pulse",
-    title: "Doorstep Delivery",
-    desc: "To any home, office, or airport terminal in NCR",
-  },
-  {
-    iconName: "ShieldCheck",
-    animation: "pulse",
-    title: "Zero Hidden Fees",
-    desc: "100% transparent pricing & minimal security deposit",
-  },
-  {
-    iconName: "Headphones",
-    animation: "pulse",
-    title: "24/7 Roadside Assistance",
-    desc: "Round-the-clock emergency support across India",
-  },
-];
-
 interface TrustBarProps {
   items?: TrustItemType[];
 }
 
 export default function TrustBar({ items }: TrustBarProps) {
-  const displayItems = items && items.length > 0 ? items : DEFAULT_TRUST_ITEMS;
+  const displayItems = Array.isArray(items) ? items : [];
+  if (displayItems.length === 0) return null;
 
   return (
     <div
@@ -76,7 +50,7 @@ export default function TrustBar({ items }: TrustBarProps) {
                     height: "50px",
                     borderRadius: "14px",
                     background: "rgba(197, 155, 39, 0.12)",
-                    color: "var(--primary-color)",
+                    color: "#c59b27",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -84,12 +58,11 @@ export default function TrustBar({ items }: TrustBarProps) {
                     overflow: "hidden",
                   }}
                 >
-                  <MotionIcon
-                    name={(item.iconName || (item as any).icon || "ShieldCheck") as any}
-                    animation={(item.animation || "pulse") as any}
-                    trigger="always"
+                  <SiteIcon
+                    icon={item.iconName || item.icon}
+                    fallback="ShieldCheck"
                     size={22}
-                    color="#c59b27"
+                    className="text-gold"
                   />
                 </div>
                 <div>

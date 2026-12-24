@@ -1,13 +1,40 @@
 {
+  "eyebrowIcon": "Headphones",
   "eyebrow": "GET IN TOUCH",
   "title": "24/7 Curbside & Doorstep Concierge",
   "subtitle": "Have questions regarding airport pickup, unlimited kilometers, or custom wedding fleet rental? Our concierge desk is active 24/7 across Delhi NCR & Lucknow.",
+  "hubsHeading": "Our Hubs & Valet Stations",
+  "hubsCardIcon": "Building2",
+  "formTitle": "Quick Rental Inquiry",
+  "formSubtitle": "Share your preferred vehicle, pickup hub, or doorstep address to connect directly on WhatsApp.",
+  "submitButtonText": "Send Inquiry on WhatsApp",
+  "submitIcon": "fa-brands fa-whatsapp",
+  "formFooterNote": "Verified commercial fleet • Instant WhatsApp assistance • Delhi NCR & Lucknow",
   "phone": "+91 98800003301",
+  "phoneIcon": "PhoneCall",
   "whatsapp": "+91 98800003301",
+  "whatsappIcon": "fa-brands fa-whatsapp",
   "email": "info@primerides.com",
+  "emailIcon": "Mail",
   "supportEmail": "",
-  "addressDelhi": "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
-  "addressGurgaon": "DLF Cyber City Building 10 Executive Center, Gurugram",
-  "addressLucknow": "Chaudhary Charan Singh International Airport & Gomti Nagar, Lucknow",
-  "timings": "24 Hours / 7 Days a Week (Doorstep & Curbside Airport Delivery)"
+  "offices": [
+    {
+      "id": "office-delhi",
+      "title": "Delhi Hub",
+      "address": "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
+      "icon": "PlaneLanding"
+    },
+    {
+      "id": "office-gurugram",
+      "title": "Gurugram Hub",
+      "address": "DLF Cyber City Building 10 Executive Center, Gurugram",
+      "icon": "Building2"
+    },
+    {
+      "id": "office-lucknow",
+      "title": "Lucknow Hub",
+      "address": "Chaudhary Charan Singh International Airport & Gomti Nagar, Lucknow",
+      "icon": "MapPin"
+    }
+  ]
 }

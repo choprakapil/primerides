@@ -16,7 +16,6 @@ import {
 const searchRoutes = [
   { label: "Dashboard",                  href: "/admin",                 keywords: ["dashboard", "home", "overview"] },
   { label: "Fleet Inventory",            href: "/admin/cars",            keywords: ["car", "fleet", "vehicle", "inventory", "categories"] },
-  { label: "Chauffeurs & Drivers",       href: "/admin/drivers",         keywords: ["driver", "chauffeur", "roster"] },
   { label: "Rental Hubs",                href: "/admin/locations",       keywords: ["location", "hub", "branch", "city"] },
   { label: "Reservations",               href: "/admin/bookings",        keywords: ["booking", "reservation", "trip", "handover"] },
   { label: "Accounts & Reports",         href: "/admin/accounts",        keywords: ["account", "report", "revenue", "finance", "payment"] },
@@ -31,7 +30,6 @@ const searchRoutes = [
   { label: "Footer CMS",                 href: "/admin/cms/footer",      keywords: ["footer", "links", "cms"] },
   { label: "About Page CMS",             href: "/admin/cms/about",       keywords: ["about", "mission", "vision", "cms"] },
   { label: "Contact Page CMS",           href: "/admin/cms/contact",     keywords: ["contact", "support", "cms"] },
-  { label: "Fleet Page CMS",             href: "/admin/cms/fleet",       keywords: ["fleet cms", "cms"] },
   { label: "FAQs & Knowledge Base",      href: "/admin/cms/faqs",        keywords: ["faq", "question", "cms"] },
   { label: "Blogs & Journal",            href: "/admin/cms/blogs",       keywords: ["blog", "article", "journal", "cms"] },
   { label: "Policies & Legal",           href: "/admin/cms/policies",    keywords: ["policy", "terms", "privacy", "legal"] },

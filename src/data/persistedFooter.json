@@ -3,49 +3,98 @@
   "copyrightText": "© 2026 Prime Rides. All Rights Reserved.",
   "quickLinks": [
     {
-      "label": "Home",
-      "href": "/"
+      "href": "/",
+      "label": "Home"
     },
     {
-      "label": "Our Fleet",
-      "href": "/cars"
+      "href": "/cars",
+      "label": "Our Fleet"
     },
     {
-      "label": "Rental Hubs",
-      "href": "/locations"
+      "href": "/locations",
+      "label": "Rental Hubs"
     },
     {
-      "label": "Travel Blogs",
-      "href": "/blogs"
+      "href": "/blogs",
+      "label": "Travel Blogs"
     },
     {
-      "label": "FAQs & Rental Policies",
-      "href": "/faq"
+      "href": "/faq",
+      "label": "FAQs & Rental Policies"
     },
     {
-      "label": "Contact Us",
-      "href": "/contact"
+      "href": "/contact",
+      "label": "Contact Us"
     }
   ],
   "cityHubs": [
     {
-      "name": "Delhi - IGI Airport Terminal 3",
-      "tag": "Flagship Hub"
+      "tag": "Flagship Hub",
+      "name": "Delhi - IGI Airport Terminal 3"
     },
     {
-      "name": "Delhi - Aerocity Hospitality Hub",
-      "tag": "Express Valet"
+      "tag": "Express Valet",
+      "name": "Delhi - Aerocity Hospitality Hub"
     },
     {
-      "name": "Gurugram - DLF Cyber City Tower 10",
-      "tag": "Corporate Desk"
+      "tag": "Corporate Desk",
+      "name": "Gurugram - DLF Cyber City Tower 10"
     },
     {
-      "name": "Lucknow - CCS Airport & Gomti Nagar",
-      "tag": "Regional Hub"
+      "tag": "Regional Hub",
+      "name": "Lucknow - CCS Airport & Gomti Nagar"
     }
   ],
-  "supportPhone": "+91 98800003301",
+  "supportPhone": "+91  98800003301",
   "supportEmail": "info@primerides.com",
-  "hours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)"
+  "hours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)",
+  "brandDisplayName": "PrimeRides",
+  "supportHeading": "24/7 CUSTOMER SUPPORT",
+  "categoriesHeading": "FLEET CATEGORIES",
+  "linksHeading": "IMPORTANT LINKS",
+  "policiesHeading": "POLICIES",
+  "contactHeading": "CONTACT DETAILS",
+  "locationSummary": "Delhi NCR & Lucknow, India",
+  "designCredit": "Designed by Book MY Digital",
+  "categoryLinks": [
+    {
+      "label": "Economy Hatchbacks",
+      "href": "/cars?category=hatchback"
+    },
+    {
+      "label": "Compact Urban SUVs",
+      "href": "/cars?category=compact-suv"
+    },
+    {
+      "label": "Adventure 4x4 Thar",
+      "href": "/cars?category=adventure"
+    },
+    {
+      "label": "7-Seater Innova / Fortuner",
+      "href": "/cars?category=suv"
+    },
+    {
+      "label": "Luxury Executive Fleet",
+      "href": "/cars?category=luxury"
+    }
+  ],
+  "policyLinks": [
+    {
+      "label": "Privacy Policy",
+      "href": "/privacy"
+    },
+    {
+      "label": "Terms & Conditions",
+      "href": "/terms"
+    },
+    {
+      "label": "Refund Policy",
+      "href": "/terms#cancellation"
+    }
+  ],
+  "socialLinks": {
+    "facebook": "https://facebook.com/primerides",
+    "instagram": "https://instagram.com/primerides.in",
+    "showWhatsapp": true
+  }
 }

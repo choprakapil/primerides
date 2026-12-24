@@ -4,9 +4,23 @@ import React, { useState } from "react";
 
 interface VideoBannerProps {
   videoUrl?: string;
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
+  buttonText?: string;
+  buttonHref?: string;
+  bgImage?: string;
 }
 
-export default function VideoBanner({ videoUrl }: VideoBannerProps) {
+export default function VideoBanner({
+  videoUrl,
+  eyebrow,
+  title,
+  subtitle,
+  buttonText,
+  buttonHref,
+  bgImage,
+}: VideoBannerProps) {
   const [showVideo, setShowVideo] = useState(false);
   const activeVideo = videoUrl || "https://www.youtube-nocookie.com/embed/L_LUpnjgPso?autoplay=1";
 
@@ -15,11 +29,11 @@ export default function VideoBanner({ videoUrl }: VideoBannerProps) {
       <section
         className="video-banner-wrap position-relative"
         style={{
-          backgroundImage: "url('/assets/img/slider/5.jpg')",
+          backgroundImage: `url('${bgImage || "/assets/img/slider/5.jpg"}')`,
           backgroundSize: "cover",
           backgroundPosition: "center",
           backgroundAttachment: "fixed",
-           padding: "80px 0",
+          padding: "80px 0",
         }}
       >
         <div
@@ -54,17 +68,17 @@ export default function VideoBanner({ videoUrl }: VideoBannerProps) {
             className="d-block text-uppercase fw-bold mb-2"
             style={{ color: "#f7d58b", letterSpacing: "3px", fontSize: "13px" }}
           >
-            Experience The Journey
+            {eyebrow || "Experience The Journey"}
           </span>
           <h2 className="text-white fw-bold mb-3" style={{ fontSize: "40px" }}>
-            Clean Cars. Smooth Highways. Unforgettable Memories.
+            {title || "Clean Cars. Smooth Highways. Unforgettable Memories."}
           </h2>
           <p className="text-white-50 mx-auto mb-4" style={{ maxWidth: "650px", fontSize: "16px" }}>
-            From scenic mountain getaways in Himachal to smooth high-speed expressways to Rajasthan, experience the real
-            thrill of self-drive freedom.
+            {subtitle ||
+              "From scenic mountain getaways in Himachal to smooth high-speed expressways to Rajasthan, experience the real thrill of self-drive freedom."}
           </p>
-           <a href="/cars" className="btn-prime">
-            Book Your Next Journey <i className="fa-solid fa-arrow-right"></i>
+          <a href={buttonHref || "/cars"} className="btn-prime">
+            {buttonText || "Book Your Next Journey"} <i className="fa-solid fa-arrow-right"></i>
           </a>
         </div>
       </section>

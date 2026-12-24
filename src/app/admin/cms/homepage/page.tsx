@@ -24,6 +24,9 @@ import {
   Car,
   FileText,
   FolderOpen,
+  Video,
+  Crown,
+  MessageCircle,
 } from "lucide-react";
 import {
   PageContainer,
@@ -31,27 +34,20 @@ import {
   AdminButton,
   AdminCard,
   AdminBadge,
+  AdminIconPicker,
+  AdminImageUpload,
+  RichHtmlEditor,
   MediaPickerModal,
 } from "@/components/admin/ui";
-import { HomepageConfig, DEFAULT_HOMEPAGE_CONFIG } from "@/types/siteSettings";
-
-const AVAILABLE_ICONS = [
-  { name: "Gauge", label: "Speed / Gauge" },
-  { name: "MapPin", label: "Location / Pin" },
-  { name: "ShieldCheck", label: "Security / Shield" },
-  { name: "Headphones", label: "Support / Headset" },
-  { name: "Award", label: "Premium / Award" },
-  { name: "Sparkles", label: "Luxury / Sparkles" },
-  { name: "Clock", label: "24/7 / Clock" },
-  { name: "Zap", label: "Instant / Zap" },
-  { name: "Car", label: "Automobile" },
-];
+import { HomepageConfig, HomepageHubItem, DEFAULT_HOMEPAGE_CONFIG } from "@/types/siteSettings";
 
 export default function AdminCmsHomepage() {
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"hero" | "trust" | "hubs" | "seoGuide" | "offers" | "reviews">("hero");
+  const [activeTab, setActiveTab] = useState<
+    "hero" | "sections" | "wedding" | "trust" | "hubs" | "seoGuide"
+  >("hero");
 
   // Form States
   const [heroData, setHeroData] = useState(DEFAULT_HOMEPAGE_CONFIG.heroData);
@@ -87,20 +83,42 @@ export default function AdminCmsHomepage() {
   const [offers, setOffers] = useState<any[]>(DEFAULT_HOMEPAGE_CONFIG.offers);
   const [reviews, setReviews] = useState<any[]>(DEFAULT_HOMEPAGE_CONFIG.reviews);
   const [seoGuide, setSeoGuide] = useState(DEFAULT_HOMEPAGE_CONFIG.seoGuide!);
+  const [sections, setSections] = useState(DEFAULT_HOMEPAGE_CONFIG.sections!);
+  const [pages, setPages] = useState(DEFAULT_HOMEPAGE_CONFIG.pages!);
 
   // Upload States
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isMediaOpen, setIsMediaOpen] = useState(false);
+  const [mediaTarget, setMediaTarget] = useState<"hero" | "wedding" | number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    if (
+      tabParam === "hero" ||
+      tabParam === "sections" ||
+      tabParam === "wedding" ||
+      tabParam === "trust" ||
+      tabParam === "hubs" ||
+      tabParam === "seoGuide"
+    ) {
+      setActiveTab(tabParam);
+    }
+
     fetch("/api/v1/admin/cms/homepage")
       .then((res) => res.json())
       .then((json) => {
         if (json.data) {
           const cfg = json.data as HomepageConfig;
-          if (cfg.heroData) setHeroData(cfg.heroData);
+          if (cfg.heroData) {
+            setHeroData({
+              ...DEFAULT_HOMEPAGE_CONFIG.heroData,
+              ...cfg.heroData,
+            });
+          }
           if (cfg.hubs) setHubs(cfg.hubs);
           if (cfg.trustHighlights && cfg.trustHighlights.length > 0) {
             setTrustHighlights(cfg.trustHighlights);
@@ -111,6 +129,22 @@ export default function AdminCmsHomepage() {
             setSeoGuide({
               ...DEFAULT_HOMEPAGE_CONFIG.seoGuide!,
               ...cfg.seoGuide,
+            });
+          }
+          if (cfg.sections) {
+            setSections({
+              ...DEFAULT_HOMEPAGE_CONFIG.sections!,
+              ...cfg.sections,
+              weddingSection: {
+                ...DEFAULT_HOMEPAGE_CONFIG.sections!.weddingSection!,
+                ...(cfg.sections.weddingSection || {}),
+              },
+            });
+          }
+          if (cfg.pages) {
+            setPages({
+              ...DEFAULT_HOMEPAGE_CONFIG.pages!,
+              ...cfg.pages,
             });
           }
         }
@@ -144,12 +178,48 @@ export default function AdminCmsHomepage() {
       setHeroData((prev) => ({
         ...prev,
         bgImage: json.data.url,
+        posterImage: json.data.url,
       }));
     } catch (err: any) {
       setUploadError(err.message || "Error uploading image");
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingVideo(true);
+    setUploadError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "hero-video");
+
+      const res = await fetch("/api/v1/admin/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to upload video");
+      }
+
+      setHeroData((prev) => ({
+        ...prev,
+        mediaMode: "video",
+        videoUrl: json.data.url,
+      }));
+    } catch (err: any) {
+      setUploadError(err.message || "Error uploading hero video");
+    } finally {
+      setIsUploadingVideo(false);
+      if (videoInputRef.current) videoInputRef.current.value = "";
     }
   };
 
@@ -164,6 +234,8 @@ export default function AdminCmsHomepage() {
         offers,
         reviews,
         seoGuide,
+        sections,
+        pages,
       };
 
       const res = await fetch("/api/v1/admin/cms/homepage", {
@@ -303,7 +375,27 @@ export default function AdminCmsHomepage() {
               className={`nav-link ${activeTab === "hero" ? "active" : ""}`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Hero Banner &amp; USPs</span>
+              <span>Hero Video &amp; Search</span>
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              onClick={() => setActiveTab("sections")}
+              className={`nav-link ${activeTab === "sections" ? "active" : ""}`}
+            >
+              <Car className="w-3.5 h-3.5" />
+              <span>All Sections &amp; Buttons</span>
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              onClick={() => setActiveTab("wedding")}
+              className={`nav-link ${activeTab === "wedding" ? "active" : ""}`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>Wedding &amp; Chauffeur</span>
             </button>
           </li>
           <li className="nav-item">
@@ -336,35 +428,15 @@ export default function AdminCmsHomepage() {
               <span>SEO Guide &amp; Routes</span>
             </button>
           </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("offers")}
-              className={`nav-link ${activeTab === "offers" ? "active" : ""}`}
-            >
-              <Tag className="w-3.5 h-3.5" />
-              <span>Promos &amp; Deals ({offers.length})</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("reviews")}
-              className={`nav-link ${activeTab === "reviews" ? "active" : ""}`}
-            >
-              <Star className="w-3.5 h-3.5" />
-              <span>Customer Reviews ({reviews.length})</span>
-            </button>
-          </li>
         </ul>
       </div>
 
       {/* Tab 1: Hero Banner & USPs */}
       {activeTab === "hero" && (
-        <div className="row g-4">
+        <div className="row g-4 align-items-start">
           {/* Left Column: Editor Controls */}
           <div className="col-12 col-xl-7">
-            <div className="card border pastel-card pastel-card-peach h-100">
+            <div className="card border pastel-card pastel-card-peach">
               <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-3.5">
                 <div>
                   <h6 className="mb-0 fw-bold text-dark">Hero Headline & Value Proposition</h6>
@@ -437,64 +509,365 @@ export default function AdminCmsHomepage() {
                     />
                   </div>
 
-                  {/* Feature USPs */}
-                  <div className="col-12 col-md-4">
-                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                      USP Pill 1
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm rounded-3"
-                      value={heroData.usp1 || ""}
-                      onChange={(e) => setHeroData({ ...heroData, usp1: e.target.value })}
-                      placeholder="e.g. Zero Security Deposit"
-                    />
+                  {/* Feature USPs & Icons (Clean Stacked Subcards) */}
+                  <div className="col-12 pt-2 border-top mt-2">
+                    <div className="text-xs font-bold text-slate-700 mb-2">
+                      Hero USP Highlight Pills (3)
+                    </div>
+                    <div className="row g-3">
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
+                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                            USP Pill 1 Text
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm rounded-3"
+                            value={heroData.usp1 || ""}
+                            onChange={(e) => setHeroData({ ...heroData, usp1: e.target.value })}
+                            placeholder="e.g. Clear, simple rentals"
+                          />
+                          <AdminIconPicker
+                            label="USP 1 Icon"
+                            value={heroData.usp1Icon || "ShieldCheck"}
+                            onChange={(val) => setHeroData({ ...heroData, usp1Icon: val })}
+                          />
+                        </div>
+                      </div>
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
+                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                            USP Pill 2 Text
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm rounded-3"
+                            value={heroData.usp2 || ""}
+                            onChange={(e) => setHeroData({ ...heroData, usp2: e.target.value })}
+                            placeholder="e.g. Airport handover"
+                          />
+                          <AdminIconPicker
+                            label="USP 2 Icon"
+                            value={heroData.usp2Icon || "PlaneLanding"}
+                            onChange={(val) => setHeroData({ ...heroData, usp2Icon: val })}
+                          />
+                        </div>
+                      </div>
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
+                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                            USP Pill 3 Text
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm rounded-3"
+                            value={heroData.usp3 || ""}
+                            onChange={(e) => setHeroData({ ...heroData, usp3: e.target.value })}
+                            placeholder="e.g. Monthly plans"
+                          />
+                          <AdminIconPicker
+                            label="USP 3 Icon"
+                            value={heroData.usp3Icon || "Infinity"}
+                            onChange={(val) => setHeroData({ ...heroData, usp3Icon: val })}
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                      USP Pill 2
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm rounded-3"
-                      value={heroData.usp2 || ""}
-                      onChange={(e) => setHeroData({ ...heroData, usp2: e.target.value })}
-                      placeholder="e.g. Doorstep Delivery in 60 Mins"
-                    />
+
+                  {/* Hero Booking Field Icons */}
+                  <div className="col-12 pt-2 border-top mt-2">
+                    <div className="text-xs font-bold text-slate-700 mb-2">
+                      Search Widget Field Icons
+                    </div>
+                    <div className="row g-3">
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="City Label Icon"
+                          value={heroData.cityIcon || "MapPin"}
+                          onChange={(val) => setHeroData({ ...heroData, cityIcon: val })}
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="Pick-up Label Icon"
+                          value={heroData.pickupIcon || "MapPin"}
+                          onChange={(val) => setHeroData({ ...heroData, pickupIcon: val })}
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="Drop-off Label Icon"
+                          value={heroData.dropoffIcon || "Navigation"}
+                          onChange={(val) => setHeroData({ ...heroData, dropoffIcon: val })}
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="Pick-up / Start Date Icon"
+                          value={heroData.startDateIcon || "Calendar"}
+                          onChange={(val) => setHeroData({ ...heroData, startDateIcon: val })}
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="Return Date Icon"
+                          value={heroData.returnDateIcon || "Calendar"}
+                          onChange={(val) => setHeroData({ ...heroData, returnDateIcon: val })}
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <AdminIconPicker
+                          label="Monthly Plan Label Icon"
+                          value={heroData.monthlyPlanIcon || "CalendarCheck"}
+                          onChange={(val) => setHeroData({ ...heroData, monthlyPlanIcon: val })}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                      USP Pill 3
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm rounded-3"
-                      value={heroData.usp3 || ""}
-                      onChange={(e) => setHeroData({ ...heroData, usp3: e.target.value })}
-                      placeholder="e.g. 100% Insured & Clean Fleet"
-                    />
+
+                  {/* New Design Search Card Controls */}
+                  <div className="col-12 pt-2 border-top mt-2">
+                    <div className="row g-3 align-items-center">
+                      <div className="col-12 col-md-6">
+                        <label className="form-label fw-bold text-dark text-xs mb-1.5">
+                          Search Bar CTA Button Label
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm rounded-3"
+                          value={heroData.searchCtaText || ""}
+                          onChange={(e) => setHeroData({ ...heroData, searchCtaText: e.target.value })}
+                          placeholder="Explore cars"
+                        />
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <label className="form-label fw-bold text-dark text-xs mb-1.5 d-block">
+                          Rental Mode Switcher
+                        </label>
+                        <div className="form-check form-switch">
+                          <input
+                            id="enableMonthlyModeToggle"
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={heroData.enableMonthlyMode !== false}
+                            onChange={(e) =>
+                              setHeroData({ ...heroData, enableMonthlyMode: e.target.checked })
+                            }
+                          />
+                          <label htmlFor="enableMonthlyModeToggle" className="form-check-label text-xs fw-semibold text-dark">
+                            Show Daily / Monthly toggle in hero search card
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Hero Daily / Monthly Toggle & Field Labels */}
+                    <div className="row g-3 pt-3 mt-2 border-top">
+                      <div className="col-12">
+                        <div className="text-xs font-bold text-slate-700">
+                          Daily / Monthly Toggle &amp; Search Field Labels
+                        </div>
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <div className="p-3 bg-white border rounded-3 space-y-2">
+                          <label className="form-label text-[11px] fw-bold mb-1">Daily Mode Label</label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            value={heroData.dailyLabel ?? "Daily"}
+                            onChange={(e) => setHeroData({ ...heroData, dailyLabel: e.target.value })}
+                          />
+                          <AdminIconPicker
+                            label="Daily Tab Icon"
+                            value={heroData.dailyIcon || "Clock"}
+                            onChange={(val) => setHeroData({ ...heroData, dailyIcon: val })}
+                          />
+                        </div>
+                      </div>
+                      <div className="col-12 col-md-6">
+                        <div className="p-3 bg-white border rounded-3 space-y-2">
+                          <label className="form-label text-[11px] fw-bold mb-1">Monthly Mode Label</label>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            value={heroData.monthlyLabel ?? "Monthly"}
+                            onChange={(e) => setHeroData({ ...heroData, monthlyLabel: e.target.value })}
+                          />
+                          <AdminIconPicker
+                            label="Monthly Tab Icon"
+                            value={heroData.monthlyIcon || "Calendar"}
+                            onChange={(val) => setHeroData({ ...heroData, monthlyIcon: val })}
+                          />
+                        </div>
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">City Field Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.cityLabel ?? "City"}
+                          onChange={(e) => setHeroData({ ...heroData, cityLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">Pick-up Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.pickupLabel ?? "Pick-up"}
+                          onChange={(e) => setHeroData({ ...heroData, pickupLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">Drop-off Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.dropoffLabel ?? "Drop-off"}
+                          onChange={(e) => setHeroData({ ...heroData, dropoffLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">Daily Start Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.startDateLabel ?? "Pick-up date & time"}
+                          onChange={(e) => setHeroData({ ...heroData, startDateLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">Daily Return Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.returnDateLabel ?? "Return date & time"}
+                          onChange={(e) => setHeroData({ ...heroData, returnDateLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-4">
+                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Start Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.monthlyStartDateLabel ?? "Start date & time"}
+                          onChange={(e) => setHeroData({ ...heroData, monthlyStartDateLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-6">
+                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Field Label</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.planDurationLabel ?? "Plan duration"}
+                          onChange={(e) => setHeroData({ ...heroData, planDurationLabel: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-6 col-md-6">
+                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Display Text</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={heroData.monthlyPlanValueText ?? "Monthly rental plan"}
+                          onChange={(e) => setHeroData({ ...heroData, monthlyPlanValueText: e.target.value })}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Background Image Upload & Real-Time Preview */}
+          {/* Right Column: Hero Video / Backdrop Upload & Compact Preview */}
           <div className="col-12 col-xl-5">
-            <div className="card border pastel-card pastel-card-mint h-100">
+            <div className="card border pastel-card pastel-card-mint">
               <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-3.5">
                 <div className="d-flex align-items-center gap-2">
-                  <ImageIcon className="w-4 h-4 text-emerald-600" />
-                  <h6 className="mb-0 fw-bold text-dark">Hero Background Image</h6>
+                  <Video className="w-4 h-4 text-emerald-600" />
+                  <h6 className="mb-0 fw-bold text-dark">Hero Video &amp; Backdrop Media</h6>
                 </div>
-                <span className="badge bg-emerald-100 text-emerald-700 rounded-pill px-2.5 py-1 text-xs fw-semibold">
-                  Local Storage
-                </span>
+                <div className="btn-group btn-group-sm" role="group" aria-label="Hero media mode">
+                  <button
+                    type="button"
+                    className={`btn ${
+                      (heroData.mediaMode || "video") === "video"
+                        ? "btn-dark"
+                        : "btn-outline-secondary"
+                    } text-xs px-2.5`}
+                    onClick={() => setHeroData({ ...heroData, mediaMode: "video" })}
+                  >
+                    Live Video
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${
+                      heroData.mediaMode === "image"
+                        ? "btn-dark"
+                        : "btn-outline-secondary"
+                    } text-xs px-2.5`}
+                    onClick={() => setHeroData({ ...heroData, mediaMode: "image" })}
+                  >
+                    Static Image
+                  </button>
+                </div>
               </div>
               <div className="card-body p-4">
-                {/* Upload Box */}
+                {/* Video Upload & Path when in Live Video mode */}
+                {(heroData.mediaMode || "video") === "video" && (
+                  <div className="mb-3 p-3 rounded-4 border bg-white">
+                    <div className="d-flex align-items-center justify-content-between mb-2">
+                      <span className="fw-bold text-dark text-xs d-flex align-items-center gap-1.5">
+                        <Video className="w-3.5 h-3.5 text-amber-600" />
+                        Looping Hero Video (.mp4 / .webm)
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 text-[11px] fw-semibold"
+                        onClick={() => videoInputRef.current?.click()}
+                        disabled={isUploadingVideo}
+                      >
+                        {isUploadingVideo ? "Uploading..." : "Upload Video"}
+                      </button>
+                      <input
+                        type="file"
+                        ref={videoInputRef}
+                        onChange={handleVideoUpload}
+                        accept="video/mp4,video/webm"
+                        className="d-none"
+                      />
+                    </div>
+                    <div className="input-group input-group-sm">
+                      <input
+                        type="text"
+                        className="form-control"
+                        value={heroData.videoUrl || ""}
+                        onChange={(e) => setHeroData({ ...heroData, videoUrl: e.target.value })}
+                        placeholder="/assets/video/vroomo-car-rental-video.mp4"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() =>
+                          setHeroData({
+                            ...heroData,
+                            videoUrl: "/assets/video/vroomo-car-rental-video.mp4",
+                          })
+                        }
+                      >
+                        Reset Default
+                      </button>
+                    </div>
+                    <div className="form-text text-[11px] text-muted mt-1">
+                      Supports MP4/WebM up to 25MB. Stored in /uploads/hero-video/.
+                    </div>
+                  </div>
+                )}
+
+                {/* Upload Box for Poster / Fallback Image */}
                 <div
-                  className="border-2 border-dashed rounded-4 p-4 text-center mb-3 position-relative"
+                  className="border-2 border-dashed rounded-4 p-3 text-center mb-3 position-relative"
                   style={{
                     backgroundColor: "#f8fafc",
                     borderColor: "#cbd5e1",
@@ -511,23 +884,21 @@ export default function AdminCmsHomepage() {
                   />
 
                   {isUploading ? (
-                    <div className="py-4">
-                      <RefreshCw className="w-8 h-8 text-primary animate-spin mx-auto mb-2" />
-                      <p className="fw-bold text-sm text-dark mb-0">Uploading image to server...</p>
-                      <span className="text-muted text-xs">Saving to local /uploads/hero/</span>
+                    <div className="py-3">
+                      <RefreshCw className="w-6 h-6 text-primary animate-spin mx-auto mb-1" />
+                      <p className="fw-bold text-xs text-dark mb-0">Uploading poster/backdrop image...</p>
                     </div>
                   ) : (
-                    <div className="py-2">
-                      <UploadCloud className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
-                      <h6 className="fw-bold text-dark text-sm mb-1">
-                        Click to Upload New Background Image
+                    <div className="py-1">
+                      <UploadCloud className="w-7 h-7 text-emerald-600 mx-auto mb-1" />
+                      <h6 className="fw-bold text-dark text-xs mb-0.5">
+                        {(heroData.mediaMode || "video") === "video"
+                          ? "Upload Video Poster / Fallback Image"
+                          : "Upload Static Hero Background Image"}
                       </h6>
-                      <p className="text-muted text-xs mb-2">
-                        Supports PNG, JPG, WebP (Max 8MB). Stored locally on the server.
+                      <p className="text-muted text-[11px] mb-0">
+                        PNG, JPG, WebP (Max 8MB)
                       </p>
-                      <span className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs fw-semibold">
-                        Browse Local Files
-                      </span>
                     </div>
                   )}
                 </div>
@@ -539,23 +910,31 @@ export default function AdminCmsHomepage() {
                   </div>
                 )}
 
-                {/* Direct Path Input */}
-                <div className="mb-4">
+                {/* Direct Poster / Fallback Path Input */}
+                <div className="mb-3">
                   <label className="form-label fw-bold text-dark text-xs mb-1">
-                    Active Background Image Path / URL
+                    {(heroData.mediaMode || "video") === "video"
+                      ? "Video Poster Image Path / URL"
+                      : "Active Background Image Path / URL"}
                   </label>
                   <div className="input-group input-group-sm">
                     <input
                       type="text"
                       className="form-control"
-                      value={heroData.bgImage || ""}
-                      onChange={(e) => setHeroData({ ...heroData, bgImage: e.target.value })}
-                      placeholder="/assets/img/banner_1.png or /uploads/hero/..."
+                      value={heroData.posterImage || heroData.bgImage || ""}
+                      onChange={(e) =>
+                        setHeroData({
+                          ...heroData,
+                          bgImage: e.target.value,
+                          posterImage: e.target.value,
+                        })
+                      }
+                      placeholder="/assets/img/hero-video-poster.jpg"
                     />
                     <button
                       type="button"
                       className="btn btn-outline-primary"
-                      onClick={() => setIsMediaOpen(true)}
+                      onClick={() => setMediaTarget("hero")}
                       title="Pick an uploaded image from Media Library"
                     >
                       <FolderOpen className="w-3.5 h-3.5 me-1 d-inline" />
@@ -564,63 +943,1087 @@ export default function AdminCmsHomepage() {
                     <button
                       type="button"
                       className="btn btn-outline-secondary"
-                      onClick={() => setHeroData({ ...heroData, bgImage: "/assets/img/banner_1.png" })}
-                      title="Reset to default luxury banner"
+                      onClick={() =>
+                        setHeroData({
+                          ...heroData,
+                          bgImage: "/assets/img/hero-video-poster.jpg",
+                          posterImage: "/assets/img/hero-video-poster.jpg",
+                        })
+                      }
+                      title="Reset to default hero poster"
                     >
                       Reset Default
                     </button>
                   </div>
                 </div>
 
-                {/* Live Preview Card */}
-                <div>
-                  <label className="form-label fw-bold text-dark text-xs mb-2 d-flex align-items-center justify-content-between">
-                    <span>Live Hero Composite Preview</span>
-                    <span className="text-muted text-[11px]">16:9 Aspect Simulation</span>
-                  </label>
-                  <div
-                    className="rounded-4 p-3 position-relative overflow-hidden text-white"
-                    style={{
-                      minHeight: "210px",
-                      backgroundImage: `linear-gradient(rgba(10, 15, 29, 0.78), rgba(10, 15, 29, 0.88)), url('${
-                        heroData.bgImage || "/assets/img/banner_1.png"
-                      }')`,
-                      backgroundSize: "cover",
-                      backgroundPosition: "center",
-                      border: "1px solid #334155",
-                    }}
-                  >
-                    {heroData.badgeText && (
-                      <span
-                        className="badge rounded-pill text-[10px] px-2.5 py-1 mb-2 fw-semibold"
-                        style={{ background: "rgba(197, 155, 39, 0.25)", color: "#f7d58b" }}
-                      >
-                        {heroData.badgeText}
+                {/* Compact Live Media Thumbnail */}
+                <div className="rounded-4 overflow-hidden border bg-[#090e1a] position-relative" style={{ aspectRatio: "16/9" }}>
+                  {(heroData.mediaMode || "video") === "video" && heroData.videoUrl ? (
+                    <video
+                      key={heroData.videoUrl}
+                      src={heroData.videoUrl}
+                      poster={heroData.posterImage || heroData.bgImage || "/assets/img/hero-video-poster.jpg"}
+                      muted
+                      loop
+                      autoPlay
+                      playsInline
+                      className="w-100 h-100 object-fit-cover"
+                    />
+                  ) : (
+                    <img
+                      src={heroData.bgImage || heroData.posterImage || "/assets/img/hero-video-poster.jpg"}
+                      alt="Hero Backdrop Preview"
+                      className="w-100 h-100 object-fit-cover"
+                    />
+                  )}
+                  <span className="position-absolute bottom-0 start-0 m-2 badge bg-dark/80 text-white text-[10px]">
+                    Active {(heroData.mediaMode || "video") === "video" ? "Video Scene" : "Backdrop Image"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 1b: All Homepage Sections, Headings, Buttons, Benefits, Facts & Steps (Exact Homepage Order) */}
+      {activeTab === "sections" && (
+        <div className="space-y-4">
+          <div className="alert alert-light border rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
+            <span className="text-xs text-slate-600">
+              Ordered top-to-bottom matching your live Homepage layout: Locations &rarr; Fleet &rarr; Offers &rarr; Why Drivers Prefer PrimeRides &rarr; Book in 4 Easy Steps &rarr; Reviews &rarr; Travel Desk &rarr; FAQ &rarr; SEO Guide.
+            </span>
+            <Link href="/admin/cms/seo" className="text-xs font-bold text-[#c59b27] hover:underline">
+              Manage Subpage Titles &amp; Breadcrumbs in Page SEO &rarr;
+            </Link>
+          </div>
+
+          <div className="row g-4">
+            {/* Locations Section */}
+            <div className="col-12 col-lg-6">
+              <div className="card border pastel-card pastel-card-sky h-100">
+                <div className="card-header bg-transparent border-bottom p-3.5">
+                  <h6 className="mb-0 fw-bold text-dark">Section 2: Choose Location Headings &amp; CTA</h6>
+                </div>
+                <div className="card-body p-3.5 row g-2.5">
+                  <div className="col-12">
+                    <AdminIconPicker
+                      label="Eyebrow Icon"
+                      value={sections.locationsSection?.eyebrowIcon || "MapPin"}
+                      onChange={(val) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, eyebrowIcon: val },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Eyebrow Pill</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.locationsSection?.eyebrow || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, eyebrow: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Card Button Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.locationsSection?.ctaText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, ctaText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.locationsSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title Gold Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.locationsSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">Subtitle</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.locationsSection?.subtitle || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          locationsSection: { ...sections.locationsSection!, subtitle: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Most Booked Cars Section */}
+            <div className="col-12 col-lg-6">
+              <div className="card border pastel-card pastel-card-peach h-100">
+                <div className="card-header bg-transparent border-bottom p-3.5">
+                  <h6 className="mb-0 fw-bold text-dark">Section 3: Most Booked Cars Headings &amp; Button</h6>
+                </div>
+                <div className="card-body p-3.5 row g-2.5">
+                  <div className="col-12">
+                    <AdminIconPicker
+                      label="Eyebrow Icon"
+                      value={sections.fleetSection?.eyebrowIcon || "Flame"}
+                      onChange={(val) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, eyebrowIcon: val },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Eyebrow Tag</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.fleetSection?.eyebrow || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, eyebrow: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Car Card CTA Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.fleetSection?.cardButtonText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, cardButtonText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.fleetSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title Gold Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.fleetSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">Subtitle</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.fleetSection?.subtitle || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          fleetSection: { ...sections.fleetSection!, subtitle: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Exclusive Offers Section */}
+            <div className="col-12">
+              <div className="card border pastel-card pastel-card-rose">
+                <div className="card-header bg-transparent border-bottom p-3.5">
+                  <h6 className="mb-0 fw-bold text-dark">Section 4: Exclusive Offers Headings &amp; Code Label</h6>
+                </div>
+                <div className="card-body p-3.5 row g-2.5">
+                  <div className="col-12 col-md-4">
+                    <AdminIconPicker
+                      label="Eyebrow Icon"
+                      value={sections.offersSection?.eyebrowIcon || "Sparkles"}
+                      onChange={(val) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, eyebrowIcon: val },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 col-md-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Eyebrow Pill</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.eyebrow || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, eyebrow: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 col-md-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Promo Code Button Prefix</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.codeLabel || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, codeLabel: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <label className="form-label text-[11px] fw-bold mb-1">Title Gold Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Subtitle</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.subtitle || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, subtitle: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 5: Why Drivers Prefer PrimeRides & Milestone Counters (Exact Homepage Order) */}
+          <div className="card border rounded-4 p-4 bg-white">
+            <h6 className="fw-bold text-dark mb-3">
+              Section 5: Why Drivers Prefer PrimeRides &amp; Milestone Counters (Full CRUD)
+            </h6>
+            <div className="row g-3 mb-4">
+              <div className="col-12 col-md-6">
+                <AdminIconPicker
+                  label="Section Eyebrow Icon"
+                  value={sections.aboutSection?.eyebrowIcon || "Sparkles"}
+                  onChange={(val) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, eyebrowIcon: val },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-6">
+                <label className="form-label text-[11px] fw-bold mb-1">Eyebrow</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.eyebrow || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, eyebrow: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-4">
+                <label className="form-label text-[11px] fw-bold mb-1">Title</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.title || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, title: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-4">
+                <label className="form-label text-[11px] fw-bold mb-1">Title Highlight</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.titleHighlight || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, titleHighlight: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-4">
+                <label className="form-label text-[11px] fw-bold mb-1">Rating Badge</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.ratingValue || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, ratingValue: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-8">
+                <label className="form-label text-[11px] fw-bold mb-1">Subtitle</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.subtitle || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, subtitle: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div className="col-12 col-md-4">
+                <label className="form-label text-[11px] fw-bold mb-1">Rating Caption</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={sections.aboutSection?.ratingCaption || ""}
+                  onChange={(e) =>
+                    setSections({
+                      ...sections,
+                      aboutSection: { ...sections.aboutSection!, ratingCaption: e.target.value },
+                    })
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Facts Counters CRUD */}
+            <div className="border-top pt-3 mb-4">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="fw-bold text-xs text-dark">
+                  Milestone Counter Stats ({(sections.aboutSection?.facts || []).length})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary rounded-pill text-xs"
+                  onClick={() =>
+                    setSections({
+                      ...sections,
+                      aboutSection: {
+                        ...sections.aboutSection!,
+                        facts: [
+                          ...(sections.aboutSection?.facts || []),
+                          { value: 100, decimals: 0, suffix: "+", label: "New Stat" },
+                        ],
+                      },
+                    })
+                  }
+                >
+                  + Add Counter
+                </button>
+              </div>
+              <div className="row g-2">
+                {(sections.aboutSection?.facts || []).map((f, idx) => (
+                  <div key={idx} className="col-12 col-md-6 col-xl-3">
+                    <div className="p-2.5 rounded-3 border bg-light space-y-1.5">
+                      <div className="d-flex gap-1.5">
+                        <input
+                          type="number"
+                          className="form-control form-control-sm"
+                          value={f.value}
+                          onChange={(e) => {
+                            const next = [...(sections.aboutSection?.facts || [])];
+                            next[idx] = { ...next[idx], value: Number(e.target.value) || 0 };
+                            setSections({
+                              ...sections,
+                              aboutSection: { ...sections.aboutSection!, facts: next },
+                            });
+                          }}
+                          placeholder="Value"
+                        />
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          style={{ maxWidth: "70px" }}
+                          value={f.suffix}
+                          onChange={(e) => {
+                            const next = [...(sections.aboutSection?.facts || [])];
+                            next[idx] = { ...next[idx], suffix: e.target.value };
+                            setSections({
+                              ...sections,
+                              aboutSection: { ...sections.aboutSection!, facts: next },
+                            });
+                          }}
+                          placeholder="K+"
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() =>
+                            setSections({
+                              ...sections,
+                              aboutSection: {
+                                ...sections.aboutSection!,
+                                facts: (sections.aboutSection?.facts || []).filter((_, i) => i !== idx),
+                              },
+                            })
+                          }
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={f.label}
+                        onChange={(e) => {
+                          const next = [...(sections.aboutSection?.facts || [])];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setSections({
+                            ...sections,
+                            aboutSection: { ...sections.aboutSection!, facts: next },
+                          });
+                        }}
+                        placeholder="Stat Label"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Benefits CRUD */}
+            <div className="border-top pt-3 mb-4">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="fw-bold text-xs text-dark">
+                  Advantage Benefit Cards ({(sections.aboutSection?.benefits || []).length})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary rounded-pill text-xs"
+                  onClick={() =>
+                    setSections({
+                      ...sections,
+                      aboutSection: {
+                        ...sections.aboutSection!,
+                        benefits: [
+                          ...(sections.aboutSection?.benefits || []),
+                          { icon: "ShieldCheck", title: "New Benefit", desc: "Describe benefit" },
+                        ],
+                      },
+                    })
+                  }
+                >
+                  + Add Benefit Card
+                </button>
+              </div>
+              <div className="row g-3">
+                {(sections.aboutSection?.benefits || []).map((b, idx) => (
+                  <div key={idx} className="col-12 col-md-6">
+                    <div className="p-3 rounded-3 border bg-light d-flex flex-column gap-2">
+                      <div className="d-flex gap-2">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm fw-bold"
+                          value={b.title}
+                          onChange={(e) => {
+                            const next = [...(sections.aboutSection?.benefits || [])];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            setSections({
+                              ...sections,
+                              aboutSection: { ...sections.aboutSection!, benefits: next },
+                            });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() =>
+                            setSections({
+                              ...sections,
+                              aboutSection: {
+                                ...sections.aboutSection!,
+                                benefits: (sections.aboutSection?.benefits || []).filter((_, i) => i !== idx),
+                              },
+                            })
+                          }
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={b.desc}
+                        onChange={(e) => {
+                          const next = [...(sections.aboutSection?.benefits || [])];
+                          next[idx] = { ...next[idx], desc: e.target.value };
+                          setSections({
+                            ...sections,
+                            aboutSection: { ...sections.aboutSection!, benefits: next },
+                          });
+                        }}
+                      />
+                      <AdminIconPicker
+                        label="Benefit Icon"
+                        value={b.icon || "ShieldCheck"}
+                        onChange={(val) => {
+                          const next = [...(sections.aboutSection?.benefits || [])];
+                          next[idx] = { ...next[idx], icon: val };
+                          setSections({
+                            ...sections,
+                            aboutSection: { ...sections.aboutSection!, benefits: next },
+                          });
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Section 6: Book Your Car in 4 Easy Steps CRUD */}
+            <div className="border-top pt-3">
+              <h6 className="fw-bold text-dark mb-3">
+                Section 6: Book Your Car in 4 Easy Steps (Full CRUD)
+              </h6>
+              <div className="row g-2 mb-3">
+                <div className="col-12 col-md-6">
+                  <AdminIconPicker
+                    label="Process Eyebrow Icon"
+                    value={sections.aboutSection?.processEyebrowIcon || "Route"}
+                    onChange={(val) =>
+                      setSections({
+                        ...sections,
+                        aboutSection: { ...sections.aboutSection!, processEyebrowIcon: val },
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label text-[11px] fw-bold mb-1">Process Eyebrow</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={sections.aboutSection?.processEyebrow || ""}
+                    onChange={(e) =>
+                      setSections({
+                        ...sections,
+                        aboutSection: { ...sections.aboutSection!, processEyebrow: e.target.value },
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label text-[11px] fw-bold mb-1">Process Title</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={sections.aboutSection?.processTitle || ""}
+                    onChange={(e) =>
+                      setSections({
+                        ...sections,
+                        aboutSection: { ...sections.aboutSection!, processTitle: e.target.value },
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label text-[11px] fw-bold mb-1">Process Title Highlight</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={sections.aboutSection?.processTitleHighlight || ""}
+                    onChange={(e) =>
+                      setSections({
+                        ...sections,
+                        aboutSection: { ...sections.aboutSection!, processTitleHighlight: e.target.value },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="fw-bold text-xs text-dark">
+                  Booking Process Steps ({(sections.aboutSection?.processSteps || []).length})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary rounded-pill text-xs"
+                  onClick={() => {
+                    const currentSteps = sections.aboutSection?.processSteps || [];
+                    const num = String(currentSteps.length + 1).padStart(2, "0");
+                    setSections({
+                      ...sections,
+                      aboutSection: {
+                        ...sections.aboutSection!,
+                        processSteps: [
+                          ...currentSteps,
+                          { number: num, icon: "fa-solid fa-car", title: "New Step", description: "Step details" },
+                        ],
+                      },
+                    });
+                  }}
+                >
+                  + Add Step
+                </button>
+              </div>
+              <div className="row g-3">
+                {(sections.aboutSection?.processSteps || []).map((st, idx) => (
+                  <div key={idx} className="col-12 col-md-6">
+                    <div className="p-3 rounded-3 border bg-light d-flex flex-column gap-2">
+                      <div className="d-flex gap-2">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm fw-bold"
+                          style={{ maxWidth: "60px" }}
+                          value={st.number}
+                          onChange={(e) => {
+                            const next = [...(sections.aboutSection?.processSteps || [])];
+                            next[idx] = { ...next[idx], number: e.target.value };
+                            setSections({
+                              ...sections,
+                              aboutSection: { ...sections.aboutSection!, processSteps: next },
+                            });
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="form-control form-control-sm fw-bold"
+                          value={st.title}
+                          onChange={(e) => {
+                            const next = [...(sections.aboutSection?.processSteps || [])];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            setSections({
+                              ...sections,
+                              aboutSection: { ...sections.aboutSection!, processSteps: next },
+                            });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() =>
+                            setSections({
+                              ...sections,
+                              aboutSection: {
+                                ...sections.aboutSection!,
+                                processSteps: (sections.aboutSection?.processSteps || []).filter((_, i) => i !== idx),
+                              },
+                            })
+                          }
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        value={st.description}
+                        onChange={(e) => {
+                          const next = [...(sections.aboutSection?.processSteps || [])];
+                          next[idx] = { ...next[idx], description: e.target.value };
+                          setSections({
+                            ...sections,
+                            aboutSection: { ...sections.aboutSection!, processSteps: next },
+                          });
+                        }}
+                      />
+                      <AdminIconPicker
+                        label="Step Icon"
+                        value={st.icon || "fa-solid fa-car"}
+                        onChange={(val) => {
+                          const next = [...(sections.aboutSection?.processSteps || [])];
+                          next[idx] = { ...next[idx], icon: val };
+                          setSections({
+                            ...sections,
+                            aboutSection: { ...sections.aboutSection!, processSteps: next },
+                          });
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="row g-4">
+            {/* Testimonials & Blog Section */}
+            <div className="col-12 col-lg-6">
+              <div className="card border pastel-card pastel-card-mint h-100">
+                <div className="card-header bg-transparent border-bottom p-3.5">
+                  <h6 className="mb-0 fw-bold text-dark">Sections 7 &amp; 8: Reviews &amp; Travel Desk Headings</h6>
+                </div>
+                <div className="card-body p-3.5 row g-2.5">
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">Testimonials Pill Badge</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.testimonialsSection?.badgeText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          testimonialsSection: { ...sections.testimonialsSection!, badgeText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Reviews Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.testimonialsSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          testimonialsSection: { ...sections.testimonialsSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Reviews Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.testimonialsSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          testimonialsSection: { ...sections.testimonialsSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">Reviews Subtitle</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.testimonialsSection?.subtitle || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          testimonialsSection: { ...sections.testimonialsSection!, subtitle: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12 border-top pt-2 mt-2">
+                    <AdminIconPicker
+                      label="Travel Desk Eyebrow Icon"
+                      value={sections.blogSection?.eyebrowIcon || "Newspaper"}
+                      onChange={(val) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, eyebrowIcon: val },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Blog Eyebrow</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.blogSection?.eyebrow || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, eyebrow: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Blog Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.blogSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Blog Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.blogSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">Card Button</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.blogSection?.cardButtonText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, cardButtonText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">View All Guides Button</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.blogSection?.viewAllButtonText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          blogSection: { ...sections.blogSection!, viewAllButtonText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* FAQ & SEO Guide Buttons + /locations Strip */}
+            <div className="col-12 col-lg-6">
+              <div className="card border pastel-card pastel-card-amber h-100">
+                <div className="card-header bg-transparent border-bottom p-3.5">
+                  <h6 className="mb-0 fw-bold text-dark">Sections 9 &amp; 10: FAQ, SEO Guide &amp; Locations Bar</h6>
+                </div>
+                <div className="card-body p-3.5 row g-2.5">
+                  <div className="col-12">
+                    <AdminIconPicker
+                      label="FAQ Eyebrow Icon"
+                      value={sections.faqSection?.eyebrowIcon || "HelpCircle"}
+                      onChange={(val) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, eyebrowIcon: val },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ Eyebrow</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.faqSection?.eyebrow || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, eyebrow: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ Title</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.faqSection?.title || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, title: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ Highlight</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.faqSection?.titleHighlight || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, titleHighlight: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ Subtitle</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.faqSection?.subtitle || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, subtitle: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ CTA Button Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.faqSection?.ctaText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, ctaText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label text-[11px] fw-bold mb-1">FAQ CTA Route</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm font-monospace"
+                      value={sections.faqSection?.ctaHref || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          faqSection: { ...sections.faqSection!, ctaHref: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 border-top pt-2">
+                    <label className="form-label text-[11px] fw-bold mb-1">SEO Expand Button</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.seoSection?.expandButtonText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          seoSection: { ...sections.seoSection!, expandButtonText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-6 border-top pt-2">
+                    <label className="form-label text-[11px] fw-bold mb-1">SEO Collapse Button</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.seoSection?.collapseButtonText || ""}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          seoSection: { ...sections.seoSection!, collapseButtonText: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12 border-top pt-2">
+                    <div className="p-2.5 rounded-3 bg-amber-50/60 border border-amber-200/80 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <span className="text-[11px] text-slate-700 font-medium">
+                        /locations action strip, hub cards &amp; assistance FAQs are now managed together in Rental Hubs.
                       </span>
-                    )}
-                    <h5 className="fw-bold text-white mb-1" style={{ fontSize: "15px" }}>
-                      {heroData.titleLine1 || "Self-Drive Luxury Car"}{" "}
-                      <span style={{ color: "#f7d58b" }}>
-                        {heroData.titleLine2 || "Rental in Delhi NCR & Lucknow"}
-                      </span>
-                    </h5>
-                    <p
-                      className="text-light opacity-75 mb-3 text-[11px]"
-                      style={{ lineHeight: 1.3, maxWidth: "90%" }}
-                    >
-                      {heroData.subtext || "Experience freedom on your own terms with PrimeRides fleet."}
-                    </p>
-                    <div className="d-flex flex-wrap gap-1.5">
-                      {[heroData.usp1, heroData.usp2, heroData.usp3]
-                        .filter(Boolean)
-                        .map((usp, i) => (
-                          <span
-                            key={i}
-                            className="badge bg-dark bg-opacity-75 text-light text-[9px] px-2 py-0.5 rounded-pill border border-secondary border-opacity-25"
-                          >
-                            ✓ {usp}
-                          </span>
-                        ))}
+                      <Link href="/admin/locations" className="text-[11px] font-bold text-[#9a7514] hover:underline">
+                        Open /admin/locations &rarr;
+                      </Link>
                     </div>
                   </div>
                 </div>
@@ -703,36 +2106,13 @@ export default function AdminCmsHomepage() {
                         </div>
                       </div>
                       <div className="card-body p-3">
-                        <div className="row g-2">
-                          <div className="col-12 col-sm-6">
-                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
-                              Icon Glyph
-                            </label>
-                            <select
-                              className="form-select form-select-sm rounded-3"
-                              value={item.iconName || "ShieldCheck"}
-                              onChange={(e) => handleUpdateTrustHighlight(idx, "iconName", e.target.value)}
-                            >
-                              {AVAILABLE_ICONS.map((ico) => (
-                                <option key={ico.name} value={ico.name}>
-                                  {ico.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="col-12 col-sm-6">
-                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
-                              Animation Style
-                            </label>
-                            <select
-                              className="form-select form-select-sm rounded-3"
-                              value={item.animation || "pulse"}
-                              onChange={(e) => handleUpdateTrustHighlight(idx, "animation", e.target.value)}
-                            >
-                              <option value="pulse">Pulse Motion</option>
-                              <option value="spin">Spin Motion</option>
-                              <option value="bounce">Bounce Motion</option>
-                            </select>
+                        <div className="row g-2.5">
+                          <div className="col-12">
+                            <AdminIconPicker
+                              label="Icon (Class / Name / Inline SVG / Upload)"
+                              value={item.iconName || item.icon || "ShieldCheck"}
+                              onChange={(val) => handleUpdateTrustHighlight(idx, "iconName", val)}
+                            />
                           </div>
                           <div className="col-12">
                             <label className="form-label fw-bold text-dark text-[11px] mb-1">
@@ -766,108 +2146,589 @@ export default function AdminCmsHomepage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Live TrustBar Strip Simulation */}
-          <div className="card border rounded-4 p-4 shadow-sm bg-white">
-            <h6 className="fw-bold text-dark text-xs mb-3 d-flex align-items-center gap-2">
-              <Eye className="w-4 h-4 text-primary" />
-              Live TrustBar Presentation Simulation
-            </h6>
-            <div className="p-3 rounded-4 bg-light border">
-              <div className="row g-3">
-                {trustHighlights.map((t: any, i: number) => (
-                  <div key={i} className="col-12 col-sm-6 col-lg-3">
-                    <div className="d-flex align-items-center gap-2.5 p-2.5 rounded-3 bg-white border h-100">
-                      <div
-                        className="rounded-3 d-flex align-items-center justify-content-center shrink-0"
-                        style={{
-                          width: "38px",
-                          height: "38px",
-                          background: "rgba(197, 155, 39, 0.12)",
-                          color: "#c59b27",
-                        }}
-                      >
-                        <ShieldCheck className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="fw-bold text-dark text-xs leading-tight">
-                          {t.title || "Untitled"}
+      {/* Tab 3: City Hubs Spotlight (Full CRUD) */}
+      {activeTab === "hubs" && (
+        <div className="card border pastel-card pastel-card-blue">
+          <div className="card-header bg-transparent border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 p-3.5">
+            <div>
+              <h6 className="mb-0 fw-bold text-dark">
+                City Hubs Spotlight CRUD ({hubs.length})
+              </h6>
+              <p className="text-muted text-xs mb-0">
+                Add, edit, reorder, or remove City Hub cards displayed in the Choose Your Location section.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setHubs([
+                  ...hubs,
+                  {
+                    id: `hub-${Date.now()}`,
+                    city: "New City Hub",
+                    tag: "Express Hub",
+                    badgeIcon: "MapPin",
+                    fleetCount: "25+ Cars Available",
+                    desc: "Describe airport pickup desks and doorstep delivery availability.",
+                    img: "/assets/img/locations/delhi.jpg",
+                    href: "/cars",
+                    whatsappEnabled: true,
+                    whatsappLabel: "WhatsApp",
+                    whatsappNumber: "+919045301702",
+                    whatsappMessage: "Hi PrimeRides, I want to book a car in New City Hub.",
+                  },
+                ])
+              }
+              className="btn btn-sm btn-primary rounded-pill px-3 text-xs d-flex align-items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add City Hub</span>
+            </button>
+          </div>
+          <div className="card-body p-4">
+            {hubs.length === 0 ? (
+              <div className="text-center py-8 text-xs text-muted border border-dashed rounded-4">
+                No City Hubs configured. Click Add City Hub to create one.
+              </div>
+            ) : (
+              <div className="row g-4">
+                {hubs.map((hub: HomepageHubItem, idx: number) => (
+                  <div key={hub.id || idx} className="col-12 col-lg-6">
+                    <div className="card border rounded-4 shadow-xs h-100 bg-white">
+                      <div className="card-header bg-light border-bottom p-3 d-flex align-items-center justify-content-between gap-2">
+                        <div className="d-flex align-items-center gap-2">
+                          <span className="badge bg-primary-subtle text-primary rounded-pill px-2 py-0.5 text-[11px] fw-bold">
+                            #{idx + 1}
+                          </span>
+                          <span className="fw-bold text-dark text-xs">
+                            {hub.city || "Untitled Hub"}
+                          </span>
                         </div>
-                        <div className="text-muted text-[11px] mt-0.5 leading-snug">
-                          {t.desc || "No description entered"}
+                        <div className="d-flex align-items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => {
+                              const next = [...hubs];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              setHubs(next);
+                            }}
+                            className="btn btn-sm btn-light p-1 text-secondary rounded"
+                            title="Move Up"
+                          >
+                            <MoveUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === hubs.length - 1}
+                            onClick={() => {
+                              const next = [...hubs];
+                              [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                              setHubs(next);
+                            }}
+                            className="btn btn-sm btn-light p-1 text-secondary rounded"
+                            title="Move Down"
+                          >
+                            <MoveDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setHubs(hubs.filter((_, i) => i !== idx))}
+                            className="btn btn-sm btn-outline-danger p-1 rounded ms-1"
+                            title="Delete Hub"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="card-body p-3.5 space-y-2.5">
+                        <div className="row g-2">
+                          <div className="col-6">
+                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                              City Title
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              value={hub.city || ""}
+                              onChange={(e) => {
+                                const next = [...hubs];
+                                next[idx] = { ...next[idx], city: e.target.value };
+                                setHubs(next);
+                              }}
+                            />
+                          </div>
+                          <div className="col-6">
+                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                              Badge Tag
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              value={hub.tag || ""}
+                              onChange={(e) => {
+                                const next = [...hubs];
+                                next[idx] = { ...next[idx], tag: e.target.value };
+                                setHubs(next);
+                              }}
+                            />
+                          </div>
+                          <div className="col-6">
+                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                              Fleet Count Pill
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              value={hub.fleetCount || ""}
+                              onChange={(e) => {
+                                const next = [...hubs];
+                                next[idx] = { ...next[idx], fleetCount: e.target.value };
+                                setHubs(next);
+                              }}
+                            />
+                          </div>
+                          <div className="col-6">
+                            <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                              CTA Target URL
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm font-monospace"
+                              value={hub.href || ""}
+                              onChange={(e) => {
+                                const next = [...hubs];
+                                next[idx] = { ...next[idx], href: e.target.value };
+                                setHubs(next);
+                              }}
+                              placeholder="/cars?location=Delhi%20NCR"
+                            />
+                          </div>
+                        </div>
+
+                        <AdminIconPicker
+                          label="Hub Badge Icon"
+                          value={hub.badgeIcon || "PlaneLanding"}
+                          onChange={(val) => {
+                            const next = [...hubs];
+                            next[idx] = { ...next[idx], badgeIcon: val };
+                            setHubs(next);
+                          }}
+                        />
+
+                        <div>
+                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                            Landmark Photo URL
+                          </label>
+                          <div className="input-group input-group-sm">
+                            <input
+                              type="text"
+                              className="form-control font-monospace"
+                              value={hub.img || ""}
+                              onChange={(e) => {
+                                const next = [...hubs];
+                                next[idx] = { ...next[idx], img: e.target.value };
+                                setHubs(next);
+                              }}
+                              placeholder="/assets/img/locations/delhi.jpg"
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-outline-primary"
+                              onClick={() => setMediaTarget(idx)}
+                            >
+                              Library
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
+                            Coverage &amp; Logistics Description
+                          </label>
+                          <textarea
+                            rows={2}
+                            className="form-control form-control-sm"
+                            value={hub.desc || ""}
+                            onChange={(e) => {
+                              const next = [...hubs];
+                              next[idx] = { ...next[idx], desc: e.target.value };
+                              setHubs(next);
+                            }}
+                          />
+                        </div>
+
+                        {/* Per-Hub WhatsApp Button Configuration */}
+                        <div className="pt-2.5 mt-2 border-top space-y-2 bg-emerald-50/40 p-2.5 rounded-3 border border-emerald-200/70">
+                          <div className="d-flex align-items-center justify-content-between">
+                            <span className="fw-bold text-dark text-[11px] d-flex align-items-center gap-1.5">
+                              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Hub WhatsApp Button (Next to Explore Cars)</span>
+                            </span>
+                            <div className="form-check form-switch mb-0">
+                              <input
+                                type="checkbox"
+                                className="form-check-input"
+                                checked={hub.whatsappEnabled !== false}
+                                onChange={(e) => {
+                                  const next = [...hubs];
+                                  next[idx] = { ...next[idx], whatsappEnabled: e.target.checked };
+                                  setHubs(next);
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div className="row g-2">
+                            <div className="col-5">
+                              <label className="form-label text-[10px] text-muted mb-0.5">Button Label</label>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                value={hub.whatsappLabel ?? "WhatsApp"}
+                                onChange={(e) => {
+                                  const next = [...hubs];
+                                  next[idx] = { ...next[idx], whatsappLabel: e.target.value };
+                                  setHubs(next);
+                                }}
+                                placeholder="WhatsApp"
+                              />
+                            </div>
+                            <div className="col-7">
+                              <label className="form-label text-[10px] text-muted mb-0.5">WhatsApp Number</label>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm font-monospace"
+                                value={hub.whatsappNumber ?? ""}
+                                onChange={(e) => {
+                                  const next = [...hubs];
+                                  next[idx] = { ...next[idx], whatsappNumber: e.target.value };
+                                  setHubs(next);
+                                }}
+                                placeholder="+919045301702"
+                              />
+                            </div>
+                            <div className="col-12">
+                              <label className="form-label text-[10px] text-muted mb-0.5">Prefilled WhatsApp Message</label>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                value={hub.whatsappMessage ?? ""}
+                                onChange={(e) => {
+                                  const next = [...hubs];
+                                  next[idx] = { ...next[idx], whatsappMessage: e.target.value };
+                                  setHubs(next);
+                                }}
+                                placeholder="Hi PrimeRides, I want to book a car from this hub."
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 3: City Hubs Spotlight */}
-      {activeTab === "hubs" && (
-        <div className="row g-4">
-          {hubs.map((hub, idx) => (
-            <div key={hub.id} className="col-12 col-md-6">
-              <div className="card border pastel-card pastel-card-blue h-100">
-                <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-3.5">
-                  <div className="d-flex align-items-center gap-2">
-                    <MapPin className="w-4 h-4 text-primary" />
-                    <h6 className="mb-0 fw-bold text-dark">{hub.city} Regional Hub</h6>
-                  </div>
-                  <span className="badge bg-primary-subtle text-primary rounded-pill px-2.5 py-1 text-xs fw-semibold">
-                    {hub.tag}
-                  </span>
+      {/* Tab: Wedding & Luxury Cars With Chauffeur */}
+      {activeTab === "wedding" && (() => {
+        const w = sections.weddingSection || DEFAULT_HOMEPAGE_CONFIG.sections!.weddingSection!;
+        const updateW = (updates: Partial<typeof w>) =>
+          setSections((prev) => ({
+            ...prev,
+            weddingSection: {
+              ...(prev.weddingSection || DEFAULT_HOMEPAGE_CONFIG.sections!.weddingSection!),
+              ...updates,
+            },
+          }));
+
+        return (
+          <div className="card border pastel-card pastel-card-peach">
+            <div className="card-header bg-transparent border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 p-3.5">
+              <div>
+                <h6 className="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                  <Crown className="w-4 h-4 text-[#c59b27]" />
+                  <span>Wedding &amp; Luxury Cars With Chauffeur (Homepage Showcase)</span>
+                </h6>
+                <p className="text-muted text-xs mb-0">
+                  Compact luxury section highlighting decorated bridal convoys, VIP SUVs, and uniformed chauffeurs.
+                </p>
+              </div>
+              <div className="form-check form-switch mb-0">
+                <input
+                  id="weddingSectionEnabled"
+                  type="checkbox"
+                  className="form-check-input"
+                  checked={w.enabled !== false}
+                  onChange={(e) => updateW({ enabled: e.target.checked })}
+                />
+                <label htmlFor="weddingSectionEnabled" className="form-check-label text-xs fw-bold text-dark">
+                  Show Section on Homepage
+                </label>
+              </div>
+            </div>
+
+            <div className="card-body p-4 space-y-4">
+              <div className="row g-3">
+                <div className="col-12 col-md-4">
+                  <AdminIconPicker
+                    label="Eyebrow Badge Icon"
+                    value={w.eyebrowIcon || "Crown"}
+                    onChange={(val) => updateW({ eyebrowIcon: val })}
+                  />
                 </div>
-                <div className="card-body p-4">
-                  <div className="mb-3">
-                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                      Display Tagline / Fleet Count
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm rounded-3"
-                      value={hub.fleetCount}
-                      onChange={(e) => {
-                        const updated = [...hubs];
-                        updated[idx].fleetCount = e.target.value;
-                        setHubs(updated);
-                      }}
-                    />
-                  </div>
+                <div className="col-12 col-md-4">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Eyebrow Label</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.eyebrow || ""}
+                    onChange={(e) => updateW({ eyebrow: e.target.value })}
+                    placeholder="WEDDING & VIP CHAUFFEUR"
+                  />
+                </div>
+                <div className="col-12 col-md-4">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Photo Floating Badge Text</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.imageBadge || ""}
+                    onChange={(e) => updateW({ imageBadge: e.target.value })}
+                    placeholder="VIP Event Concierge • Bridal Decor Ready"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <AdminImageUpload
+                  label="Showcase Vehicle / Convoy Photo"
+                  value={w.bgImage || "/assets/img/cars/11.jpg"}
+                  onChange={(url) => updateW({ bgImage: url })}
+                  folder="cms"
+                  helperText="Upload directly or choose from Media Library (recommended landscape luxury car photo)."
+                />
+              </div>
+
+              <div className="row g-3">
+                <div className="col-12 col-md-6">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Headline</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.title || ""}
+                    onChange={(e) => updateW({ title: e.target.value })}
+                    placeholder="Wedding & Luxury Cars"
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Gold Highlighted Phrase</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.titleHighlight || ""}
+                    onChange={(e) => updateW({ titleHighlight: e.target.value })}
+                    placeholder="With Chauffeur"
+                  />
+                </div>
+                <div className="col-12">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Subtitle / Description</label>
+                  <textarea
+                    rows={2}
+                    className="form-control form-control-sm"
+                    value={w.subtitle || ""}
+                    onChange={(e) => updateW({ subtitle: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="row g-3 pt-2 border-top">
+                <div className="col-12 col-md-3">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Primary Button Text</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.primaryCtaText || ""}
+                    onChange={(e) => updateW({ primaryCtaText: e.target.value })}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Primary Button Link</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm font-monospace"
+                    value={w.primaryCtaHref || ""}
+                    onChange={(e) => updateW({ primaryCtaHref: e.target.value })}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">WhatsApp Button Text</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.secondaryCtaText || ""}
+                    onChange={(e) => updateW({ secondaryCtaText: e.target.value })}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">WhatsApp Number</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm font-monospace"
+                    value={w.whatsappNumber || ""}
+                    onChange={(e) => updateW({ whatsappNumber: e.target.value })}
+                  />
+                </div>
+                <div className="col-12">
+                  <label className="form-label fw-bold text-dark text-xs mb-1">Prefilled WhatsApp Message</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={w.whatsappMessage || ""}
+                    onChange={(e) => updateW({ whatsappMessage: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {/* Wedding Highlights CRUD */}
+              <div className="pt-3 border-top space-y-3">
+                <div className="d-flex align-items-center justify-content-between">
                   <div>
-                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                      Coverage & Logistics Description
-                    </label>
-                    <textarea
-                      rows={4}
-                      className="form-control form-control-sm rounded-3"
-                      value={hub.desc}
-                      onChange={(e) => {
-                        const updated = [...hubs];
-                        updated[idx].desc = e.target.value;
-                        setHubs(updated);
-                      }}
-                    />
+                    <div className="fw-bold text-dark text-xs">
+                      Chauffeur &amp; Event Highlights ({(w.highlights || []).length})
+                    </div>
+                    <div className="text-muted text-[11px]">
+                      Shown as crisp icon feature pills inside the Wedding &amp; Luxury Chauffeur card.
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateW({
+                        highlights: [
+                          ...(w.highlights || []),
+                          { icon: "Crown", title: "New Chauffeur Feature", desc: "Describe VIP service benefit" },
+                        ],
+                      })
+                    }
+                    className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-flex align-items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Feature Pill</span>
+                  </button>
+                </div>
+
+                <div className="row g-3">
+                  {(w.highlights || []).map((hl, idx) => (
+                    <div key={idx} className="col-12 col-md-4">
+                      <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
+                        <div className="d-flex align-items-center justify-content-between">
+                          <span className="badge bg-amber-100 text-amber-800 text-[10px]">Pill #{idx + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateW({
+                                highlights: (w.highlights || []).filter((_, i) => i !== idx),
+                              })
+                            }
+                            className="btn btn-sm btn-outline-danger p-1 rounded"
+                            title="Delete Feature"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <AdminIconPicker
+                          label="Icon"
+                          value={hl.icon || "Crown"}
+                          onChange={(val) => {
+                            const next = [...(w.highlights || [])];
+                            next[idx] = { ...next[idx], icon: val };
+                            updateW({ highlights: next });
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="form-control form-control-sm fw-bold"
+                          value={hl.title || ""}
+                          onChange={(e) => {
+                            const next = [...(w.highlights || [])];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            updateW({ highlights: next });
+                          }}
+                          placeholder="Feature Title"
+                        />
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={hl.desc || ""}
+                          onChange={(e) => {
+                            const next = [...(w.highlights || [])];
+                            next[idx] = { ...next[idx], desc: e.target.value };
+                            updateW({ highlights: next });
+                          }}
+                          placeholder="Short Subtitle"
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
-      {/* Tab 3b: SEO Guide & Road Trip Routes */}
+      {/* Tab 3b: SEO Guide Rich CKEditor */}
       {activeTab === "seoGuide" && (
         <div className="row g-4">
           <div className="col-12">
             <div className="card border pastel-card pastel-card-sky">
-              <div className="card-header bg-transparent border-bottom p-3.5">
-                <h6 className="mb-0 fw-bold text-dark">Homepage SEO Guide Prose &amp; Search Keywords</h6>
+              <div className="card-header bg-transparent border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 p-3.5">
+                <div>
+                  <h6 className="mb-0 fw-bold text-dark">Homepage SEO Guide Prose (Rich Editor) &amp; Keywords</h6>
+                  <p className="text-muted text-xs mb-0">
+                    Edit headings, rich formatted body prose, tables, lists, links, and search keyword chips with complete control.
+                  </p>
+                </div>
+                {!seoGuide.richHtml && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const generated = [
+                        `<h3>${seoGuide.introHeading || "Premium Self-Drive Car Rentals"}</h3>`,
+                        `<p>${seoGuide.introBody || ""}</p>`,
+                        `<h3>${seoGuide.airportHeading || "Airport & Doorstep Handover"}</h3>`,
+                        `<p>${seoGuide.airportBody || ""}</p>`,
+                        seoGuide.benefits?.length
+                          ? `<h3>${seoGuide.benefitsHeading || "Why Book with PrimeRides?"}</h3><ul>${seoGuide.benefits
+                              .map((b) => `<li><strong>${b.title}:</strong> ${b.desc}</li>`)
+                              .join("")}</ul>`
+                          : "",
+                        seoGuide.roadTripRoutes?.length
+                          ? `<h3>${seoGuide.routesHeading || "Popular Road Trip Routes"}</h3><ul>${seoGuide.roadTripRoutes
+                              .map(
+                                (r) =>
+                                  `<li><strong>${r.title}:</strong> ${r.route} (Recommended: ${r.recommendedCars})</li>`
+                              )
+                              .join("")}</ul>`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join("\n");
+                      setSeoGuide({ ...seoGuide, richHtml: generated });
+                    }}
+                    className="btn btn-sm btn-outline-primary rounded-pill text-xs fw-bold"
+                  >
+                    Import Current Structured Content into Editor
+                  </button>
+                )}
               </div>
-              <div className="card-body p-4">
+              <div className="card-body p-4 space-y-4">
                 <div className="row g-3">
                   <div className="col-12 col-md-7">
                     <label className="form-label fw-bold text-dark text-xs mb-1">Guide Section Heading</label>
@@ -887,275 +2748,90 @@ export default function AdminCmsHomepage() {
                       onChange={(e) => setSeoGuide({ ...seoGuide, subtitle: e.target.value })}
                     />
                   </div>
-                  <div className="col-12 col-md-6">
-                    <label className="form-label fw-bold text-dark text-xs mb-1">Overview Heading</label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm mb-2"
-                      value={seoGuide.introHeading}
-                      onChange={(e) => setSeoGuide({ ...seoGuide, introHeading: e.target.value })}
-                    />
-                    <textarea
-                      rows={3}
-                      className="form-control form-control-sm"
-                      value={seoGuide.introBody}
-                      onChange={(e) => setSeoGuide({ ...seoGuide, introBody: e.target.value })}
-                    />
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <label className="form-label fw-bold text-dark text-xs mb-1">Airport &amp; Handover Heading</label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm mb-2"
-                      value={seoGuide.airportHeading}
-                      onChange={(e) => setSeoGuide({ ...seoGuide, airportHeading: e.target.value })}
-                    />
-                    <textarea
-                      rows={3}
-                      className="form-control form-control-sm"
-                      value={seoGuide.airportBody}
-                      onChange={(e) => setSeoGuide({ ...seoGuide, airportBody: e.target.value })}
-                    />
-                  </div>
-                  <div className="col-12">
-                    <label className="form-label fw-bold text-dark text-xs mb-1">
-                      Popular Search Keyword Chips (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      value={(seoGuide.popularSearches || []).join(", ")}
-                      onChange={(e) =>
-                        setSeoGuide({
-                          ...seoGuide,
-                          popularSearches: e.target.value
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                    />
-                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Benefits List */}
-          <div className="col-12 col-lg-6">
-            <div className="card border pastel-card pastel-card-mint h-100">
-              <div className="card-header bg-transparent border-bottom p-3.5 d-flex align-items-center justify-content-between">
-                <h6 className="mb-0 fw-bold text-dark">Guide Benefit Bullets ({seoGuide.benefits.length})</h6>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-success rounded-pill text-xs fw-bold"
-                  onClick={() =>
-                    setSeoGuide({
-                      ...seoGuide,
-                      benefits: [...seoGuide.benefits, { title: "New Benefit", desc: "Describe benefit" }],
-                    })
-                  }
-                >
-                  + Add Bullet
-                </button>
-              </div>
-              <div className="card-body p-3 d-flex flex-column gap-2.5">
-                {seoGuide.benefits.map((b, idx) => (
-                  <div key={idx} className="p-2.5 rounded-3 bg-white border d-flex flex-column gap-1.5">
-                    <div className="d-flex gap-2">
-                      <input
-                        type="text"
-                        className="form-control form-control-sm fw-bold"
-                        value={b.title}
-                        onChange={(e) => {
-                          const next = [...seoGuide.benefits];
-                          next[idx] = { ...next[idx], title: e.target.value };
-                          setSeoGuide({ ...seoGuide, benefits: next });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() =>
-                          setSeoGuide({
-                            ...seoGuide,
-                            benefits: seoGuide.benefits.filter((_, i) => i !== idx),
-                          })
-                        }
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      value={b.desc}
-                      onChange={(e) => {
-                        const next = [...seoGuide.benefits];
-                        next[idx] = { ...next[idx], desc: e.target.value };
-                        setSeoGuide({ ...seoGuide, benefits: next });
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+                <RichHtmlEditor
+                  label="Complete SEO Guide Content (WYSIWYG Visual Editor + Source HTML)"
+                  value={seoGuide.richHtml || ""}
+                  onChange={(html) => setSeoGuide({ ...seoGuide, richHtml: html })}
+                  helperText="Supports Headings (H2/H3/H4), Bold/Italic/Underline, Bullet/Numbered Lists, Links, Tables, Alignment, and direct HTML source mode."
+                  minHeight={360}
+                />
 
-          {/* Road Trip Routes */}
-          <div className="col-12 col-lg-6">
-            <div className="card border pastel-card pastel-card-peach h-100">
-              <div className="card-header bg-transparent border-bottom p-3.5 d-flex align-items-center justify-content-between">
-                <h6 className="mb-0 fw-bold text-dark">Road Trip Routes ({seoGuide.roadTripRoutes.length})</h6>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-primary rounded-pill text-xs fw-bold"
-                  onClick={() =>
-                    setSeoGuide({
-                      ...seoGuide,
-                      roadTripRoutes: [
-                        ...seoGuide.roadTripRoutes,
-                        {
-                          id: `route-${Date.now()}`,
-                          title: "New Corridor",
-                          route: "Describe corridor cities",
-                          recommendedCars: "Toyota Fortuner 4x4",
+                <div>
+                  <label className="form-label fw-bold text-dark text-xs mb-1">
+                    Popular Search Keyword Chips (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={(seoGuide.popularSearches || []).join(", ")}
+                    onChange={(e) =>
+                      setSeoGuide({
+                        ...seoGuide,
+                        popularSearches: e.target.value
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="form-label fw-bold text-dark text-xs mb-1">
+                    Keywords Block Heading Label
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={sections.seoSection?.keywordsLabel ?? "Popular Searches:"}
+                    onChange={(e) =>
+                      setSections({
+                        ...sections,
+                        seoSection: {
+                          ...(sections.seoSection || DEFAULT_HOMEPAGE_CONFIG.sections!.seoSection!),
+                          keywordsLabel: e.target.value,
                         },
-                      ],
-                    })
-                  }
-                >
-                  + Add Route
-                </button>
-              </div>
-              <div className="card-body p-3 d-flex flex-column gap-2.5">
-                {seoGuide.roadTripRoutes.map((r, idx) => (
-                  <div key={r.id || idx} className="p-2.5 rounded-3 bg-white border d-flex flex-column gap-1.5">
-                    <div className="d-flex gap-2">
-                      <input
-                        type="text"
-                        className="form-control form-control-sm fw-bold"
-                        value={r.title}
-                        onChange={(e) => {
-                          const next = [...seoGuide.roadTripRoutes];
-                          next[idx] = { ...next[idx], title: e.target.value };
-                          setSeoGuide({ ...seoGuide, roadTripRoutes: next });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() =>
-                          setSeoGuide({
-                            ...seoGuide,
-                            roadTripRoutes: seoGuide.roadTripRoutes.filter((_, i) => i !== idx),
-                          })
-                        }
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Corridor route description"
-                      value={r.route}
-                      onChange={(e) => {
-                        const next = [...seoGuide.roadTripRoutes];
-                        next[idx] = { ...next[idx], route: e.target.value };
-                        setSeoGuide({ ...seoGuide, roadTripRoutes: next });
-                      }}
-                    />
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Recommended vehicles"
-                      value={r.recommendedCars}
-                      onChange={(e) => {
-                        const next = [...seoGuide.roadTripRoutes];
-                        next[idx] = { ...next[idx], recommendedCars: e.target.value };
-                        setSeoGuide({ ...seoGuide, roadTripRoutes: next });
-                      }}
-                    />
-                  </div>
-                ))}
+                      })
+                    }
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Tab 4: Offers */}
-      {activeTab === "offers" && (
-        <div className="row g-3">
-          {offers.map((offer) => (
-            <div key={offer.id} className="col-12 col-md-4">
-              <div className="card border pastel-card pastel-card-rose h-100">
-                <div className="card-body p-4">
-                  <div className="d-flex align-items-center justify-content-between mb-2">
-                    <span className="badge bg-danger-subtle text-danger text-[10px] px-2 py-0.5 rounded-pill fw-bold text-uppercase">
-                      {offer.tag}
-                    </span>
-                    <span className="badge bg-dark text-white font-monospace text-xs px-2.5 py-1 rounded">
-                      {offer.code}
-                    </span>
-                  </div>
-                  <h6 className="fw-bold text-dark text-sm mb-1">{offer.title}</h6>
-                  <div className="fw-bold text-primary text-xs mb-2">{offer.discount}</div>
-                  <p className="text-muted text-xs mb-3">{offer.subtext}</p>
-                  <div className="text-muted text-[11px] d-flex align-items-center gap-1 border-top pt-2">
-                    <Clock className="w-3 h-3" />
-                    <span>Valid until: {offer.validUntil || "Ongoing"}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Tab 5: Reviews */}
-      {activeTab === "reviews" && (
-        <div className="row g-3">
-          {reviews.map((rev, idx) => (
-            <div key={rev.id || idx} className="col-12 col-md-6">
-              <div className="card border pastel-card pastel-card-mint h-100">
-                <div className="card-body p-4">
-                  <div className="d-flex align-items-center justify-content-between mb-2">
-                    <div className="d-flex align-items-center gap-2">
-                      <div className="avatar avatar-sm rounded-circle bg-emerald-100 text-emerald-800 d-flex align-items-center justify-content-center fw-bold text-xs" style={{ width: "32px", height: "32px" }}>
-                        {rev.name.charAt(0)}
-                      </div>
-                      <div>
-                        <div className="fw-bold text-dark text-xs">{rev.name}</div>
-                        <div className="text-muted text-[10px]">{rev.trip}</div>
-                      </div>
-                    </div>
-                    <div className="d-flex align-items-center gap-0.5 text-warning">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-3 h-3 fill-current" />
-                      ))}
-                    </div>
-                  </div>
-                  <p className="text-secondary text-xs fst-italic mb-3">&ldquo;{rev.text}&rdquo;</p>
-                  <div className="d-flex align-items-center justify-content-between text-[11px] border-top pt-2">
-                    <span className="text-muted">Car: {rev.car}</span>
-                    <span className="text-emerald-600 fw-semibold d-flex align-items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Verified Rental
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
         </div>
       )}
       <MediaPickerModal
-        isOpen={isMediaOpen}
-        onClose={() => setIsMediaOpen(false)}
-        defaultFolder="hero"
-        currentUrl={heroData.bgImage}
-        onSelect={(url) => setHeroData((prev) => ({ ...prev, bgImage: url }))}
+        isOpen={mediaTarget !== null}
+        onClose={() => setMediaTarget(null)}
+        defaultFolder={mediaTarget === "hero" ? "hero" : "cms"}
+        currentUrl={
+          mediaTarget === "hero"
+            ? heroData.posterImage || heroData.bgImage
+            : mediaTarget === "wedding"
+            ? sections.weddingSection?.bgImage
+            : typeof mediaTarget === "number"
+            ? hubs[mediaTarget]?.img
+            : undefined
+        }
+        onSelect={(url) => {
+          if (mediaTarget === "hero") {
+            setHeroData((prev) => ({ ...prev, bgImage: url, posterImage: url }));
+          } else if (mediaTarget === "wedding") {
+            setSections((prev) => ({
+              ...prev,
+              weddingSection: {
+                ...(prev.weddingSection || DEFAULT_HOMEPAGE_CONFIG.sections!.weddingSection!),
+                bgImage: url,
+              },
+            }));
+          } else if (typeof mediaTarget === "number") {
+            const next = [...hubs];
+            next[mediaTarget] = { ...next[mediaTarget], img: url };
+            setHubs(next);
+          }
+          setMediaTarget(null);
+        }}
       />
     </PageContainer>
   );

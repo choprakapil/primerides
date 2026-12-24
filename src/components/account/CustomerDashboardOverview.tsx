@@ -538,32 +538,49 @@ export default function CustomerDashboardOverview({
                   </div>
 
                   <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2.5 pt-2.5">
-                    <div className="min-w-0">
-                      <div className="fw-bold text-[#090e1a] text-sm sm:text-base leading-snug">
-                        {b.car?.name || "PrimeRides Vehicle"}
+                    <div className="d-flex align-items-center gap-3 min-w-0">
+                      <div
+                        className="rounded-3 overflow-hidden border bg-light shrink-0"
+                        style={{ width: "86px", height: "62px" }}
+                      >
+                        <img
+                          src={
+                            b.car?.image_url ||
+                            (Array.isArray(b.car?.images) && typeof b.car.images[0] === "string"
+                              ? b.car.images[0]
+                              : "/assets/img/cars/1.jpg")
+                          }
+                          alt={b.car?.name || "PrimeRides Vehicle"}
+                          className="w-100 h-100 object-cover"
+                        />
                       </div>
-                      <div className="d-flex flex-wrap align-items-center gap-x-3 gap-y-1 text-xs text-muted mt-1">
-                        <span>
-                          {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"}
-                        </span>
-                        <span className="d-inline-flex align-items-center gap-1 fw-medium text-[#78550d]">
-                          <MapPin className="w-3 h-3 shrink-0" />
-                          <span>{b.location?.name || "Delhi NCR Hub"}</span>
-                        </span>
-                        <span className="d-inline-flex align-items-center gap-1 fw-semibold text-[#090e1a]">
-                          <CalendarCheck className="w-3 h-3 text-[#c59b27] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="fw-bold text-[#090e1a] text-sm sm:text-base leading-snug">
+                          {b.car?.name || "PrimeRides Vehicle"}
+                        </div>
+                        <div className="d-flex flex-wrap align-items-center gap-x-3 gap-y-1 text-xs text-muted mt-1">
                           <span>
-                            {formatIstDate(b.start_date, { day: "numeric", month: "short" })} →{" "}
-                            {formatIstDate(b.end_date, { day: "numeric", month: "short" })}
+                            {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"}
                           </span>
-                        </span>
+                          <span className="d-inline-flex align-items-center gap-1 fw-medium text-[#78550d]">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span>{b.location?.name || "Delhi NCR Hub"}</span>
+                          </span>
+                          <span className="d-inline-flex align-items-center gap-1 fw-semibold text-[#090e1a]">
+                            <CalendarCheck className="w-3 h-3 text-[#c59b27] shrink-0" />
+                            <span>
+                              {formatIstDate(b.start_date, { day: "numeric", month: "short" })} →{" "}
+                              {formatIstDate(b.end_date, { day: "numeric", month: "short" })}
+                            </span>
+                          </span>
+                        </div>
                       </div>
                     </div>
 
                     <div className="d-flex flex-wrap align-items-center gap-2 shrink-0">
                       {b.status === "pending" && (
                         <Link
-                          href="/account/payments"
+                          href={`/account/payments?bookingId=${b.id}&checkout=1`}
                           className="pr-portal-btn-gold"
                         >
                           Pay Now

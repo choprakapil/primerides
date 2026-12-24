@@ -1,0 +1,68 @@
+{
+  "stripText": "24/7 Doorstep Delivery & Curbside Airport Handover across Delhi NCR & Lucknow",
+  "primaryButtonText": "Browse Live Fleet",
+  "primaryButtonHref": "/cars",
+  "secondaryButtonText": "WhatsApp Concierge",
+  "whatsappNumber": "",
+  "emptyStateText": "No active operating locations are currently published.",
+  "hubMetaBySlug": {
+    "delhi-ncr": {
+      "image": "/assets/img/locations/delhi.jpg",
+      "tagLabel": "Airport Terminal 3 Hub",
+      "tagIcon": "PlaneLanding",
+      "fleetBadgeText": "Verified Fleet",
+      "subtext": "Doorstep delivery across Delhi, Gurgaon Cyber City, Noida, Greater Noida, Ghaziabad & Faridabad. 24/7 IGI Airport T1, T2 & T3 terminal delivery.",
+      "hubPoints": [
+        "IGI Airport (T1, T2, T3)",
+        "Gurgaon Cyber City",
+        "Noida Sector 62 & 18"
+      ],
+      "exploreBtnText": "Explore Cars",
+      "whatsappBtnText": "Concierge",
+      "whatsappNumber": ""
+    },
+    "lucknow": {
+      "image": "/assets/img/locations/lucknow.jpg",
+      "tagLabel": "Express Delivery",
+      "tagIcon": "MapPin",
+      "fleetBadgeText": "Verified Fleet",
+      "subtext": "Explore the City of Nawabs & fast connectivity via Agra-Lucknow & Purvanchal Expressways. Doorstep delivery at CCS Airport & Gomti Nagar.",
+      "hubPoints": [
+        "Chaudhary Charan Singh Airport (Amausi)",
+        "Gomti Nagar & Hazratganj",
+        "Charbagh Railway Station"
+      ],
+      "exploreBtnText": "Explore Cars",
+      "whatsappBtnText": "Concierge",
+      "whatsappNumber": ""
+    }
+  },
+  "assistanceSection": {
+    "badge": "Airport & Intercity Assistance",
+    "title": "Curbside Handover at IGI T1/T2/T3 & CCS Lucknow",
+    "description": "Fly in and drive out within 15 minutes. Our executive meets you right outside the arrivals gate with sanitized keys, pre-inspected condition video, and digital handover signature.",
+    "bullets": [
+      "Zero Airport Surcharge or Hidden Terminal Parking Fees",
+      "Valid All-India Permits & FASTag Auto-Toll Enabled",
+      "24x7 Roadside Assistance & Instant Replacement Guarantee"
+    ],
+    "faqCards": [
+      {
+        "question": "Can I drive between Delhi & Lucknow?",
+        "answer": "Yes! All PrimeRides vehicles are authorized commercial self-drive rentals with state toll taxes paid and full expressway clearance."
+      },
+      {
+        "question": "How is security deposit refunded?",
+        "answer": "Zero-hassle automated refunds! Your security deposit is credited back to your original payment method after vehicle return inspection."
+      },
+      {
+        "question": "What documents are required?",
+        "answer": "Original Driving License (valid for Light Motor Vehicle) and government identity proof (Aadhaar or Passport). Verification is instant via our portal."
+      },
+      {
+        "question": "Is fuel included in rental?",
+        "answer": "Rentals are provided on a like-to-like fuel policy. Return the vehicle with the same fuel level as dispatched to avoid refuel service charges."
+      }
+    ]
+  }
+}

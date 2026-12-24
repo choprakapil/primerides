@@ -26,6 +26,17 @@ export default function Footer() {
     copyrightText?: string;
     quickLinks?: { label: string; href: string }[];
     cityHubs?: { name: string; tag?: string }[];
+    brandDisplayName?: string;
+    supportHeading?: string;
+    categoriesHeading?: string;
+    linksHeading?: string;
+    policiesHeading?: string;
+    contactHeading?: string;
+    locationSummary?: string;
+    designCredit?: string;
+    categoryLinks?: { label: string; href: string }[];
+    policyLinks?: { label: string; href: string }[];
+    socialLinks?: { facebook?: string; instagram?: string; showWhatsapp?: boolean };
   }>({
     aboutText: "Primerides is Delhi NCR's premier self-drive car rental company. We offer clean, company-owned hatchbacks, sedans, 7-seater MPVs, and 4x4 SUVs with doorstep delivery, unlimited kilometers, and 24/7 roadside assistance.",
     copyrightText: "© 2026 Primerides Self Drive Cars. All rights reserved.",
@@ -42,6 +53,8 @@ export default function Footer() {
       { name: "Lucknow Hub: Chaudhary Charan Singh International Airport, Lucknow" },
     ],
   });
+
+  const [logoUrl, setLogoUrl] = useState("/assets/img/PRLogo.png");
 
   useEffect(() => {
     fetch("/api/v1/cms/settings")
@@ -63,6 +76,14 @@ export default function Footer() {
         }
       })
       .catch((err) => console.error("Error loading footer settings:", err));
+    fetch("/api/v1/cms/header")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.success && json.data?.logoUrl) {
+          setLogoUrl(json.data.logoUrl);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -71,11 +92,11 @@ export default function Footer() {
         <div className="container">
           <div className="footer-upper-head">
             <Link href="/" className="footer-brand d-inline-flex align-items-center">
-              <img src="/assets/img/PRLogo.png" alt="PrimeRides Luxury Self-Drive Rentals Logo" className="footer-logo" />
-              <span>Prime<span>Rides</span></span>
+              <img src={logoUrl} alt={`${footer.brandDisplayName || "PrimeRides"} Logo`} className="footer-logo" />
+              <span>{footer.brandDisplayName ? footer.brandDisplayName : <>Prime<span>Rides</span></>}</span>
             </Link>
             <a className="footer-support" href={`tel:${settings.phoneRaw || "+919045301702"}`}>
-              <span className="footer-support-label">24/7 CUSTOMER SUPPORT</span>
+              <span className="footer-support-label">{footer.supportHeading || "24/7 CUSTOMER SUPPORT"}</span>
               <span className="footer-support-number"><i className="fa-solid fa-phone" aria-hidden="true"></i>{settings.phone || "+91 90453 01702"}</span>
             </a>
           </div>
@@ -99,19 +120,23 @@ export default function Footer() {
           <div className="row g-4 footer-lower-grid">
             <div className="col-lg-3 col-md-6">
               <div className="footer-widget">
-                <h4>FLEET CATEGORIES</h4>
+                <h4>{footer.categoriesHeading || "FLEET CATEGORIES"}</h4>
                 <ul className="footer-links list-unstyled">
-                  <li><Link href="/cars?category=hatchback"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Economy Hatchbacks</Link></li>
-                  <li><Link href="/cars?category=compact-suv"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Compact Urban SUVs</Link></li>
-                  <li><Link href="/cars?category=adventure"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Adventure 4x4 Thar</Link></li>
-                  <li><Link href="/cars?category=suv"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> 7-Seater Innova / Fortuner</Link></li>
-                  <li><Link href="/cars?category=luxury"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Luxury Executive Fleet</Link></li>
+                  {(footer.categoryLinks && footer.categoryLinks.length > 0 ? footer.categoryLinks : [
+                    { label: "Economy Hatchbacks", href: "/cars?category=hatchback" },
+                    { label: "Compact Urban SUVs", href: "/cars?category=compact-suv" },
+                    { label: "Adventure 4x4 Thar", href: "/cars?category=adventure" },
+                    { label: "7-Seater Innova / Fortuner", href: "/cars?category=suv" },
+                    { label: "Luxury Executive Fleet", href: "/cars?category=luxury" },
+                  ]).map((cat, idx) => (
+                    <li key={`${cat.href}-${idx}`}><Link href={cat.href}><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> {cat.label}</Link></li>
+                  ))}
                 </ul>
               </div>
             </div>
             <div className="col-lg-3 col-md-6">
               <div className="footer-widget">
-                <h4>IMPORTANT LINKS</h4>
+                <h4>{footer.linksHeading || "IMPORTANT LINKS"}</h4>
                 <ul className="footer-links list-unstyled">
                   {(footer.quickLinks && footer.quickLinks.length > 0 ? footer.quickLinks : [
                     { label: "Home", href: "/" },
@@ -128,24 +153,34 @@ export default function Footer() {
             </div>
             <div className="col-lg-3 col-md-6">
               <div className="footer-widget footer-policy-widget">
-                <h4>POLICIES</h4>
+                <h4>{footer.policiesHeading || "POLICIES"}</h4>
                 <ul className="footer-links list-unstyled">
-                  <li><Link href="/privacy"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Privacy Policy</Link></li>
-                  <li><Link href="/terms"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Terms &amp; Conditions</Link></li>
-                  <li><Link href="/terms#cancellation"><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> Refund Policy</Link></li>
+                  {(footer.policyLinks && footer.policyLinks.length > 0 ? footer.policyLinks : [
+                    { label: "Privacy Policy", href: "/privacy" },
+                    { label: "Terms & Conditions", href: "/terms" },
+                    { label: "Refund Policy", href: "/terms#cancellation" },
+                  ]).map((p, idx) => (
+                    <li key={`${p.href}-${idx}`}><Link href={p.href}><i className="fa-solid fa-arrow-right" aria-hidden="true"></i> {p.label}</Link></li>
+                  ))}
                 </ul>
               </div>
             </div>
             <div className="col-lg-3 col-md-6">
               <div className="footer-widget footer-contact-widget">
-                <h4>CONTACT DETAILS</h4>
-                <div className="footer-contact-line"><i className="fa-solid fa-location-dot" aria-hidden="true"></i><span>Delhi NCR &amp; Lucknow, India</span></div>
+                <h4>{footer.contactHeading || "CONTACT DETAILS"}</h4>
+                <div className="footer-contact-line"><i className="fa-solid fa-location-dot" aria-hidden="true"></i><span>{footer.locationSummary || "Delhi NCR & Lucknow, India"}</span></div>
                 <a className="footer-contact-line" href={`tel:${settings.phoneRaw || "+919045301702"}`}><i className="fa-solid fa-phone" aria-hidden="true"></i><span>{settings.phone || "+91 90453 01702"}</span></a>
                 <a className="footer-contact-line" href={`mailto:${settings.email || "info@primerides.in"}`}><i className="fa-solid fa-envelope" aria-hidden="true"></i><span>{settings.email || "info@primerides.in"}</span></a>
                 <div className="footer-socials">
-                  <a href="https://facebook.com/primerides" target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Facebook"><i className="fa-brands fa-facebook-f"></i></a>
-                  <a href="https://instagram.com/primerides.in" target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
-                  <a href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
+                  {(footer.socialLinks?.facebook ?? "https://facebook.com/primerides") && (
+                    <a href={footer.socialLinks?.facebook || "https://facebook.com/primerides"} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Facebook"><i className="fa-brands fa-facebook-f"></i></a>
+                  )}
+                  {(footer.socialLinks?.instagram ?? "https://instagram.com/primerides.in") && (
+                    <a href={footer.socialLinks?.instagram || "https://instagram.com/primerides.in"} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
+                  )}
+                  {footer.socialLinks?.showWhatsapp !== false && (
+                    <a href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
+                  )}
                 </div>
               </div>
             </div>
@@ -153,7 +188,7 @@ export default function Footer() {
           <div className="bottom-bar d-flex flex-column flex-md-row justify-content-between align-items-center">
             <div>{footer.copyrightText || "© 2026 PrimeRides Self Drive Cars. All rights reserved."}</div>
             <div className="footer-legal-links mt-2 mt-md-0 d-flex gap-4">
-              <span className="footer-design-credit">Designed by <strong>Book MY Digital</strong></span>
+              <span className="footer-design-credit">{footer.designCredit || "Designed by Book MY Digital"}</span>
             </div>
           </div>
         </div>

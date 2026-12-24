@@ -27,7 +27,7 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const itemsPerPage = 9;
+  const itemsPerPage = 6;
 
   // Extract unique categories and their counts
   const categoryCounts = useMemo(() => {

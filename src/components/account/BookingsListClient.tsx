@@ -19,12 +19,20 @@ interface BookingItem {
   discount_amount?: any;
   car_name?: string | null;
   with_chauffeur?: boolean;
+  payments?: Array<{
+    id: number;
+    amount: any;
+    status: string;
+    payment_method?: string | null;
+  }>;
   car?: {
     id: number;
     name?: string;
     brand?: string | null;
     model?: string | null;
     category?: string | null;
+    primary_image?: string | null;
+    gallery_images?: any;
     image_url?: string | null;
     images?: any;
     fuel_type?: string | null;
@@ -46,6 +54,18 @@ interface BookingItem {
     tax_amount?: any;
     final_total?: any;
   } | null;
+}
+
+function resolveCarImage(car?: BookingItem["car"]): string {
+  if (car?.primary_image && String(car.primary_image).trim()) return String(car.primary_image).trim();
+  if (car?.image_url && String(car.image_url).trim()) return String(car.image_url).trim();
+  if (Array.isArray(car?.gallery_images) && car.gallery_images.length > 0 && typeof car.gallery_images[0] === "string") {
+    return car.gallery_images[0];
+  }
+  if (Array.isArray(car?.images) && car.images.length > 0 && typeof car.images[0] === "string") {
+    return car.images[0];
+  }
+  return "/assets/img/cars/1.jpg";
 }
 
 interface BookingsListClientProps {
@@ -289,6 +309,21 @@ export default function BookingsListClient({
             const isDelivery =
               b.pickup_location?.toLowerCase().includes("doorstep") ||
               b.pickup_location?.toLowerCase().includes("delivery");
+            const carImageUrl = resolveCarImage(b.car);
+            const totalAmt = Number(b.total_amount || 0);
+            const paidAmt = Array.isArray(b.payments)
+              ? b.payments
+                  .filter(
+                    (p) =>
+                      (p.status === "captured" || p.status === "successful") &&
+                      p.payment_method !== "refund"
+                  )
+                  .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+              : 0;
+            const balanceDue = Math.max(0, totalAmt - paidAmt);
+            const canPayMore =
+              !["cancelled", "expired", "completed"].includes(b.status) &&
+              balanceDue > 0;
 
             return (
               <div key={b.id} className="bg-white border rounded-4 shadow-2xs overflow-hidden">
@@ -317,8 +352,16 @@ export default function BookingsListClient({
                   </div>
 
                   <div className="d-flex align-items-center gap-3">
+                    {paidAmt > 0 && balanceDue > 0 && (
+                      <span
+                        className="badge rounded-pill px-2.5 py-1 text-xs fw-semibold"
+                        style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a" }}
+                      >
+                        Paid ₹{paidAmt.toLocaleString("en-IN")} &bull; Due ₹{balanceDue.toLocaleString("en-IN")}
+                      </span>
+                    )}
                     <span className="fw-bold text-[#090e1a] fs-5 tabular-nums">
-                      ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
+                      ₹{totalAmt.toLocaleString("en-IN")}
                     </span>
                     <button
                       type="button"
@@ -333,29 +376,43 @@ export default function BookingsListClient({
                 {/* Clean 3-Zone Card Body */}
                 <div className="p-3.5 p-sm-4">
                   <div className="row g-3 align-items-center">
-                    {/* Zone 1: Vehicle & Handover Mode */}
+                    {/* Zone 1: Vehicle Image Thumbnail & Handover Mode */}
                     <div className="col-12 col-lg-5">
-                      <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                        <h5 className="fw-bold text-[#090e1a] mb-0">
-                          {b.car?.model || b.car_name || "Self-Drive Vehicle"}
-                        </h5>
-                        <span
-                          className={`badge rounded-pill text-xs fw-semibold ${
-                            isDelivery
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              : "bg-amber-50 text-amber-900 border border-amber-200"
-                          }`}
+                      <div className="d-flex align-items-center gap-3">
+                        <div
+                          className="rounded-3 overflow-hidden border bg-light shrink-0"
+                          style={{ width: "112px", height: "78px" }}
                         >
-                          {isDelivery ? "Doorstep Delivery" : "Hub Self-Pickup"}
-                        </span>
+                          <img
+                            src={carImageUrl}
+                            alt={b.car?.model || b.car_name || "PrimeRides Vehicle"}
+                            className="w-100 h-100 object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="d-flex flex-wrap align-items-center gap-1.5 mb-1">
+                            <h5 className="fw-bold text-[#090e1a] mb-0 fs-6 text-truncate">
+                              {b.car?.model || b.car?.name || b.car_name || "Self-Drive Vehicle"}
+                            </h5>
+                            <span
+                              className={`badge rounded-pill text-[10.5px] fw-semibold ${
+                                isDelivery
+                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                  : "bg-amber-50 text-amber-900 border border-amber-200"
+                              }`}
+                            >
+                              {isDelivery ? "Doorstep Delivery" : "Hub Self-Pickup"}
+                            </span>
+                          </div>
+                          <p className="text-muted mb-1 text-xs text-truncate">
+                            {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"} • {b.rental_plan?.name || "Standard KM Package"}
+                          </p>
+                          <p className="text-dark mb-0 text-xs fw-medium text-truncate">
+                            <i className="fa-solid fa-location-dot text-amber-600 me-1.5"></i>
+                            <span>{b.pickup_location || b.location?.name || "Hub Pickup Station"}</span>
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-muted mb-1 text-xs">
-                        {b.car?.fuel_type || "Petrol/Diesel"} • {b.car?.transmission || "Automatic"} • {b.rental_plan?.name || "Standard KM Package"}
-                      </p>
-                      <p className="text-dark mb-0 text-xs fw-medium">
-                        <i className="fa-solid fa-location-dot text-amber-600 me-1.5"></i>
-                        <span>{b.pickup_location || b.location?.name || "Hub Pickup Station"}</span>
-                      </p>
                     </div>
 
                     {/* Zone 2: Clean Trip Schedule Strip */}
@@ -383,10 +440,13 @@ export default function BookingsListClient({
 
                     {/* Zone 3: Focused Actions (No duplicate Book Car / redundant CTAs) */}
                     <div className="col-12 col-lg-3 d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
-                      {b.status === "pending" && (
-                        <Link href="/account/payments" className="pr-portal-btn-gold">
+                      {canPayMore && (
+                        <Link
+                          href={`/account/payments?bookingId=${b.id}&checkout=1`}
+                          className="pr-portal-btn-gold"
+                        >
                           <i className="fi fi-rr-credit-card"></i>
-                          <span>Pay Now</span>
+                          <span>{paidAmt > 0 ? "Pay Balance" : "Pay Now"}</span>
                         </Link>
                       )}
 

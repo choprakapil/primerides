@@ -55,6 +55,10 @@ export default function AdminCmsFooterPage() {
   // New Link & New Hub State
   const [newLinkLabel, setNewLinkLabel] = useState("");
   const [newLinkHref, setNewLinkHref] = useState("");
+  const [newCatLabel, setNewCatLabel] = useState("");
+  const [newCatHref, setNewCatHref] = useState("");
+  const [newPolLabel, setNewPolLabel] = useState("");
+  const [newPolHref, setNewPolHref] = useState("");
   const [newHubName, setNewHubName] = useState("");
   const [newHubTag, setNewHubTag] = useState("Express Hub");
 
@@ -63,7 +67,16 @@ export default function AdminCmsFooterPage() {
       .then((res) => res.json())
       .then((json) => {
         if (json.data) {
-          setFooterConfig(json.data);
+          setFooterConfig({
+            ...DEFAULT_FOOTER_CONFIG,
+            ...json.data,
+            categoryLinks: json.data.categoryLinks?.length ? json.data.categoryLinks : DEFAULT_FOOTER_CONFIG.categoryLinks,
+            policyLinks: json.data.policyLinks?.length ? json.data.policyLinks : DEFAULT_FOOTER_CONFIG.policyLinks,
+            socialLinks: {
+              ...DEFAULT_FOOTER_CONFIG.socialLinks,
+              ...(json.data.socialLinks || {}),
+            },
+          });
         }
       })
       .catch((err) => console.error("Error loading footer config:", err))
@@ -288,86 +301,6 @@ export default function AdminCmsFooterPage() {
         </div>
       </div>
 
-      {/* Live WYSIWYG Footer Simulation Strip */}
-      <div
-        className="card border-0 rounded-4 p-4 shadow-sm mb-4 text-white"
-        style={{
-          background: "linear-gradient(135deg, #090e1a 0%, #1a2234 100%)",
-          border: "1px solid #334155",
-          boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
-        }}
-      >
-        <div className="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary border-opacity-25 pb-2.5 flex-wrap gap-2">
-          <div className="d-flex align-items-center gap-2 text-warning text-xs fw-bold text-uppercase tracking-wider">
-            <Sparkles className="w-4 h-4" />
-            <span>Live Website Footer Presentation Preview</span>
-          </div>
-          <span className="badge bg-secondary bg-opacity-50 text-light rounded-pill px-2.5 py-1 text-[10px]">
-            Client Responsive View
-          </span>
-        </div>
-
-        <div className="row g-3 py-2">
-          {/* Brand Bio */}
-          <div className="col-12 col-lg-4">
-            <img
-              src="/assets/img/PRLogo.png"
-              alt="PrimeRides Brand Logo Footer Preview"
-              style={{ maxHeight: "36px", filter: "brightness(0) invert(1)" }}
-              className="mb-2.5"
-            />
-            <p className="text-light opacity-75 text-xs mb-3" style={{ lineHeight: 1.5, maxWidth: "320px" }}>
-              {footerConfig.aboutText}
-            </p>
-          </div>
-
-          {/* Quick Links Preview */}
-          <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
-              Quick Links ({footerConfig.quickLinks.length})
-            </h6>
-            <div className="d-flex flex-wrap gap-2">
-              {footerConfig.quickLinks.map((l, i) => (
-                <span
-                  key={i}
-                  className="badge bg-secondary bg-opacity-25 text-light text-[11px] px-2.5 py-1 rounded"
-                >
-                  {l.label}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Hubs & Contact */}
-          <div className="col-6 col-lg-4">
-            <h6 className="text-uppercase text-[11px] fw-bold mb-2 tracking-wider" style={{ color: "#c59b27" }}>
-              Operating Hubs & Support
-            </h6>
-            <div className="text-xs text-light opacity-75 space-y-1 mb-2">
-              {footerConfig.cityHubs.map((h, i) => (
-                <div key={i} className="d-flex align-items-center gap-1.5 mb-1">
-                  <MapPin className="w-3 h-3 text-warning shrink-0" />
-                  <span>{h.name}</span>
-                </div>
-              ))}
-            </div>
-            <div className="text-xs font-semibold text-warning">
-              Phone: {footerConfig.supportPhone} • {footerConfig.supportEmail}
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Bar Simulation */}
-        <div className="border-top border-secondary border-opacity-25 pt-2.5 mt-2 d-flex justify-content-between align-items-center text-[11px] text-light opacity-60 flex-wrap gap-2">
-          <div>{footerConfig.copyrightText}</div>
-          <div className="d-flex gap-3">
-            <span>Privacy Policy</span>
-            <span>Terms & Conditions</span>
-            <span>Refund Policy</span>
-          </div>
-        </div>
-      </div>
-
       {/* Navigation Sub-Tabs Pills */}
       <div className="mb-4">
         <ul className="nav nav-pills nav-pills-custom mb-0">
@@ -410,26 +343,10 @@ export default function AdminCmsFooterPage() {
           <div className="col-12 col-xl-7">
             <div className="card border pastel-card pastel-card-peach h-100">
               <div className="card-header bg-transparent border-bottom p-3.5">
-                <h6 className="mb-0 fw-bold text-dark">About Bio & Copyright Notice</h6>
+                <h6 className="mb-0 fw-bold text-dark">Brand Identity, Location &amp; Copyright Notice</h6>
               </div>
               <div className="card-body p-4 space-y-3">
                 <div className="mb-3">
-                  <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                    Footer Brand Bio / Summary
-                  </label>
-                  <textarea
-                    rows={4}
-                    className="form-control form-control-sm rounded-3"
-                    value={footerConfig.aboutText}
-                    onChange={(e) => setFooterConfig({ ...footerConfig, aboutText: e.target.value })}
-                    placeholder="Describe PrimeRides luxury service summary..."
-                  />
-                  <div className="form-text text-muted text-[11px]">
-                    Displayed beneath the inverted logo on the left footer column.
-                  </div>
-                </div>
-
-                <div>
                   <label className="form-label fw-bold text-dark text-xs mb-1.5">
                     Legal Copyright Notice
                   </label>
@@ -442,6 +359,95 @@ export default function AdminCmsFooterPage() {
                   />
                   <div className="form-text text-muted text-[11px]">
                     Rendered on the bottom-most legal bar.
+                  </div>
+                </div>
+
+                <div className="row g-2 mb-3">
+                  <div className="col-12 col-sm-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Footer Brand Name</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3"
+                      value={footerConfig.brandDisplayName || ""}
+                      onChange={(e) => setFooterConfig({ ...footerConfig, brandDisplayName: e.target.value })}
+                      placeholder="PrimeRides"
+                    />
+                  </div>
+                  <div className="col-12 col-sm-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Bottom Design Credit</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3"
+                      value={footerConfig.designCredit || ""}
+                      onChange={(e) => setFooterConfig({ ...footerConfig, designCredit: e.target.value })}
+                      placeholder="Designed by Book MY Digital"
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label fw-bold text-dark text-xs mb-1">Location Summary Line</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3"
+                      value={footerConfig.locationSummary || ""}
+                      onChange={(e) => setFooterConfig({ ...footerConfig, locationSummary: e.target.value })}
+                      placeholder="Delhi NCR & Lucknow, India"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 border-top">
+                  <div className="fw-bold text-dark text-xs mb-2">Footer Section &amp; Column Headings</div>
+                  <div className="row g-2">
+                    <div className="col-6 col-md-4">
+                      <label className="form-label text-[11px] text-muted mb-0.5">Support Label</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={footerConfig.supportHeading || ""}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, supportHeading: e.target.value })}
+                        placeholder="24/7 CUSTOMER SUPPORT"
+                      />
+                    </div>
+                    <div className="col-6 col-md-4">
+                      <label className="form-label text-[11px] text-muted mb-0.5">Categories Column</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={footerConfig.categoriesHeading || ""}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, categoriesHeading: e.target.value })}
+                        placeholder="FLEET CATEGORIES"
+                      />
+                    </div>
+                    <div className="col-6 col-md-4">
+                      <label className="form-label text-[11px] text-muted mb-0.5">Quick Links Column</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={footerConfig.linksHeading || ""}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, linksHeading: e.target.value })}
+                        placeholder="IMPORTANT LINKS"
+                      />
+                    </div>
+                    <div className="col-6 col-md-6">
+                      <label className="form-label text-[11px] text-muted mb-0.5">Policies Column</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={footerConfig.policiesHeading || ""}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, policiesHeading: e.target.value })}
+                        placeholder="POLICIES"
+                      />
+                    </div>
+                    <div className="col-6 col-md-6">
+                      <label className="form-label text-[11px] text-muted mb-0.5">Contact Column</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={footerConfig.contactHeading || ""}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, contactHeading: e.target.value })}
+                        placeholder="CONTACT DETAILS"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -476,15 +482,55 @@ export default function AdminCmsFooterPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="form-label fw-bold text-dark text-xs mb-1.5">Operating Dispatch Hours</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm rounded-3"
-                    value={footerConfig.hours}
-                    onChange={(e) => setFooterConfig({ ...footerConfig, hours: e.target.value })}
-                    placeholder="24 Hours / 7 Days (Doorstep Airport Delivery)"
-                  />
+                <div className="pt-2 border-top space-y-2">
+                  <div className="fw-bold text-dark text-xs">Social Profile Links</div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">Facebook URL</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.facebook || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), facebook: e.target.value },
+                        })
+                      }
+                      placeholder="https://facebook.com/primerides"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">Instagram URL</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.instagram || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), instagram: e.target.value },
+                        })
+                      }
+                      placeholder="https://instagram.com/primerides.in"
+                    />
+                  </div>
+                  <div className="form-check form-switch pt-1">
+                    <input
+                      id="footerShowWhatsapp"
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={footerConfig.socialLinks?.showWhatsapp !== false}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), showWhatsapp: e.target.checked },
+                        })
+                      }
+                    />
+                    <label htmlFor="footerShowWhatsapp" className="form-check-label text-xs fw-semibold text-dark">
+                      Show WhatsApp Icon in Footer Socials
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -645,6 +691,210 @@ export default function AdminCmsFooterPage() {
                 </div>
               </div>
             </div>
+
+            {/* Fleet Categories Column Links CRUD */}
+            <div className="p-3.5 rounded-4 bg-white border shadow-xs mt-4">
+              <div className="d-flex align-items-center justify-content-between mb-3">
+                <h6 className="mb-0 fw-bold text-dark text-xs">
+                  Fleet Categories Column Links ({(footerConfig.categoryLinks || []).length})
+                </h6>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFooterConfig({ ...footerConfig, categoryLinks: DEFAULT_FOOTER_CONFIG.categoryLinks })
+                  }
+                  className="btn btn-sm btn-outline-secondary rounded-pill px-2.5 text-[11px]"
+                >
+                  Reset Defaults
+                </button>
+              </div>
+              <div className="space-y-2 mb-3">
+                {(footerConfig.categoryLinks || []).map((cat, idx) => (
+                  <div key={idx} className="row g-2 align-items-center">
+                    <div className="col-5">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm text-xs fw-bold"
+                        value={cat.label}
+                        onChange={(e) => {
+                          const next = [...(footerConfig.categoryLinks || [])];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setFooterConfig({ ...footerConfig, categoryLinks: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm text-xs font-monospace"
+                        value={cat.href}
+                        onChange={(e) => {
+                          const next = [...(footerConfig.categoryLinks || [])];
+                          next[idx] = { ...next[idx], href: e.target.value };
+                          setFooterConfig({ ...footerConfig, categoryLinks: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-1 text-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFooterConfig({
+                            ...footerConfig,
+                            categoryLinks: (footerConfig.categoryLinks || []).filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="btn btn-sm btn-outline-danger p-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="row g-2">
+                <div className="col-5">
+                  <input
+                    type="text"
+                    placeholder="Category Label"
+                    value={newCatLabel}
+                    onChange={(e) => setNewCatLabel(e.target.value)}
+                    className="form-control form-control-sm text-xs"
+                  />
+                </div>
+                <div className="col-5">
+                  <input
+                    type="text"
+                    placeholder="/cars?category=suv"
+                    value={newCatHref}
+                    onChange={(e) => setNewCatHref(e.target.value)}
+                    className="form-control form-control-sm text-xs font-monospace"
+                  />
+                </div>
+                <div className="col-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCatLabel.trim() || !newCatHref.trim()) return;
+                      setFooterConfig({
+                        ...footerConfig,
+                        categoryLinks: [
+                          ...(footerConfig.categoryLinks || []),
+                          { label: newCatLabel.trim(), href: newCatHref.trim() },
+                        ],
+                      });
+                      setNewCatLabel("");
+                      setNewCatHref("");
+                    }}
+                    className="btn btn-sm btn-primary w-100 text-xs fw-semibold"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Policies Column Links CRUD */}
+            <div className="p-3.5 rounded-4 bg-white border shadow-xs mt-4">
+              <div className="d-flex align-items-center justify-content-between mb-3">
+                <h6 className="mb-0 fw-bold text-dark text-xs">
+                  Policies Column Links ({(footerConfig.policyLinks || []).length})
+                </h6>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFooterConfig({ ...footerConfig, policyLinks: DEFAULT_FOOTER_CONFIG.policyLinks })
+                  }
+                  className="btn btn-sm btn-outline-secondary rounded-pill px-2.5 text-[11px]"
+                >
+                  Reset Defaults
+                </button>
+              </div>
+              <div className="space-y-2 mb-3">
+                {(footerConfig.policyLinks || []).map((pol, idx) => (
+                  <div key={idx} className="row g-2 align-items-center">
+                    <div className="col-5">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm text-xs fw-bold"
+                        value={pol.label}
+                        onChange={(e) => {
+                          const next = [...(footerConfig.policyLinks || [])];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setFooterConfig({ ...footerConfig, policyLinks: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm text-xs font-monospace"
+                        value={pol.href}
+                        onChange={(e) => {
+                          const next = [...(footerConfig.policyLinks || [])];
+                          next[idx] = { ...next[idx], href: e.target.value };
+                          setFooterConfig({ ...footerConfig, policyLinks: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-1 text-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFooterConfig({
+                            ...footerConfig,
+                            policyLinks: (footerConfig.policyLinks || []).filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="btn btn-sm btn-outline-danger p-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="row g-2">
+                <div className="col-5">
+                  <input
+                    type="text"
+                    placeholder="Policy Link Label"
+                    value={newPolLabel}
+                    onChange={(e) => setNewPolLabel(e.target.value)}
+                    className="form-control form-control-sm text-xs"
+                  />
+                </div>
+                <div className="col-5">
+                  <input
+                    type="text"
+                    placeholder="/privacy or /terms"
+                    value={newPolHref}
+                    onChange={(e) => setNewPolHref(e.target.value)}
+                    className="form-control form-control-sm text-xs font-monospace"
+                  />
+                </div>
+                <div className="col-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newPolLabel.trim() || !newPolHref.trim()) return;
+                      setFooterConfig({
+                        ...footerConfig,
+                        policyLinks: [
+                          ...(footerConfig.policyLinks || []),
+                          { label: newPolLabel.trim(), href: newPolHref.trim() },
+                        ],
+                      });
+                      setNewPolLabel("");
+                      setNewPolHref("");
+                    }}
+                    className="btn btn-sm btn-primary w-100 text-xs fw-semibold"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -669,31 +919,86 @@ export default function AdminCmsFooterPage() {
           </div>
 
           <div className="card-body p-4">
-            <div className="row g-3 mb-4">
+            <div className="space-y-3 mb-4">
               {footerConfig.cityHubs.map((hub, idx) => (
-                <div key={idx} className="col-12 col-md-6">
-                  <div className="card border rounded-4 shadow-xs bg-white p-3.5 d-flex flex-row align-items-center justify-content-between">
-                    <div className="d-flex align-items-center gap-2.5 min-w-0">
-                      <div className="avatar avatar-sm rounded-circle bg-emerald-100 text-emerald-800 d-flex align-items-center justify-content-center shrink-0" style={{ width: "32px", height: "32px" }}>
-                        <MapPin className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="fw-bold text-dark text-xs text-truncate mb-1">
-                          {hub.name}
-                        </div>
-                        <span className="badge bg-light text-primary border text-[10px] px-2 py-0.5 rounded-pill">
-                          {hub.tag}
-                        </span>
+                <div key={idx} className="card border rounded-4 shadow-xs bg-white p-3.5">
+                  <div className="row g-2 align-items-center">
+                    <div className="col-12 col-sm-1 text-center">
+                      <span className="badge bg-emerald-100 text-emerald-800 rounded-pill px-2.5 py-1 fw-bold text-[11px]">
+                        #{idx + 1}
+                      </span>
+                    </div>
+                    <div className="col-12 col-sm-5">
+                      <label className="form-label text-[10px] fw-bold text-uppercase text-muted mb-1">
+                        Hub Name / Title
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3 text-xs fw-bold"
+                        value={hub.name}
+                        onChange={(e) => {
+                          const next = [...footerConfig.cityHubs];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          setFooterConfig({ ...footerConfig, cityHubs: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-12 col-sm-3">
+                      <label className="form-label text-[10px] fw-bold text-uppercase text-muted mb-1">
+                        Hub Tag / Badge
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3 text-xs"
+                        value={hub.tag}
+                        onChange={(e) => {
+                          const next = [...footerConfig.cityHubs];
+                          next[idx] = { ...next[idx], tag: e.target.value };
+                          setFooterConfig({ ...footerConfig, cityHubs: next });
+                        }}
+                      />
+                    </div>
+                    <div className="col-12 col-sm-3 text-end">
+                      <label className="form-label text-[10px] fw-bold text-uppercase text-muted mb-1 d-none d-sm-block">
+                        Actions
+                      </label>
+                      <div className="btn-group btn-group-sm">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            const next = [...footerConfig.cityHubs];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            setFooterConfig({ ...footerConfig, cityHubs: next });
+                          }}
+                          className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                          title="Move Hub Up"
+                        >
+                          <MoveUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === footerConfig.cityHubs.length - 1}
+                          onClick={() => {
+                            const next = [...footerConfig.cityHubs];
+                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                            setFooterConfig({ ...footerConfig, cityHubs: next });
+                          }}
+                          className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                          title="Move Hub Down"
+                        >
+                          <MoveDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHub(idx)}
+                          className="btn btn-outline-danger p-1.5 ms-1 rounded shadow-xs"
+                          title="Remove Hub"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteHub(idx)}
-                      className="btn btn-sm btn-outline-danger p-1.5 rounded shadow-xs ms-2 shrink-0"
-                      title="Remove Hub"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 </div>
               ))}

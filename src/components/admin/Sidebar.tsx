@@ -46,7 +46,6 @@ interface NavItem {
 const navItems: NavItem[] = [
   { name: "Dashboard",            href: "/admin",              domain: "dashboard", icon: LayoutDashboard, iconBg: "bg-amber-100",   iconColor: "text-amber-800",   permissions: [] },
   { name: "Fleet Inventory",      href: "/admin/cars",         domain: "fleet",     icon: Car,             iconBg: "bg-emerald-100", iconColor: "text-emerald-600", permissions: ["fleet.manage"] },
-  { name: "Chauffeurs & Drivers", href: "/admin/drivers",      domain: "drivers",   icon: IdCard,          iconBg: "bg-amber-100",   iconColor: "text-amber-700",   permissions: ["fleet.manage", "bookings.manage", "bookings.view"] },
   { name: "Rental Hubs",          href: "/admin/locations",    domain: "locations", icon: MapPin,          iconBg: "bg-sky-100",     iconColor: "text-sky-600",     permissions: ["fleet.manage", "bookings.view"] },
   { name: "Reservations",         href: "/admin/bookings",     domain: "bookings",  icon: CalendarCheck,   iconBg: "bg-rose-100",    iconColor: "text-rose-600",    permissions: ["bookings.view", "bookings.manage"] },
   { name: "Accounts & Reports",   href: "/admin/accounts",     domain: "accounts",  icon: Receipt,         iconBg: "bg-amber-100",   iconColor: "text-amber-600",   permissions: ["payments.view", "payments.manage", "bookings.view", "bookings.manage"] },
@@ -60,7 +59,6 @@ const navItems: NavItem[] = [
       { name: "Header & Navigation",    href: "/admin/cms/header",     permissions: ["content.manage"] },
       { name: "Homepage & Hero",        href: "/admin/cms/homepage",   permissions: ["content.manage"] },
       { name: "About PrimeRides",       href: "/admin/cms/about",      permissions: ["content.manage"] },
-      { name: "Fleet Showcase",         href: "/admin/cms/fleet",      permissions: ["content.manage"] },
       { name: "Travel Articles & Blogs",href: "/admin/cms/blogs",      permissions: ["content.manage"] },
       { name: "FAQs & Knowledge",       href: "/admin/cms/faqs",       permissions: ["content.manage"] },
       { name: "Customer Reviews",       href: "/admin/testimonials",   permissions: ["content.manage"] },

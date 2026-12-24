@@ -1,23 +1,19 @@
 import React from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
-import { getPageMeta } from "@/server/seo";
-import { getPoliciesConfig } from "@/server/settings";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
+import { getPoliciesConfigAsync, DEFAULT_POLICIES_CONFIG } from "@/server/settings";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
-  const customMeta = await getPageMeta("/terms");
-  return {
-    title: customMeta?.meta_title || "Terms & Conditions — PrimeRides Luxury Self Drive",
+  return buildPageMetadata("/terms", {
+    title: "Terms & Conditions — PrimeRides Luxury Self Drive",
     description:
-      customMeta?.meta_description ||
       "Read PrimeRides rental terms and conditions including eligibility, KM packages, fuel policy, damage liability, cancellation, and interstate travel rules.",
-    keywords: customMeta?.meta_keywords ? customMeta.meta_keywords.split(",") : undefined,
-    openGraph: {
-      title: customMeta?.og_title || customMeta?.meta_title || "Terms & Conditions — PrimeRides",
-      description: customMeta?.og_description || customMeta?.meta_description || "",
-      images: customMeta?.og_image ? [customMeta.og_image] : undefined,
-    },
-  };
+  });
 }
 
 const DEFAULT_TERMS_SECTIONS = [
@@ -104,14 +100,22 @@ const DEFAULT_TERMS_SECTIONS = [
 ];
 
 export default async function TermsPage() {
-  const policies = getPoliciesConfig();
+  const [policies, seoMeta] = await Promise.all([
+    getPoliciesConfigAsync(),
+    getPageMeta("/terms"),
+  ]);
   const dynamicClauses = policies.clauses?.filter((c) => c.isActive) || [];
+  const termsSections =
+    Array.isArray(policies.termsSections) && policies.termsSections.length > 0
+      ? policies.termsSections
+      : DEFAULT_POLICIES_CONFIG.termsSections || DEFAULT_TERMS_SECTIONS;
 
   return (
     <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <PageHeader
-        title="Terms & Conditions"
-        breadcrumb="Terms & Conditions"
+        title={seoMeta?.page_title?.trim() || policies.termsPageTitle || "Terms & Conditions"}
+        breadcrumb={seoMeta?.breadcrumb_label?.trim() || policies.termsBreadcrumb || "Terms & Conditions"}
         containerClassName="pt-20 md:pt-28 pb-2"
       />
 
@@ -126,10 +130,12 @@ export default async function TermsPage() {
               >
                 <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                   <i className="fa-solid fa-scale-balanced" style={{ color: "var(--primary-color, #c59b27)" }}></i>
-                  <h6 className="fw-bold mb-0" style={{ color: "#090e1a" }}>Agreement Sections</h6>
+                  <h6 className="fw-bold mb-0" style={{ color: "#090e1a" }}>
+                    {policies.termsSidebarHeading || "Agreement Sections"}
+                  </h6>
                 </div>
                 <nav className="d-flex flex-column gap-2">
-                  {DEFAULT_TERMS_SECTIONS.map((s) => (
+                  {termsSections.map((s) => (
                     <a
                       key={s.id}
                       href={`#${s.id}`}
@@ -145,9 +151,9 @@ export default async function TermsPage() {
                 <div className="mt-4 pt-3 border-top">
                   <div className="d-flex align-items-center gap-2 fs-13 mb-2" style={{ color: "#64748b" }}>
                     <i className="fa-solid fa-circle-info" style={{ color: "#c59b27" }}></i>
-                    <span>Effective: September 2026</span>
+                    <span>{policies.termsEffectiveDate || "Effective: September 2026"}</span>
                   </div>
-                  <Link href="/privacy" className="btn btn-outline-dark btn-sm w-100 rounded-pill mt-2">
+                  <Link href={policies.termsCtaSecondaryHref || "/privacy"} className="btn btn-outline-dark btn-sm w-100 rounded-pill mt-2">
                     View Privacy Policy &rarr;
                   </Link>
                 </div>
@@ -165,7 +171,7 @@ export default async function TermsPage() {
                     className="badge mb-2 px-3 py-1.5 rounded-pill"
                     style={{ background: "rgba(197, 155, 39, 0.15)", color: "#855f13", fontWeight: 700 }}
                   >
-                    Active Policy Addendum
+                    {policies.termsAddendumBadge || "Active Policy Addendum"}
                   </span>
                   <h5 className="fw-bold mb-2" style={{ color: "#090e1a", fontSize: "1.1rem" }}>{policies.title}</h5>
                   <p className="fs-14 mb-3" style={{ color: "#475569" }}>{policies.description}</p>
@@ -193,7 +199,7 @@ export default async function TermsPage() {
               )}
 
               <div className="d-flex flex-column gap-3 gap-md-4">
-                {DEFAULT_TERMS_SECTIONS.map((section) => (
+                {termsSections.map((section) => (
                   <div
                     key={section.id}
                     id={section.id}
@@ -242,21 +248,21 @@ export default async function TermsPage() {
                   }}
                 >
                   <h5 className="fw-bold mb-2" style={{ color: "#ffffff", fontSize: "1.15rem" }}>
-                    Have Questions About Rental Agreements?
+                    {policies.termsCtaHeading || "Have Questions About Rental Agreements?"}
                   </h5>
                   <p className="mb-3 mx-auto" style={{ color: "#cbd5e1", fontSize: "13.5px", maxWidth: "460px", lineHeight: 1.55 }}>
-                    Our 24/7 mobility legal &amp; concierge desk is here to clarify any clause or condition.
+                    {policies.termsCtaSubtitle || "Our 24/7 mobility legal & concierge desk is here to clarify any clause or condition."}
                   </p>
                   <div className="d-flex justify-content-center align-items-center gap-2.5 flex-wrap">
-                    <Link href="/contact" className="modern-card-btn text-decoration-none">
-                      Contact Legal Desk &rarr;
+                    <Link href={policies.termsCtaPrimaryHref || "/contact"} className="modern-card-btn text-decoration-none">
+                      {policies.termsCtaPrimaryText || "Contact Legal Desk"} &rarr;
                     </Link>
                     <Link
-                      href="/privacy"
+                      href={policies.termsCtaSecondaryHref || "/privacy"}
                       className="btn btn-outline-light rounded-pill px-4 py-2 fw-semibold"
                       style={{ fontSize: "12.5px" }}
                     >
-                      Review Privacy Policy
+                      {policies.termsCtaSecondaryText || "Review Privacy Policy"}
                     </Link>
                   </div>
                 </div>
@@ -265,6 +271,7 @@ export default async function TermsPage() {
           </div>
         </div>
       </section>
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>
   );
 }

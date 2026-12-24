@@ -92,3 +92,50 @@ export async function PATCH(req: NextRequest) {
     return apiError(err.message || "Failed to update lead", 500);
   }
 }
+
+/**
+ * DELETE /api/v1/admin/leads?id=<leadId>
+ * Soft-delete a contact inquiry lead
+ */
+export async function DELETE(req: NextRequest) {
+  try {
+    const admin = await getCurrentAdmin(req);
+    if (!admin) return apiUnauthorized("Admin authentication required.");
+
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE)) {
+      return apiError("Forbidden: You lack leads.manage permission.", 403);
+    }
+
+    const { searchParams } = new URL(req.url);
+    const idParam = searchParams.get("id");
+    const leadId = parseInt(String(idParam), 10);
+    if (!Number.isFinite(leadId) || leadId <= 0) {
+      return apiError("Valid Lead ID is required.", 400);
+    }
+
+    const existing = await prisma.contactLead.findUnique({ where: { id: leadId } });
+    if (!existing || existing.deleted_at) {
+      return apiError("Lead not found.", 404);
+    }
+
+    await prisma.contactLead.update({
+      where: { id: leadId },
+      data: { deleted_at: new Date() },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        actor_id: admin.id,
+        actor_type: "admin",
+        action: "LEAD_DELETED",
+        entity: "ContactLead",
+        entity_id: leadId,
+        before_state: { name: existing.name, phone: existing.phone, status: existing.status },
+      },
+    });
+
+    return apiSuccess({ id: leadId }, "Lead deleted successfully.");
+  } catch (err: any) {
+    return apiError(err.message || "Failed to delete lead", 500);
+  }
+}

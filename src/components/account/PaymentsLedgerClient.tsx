@@ -2,8 +2,9 @@
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { trackPaymentInitiated, trackPaymentCompleted } from "@/lib/analytics";
+import { BookingPaymentConfig, DEFAULT_POLICIES_CONFIG } from "@/types/siteSettings";
 
 export interface PaymentRecord {
   id: number;
@@ -89,6 +90,7 @@ interface PaymentsLedgerClientProps {
   initialUnpaidBookings: UnpaidBookingRecord[];
   initialUnpaidPagination?: PaginationMeta;
   manualUpiConfig?: ManualUpiConfig | null;
+  bookingPaymentConfig?: BookingPaymentConfig;
   customerEmail?: string;
   customerPhone?: string;
   customerName?: string;
@@ -121,12 +123,19 @@ export default function PaymentsLedgerClient({
   initialUnpaidBookings,
   initialUnpaidPagination,
   manualUpiConfig = null,
+  bookingPaymentConfig,
   customerEmail = "customer@primerides.in",
   customerPhone = "+91 99999 99999",
   customerName = "PrimeRides Member",
 }: PaymentsLedgerClientProps) {
   const validatedUpiConfig = sanitizeManualUpiConfig(manualUpiConfig);
+  const paymentCfg = {
+    ...DEFAULT_POLICIES_CONFIG.bookingPayment!,
+    ...(bookingPaymentConfig || {}),
+  };
+  const minAdvancePct = Math.min(99, Math.max(1, Number(paymentCfg.minAdvancePercentage || 20)));
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
   const [paymentsPagination, setPaymentsPagination] = useState<PaginationMeta>(
     initialPaymentsPagination || {
@@ -149,13 +158,29 @@ export default function PaymentsLedgerClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoadingPage, setIsLoadingPage] = useState(false);
 
-  // Checkout Modal State
+  // Checkout Modal State (strictly 2 payment options: Minimum Advance % vs Full 100%)
   const [selectedBooking, setSelectedBooking] = useState<UnpaidBookingRecord | null>(null);
-  const [paymentMode, setPaymentMode] = useState<"card_online" | "upi" | "handover_cod">("card_online");
+  const [paymentOption, setPaymentOption] = useState<"advance" | "full">("advance");
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [upiUtr, setUpiUtr] = useState("");
+  const autoOpenedBookingRef = useRef<string | null>(null);
+
+  // Auto-open payment modal when redirected right after completing a reservation
+  useEffect(() => {
+    const qBookingId = searchParams?.get("bookingId");
+    const qCheckout = searchParams?.get("checkout");
+    if (!qBookingId || qCheckout !== "1") return;
+    if (autoOpenedBookingRef.current === qBookingId) return;
+    const match = unpaidList.find((b) => String(b.id) === String(qBookingId) && !b.isPaid);
+    if (match) {
+      autoOpenedBookingRef.current = qBookingId;
+      setSelectedBooking(match);
+      setPaymentOption(Number(match.totalPaid || 0) > 0 ? "full" : "advance");
+      setErrorMsg(null);
+      setSuccessMsg(null);
+    }
+  }, [searchParams, unpaidList]);
 
   const refreshAuthoritativeLedger = useCallback(
     async (targetPaymentsPage?: number, targetUnpaidPage?: number) => {
@@ -272,31 +297,73 @@ export default function PaymentsLedgerClient({
     setSelectedBooking(b);
     setErrorMsg(null);
     setSuccessMsg(null);
-    setPaymentMode("card_online");
-    setUpiUtr("");
+    setPaymentOption(Number(b.totalPaid || 0) > 0 ? "full" : "advance");
+  };
+
+  const getCheckoutAmounts = (b: UnpaidBookingRecord | null) => {
+    if (!b) return { total: 0, paid: 0, remaining: 0, advance: 0, full: 0 };
+    const total = Number(b.total_amount || 0);
+    const paid = Number(b.totalPaid || 0);
+    const remaining = Math.max(0, Math.round((total - paid + Number.EPSILON) * 100) / 100);
+    const advance = Math.max(1, Math.min(remaining, Math.round((total * minAdvancePct) / 100)));
+    return { total, paid, remaining, advance, full: remaining };
   };
 
   const handleProcessPayment = async () => {
     if (!selectedBooking || isProcessing) return;
 
-    const cleanUtr = upiUtr.trim();
-    if (paymentMode === "upi") {
-      if (!/^[A-Za-z0-9_-]{6,64}$/.test(cleanUtr)) {
-        setErrorMsg("Please enter a valid 6–64 character UPI UTR / transaction reference.");
-        return;
-      }
-    }
-
     setIsProcessing(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const balanceAmount = Math.max(
-      0,
-      Math.round(((Number(selectedBooking.total_amount || 0) - Number(selectedBooking.totalPaid || 0)) + Number.EPSILON) * 100) / 100
-    );
+    const { remaining, advance, paid } = getCheckoutAmounts(selectedBooking);
+    const effectiveOption = paid > 0 ? "full" : paymentOption;
+    const balanceAmount = effectiveOption === "advance" ? advance : remaining;
 
-    if (paymentMode === "card_online") {
+    try {
+      const orderRes = await fetch("/api/v1/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId: selectedBooking.id,
+          paymentOption: effectiveOption,
+          currency: "INR",
+        }),
+      });
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok || !orderJson.success) {
+        throw new Error(orderJson.error || "Failed to create Razorpay payment order.");
+      }
+
+      const { orderId, amount, currency, keyId, isMock, amountInRupees } = orderJson.data;
+
+      // Local sandbox / simulated gateway fallback when live Razorpay keys are not active
+      if (isMock) {
+        const payRes = await fetch("/api/v1/customer/payments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: selectedBooking.id,
+            paymentMethod: "card_online",
+            paymentOption: effectiveOption,
+            transactionRef: orderId,
+          }),
+        });
+        const payJson = await payRes.json();
+        if (!payRes.ok || !payJson.success) {
+          throw new Error(payJson.error || "Payment settlement failed.");
+        }
+        setSuccessMsg(
+          `Payment of ₹${(amountInRupees ?? balanceAmount).toLocaleString("en-IN")} (${
+            effectiveOption === "advance" ? `${minAdvancePct}% Minimum Advance` : "Full Payment"
+          }) completed successfully!`
+        );
+        await refreshAuthoritativeLedger();
+        setTimeout(() => setSelectedBooking(null), 1800);
+        setIsProcessing(false);
+        return;
+      }
+
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded) {
         setErrorMsg("Could not load Razorpay gateway. Please check your internet connection.");
@@ -304,130 +371,89 @@ export default function PaymentsLedgerClient({
         return;
       }
 
-      try {
-        const orderRes = await fetch("/api/v1/payments/create-order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            bookingId: selectedBooking.id,
-            amount: balanceAmount,
-            currency: "INR",
-          }),
-        });
-        const orderJson = await orderRes.json();
-        if (!orderRes.ok || !orderJson.success) {
-          throw new Error(orderJson.error || "Failed to create Razorpay payment order.");
-        }
-
-        const { orderId, amount, currency, keyId } = orderJson.data;
-
-        const options = {
-          key: keyId,
-          amount: amount,
-          currency: currency,
-          name: "PrimeRides Luxury Rentals",
-          description: "Reservation Balance Payment - #" + (selectedBooking.booking_number || selectedBooking.booking_code || selectedBooking.id),
-          order_id: orderId,
-          prefill: {
-            name: customerName,
-            email: customerEmail,
-            contact: customerPhone,
-          },
-          theme: { color: "#c59b27" },
-          handler: async function (response: any) {
-            if (activeCheckoutRef.current) {
-              activeCheckoutRef.current.completed = true;
-            }
-            try {
-              const verifyRes = await fetch("/api/v1/payments/verify", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  bookingId: selectedBooking.id,
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                  razorpayOrderId: response.razorpay_order_id,
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature,
-                  amount: orderJson.data?.amountInRupees ?? balanceAmount,
-                }),
-              });
-              const verifyJson = await verifyRes.json();
-              if (!verifyRes.ok || !verifyJson.success) {
-                throw new Error(verifyJson.error || "Payment signature verification failed.");
-              }
-
-              setSuccessMsg("Payment verified successfully! Receipt has been issued.");
-              trackPaymentCompleted({
+      const options = {
+        key: keyId,
+        amount: amount,
+        currency: currency,
+        name: "PrimeRides Luxury Rentals",
+        description:
+          (effectiveOption === "advance"
+            ? `${minAdvancePct}% Minimum Advance - #`
+            : "Full Payment - #") +
+          (selectedBooking.booking_number || selectedBooking.booking_code || selectedBooking.id),
+        order_id: orderId,
+        prefill: {
+          name: customerName,
+          email: customerEmail,
+          contact: customerPhone,
+        },
+        theme: { color: "#c59b27" },
+        handler: async function (response: any) {
+          if (activeCheckoutRef.current) {
+            activeCheckoutRef.current.completed = true;
+          }
+          try {
+            const verifyRes = await fetch("/api/v1/payments/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
                 bookingId: selectedBooking.id,
-                bookingCode: selectedBooking.booking_code || selectedBooking.booking_number,
-                amount: verifyJson.data?.amount ?? balanceAmount,
-                currency: "INR",
-                transactionRef: verifyJson.data?.transactionRef || response.razorpay_payment_id,
-                carName: selectedBooking.car_name ?? selectedBooking.car?.model ?? undefined,
-              });
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+                amount: amountInRupees ?? balanceAmount,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok || !verifyJson.success) {
+              throw new Error(verifyJson.error || "Payment signature verification failed.");
+            }
 
-              await refreshAuthoritativeLedger();
-              setTimeout(() => setSelectedBooking(null), 2000);
-            } catch (err: any) {
-              setErrorMsg(err.message || "Payment verification error.");
-            } finally {
-              setIsProcessing(false);
+            setSuccessMsg("Payment verified successfully! Receipt has been issued.");
+            trackPaymentCompleted({
+              bookingId: selectedBooking.id,
+              bookingCode: selectedBooking.booking_code || selectedBooking.booking_number,
+              amount: verifyJson.data?.amount ?? balanceAmount,
+              currency: "INR",
+              transactionRef: verifyJson.data?.transactionRef || response.razorpay_payment_id,
+              carName: selectedBooking.car_name ?? selectedBooking.car?.model ?? undefined,
+            });
+
+            await refreshAuthoritativeLedger();
+            setTimeout(() => setSelectedBooking(null), 1800);
+          } catch (err: any) {
+            setErrorMsg(err.message || "Payment verification error.");
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setIsProcessing(false);
+            const active = activeCheckoutRef.current;
+            if (active && !active.completed) {
+              activeCheckoutRef.current = { ...active, completed: true };
+              sendAbandonedReminder(active.bookingId);
             }
           },
-          modal: {
-            ondismiss: function () {
-              setIsProcessing(false);
-              const active = activeCheckoutRef.current;
-              if (active && !active.completed) {
-                activeCheckoutRef.current = { ...active, completed: true };
-                sendAbandonedReminder(active.bookingId);
-              }
-            },
-          },
-        };
+        },
+      };
 
-        trackPaymentInitiated({
-          bookingId: selectedBooking.id,
-          amount: balanceAmount,
-          currency: currency || "INR",
-          orderId,
-        });
-
-        activeCheckoutRef.current = { bookingId: selectedBooking.id, completed: false };
-        const rzp = new (window as any).Razorpay(options);
-        rzp.open();
-        return;
-      } catch (err: any) {
-        setErrorMsg(err.message || "Failed to start Razorpay checkout.");
-        setIsProcessing(false);
-        return;
-      }
-    }
-
-    // COD or UPI fallback
-    try {
-      const res = await fetch("/api/v1/customer/payments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bookingId: selectedBooking.id,
-          paymentMethod: paymentMode,
-          transactionRef: paymentMode === "upi" ? upiUtr.trim() : undefined,
-          amount: balanceAmount,
-        }),
+      trackPaymentInitiated({
+        bookingId: selectedBooking.id,
+        amount: balanceAmount,
+        currency: currency || "INR",
+        orderId,
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Payment processing failed.");
-      }
-      setSuccessMsg(json.message || "Payment recorded successfully!");
-      await refreshAuthoritativeLedger();
-      setTimeout(() => setSelectedBooking(null), 2000);
+
+      activeCheckoutRef.current = { bookingId: selectedBooking.id, completed: false };
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
     } catch (err: any) {
-      setErrorMsg(err.message || "Payment error occurred.");
-    } finally {
+      setErrorMsg(err.message || "Failed to initiate checkout.");
       setIsProcessing(false);
     }
   };
@@ -733,177 +759,161 @@ export default function PaymentsLedgerClient({
         )}
       </div>
 
-      {/* 4. Checkout Modal (Bootstrap 5 Modal Layout) */}
-      {selectedBooking && (
-        <>
-          <div className="modal show d-block" tabIndex={-1} style={{ zIndex: 1055 }}>
-            <div className="modal-dialog modal-dialog-centered">
-              <div className="modal-content rounded-4 border-0 shadow-lg">
-                <div className="modal-header py-3 px-4 border-bottom">
-                  <h5 className="modal-title fw-bold text-dark">Complete Booking Payment</h5>
-                  <button
-                    type="button"
-                    className="btn-close"
-                    aria-label="Close"
-                    onClick={() => setSelectedBooking(null)}
-                    disabled={isProcessing}
-                  />
-                </div>
+      {/* 4. Checkout Modal (Strictly 2 Options: Minimum Advance % vs Full 100% Payment) */}
+      {selectedBooking && (() => {
+        const amounts = getCheckoutAmounts(selectedBooking);
+        const alreadyPartialPaid = amounts.paid > 0;
+        const selectedPayable =
+          alreadyPartialPaid || paymentOption === "full" ? amounts.full : amounts.advance;
+        const remainingAfterAdvance = Math.max(0, amounts.full - amounts.advance);
 
-                <div className="modal-body p-4">
-                  <div className="p-3 rounded-3 bg-light border mb-3 d-flex align-items-center justify-content-between">
-                    <div>
-                      <small className="text-muted d-block">VEHICLE &amp; TRIP</small>
-                      <span className="fw-bold text-dark">{selectedBooking.car?.model || selectedBooking.car_name || "Self-Drive Luxury Car"}</span>
-                    </div>
-                    <div className="text-end">
-                      <small className="text-muted d-block">AMOUNT TO PAY</small>
-                      <span className="fs-5 fw-bold text-primary">
-                        ₹{(Number(selectedBooking.total_amount || 0) - Number(selectedBooking.totalPaid || 0)).toLocaleString("en-IN")}
-                      </span>
-                    </div>
+        return (
+          <>
+            <div className="modal show d-block" tabIndex={-1} style={{ zIndex: 1055 }}>
+              <div className="modal-dialog modal-dialog-centered">
+                <div className="modal-content rounded-4 border-0 shadow-lg">
+                  <div className="modal-header py-3 px-4 border-bottom">
+                    <h5 className="modal-title fw-bold text-dark">Complete Booking Payment</h5>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      aria-label="Close"
+                      onClick={() => setSelectedBooking(null)}
+                      disabled={isProcessing}
+                    />
                   </div>
 
-                  {errorMsg && <div className="alert alert-danger py-2 px-3 mb-3 text-sm">{errorMsg}</div>}
-                  {successMsg && <div className="alert alert-success py-2 px-3 mb-3 text-sm">{successMsg}</div>}
+                  <div className="modal-body p-4">
+                    <div className="p-3 rounded-3 bg-light border mb-3 d-flex align-items-center justify-content-between gap-3">
+                      <div>
+                        <small className="text-muted d-block">VEHICLE &amp; RESERVATION</small>
+                        <span className="fw-bold text-dark">
+                          {selectedBooking.car?.model || selectedBooking.car_name || "Self-Drive Luxury Car"}
+                        </span>
+                        <small className="d-block text-muted font-monospace">
+                          #{selectedBooking.booking_number || selectedBooking.booking_code || selectedBooking.id}
+                        </small>
+                      </div>
+                      <div className="text-end shrink-0">
+                        <small className="text-muted d-block">
+                          {alreadyPartialPaid ? "REMAINING BALANCE" : "TOTAL BOOKING"}
+                        </small>
+                        <span className="fs-5 fw-bold text-dark tabular-nums">
+                          ₹{amounts.remaining.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
 
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold text-dark text-sm">Select Payment Gateway / Method</label>
-                    <div className="d-flex flex-column gap-2">
-                      <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "card_online" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
-                        <div className="d-flex align-items-center gap-2.5">
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            checked={paymentMode === "card_online"}
-                            onChange={() => setPaymentMode("card_online")}
-                            className="form-check-input mt-0"
-                          />
-                          <div>
-                            <span className="fw-bold text-dark d-block">Razorpay (Cards, UPI, Netbanking)</span>
-                            <small className="text-muted">Instant automated booking confirmation</small>
-                          </div>
-                        </div>
-                        <i className="fa-solid fa-credit-card text-primary fs-5"></i>
+                    {errorMsg && <div className="alert alert-danger py-2 px-3 mb-3 text-sm">{errorMsg}</div>}
+                    {successMsg && <div className="alert alert-success py-2 px-3 mb-3 text-sm">{successMsg}</div>}
+
+                    <div className="mb-2">
+                      <label className="form-label fw-bold text-dark text-sm mb-2">
+                        Choose Payment Option
                       </label>
-
-                      <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "upi" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
-                        <div className="d-flex align-items-center gap-2.5">
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            checked={paymentMode === "upi"}
-                            onChange={() => setPaymentMode("upi")}
-                            className="form-check-input mt-0"
-                          />
-                          <div>
-                            <span className="fw-bold text-dark d-block">Manual UPI Transfer (UTR Verification)</span>
-                            <small className="text-muted">Submit UTR reference for admin bank verification</small>
-                          </div>
-                        </div>
-                        <i className="fa-solid fa-qrcode text-primary fs-5"></i>
-                      </label>
-
-                      {paymentMode === "upi" && (
-                        <div className="p-3 rounded-3 border bg-light mt-1">
-                          {selectedBooking.hasPendingUtrVerification ||
-                          selectedBooking.payments?.some(
-                            (p) => p.status === "pending_verification" && p.payment_method !== "refund"
-                          ) ? (
-                            <div className="alert alert-warning py-2 px-3 mb-2 text-sm">
-                              <strong>Pending Admin Verification:</strong> A UTR reference is already queued for verification on this booking.
+                      <div className="d-flex flex-column gap-2.5">
+                        {!alreadyPartialPaid && (
+                          <label
+                            className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer transition-all ${
+                              paymentOption === "advance"
+                                ? "border-[#c59b27] bg-[#fffdf6] shadow-2xs"
+                                : "bg-white border-slate-200"
+                            }`}
+                          >
+                            <div className="d-flex align-items-start gap-2.5 min-w-0">
+                              <input
+                                type="radio"
+                                name="paymentTierOption"
+                                checked={paymentOption === "advance"}
+                                onChange={() => setPaymentOption("advance")}
+                                className="form-check-input mt-1"
+                              />
+                              <div>
+                                <span className="fw-bold text-dark d-block">
+                                  {(paymentCfg.advanceLabel || "Minimum {pct}% Advance").includes("{pct}")
+                                    ? (paymentCfg.advanceLabel || "Minimum {pct}% Advance").replace(
+                                        /\{pct\}/g,
+                                        String(minAdvancePct)
+                                      )
+                                    : `${paymentCfg.advanceLabel} (${minAdvancePct}%)`}
+                                </span>
+                                <small className="text-muted d-block">
+                                  {paymentCfg.advanceSubtext ||
+                                    "Pay the minimum percentage now to confirm & lock your car"}
+                                </small>
+                                <small className="text-amber-800 fw-semibold d-block mt-0.5">
+                                  Remaining ₹{remainingAfterAdvance.toLocaleString("en-IN")} payable at pickup
+                                </small>
+                              </div>
                             </div>
-                          ) : null}
-
-                          {validatedUpiConfig.upiId || validatedUpiConfig.qrImageUrl ? (
-                            <div className="mb-3 p-2.5 bg-white border rounded-3">
-                              {validatedUpiConfig.qrImageUrl && (
-                                <img
-                                  src={validatedUpiConfig.qrImageUrl}
-                                  alt="Configured UPI Payment QR"
-                                  className="img-fluid mb-2 rounded"
-                                  style={{ maxHeight: "140px" }}
-                                />
-                              )}
-                              {validatedUpiConfig.upiId && (
-                                <div className="text-sm">
-                                  <span className="text-muted">Configured UPI ID: </span>
-                                  <strong className="font-monospace">{validatedUpiConfig.upiId}</strong>
-                                </div>
-                              )}
-                              {validatedUpiConfig.accountName && (
-                                <div className="text-xs text-muted">{validatedUpiConfig.accountName}</div>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="text-muted mb-2" style={{ fontSize: "12px" }}>
-                              Direct UPI VPA/QR details are not published online. Please contact our authorized concierge &amp; payment desk for verified transfer instructions, then enter your transaction UTR below.
-                            </p>
-                          )}
-
-                          <label htmlFor="manual-upi-utr-input" className="form-label fw-semibold text-dark text-sm mb-1">
-                            UPI UTR / Reference Number *
+                            <span className="fw-black text-[#936e16] fs-6 ms-2 shrink-0 tabular-nums">
+                              ₹{amounts.advance.toLocaleString("en-IN")}
+                            </span>
                           </label>
-                          <input
-                            id="manual-upi-utr-input"
-                            name="upiUtr"
-                            type="text"
-                            placeholder="e.g. 412345678901 (6–64 alphanumeric chars)"
-                            value={upiUtr}
-                            onChange={(e) => setUpiUtr(e.target.value)}
-                            disabled={isProcessing}
-                            className="form-control form-control-sm font-monospace bg-white"
-                          />
-                          <small className="text-muted d-block mt-1.5" style={{ fontSize: "11.5px" }}>
-                            Note: Manual UTR submission is not instant payment confirmation. Booking status remains pending until an administrator verifies your bank credit.
-                          </small>
-                        </div>
-                      )}
+                        )}
 
-                      <label className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer ${paymentMode === "handover_cod" ? "border-primary bg-primary-subtle" : "bg-white"}`}>
-                        <div className="d-flex align-items-center gap-2.5">
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            checked={paymentMode === "handover_cod"}
-                            onChange={() => setPaymentMode("handover_cod")}
-                            className="form-check-input mt-0"
-                          />
-                          <div>
-                            <span className="fw-bold text-dark d-block">Pay at Curbside Handover</span>
-                            <small className="text-muted">Pay via Card / POS during car delivery</small>
+                        <label
+                          className={`p-3 rounded-3 border d-flex align-items-center justify-content-between cursor-pointer transition-all ${
+                            alreadyPartialPaid || paymentOption === "full"
+                              ? "border-[#c59b27] bg-[#fffdf6] shadow-2xs"
+                              : "bg-white border-slate-200"
+                          }`}
+                        >
+                          <div className="d-flex align-items-start gap-2.5 min-w-0">
+                            <input
+                              type="radio"
+                              name="paymentTierOption"
+                              checked={alreadyPartialPaid || paymentOption === "full"}
+                              onChange={() => setPaymentOption("full")}
+                              className="form-check-input mt-1"
+                            />
+                            <div>
+                              <span className="fw-bold text-dark d-block">
+                                {alreadyPartialPaid
+                                  ? "Pay Remaining Balance (100%)"
+                                  : paymentCfg.fullLabel || "Full Booking Payment (100%)"}
+                              </span>
+                              <small className="text-muted d-block">
+                                {paymentCfg.fullSubtext ||
+                                  "Settle 100% of total payable now with zero pending balance at pickup"}
+                              </small>
+                            </div>
                           </div>
-                        </div>
-                        <i className="fa-solid fa-shield-halved text-success fs-5"></i>
-                      </label>
+                          <span className="fw-black text-[#090e1a] fs-6 ms-2 shrink-0 tabular-nums">
+                            ₹{amounts.full.toLocaleString("en-IN")}
+                          </span>
+                        </label>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="modal-footer py-3 px-4 border-top">
-                  <button
-                    type="button"
-                    className="pr-portal-btn pr-portal-btn-outline"
-                    onClick={() => setSelectedBooking(null)}
-                    disabled={isProcessing}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="pr-portal-btn pr-portal-btn-gold"
-                    onClick={handleProcessPayment}
-                    disabled={isProcessing}
-                  >
-                    {isProcessing ? "Processing..." : "Proceed to Pay"}
-                  </button>
+                  <div className="modal-footer py-3 px-4 border-top d-flex justify-content-between align-items-center">
+                    <button
+                      type="button"
+                      className="pr-portal-btn pr-portal-btn-outline"
+                      onClick={() => setSelectedBooking(null)}
+                      disabled={isProcessing}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="pr-portal-btn pr-portal-btn-gold"
+                      onClick={handleProcessPayment}
+                      disabled={isProcessing}
+                    >
+                      {isProcessing
+                        ? "Processing..."
+                        : `Pay ₹${selectedPayable.toLocaleString("en-IN")} Now`}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-          <div className="modal-backdrop fade show" style={{ zIndex: 1050 }}></div>
-        </>
-      )}
+            <div className="modal-backdrop fade show" style={{ zIndex: 1050 }}></div>
+          </>
+        );
+      })()}
     </div>
   );
 }

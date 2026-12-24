@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionIcon } from "motion-icons-react";
+import SiteIcon from "@/components/SiteIcon";
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -136,8 +137,8 @@ export default function Navbar() {
   }, [pathname]);
 
   const [headerButtons, setHeaderButtons] = useState({
-    authButton: { enabled: true, label: "Register / Login" },
-    phoneButton: { enabled: true, label: "+91 90453 01702", phoneNumber: "+919045301702" },
+    authButton: { enabled: true, label: "Register / Login", icon: "User" },
+    phoneButton: { enabled: true, label: "+91 90453 01702", phoneNumber: "+919045301702", icon: "fa-brands fa-whatsapp" },
     whatsappButton: { enabled: false, label: "WhatsApp Concierge", number: "+919045301702" },
   });
 
@@ -164,11 +165,13 @@ export default function Navbar() {
               authButton: {
                 enabled: cfg.buttons.authButton?.enabled ?? true,
                 label: cfg.buttons.authButton?.label || "Register / Login",
+                icon: cfg.buttons.authButton?.icon || "User",
               },
               phoneButton: {
                 enabled: cfg.buttons.phoneButton?.enabled ?? true,
                 label: cfg.buttons.phoneButton?.label || "+91 90453 01702",
                 phoneNumber: cfg.buttons.phoneButton?.phoneNumber || "+919045301702",
+                icon: cfg.buttons.phoneButton?.icon || "fa-brands fa-whatsapp",
               },
               whatsappButton: {
                 enabled: cfg.buttons.whatsappButton?.enabled ?? false,
@@ -643,7 +646,7 @@ export default function Navbar() {
                   transition: "all 0.3s ease",
                 }}
               >
-                <MotionIcon name="User" animation="pulse" trigger="always" size={15} color="#fff" />
+                <SiteIcon icon={headerButtons.authButton.icon} fallback="User" size={15} />
                 <span>{headerButtons.authButton.label}</span>
               </Link>
             ) : null}
@@ -680,7 +683,7 @@ export default function Navbar() {
                 className="btn-prime navbar-whatsapp-btn d-none d-md-inline-flex align-items-center gap-2"
                 style={{ padding: "8px 20px", fontSize: "13px", borderRadius: "30px" }}
               >
-                <i className="fa-brands fa-whatsapp navbar-whatsapp-icon" aria-hidden="true" />
+                <SiteIcon icon={headerButtons.phoneButton.icon} fallback="fa-brands fa-whatsapp" size={15} className="navbar-whatsapp-icon" />
                 <span>WhatsApp</span>
             </a>
           )}

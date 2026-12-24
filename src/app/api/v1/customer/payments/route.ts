@@ -4,6 +4,8 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
+import { getPoliciesConfigAsync } from "@/server/settings";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 /**
  * GET /api/v1/customer/payments
@@ -77,14 +79,17 @@ export async function POST(req: NextRequest) {
       return apiError("Booking ID and payment method are required.", 400);
     }
 
-    const booking = await prisma.booking.findUnique({
-      where: { id: parseInt(String(bookingId), 10) },
-      include: {
-        payments: true,
-        price_snapshot: true,
-        car: true,
-      },
-    });
+    const [booking, policies] = await Promise.all([
+      prisma.booking.findUnique({
+        where: { id: parseInt(String(bookingId), 10) },
+        include: {
+          payments: true,
+          price_snapshot: true,
+          car: true,
+        },
+      }),
+      getPoliciesConfigAsync(),
+    ]);
 
     if (!booking || booking.deleted_at) {
       return apiError("Booking not found.", 404);
@@ -100,16 +105,20 @@ export async function POST(req: NextRequest) {
 
     const requiredTotal = Number(booking.total_amount || 0);
 
-    // Check existing paid amount
-    const alreadyPaidAmount = (booking.payments || [])
-      .filter((p) => p.status === "captured" || p.status === "successful")
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    // Check existing net paid & remaining balance (accounting for refunds)
+    const paymentSummary = computeBookingPaymentSummary(booking.payments || [], requiredTotal);
+    const alreadyPaidAmount = paymentSummary.netPaid;
+    const remainingBalance = paymentSummary.outstandingBalance;
 
-    if (alreadyPaidAmount >= requiredTotal && requiredTotal > 0) {
+    if (paymentSummary.isFullyPaid || (remainingBalance <= 0 && requiredTotal > 0)) {
       return apiError("This booking is already fully paid.", 400);
     }
 
-    const payableAmount = amount ? Number(amount) : requiredTotal;
+    const minPct = Math.min(99, Math.max(1, Number(policies.bookingPayment?.minAdvancePercentage || 20)));
+    const payableAmount =
+      body.paymentOption === "advance" && alreadyPaidAmount <= 0
+        ? Math.max(1, Math.min(remainingBalance, Math.round((requiredTotal * minPct) / 100)))
+        : remainingBalance;
 
     // Handle Payment Modes
     if (paymentMethod === "handover_cod") {
@@ -142,25 +151,58 @@ export async function POST(req: NextRequest) {
 
     const gateway = paymentMethod === "upi" ? "upi" : "razorpay";
 
+    const existingRef = await prisma.payment.findUnique({
+      where: { transaction_ref: generatedRef },
+    });
+
+    if (
+      existingRef &&
+      (existingRef.booking_id !== booking.id ||
+        existingRef.status === "captured" ||
+        existingRef.status === "successful")
+    ) {
+      return apiError("This transaction reference has already been settled.", 409);
+    }
+
     const payment = await prisma.$transaction(async (tx) => {
-      const createdPayment = await tx.payment.create({
-        data: {
-          booking_id: booking.id,
-          transaction_ref: generatedRef,
-          gateway,
-          amount: payableAmount,
-          currency: "INR",
-          status: "captured",
-          payment_method: paymentMethod,
-          metadata: {
-            customer_id: customer.id,
-            customer_name: customer.fullName,
-            customer_phone: customer.phone,
-            paid_via: paymentMethod === "upi" ? "UPI QR Transfer" : "Online Gateway (Simulated Razorpay)",
-            notes,
-          },
-        },
-      });
+      const paymentMetadata = {
+        ...((existingRef?.metadata && typeof existingRef.metadata === "object"
+          ? existingRef.metadata
+          : {}) as Record<string, any>),
+        customer_id: customer.id,
+        customer_name: customer.fullName,
+        customer_phone: customer.phone,
+        paid_via: paymentMethod === "upi" ? "UPI QR Transfer" : "Online Gateway (Simulated Razorpay)",
+        paymentOption: body.paymentOption === "advance" && alreadyPaidAmount <= 0 ? "advance" : "full",
+        advancePercentage: body.paymentOption === "advance" && alreadyPaidAmount <= 0 ? minPct : 100,
+        notes,
+        settledAt: new Date().toISOString(),
+      };
+
+      const createdPayment = existingRef
+        ? await tx.payment.update({
+            where: { id: existingRef.id },
+            data: {
+              gateway,
+              amount: payableAmount,
+              currency: "INR",
+              status: "captured",
+              payment_method: paymentMethod,
+              metadata: paymentMetadata,
+            },
+          })
+        : await tx.payment.create({
+            data: {
+              booking_id: booking.id,
+              transaction_ref: generatedRef,
+              gateway,
+              amount: payableAmount,
+              currency: "INR",
+              status: "captured",
+              payment_method: paymentMethod,
+              metadata: paymentMetadata,
+            },
+          });
 
       // If booking was pending, auto-confirm since payment is captured
       if (booking.status === "pending") {

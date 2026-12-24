@@ -8,8 +8,10 @@ export interface CarCardProps {
   car: any;
   startDate?: string;
   endDate?: string;
+  planMode?: "daily" | "monthly";
   variant?: "catalog" | "carousel" | "similar" | "admin";
   onAdminEdit?: (car: any) => void;
+  ctaLabel?: string;
 }
 
 /**
@@ -25,8 +27,10 @@ export default function CarCard({
   car,
   startDate,
   endDate,
+  planMode,
   variant = "catalog",
   onAdminEdit,
+  ctaLabel,
 }: CarCardProps) {
   // Normalize fields between Prisma DB Car and static CarItem fallback
   const slug = car.slug || car.id || "luxury-car";
@@ -71,24 +75,33 @@ export default function CarCard({
         },
       ];
 
-  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(rawPlans[0]?.id || null);
+  const defaultSelectedPlanId =
+    planMode === "monthly"
+      ? rawPlans.find(
+          (p: any) =>
+            String(p.plan_type || "").toLowerCase().includes("month") ||
+            String(p.name || "").toLowerCase().includes("month") ||
+            Number(p.duration_days || 0) >= 28
+        )?.id ||
+        rawPlans[0]?.id ||
+        null
+      : rawPlans[0]?.id || null;
+
+  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(defaultSelectedPlanId);
 
   const selectedPlan = rawPlans.find((p: any) => p.id === selectedPlanId) || rawPlans[0];
   const priceToDisplay = selectedPlan
     ? Number(selectedPlan.price)
     : Number(car.priceRaw || car.price_per_day || 3999);
 
-  const bookingUrl = `/cars/${slug}${
-    startDate && endDate
-      ? `?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(
-          endDate
-        )}&location=${encodeURIComponent(car.location?.name || city || "")}`
-      : car.location?.name
-      ? `?location=${encodeURIComponent(car.location.name)}`
-      : city
-      ? `?location=${encodeURIComponent(city)}`
-      : ""
-  }`;
+  const urlParams = new URLSearchParams();
+  if (startDate) urlParams.set("startDate", startDate);
+  if (endDate) urlParams.set("endDate", endDate);
+  if (planMode) urlParams.set("plan", planMode);
+  const resolvedLocation = car.location?.name || city || "";
+  if (resolvedLocation) urlParams.set("location", resolvedLocation);
+  const queryStr = urlParams.toString();
+  const bookingUrl = `/cars/${slug}${queryStr ? `?${queryStr}` : ""}`;
 
   // WS9: unknown availability must not fabricate scarcity — only a real
   // count of 1 shows "1 Car Left"; unknown count shows no scarcity badge.
@@ -228,7 +241,7 @@ export default function CarCard({
                 isSoldOut ? "opacity-50 pointer-events-none" : ""
               }`}
             >
-              <span>{isSoldOut ? "Sold Out" : "View Details & Book"}</span>
+              <span>{isSoldOut ? "Sold Out" : ctaLabel || "View Details & Book"}</span>
               {!isSoldOut && <i className="fa-solid fa-arrow-right arrow-icon"></i>}
             </Link>
           )}

@@ -7,18 +7,16 @@ import {
   ExternalLink,
   Save,
   CheckCircle2,
-  Award,
-  ShieldCheck,
-  Target,
+  Video,
+  Globe,
   Sparkles,
-  TrendingUp,
-  Plus,
-  Trash2,
+  Star,
+  ArrowRight,
 } from "lucide-react";
 import {
   AdminCard,
   AdminButton,
-  AdminBadge,
+  AdminImageUpload,
   PageContainer,
   PageHeader,
 } from "@/components/admin/ui";
@@ -37,7 +35,14 @@ export default function AdminCmsAboutPage() {
       .then((res) => res.json())
       .then((json) => {
         if (json.data) {
-          setAboutData(json.data);
+          setAboutData({
+            ...DEFAULT_ABOUT_CONFIG,
+            ...json.data,
+            videoBanner: {
+              ...DEFAULT_ABOUT_CONFIG.videoBanner!,
+              ...(json.data.videoBanner || {}),
+            },
+          });
         }
       })
       .catch((err) => console.error("Failed to load about config:", err))
@@ -67,12 +72,23 @@ export default function AdminCmsAboutPage() {
     }
   };
 
+  const vb = aboutData.videoBanner || DEFAULT_ABOUT_CONFIG.videoBanner!;
+  const updateVideoBanner = (updates: Partial<typeof vb>) =>
+    setAboutData((prev) => ({
+      ...prev,
+      videoBanner: {
+        ...DEFAULT_ABOUT_CONFIG.videoBanner!,
+        ...(prev.videoBanner || {}),
+        ...updates,
+      },
+    }));
+
   return (
     <PageContainer>
       <PageHeader
         eyebrow="CMS & Content"
-        title="About Us Management"
-        description="Edit the company narrative, mission & vision statements, impact statistics, and leadership promises displayed on the /about page."
+        title="About Page Management (/about)"
+        description="Manage the About page Video Banner & CTA. Shared sections (Why Drivers Prefer PrimeRides, Testimonials & SEO) stay single-source in their respective tabs."
         icon={<Users className="w-5 h-5 text-[#c59b27]" />}
         actions={
           <div className="flex flex-wrap items-center gap-3">
@@ -86,234 +102,164 @@ export default function AdminCmsAboutPage() {
             </Link>
             <AdminButton
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || isLoading}
               className="inline-flex items-center gap-2 bg-[#c59b27] hover:bg-[#b0871e] text-white px-4 py-2 text-xs font-bold rounded-lg shadow-sm disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>{isSaving ? "Saving to Storage..." : "Save About Us Content"}</span>
+              <span>{isSaving ? "Saving..." : "Save Video Banner"}</span>
             </AdminButton>
           </div>
         }
       />
 
       {errorMsg && (
-        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-3 shadow-xs">
-          <div className="text-sm">
-            <strong>Save Error:</strong> {errorMsg}
-          </div>
+        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">
+          <strong>Save Error:</strong> {errorMsg}
         </div>
       )}
 
       {isSaved && (
-        <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 shadow-xs">
+        <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-sm">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <div className="text-sm">
-            <strong>About Us Saved!</strong> Changes have been updated.
-          </div>
+          <span><strong>Saved!</strong> Your About page Video Banner updates are live.</span>
         </div>
       )}
 
       <div className="space-y-6">
-        {/* Main Narrative Card */}
-        <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-5">
-          <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-base font-bold text-slate-900">Brand Story & Introduction</h2>
-            <p className="text-xs text-slate-500">Page header headline and introductory narrative.</p>
-          </div>
+        {/* Shared Sections Directory on /about (No Duplicate Forms) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Link
+            href="/admin/cms/seo"
+            className="p-4 rounded-2xl bg-white border border-[#e8edf2] hover:border-[#c59b27] transition-all shadow-xs text-decoration-none block"
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9a7514]">
+                <Globe className="w-3.5 h-3.5" /> Section 1 &amp; Bottom SEO
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+            <div className="text-sm font-bold text-[#1c274c]">Header, Breadcrumb &amp; SEO</div>
+            <p className="text-xs text-slate-500 mt-1 mb-0">
+              Manage /about breadcrumb, meta tags, scripts &amp; bottom rich HTML under Page SEO.
+            </p>
+          </Link>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold text-slate-700">Eyebrow Tag</label>
-              <input
-                type="text"
-                value={aboutData.eyebrow}
-                onChange={(e) => setAboutData({ ...aboutData, eyebrow: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-[#c59b27]"
-              />
+          <Link
+            href="/admin/cms/homepage?tab=sections"
+            className="p-4 rounded-2xl bg-white border border-[#e8edf2] hover:border-[#c59b27] transition-all shadow-xs text-decoration-none block"
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9a7514]">
+                <Sparkles className="w-3.5 h-3.5" /> Section 2
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
             </div>
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold text-slate-700">Main Title</label>
-              <input
-                type="text"
-                value={aboutData.pageTitle}
-                onChange={(e) => setAboutData({ ...aboutData, pageTitle: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-[#c59b27]"
-              />
-            </div>
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold text-slate-700">Introductory Subtitle</label>
-              <textarea
-                rows={3}
-                value={aboutData.subtitle}
-                onChange={(e) => setAboutData({ ...aboutData, subtitle: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-[#c59b27]"
-              />
-            </div>
-          </div>
-        </AdminCard>
+            <div className="text-sm font-bold text-[#1c274c]">Why Drivers Prefer &amp; 4 Steps</div>
+            <p className="text-xs text-slate-500 mt-1 mb-0">
+              Managed once in Homepage CMS &rarr; All Sections &rarr; Section 5 (reflects on both / and /about).
+            </p>
+          </Link>
 
-        {/* Mission & Vision */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Target className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">Our Mission Statement</h3>
+          <Link
+            href="/admin/testimonials"
+            className="p-4 rounded-2xl bg-white border border-[#e8edf2] hover:border-[#c59b27] transition-all shadow-xs text-decoration-none block"
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9a7514]">
+                <Star className="w-3.5 h-3.5" /> Section 4
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
             </div>
-            <textarea
-              rows={4}
-              value={aboutData.mission}
-              onChange={(e) => setAboutData({ ...aboutData, mission: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-            />
-          </AdminCard>
-
-          <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Sparkles className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">Our Vision Statement</h3>
-            </div>
-            <textarea
-              rows={4}
-              value={aboutData.vision}
-              onChange={(e) => setAboutData({ ...aboutData, vision: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-            />
-          </AdminCard>
+            <div className="text-sm font-bold text-[#1c274c]">Google Reviews Carousel</div>
+            <p className="text-xs text-slate-500 mt-1 mb-0">
+              Add, edit, or reorder verified customer testimonials under Customer Reviews.
+            </p>
+          </Link>
         </div>
 
-        {/* Live Counters */}
-        <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">Milestone Impact Statistics</h3>
-            </div>
-            <span className="text-[11px] text-slate-400">Counters shown in the About Us stats strip</span>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Happy Explorers</label>
-              <input
-                type="text"
-                value={aboutData.statHappy}
-                onChange={(e) => setAboutData({ ...aboutData, statHappy: e.target.value })}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Fleet Size</label>
-              <input
-                type="text"
-                value={aboutData.statFleet}
-                onChange={(e) => setAboutData({ ...aboutData, statFleet: e.target.value })}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Google Rating</label>
-              <input
-                type="text"
-                value={aboutData.statRating}
-                onChange={(e) => setAboutData({ ...aboutData, statRating: e.target.value })}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Verified Reviews</label>
-              <input
-                type="text"
-                value={aboutData.statReviews}
-                onChange={(e) => setAboutData({ ...aboutData, statReviews: e.target.value })}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </div>
-          </div>
-        </AdminCard>
-
-        {/* Core Brand Values & Promises (AboutSection) */}
-        <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">
-                Core Brand Values ({(aboutData.values || []).length})
+        {/* Dedicated /about Section: Full-Width Journey Video Banner */}
+        <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-5">
+          <div className="border-b border-slate-100 pb-3 flex items-center gap-2">
+            <Video className="w-4 h-4 text-[#c59b27]" />
+            <div>
+              <h3 className="font-bold text-sm text-slate-900 mb-0">
+                Section 3: Experience The Journey — Full-Width Video Banner (/about)
               </h3>
+              <p className="text-xs text-slate-500 mb-0">
+                Controls the full-width video highlight banner, heading, CTA button, YouTube modal embed, and backdrop photo on /about.
+              </p>
             </div>
-            <AdminButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                setAboutData((prev) => ({
-                  ...prev,
-                  values: [
-                    ...(prev.values || []),
-                    {
-                      title: "New Brand Promise",
-                      description: "Describe this PrimeRides hospitality or fleet standard.",
-                      icon: "ShieldCheck",
-                    },
-                  ],
-                }))
-              }
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Value Card</span>
-            </AdminButton>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(aboutData.values || []).map((val, idx) => (
-              <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Promise #{idx + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAboutData((prev) => ({
-                        ...prev,
-                        values: (prev.values || []).filter((_, i) => i !== idx),
-                      }))
-                    }
-                    className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer"
-                    title="Remove Value"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={val.title}
-                  onChange={(e) =>
-                    setAboutData((prev) => ({
-                      ...prev,
-                      values: (prev.values || []).map((item, i) =>
-                        i === idx ? { ...item, title: e.target.value } : item
-                      ),
-                    }))
-                  }
-                  placeholder="Value Title"
-                  className="w-full px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white outline-none focus:ring-1 focus:ring-[#c59b27]"
-                />
-                <textarea
-                  rows={2}
-                  value={val.description}
-                  onChange={(e) =>
-                    setAboutData((prev) => ({
-                      ...prev,
-                      values: (prev.values || []).map((item, i) =>
-                        i === idx ? { ...item, description: e.target.value } : item
-                      ),
-                    }))
-                  }
-                  placeholder="Value Description"
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white outline-none focus:ring-1 focus:ring-[#c59b27]"
-                />
-              </div>
-            ))}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Banner Eyebrow</label>
+              <input
+                type="text"
+                value={vb.eyebrow}
+                onChange={(e) => updateVideoBanner({ eyebrow: e.target.value })}
+                placeholder="Experience The Journey"
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Banner Headline</label>
+              <input
+                type="text"
+                value={vb.title}
+                onChange={(e) => updateVideoBanner({ title: e.target.value })}
+                placeholder="Clean Cars. Smooth Highways. Unforgettable Memories."
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-bold text-slate-700">Banner Subtitle</label>
+              <textarea
+                rows={2}
+                value={vb.subtitle}
+                onChange={(e) => updateVideoBanner({ subtitle: e.target.value })}
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">CTA Button Text</label>
+              <input
+                type="text"
+                value={vb.buttonText}
+                onChange={(e) => updateVideoBanner({ buttonText: e.target.value })}
+                placeholder="Book Your Next Journey"
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">CTA Button Link</label>
+              <input
+                type="text"
+                value={vb.buttonHref}
+                onChange={(e) => updateVideoBanner({ buttonHref: e.target.value })}
+                placeholder="/cars"
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg font-monospace"
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-bold text-slate-700">Modal Video Embed URL (YouTube / Vimeo)</label>
+              <input
+                type="text"
+                value={vb.youtubeUrl}
+                onChange={(e) => updateVideoBanner({ youtubeUrl: e.target.value })}
+                placeholder="https://www.youtube-nocookie.com/embed/L_LUpnjgPso?autoplay=1"
+                className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg font-monospace"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <AdminImageUpload
+                label="Banner Backdrop Photo"
+                value={vb.bgImage || "/assets/img/slider/5.jpg"}
+                onChange={(url) => updateVideoBanner({ bgImage: url })}
+                folder="cms"
+                helperText="Recommended wide landscape 1920x700 image for /about video showcase banner."
+              />
+            </div>
           </div>
         </AdminCard>
       </div>

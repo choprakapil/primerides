@@ -3,6 +3,8 @@ import {
   getSiteSettingsAsync,
   getFooterConfigAsync,
   getNotificationSettingsAsync,
+  getContactConfigAsync,
+  getPoliciesConfigAsync,
 } from "@/server/settings";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
@@ -11,15 +13,19 @@ export const revalidate = 0;
 
 /**
  * GET /api/v1/cms/settings
- * Public endpoint providing branding, phone numbers, WhatsApp, addresses, footer, and announcement banner.
+ * Public endpoint providing branding, phone numbers, WhatsApp, addresses, footer, contact,
+ * commercial terms PDF/points, and minimum advance payment configuration.
  */
 export async function GET(req: NextRequest) {
   try {
-    const [siteSettings, footerConfig, notificationSettings] = await Promise.all([
-      getSiteSettingsAsync(),
-      getFooterConfigAsync(),
-      getNotificationSettingsAsync(),
-    ]);
+    const [siteSettings, footerConfig, notificationSettings, contactConfig, policiesConfig] =
+      await Promise.all([
+        getSiteSettingsAsync(),
+        getFooterConfigAsync(),
+        getNotificationSettingsAsync(),
+        getContactConfigAsync(),
+        getPoliciesConfigAsync(),
+      ]);
 
     return apiSuccess(
       {
@@ -38,6 +44,9 @@ export async function GET(req: NextRequest) {
           addresses: siteSettings.addresses,
         },
         footer: footerConfig,
+        contact: contactConfig,
+        commercialTerms: policiesConfig.commercialTerms,
+        bookingPayment: policiesConfig.bookingPayment,
         announcementBar: {
           enabled: Boolean(notificationSettings.announcementBar?.enabled),
           badgeText: notificationSettings.announcementBar?.badgeText || "",

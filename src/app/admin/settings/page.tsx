@@ -193,6 +193,24 @@ export default function AdminSettingsPage() {
       )}
 
       <form onSubmit={handleSave} className="d-flex flex-column gap-4">
+        {/* Shortcut Banner for Booking Payment % & Key Commercial PDF */}
+        <div className="p-3.5 rounded-4 bg-amber-50/70 border border-amber-200 d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div>
+            <div className="fw-bold text-dark small">
+              Looking for Key Commercial Terms PDF &amp; Booking Payment Percentage (20% Advance vs 100% Full)?
+            </div>
+            <div className="text-muted text-xs">
+              Upload the rental commercial PDF, edit hover points, and customize the minimum advance payment percentage directly inside Policies CMS.
+            </div>
+          </div>
+          <a
+            href="/admin/cms/policies?tab=commercial"
+            className="btn btn-sm btn-warning fw-bold rounded-pill px-3 text-dark"
+          >
+            Manage Commercial PDF &amp; Payment % &rarr;
+          </a>
+        </div>
+
         {/* Section 1: General Brand Identity & Support Lines */}
         <div className="card border pastel-card pastel-card-peach rounded-4 shadow-2xs overflow-hidden">
           <div className="card-header py-3 px-4 bg-white border-bottom d-flex align-items-center justify-content-between">

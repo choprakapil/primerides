@@ -1,27 +1,33 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { FLEET_CARS } from "@/data/fleet";
 import CarouselControls from "@/components/CarouselControls";
 import CarCard from "@/components/fleet/CarCard";
+import SiteIcon from "@/components/SiteIcon";
 
 interface CarsCategoryProps {
   initialCars?: any[];
+  sectionConfig?: {
+    eyebrowIcon?: string;
+    eyebrow?: string;
+    title?: string;
+    titleHighlight?: string;
+    subtitle?: string;
+    cardButtonText?: string;
+  };
 }
 
-export default function CarsCategory({ initialCars }: CarsCategoryProps) {
-  const [cars, setCars] = useState<any[]>(
-    Array.isArray(initialCars) && initialCars.length > 0 ? initialCars : FLEET_CARS
-  );
+export default function CarsCategory({ initialCars, sectionConfig }: CarsCategoryProps) {
+  const hasExplicitCars = Array.isArray(initialCars);
+  const [cars, setCars] = useState<any[]>(hasExplicitCars ? initialCars : []);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [visibleCount, setVisibleCount] = useState(4);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
-  // Sync with initialCars if passed or fetch from live database API
   useEffect(() => {
-    if (Array.isArray(initialCars) && initialCars.length > 0) {
+    if (Array.isArray(initialCars)) {
       setCars(initialCars);
       return;
     }
@@ -29,7 +35,7 @@ export default function CarsCategory({ initialCars }: CarsCategoryProps) {
     fetch("/api/v1/cars")
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+        if (json?.success && Array.isArray(json.data)) {
           setCars(json.data);
         }
       })
@@ -94,6 +100,8 @@ export default function CarsCategory({ initialCars }: CarsCategoryProps) {
 
   const gap = 24;
 
+  if (cars.length === 0) return null;
+
   return (
     <section
       className="section-padding section-alt position-relative overflow-hidden"
@@ -105,14 +113,17 @@ export default function CarsCategory({ initialCars }: CarsCategoryProps) {
         {/* Header with Title & Top-Right Slider Arrows */}
         <div className="fleet-section-heading d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4 pb-2">
           <div className="section-header-block text-start mb-0">
-            <span className="section-subtitle-tag">
-              <i className="fa-solid fa-fire text-gold"></i> Top-Rated Fleet
+            <span className="section-subtitle-tag d-inline-flex align-items-center gap-2">
+              <SiteIcon icon={sectionConfig?.eyebrowIcon} fallback="Flame" size={13} className="text-gold" />{" "}
+              {sectionConfig?.eyebrow || "Top-Rated Fleet"}
             </span>
             <h2 className="section-title-large mb-2">
-              Most Booked <span>Cars</span>
+              {sectionConfig?.title || "Most Booked"}{" "}
+              <span>{sectionConfig?.titleHighlight || "Cars"}</span>
             </h2>
             <p className="mb-0" style={{ maxWidth: "680px" }}>
-              Our highest-rated self-drive SUVs, 4x4s, and premium vehicles across Delhi NCR &amp; Lucknow with flexible KM packages and zero hidden fees.
+              {sectionConfig?.subtitle ||
+                "Our highest-rated self-drive SUVs, 4x4s, and premium vehicles across Delhi NCR & Lucknow with flexible KM packages and zero hidden fees."}
             </p>
           </div>
 
@@ -153,7 +164,7 @@ export default function CarsCategory({ initialCars }: CarsCategoryProps) {
                   width: `calc((100% - ${(visibleCount - 1) * gap}px) / ${visibleCount})`,
                 }}
               >
-                <CarCard car={car} variant="carousel" />
+                <CarCard car={car} variant="carousel" ctaLabel={sectionConfig?.cardButtonText} />
               </div>
             ))}
           </div>

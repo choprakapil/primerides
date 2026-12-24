@@ -3,8 +3,18 @@ import Link from "next/link";
 import { customerRegisterAction } from "@/server/actions/customer-auth";
 import { Phone, Mail, User, Lock, ArrowRight, ShieldCheck } from "lucide-react";
 import NotificationChannelPicker from "@/components/account/NotificationChannelPicker";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  return buildPageMetadata("/account/register", {
+    title: "Create Account — PrimeRides Customer Portal",
+    description: "Create your PrimeRides account for instant digital KYC and luxury self-drive rentals.",
+  });
+}
 
 export default async function CustomerRegisterPage({
   searchParams,
@@ -41,8 +51,12 @@ export default async function CustomerRegisterPage({
     pointerEvents: "none",
   };
 
+  const seoMeta = await getPageMeta("/account/register");
+
   return (
-    <div
+    <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
+      <div
       className="customer-auth-page"
       style={{
         minHeight: "100vh",
@@ -277,5 +291,7 @@ export default async function CustomerRegisterPage({
         </div>
       </div>
     </div>
+    <BottomSeoSection html={seoMeta?.bottom_seo_html} />
+    </>
   );
 }

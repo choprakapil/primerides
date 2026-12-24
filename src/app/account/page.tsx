@@ -67,7 +67,15 @@ export default async function AccountDashboardPage() {
     status: b.status,
     start_date: b.start_date.toISOString(),
     end_date: b.end_date.toISOString(),
-    car: b.car ? { name: b.car.name, fuel_type: b.car.fuel_type, transmission: b.car.transmission } : null,
+    car: b.car
+      ? {
+          name: b.car.name,
+          fuel_type: b.car.fuel_type,
+          transmission: b.car.transmission,
+          image_url: b.car.primary_image,
+          images: b.car.gallery_images,
+        }
+      : null,
     location: b.location ? { name: b.location.name, city: b.location.city } : null,
   }));
 
@@ -77,7 +85,15 @@ export default async function AccountDashboardPage() {
     status: activeBooking.status,
     start_date: activeBooking.start_date.toISOString(),
     end_date: activeBooking.end_date.toISOString(),
-    car: activeBooking.car ? { name: activeBooking.car.name, fuel_type: activeBooking.car.fuel_type, transmission: activeBooking.car.transmission } : null,
+    car: activeBooking.car
+      ? {
+          name: activeBooking.car.name,
+          fuel_type: activeBooking.car.fuel_type,
+          transmission: activeBooking.car.transmission,
+          image_url: activeBooking.car.primary_image,
+          images: activeBooking.car.gallery_images,
+        }
+      : null,
     location: activeBooking.location ? { name: activeBooking.location.name, city: activeBooking.location.city } : null,
   } : null;
 

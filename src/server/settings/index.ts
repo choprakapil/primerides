@@ -12,6 +12,7 @@ import {
   PoliciesConfig,
   ContactConfig,
   FleetCmsConfig,
+  LocationsPageCmsConfig,
   DEFAULT_SITE_SETTINGS,
   DEFAULT_HEADER_CONFIG,
   DEFAULT_FOOTER_CONFIG,
@@ -21,6 +22,7 @@ import {
   DEFAULT_POLICIES_CONFIG,
   DEFAULT_CONTACT_CONFIG,
   DEFAULT_FLEET_CMS_CONFIG,
+  DEFAULT_LOCATIONS_PAGE_CMS_CONFIG,
 } from "@/types/siteSettings";
 
 export * from "@/types/siteSettings";
@@ -34,6 +36,7 @@ const ABOUT_FILE = path.join(process.cwd(), "src/data/persistedAbout.json");
 const POLICIES_FILE = path.join(process.cwd(), "src/data/persistedPolicies.json");
 const CONTACT_FILE = path.join(process.cwd(), "src/data/persistedContact.json");
 const FLEET_FILE = path.join(process.cwd(), "src/data/persistedFleet.json");
+const LOCATIONS_CMS_FILE = path.join(process.cwd(), "src/data/persistedLocationsCms.json");
 
 /**
  * Persists configuration snapshot to MySQL tbl_site_settings table for serverless safety.
@@ -152,9 +155,6 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
       if (data.email || data.supportEmail) {
         footer.supportEmail = data.email || data.supportEmail || footer.supportEmail;
       }
-      if (data.businessHours) {
-        footer.hours = data.businessHours;
-      }
       fs.writeFileSync(FOOTER_FILE, JSON.stringify(footer, null, 2), "utf8");
     } catch (fErr) {
       console.error("Error syncing footer with site settings:", fErr);
@@ -185,6 +185,35 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
 export async function saveSiteSettingsAsync(data: Partial<ExtendedSiteSettings> & { siteName?: string }): Promise<ExtendedSiteSettings> {
   const updated = saveSiteSettings(data);
   await persistToDb("site_settings", updated);
+  try {
+    const header = await getHeaderConfigAsync();
+    if (header.buttons) {
+      if (header.buttons.phoneButton) {
+        header.buttons.phoneButton.label = updated.phone;
+        header.buttons.phoneButton.phoneNumber = updated.phoneRaw;
+      }
+      if (header.buttons.whatsappButton) {
+        header.buttons.whatsappButton.number = updated.whatsappRaw;
+      }
+    }
+    await persistToDb("header", header);
+  } catch (err) {
+    console.error("Failed to sync header to DB:", err);
+  }
+  try {
+    const footer = await getFooterConfigAsync();
+    footer.supportPhone = updated.phone;
+    if (updated.email || updated.supportEmail) {
+      footer.supportEmail = updated.email || updated.supportEmail || footer.supportEmail;
+    }
+    await persistToDb("footer", footer);
+  } catch (err) {
+    console.error("Failed to sync footer to DB:", err);
+  }
+  try {
+    const notifs = await getNotificationSettingsAsync();
+    await persistToDb("notifications", notifs);
+  } catch {}
   return updated;
 }
 
@@ -203,10 +232,35 @@ export const getFooterConfigAsync = (): Promise<FooterConfig> =>
   readConfigDbOrFile<FooterConfig>("footer", FOOTER_FILE, DEFAULT_FOOTER_CONFIG);
 export const getFooterConfig = (): FooterConfig =>
   readConfigFile<FooterConfig>(FOOTER_FILE, DEFAULT_FOOTER_CONFIG);
-export const saveFooterConfig = (data: Partial<FooterConfig>): FooterConfig =>
-  writeConfigFileAndDb<FooterConfig>("footer", FOOTER_FILE, data, getFooterConfig());
-export const saveFooterConfigAsync = async (data: Partial<FooterConfig>): Promise<FooterConfig> =>
-  writeConfigFileAndDbAsync<FooterConfig>("footer", FOOTER_FILE, data, await getFooterConfigAsync());
+export const saveFooterConfig = (data: Partial<FooterConfig>): FooterConfig => {
+  const updated = writeConfigFileAndDb<FooterConfig>("footer", FOOTER_FILE, data, getFooterConfig());
+  return updated;
+};
+export const saveFooterConfigAsync = async (data: Partial<FooterConfig>): Promise<FooterConfig> => {
+  const updated = await writeConfigFileAndDbAsync<FooterConfig>(
+    "footer",
+    FOOTER_FILE,
+    data,
+    await getFooterConfigAsync()
+  );
+  if (data.supportPhone || data.supportEmail) {
+    try {
+      const site = await getSiteSettingsAsync();
+      const phone = data.supportPhone || site.phone;
+      const phoneRaw = phone ? phone.replace(/[^0-9+]/g, "") : site.phoneRaw;
+      const email = data.supportEmail || site.email;
+      await writeConfigFileAndDbAsync<ExtendedSiteSettings>(
+        "site_settings",
+        SETTINGS_FILE,
+        { phone, phoneRaw, email, supportEmail: data.supportEmail || site.supportEmail },
+        site
+      );
+    } catch {
+      // ignore non-fatal sync error
+    }
+  }
+  return updated;
+};
 
 function mergeNotificationSettings(raw: Partial<NotificationSettings> | null | undefined): NotificationSettings {
   const input = raw || {};
@@ -316,45 +370,205 @@ export const saveNotificationSettingsAsync = async (
   return writeConfigFileAndDbAsync<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, current);
 };
 
+function mergeHomepageConfig(raw: Partial<HomepageConfig> | null | undefined): HomepageConfig {
+  const input = raw || {};
+  return {
+    ...DEFAULT_HOMEPAGE_CONFIG,
+    ...input,
+    heroData: {
+      ...DEFAULT_HOMEPAGE_CONFIG.heroData,
+      ...(input.heroData || {}),
+    },
+    seoGuide: {
+      ...DEFAULT_HOMEPAGE_CONFIG.seoGuide!,
+      ...(input.seoGuide || {}),
+    },
+    sections: {
+      locationsSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.locationsSection!,
+        ...(input.sections?.locationsSection || {}),
+      },
+      fleetSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.fleetSection!,
+        ...(input.sections?.fleetSection || {}),
+      },
+      offersSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.offersSection!,
+        ...(input.sections?.offersSection || {}),
+      },
+      weddingSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.weddingSection!,
+        ...(input.sections?.weddingSection || {}),
+      },
+      aboutSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.aboutSection!,
+        ...(input.sections?.aboutSection || {}),
+      },
+      testimonialsSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.testimonialsSection!,
+        ...(input.sections?.testimonialsSection || {}),
+      },
+      blogSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.blogSection!,
+        ...(input.sections?.blogSection || {}),
+      },
+      faqSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.faqSection!,
+        ...(input.sections?.faqSection || {}),
+      },
+      seoSection: {
+        ...DEFAULT_HOMEPAGE_CONFIG.sections!.seoSection!,
+        ...(input.sections?.seoSection || {}),
+      },
+    },
+    pages: {
+      locationsPage: {
+        ...DEFAULT_HOMEPAGE_CONFIG.pages!.locationsPage!,
+        ...(input.pages?.locationsPage || {}),
+      },
+    },
+  };
+}
+
 // Homepage
-export const getHomepageConfigAsync = (): Promise<HomepageConfig> =>
-  readConfigDbOrFile<HomepageConfig>("homepage", HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG);
+export const getHomepageConfigAsync = async (): Promise<HomepageConfig> =>
+  mergeHomepageConfig(
+    await readConfigDbOrFile<HomepageConfig>("homepage", HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG)
+  );
 export const getHomepageConfig = (): HomepageConfig =>
-  readConfigFile<HomepageConfig>(HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG);
-export const saveHomepageConfig = (data: Partial<HomepageConfig>): HomepageConfig =>
-  writeConfigFileAndDb<HomepageConfig>("homepage", HOMEPAGE_FILE, data, getHomepageConfig());
-export const saveHomepageConfigAsync = async (data: Partial<HomepageConfig>): Promise<HomepageConfig> =>
-  writeConfigFileAndDbAsync<HomepageConfig>("homepage", HOMEPAGE_FILE, data, await getHomepageConfigAsync());
+  mergeHomepageConfig(readConfigFile<HomepageConfig>(HOMEPAGE_FILE, DEFAULT_HOMEPAGE_CONFIG));
+export const saveHomepageConfig = (data: Partial<HomepageConfig>): HomepageConfig => {
+  const merged = mergeHomepageConfig({ ...getHomepageConfig(), ...data });
+  return writeConfigFileAndDb<HomepageConfig>("homepage", HOMEPAGE_FILE, merged, getHomepageConfig());
+};
+export const saveHomepageConfigAsync = async (data: Partial<HomepageConfig>): Promise<HomepageConfig> => {
+  const current = await getHomepageConfigAsync();
+  const merged = mergeHomepageConfig({ ...current, ...data });
+  return writeConfigFileAndDbAsync<HomepageConfig>("homepage", HOMEPAGE_FILE, merged, current);
+};
 
 // About
-export const getAboutConfigAsync = (): Promise<AboutConfig> =>
-  readConfigDbOrFile<AboutConfig>("about", ABOUT_FILE, DEFAULT_ABOUT_CONFIG);
-export const getAboutConfig = (): AboutConfig =>
-  readConfigFile<AboutConfig>(ABOUT_FILE, DEFAULT_ABOUT_CONFIG);
+export const getAboutConfigAsync = async (): Promise<AboutConfig> => {
+  const loaded = await readConfigDbOrFile<AboutConfig>("about", ABOUT_FILE, DEFAULT_ABOUT_CONFIG);
+  return {
+    ...DEFAULT_ABOUT_CONFIG,
+    ...loaded,
+    videoBanner: {
+      ...DEFAULT_ABOUT_CONFIG.videoBanner!,
+      ...(loaded.videoBanner || {}),
+    },
+  };
+};
+export const getAboutConfig = (): AboutConfig => {
+  const loaded = readConfigFile<AboutConfig>(ABOUT_FILE, DEFAULT_ABOUT_CONFIG);
+  return {
+    ...DEFAULT_ABOUT_CONFIG,
+    ...loaded,
+    videoBanner: {
+      ...DEFAULT_ABOUT_CONFIG.videoBanner!,
+      ...(loaded.videoBanner || {}),
+    },
+  };
+};
 export const saveAboutConfig = (data: Partial<AboutConfig>): AboutConfig =>
   writeConfigFileAndDb<AboutConfig>("about", ABOUT_FILE, data, getAboutConfig());
 export const saveAboutConfigAsync = async (data: Partial<AboutConfig>): Promise<AboutConfig> =>
   writeConfigFileAndDbAsync<AboutConfig>("about", ABOUT_FILE, data, await getAboutConfigAsync());
 
 // Policies
-export const getPoliciesConfigAsync = (): Promise<PoliciesConfig> =>
-  readConfigDbOrFile<PoliciesConfig>("policies", POLICIES_FILE, DEFAULT_POLICIES_CONFIG);
+function normalizePoliciesConfig(raw: Partial<PoliciesConfig> | null | undefined): PoliciesConfig {
+  const input = raw || {};
+  return {
+    ...DEFAULT_POLICIES_CONFIG,
+    ...input,
+    commercialTerms: {
+      ...DEFAULT_POLICIES_CONFIG.commercialTerms!,
+      ...(input.commercialTerms || {}),
+    },
+    bookingPayment: {
+      ...DEFAULT_POLICIES_CONFIG.bookingPayment!,
+      ...(input.bookingPayment || {}),
+    },
+  };
+}
+
+export const getPoliciesConfigAsync = async (): Promise<PoliciesConfig> =>
+  normalizePoliciesConfig(
+    await readConfigDbOrFile<PoliciesConfig>("policies", POLICIES_FILE, DEFAULT_POLICIES_CONFIG)
+  );
 export const getPoliciesConfig = (): PoliciesConfig =>
-  readConfigFile<PoliciesConfig>(POLICIES_FILE, DEFAULT_POLICIES_CONFIG);
-export const savePoliciesConfig = (data: Partial<PoliciesConfig>): PoliciesConfig =>
-  writeConfigFileAndDb<PoliciesConfig>("policies", POLICIES_FILE, data, getPoliciesConfig());
-export const savePoliciesConfigAsync = async (data: Partial<PoliciesConfig>): Promise<PoliciesConfig> =>
-  writeConfigFileAndDbAsync<PoliciesConfig>("policies", POLICIES_FILE, data, await getPoliciesConfigAsync());
+  normalizePoliciesConfig(readConfigFile<PoliciesConfig>(POLICIES_FILE, DEFAULT_POLICIES_CONFIG));
+export const savePoliciesConfig = (data: Partial<PoliciesConfig>): PoliciesConfig => {
+  const merged = normalizePoliciesConfig({ ...getPoliciesConfig(), ...data });
+  return writeConfigFileAndDb<PoliciesConfig>("policies", POLICIES_FILE, merged, getPoliciesConfig());
+};
+export const savePoliciesConfigAsync = async (data: Partial<PoliciesConfig>): Promise<PoliciesConfig> => {
+  const current = await getPoliciesConfigAsync();
+  const merged = normalizePoliciesConfig({ ...current, ...data });
+  return writeConfigFileAndDbAsync<PoliciesConfig>("policies", POLICIES_FILE, merged, current);
+};
+
+function normalizeContactConfig(raw: any): ContactConfig {
+  const input = raw || {};
+  let offices = Array.isArray(input.offices) ? input.offices : null;
+  if (!offices) {
+    offices = [];
+    if (input.addressDelhi) {
+      offices.push({ id: "office-delhi", title: "Delhi Hub", address: String(input.addressDelhi), icon: "PlaneLanding" });
+    }
+    if (input.addressGurgaon) {
+      offices.push({ id: "office-gurugram", title: "Gurugram Hub", address: String(input.addressGurgaon), icon: "Building2" });
+    }
+    if (input.addressLucknow) {
+      offices.push({ id: "office-lucknow", title: "Lucknow Hub", address: String(input.addressLucknow), icon: "MapPin" });
+    }
+    if (offices.length === 0) {
+      offices = DEFAULT_CONTACT_CONFIG.offices;
+    }
+  }
+
+  return {
+    eyebrowIcon: input.eyebrowIcon ?? DEFAULT_CONTACT_CONFIG.eyebrowIcon,
+    eyebrow: input.eyebrow ?? DEFAULT_CONTACT_CONFIG.eyebrow,
+    title: input.title ?? DEFAULT_CONTACT_CONFIG.title,
+    subtitle: input.subtitle ?? DEFAULT_CONTACT_CONFIG.subtitle,
+    hubsHeading: input.hubsHeading ?? DEFAULT_CONTACT_CONFIG.hubsHeading,
+    hubsCardIcon: input.hubsCardIcon ?? DEFAULT_CONTACT_CONFIG.hubsCardIcon,
+    formTitle: input.formTitle ?? DEFAULT_CONTACT_CONFIG.formTitle,
+    formSubtitle: input.formSubtitle ?? DEFAULT_CONTACT_CONFIG.formSubtitle,
+    submitButtonText: input.submitButtonText ?? DEFAULT_CONTACT_CONFIG.submitButtonText,
+    submitIcon: input.submitIcon ?? DEFAULT_CONTACT_CONFIG.submitIcon,
+    formFooterNote: input.formFooterNote ?? DEFAULT_CONTACT_CONFIG.formFooterNote,
+    phone: input.phone ?? DEFAULT_CONTACT_CONFIG.phone,
+    phoneIcon: input.phoneIcon ?? DEFAULT_CONTACT_CONFIG.phoneIcon,
+    whatsapp: input.whatsapp ?? DEFAULT_CONTACT_CONFIG.whatsapp,
+    whatsappIcon: input.whatsappIcon ?? DEFAULT_CONTACT_CONFIG.whatsappIcon,
+    email: input.email ?? DEFAULT_CONTACT_CONFIG.email,
+    emailIcon: input.emailIcon ?? DEFAULT_CONTACT_CONFIG.emailIcon,
+    supportEmail: input.supportEmail ?? DEFAULT_CONTACT_CONFIG.supportEmail,
+    offices,
+  };
+}
 
 // Contact
-export const getContactConfigAsync = (): Promise<ContactConfig> =>
-  readConfigDbOrFile<ContactConfig>("contact", CONTACT_FILE, DEFAULT_CONTACT_CONFIG);
+export const getContactConfigAsync = async (): Promise<ContactConfig> =>
+  normalizeContactConfig(
+    await readConfigDbOrFile<ContactConfig>("contact", CONTACT_FILE, DEFAULT_CONTACT_CONFIG)
+  );
 export const getContactConfig = (): ContactConfig =>
-  readConfigFile<ContactConfig>(CONTACT_FILE, DEFAULT_CONTACT_CONFIG);
+  normalizeContactConfig(readConfigFile<ContactConfig>(CONTACT_FILE, DEFAULT_CONTACT_CONFIG));
 export const saveContactConfig = (data: Partial<ContactConfig>): ContactConfig =>
-  writeConfigFileAndDb<ContactConfig>("contact", CONTACT_FILE, data, getContactConfig());
-export const saveContactConfigAsync = async (data: Partial<ContactConfig>): Promise<ContactConfig> =>
-  writeConfigFileAndDbAsync<ContactConfig>("contact", CONTACT_FILE, data, await getContactConfigAsync());
+  writeConfigFileAndDb<ContactConfig>(
+    "contact",
+    CONTACT_FILE,
+    normalizeContactConfig({ ...getContactConfig(), ...data }),
+    getContactConfig()
+  );
+export const saveContactConfigAsync = async (data: Partial<ContactConfig>): Promise<ContactConfig> => {
+  const current = await getContactConfigAsync();
+  const normalized = normalizeContactConfig({ ...current, ...data });
+  return writeConfigFileAndDbAsync<ContactConfig>("contact", CONTACT_FILE, normalized, current);
+};
 
 // Fleet
 export const getFleetConfigAsync = (): Promise<FleetCmsConfig> =>
@@ -365,3 +579,57 @@ export const saveFleetConfig = (data: Partial<FleetCmsConfig>): FleetCmsConfig =
   writeConfigFileAndDb<FleetCmsConfig>("fleet", FLEET_FILE, data, getFleetConfig());
 export const saveFleetConfigAsync = async (data: Partial<FleetCmsConfig>): Promise<FleetCmsConfig> =>
   writeConfigFileAndDbAsync<FleetCmsConfig>("fleet", FLEET_FILE, data, await getFleetConfigAsync());
+
+// Locations Page Frontend CMS (/locations)
+function normalizeLocationsPageCmsConfig(
+  raw: Partial<LocationsPageCmsConfig> | null | undefined
+): LocationsPageCmsConfig {
+  const input = raw || {};
+  return {
+    ...DEFAULT_LOCATIONS_PAGE_CMS_CONFIG,
+    ...input,
+    hubMetaBySlug: {
+      ...DEFAULT_LOCATIONS_PAGE_CMS_CONFIG.hubMetaBySlug,
+      ...(input.hubMetaBySlug || {}),
+    },
+    assistanceSection: {
+      ...DEFAULT_LOCATIONS_PAGE_CMS_CONFIG.assistanceSection,
+      ...(input.assistanceSection || {}),
+      bullets: Array.isArray(input.assistanceSection?.bullets)
+        ? input.assistanceSection.bullets
+        : DEFAULT_LOCATIONS_PAGE_CMS_CONFIG.assistanceSection.bullets,
+      faqCards: Array.isArray(input.assistanceSection?.faqCards)
+        ? input.assistanceSection.faqCards
+        : DEFAULT_LOCATIONS_PAGE_CMS_CONFIG.assistanceSection.faqCards,
+    },
+  };
+}
+
+export const getLocationsPageCmsConfigAsync = async (): Promise<LocationsPageCmsConfig> =>
+  normalizeLocationsPageCmsConfig(
+    await readConfigDbOrFile<LocationsPageCmsConfig>(
+      "locations_page_cms",
+      LOCATIONS_CMS_FILE,
+      DEFAULT_LOCATIONS_PAGE_CMS_CONFIG
+    )
+  );
+
+export const saveLocationsPageCmsConfigAsync = async (
+  data: Partial<LocationsPageCmsConfig>
+): Promise<LocationsPageCmsConfig> => {
+  const current = await getLocationsPageCmsConfigAsync();
+  const merged = normalizeLocationsPageCmsConfig({
+    ...current,
+    ...data,
+    hubMetaBySlug: data.hubMetaBySlug ?? current.hubMetaBySlug,
+    assistanceSection: data.assistanceSection
+      ? { ...current.assistanceSection, ...data.assistanceSection }
+      : current.assistanceSection,
+  });
+  return writeConfigFileAndDbAsync<LocationsPageCmsConfig>(
+    "locations_page_cms",
+    LOCATIONS_CMS_FILE,
+    merged,
+    current
+  );
+};

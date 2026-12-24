@@ -473,7 +473,7 @@
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
-  color: #64748b !important;
+  color: #000 !important;
   font-size: 12px !important;
   line-height: 1.3 !important;
   white-space: nowrap !important;
@@ -485,7 +485,7 @@
 }
 
 .modern-car-specs .spec-item svg {
-  color: #8b95a4 !important;
+  color: #000 !important;
   width: 13px !important;
   height: 13px !important;
   flex-shrink: 0 !important;

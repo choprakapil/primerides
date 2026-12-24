@@ -2,81 +2,271 @@
   "eyebrow": "PrimeRides Compliance & Legal",
   "title": "Rental Policies, Security & Terms of Service",
   "description": "Mandatory customer self-drive terms, security deposit refund schedules, insurance liability, and traffic compliance obligations.",
+  "commercialTerms": {
+    "enabled": true,
+    "checkboxLabel": "I have read and agree to the",
+    "linkLabel": "Key Commercial Terms (PDF)",
+    "pdfUrl": "",
+    "hoverTitle": "Key Commercial Terms Summary",
+    "points": [
+      "Valid physical original Driving License (min 1 year old) & Govt Photo ID (Aadhaar/Passport) required at handover.",
+      "Refundable security deposit is released within 48–72 hours post trip inspection & FASTag toll reconciliation.",
+      "Minimum booking advance locks vehicle dates immediately; remaining balance is settled before/at handover.",
+      "Like-to-like fuel policy applies. Smoking inside the vehicle incurs a ₹2,000 deep-sanitization penalty.",
+      "Extra kilometers beyond your chosen package are billed transparently at the plan's listed per-KM rate."
+    ]
+  },
+  "bookingPayment": {
+    "minAdvancePercentage": 20,
+    "advanceLabel": "Minimum Advance Payment",
+    "advanceSubtext": "Pay the minimum percentage now to confirm & lock your car",
+    "fullLabel": "Full Booking Payment (100%)",
+    "fullSubtext": "Settle 100% of total payable now with zero pending balance at pickup"
+  },
   "clauses": [
     {
       "id": "rental-terms",
       "title": "Rental Terms & Driving Eligibility",
-      "revision": "Rev 3.2",
-      "category": "Eligibility",
-      "content": "Governs self-drive age criteria (min 21 years), valid commercial or LMV driving license requirement (min 1 year driving experience), and prohibited uses.",
       "points": [
         "Driver must be at least 21 years of age with a valid Indian driving license or International Driving Permit.",
         "Original physical driving license must be presented at the time of vehicle curbside delivery.",
         "Vehicles are strictly for personal transportation; sub-leasing, racing, commercial taxi usage, and towing are strictly prohibited.",
         "Zero tolerance policy for driving under the influence of alcohol, narcotics, or intoxicating substances."
       ],
-      "lastUpdated": "2026-03-01",
-      "isActive": true
+      "content": "Governs self-drive age criteria (min 21 years), valid commercial or LMV driving license requirement (min 1 year driving experience), and prohibited uses.",
+      "category": "Eligibility",
+      "isActive": true,
+      "revision": "Rev 3.2",
+      "lastUpdated": "2026-03-01"
     },
     {
       "id": "cancellation-refund",
       "title": "Cancellation & Refund Policy",
-      "revision": "Rev 2.4",
-      "category": "Billing",
-      "content": "Defines customer cancellation windows, advance payment refund timelines, and early return terms.",
       "points": [
         "100% full refund if cancelled more than 24 hours prior to scheduled trip start time.",
         "50% partial refund if cancelled within 12 to 24 hours before trip start time.",
         "Non-refundable if cancelled less than 12 hours before scheduled delivery or in case of a customer no-show.",
         "Refunds are credited back to the original payment source (Bank/UPI/Card) within 5-7 business days."
       ],
-      "lastUpdated": "2026-03-01",
-      "isActive": true
+      "content": "Defines customer cancellation windows, advance payment refund timelines, and early return terms.",
+      "category": "Billing",
+      "isActive": true,
+      "revision": "Rev 2.4",
+      "lastUpdated": "2026-03-01"
     },
     {
       "id": "security-deposit",
       "title": "Security Deposit & Refund Timeline",
-      "revision": "Rev 1.9",
-      "category": "Deposits",
-      "content": "Outlines refundable security deposit requirements, FASTag toll reconciliation, and release SLA.",
       "points": [
         "A refundable security deposit of ₹5,000 (standard fleet) or ₹10,000 (luxury segment) is collected prior to handover.",
         "Automated release initiated within 48 to 72 hours of successful vehicle check-in.",
         "FASTag highway toll transactions and pending challans incurred during the rental window will be deducted from the deposit.",
         "Zero hidden deductions; itemized toll statement sent via WhatsApp/Email upon trip closure."
       ],
-      "lastUpdated": "2026-03-01",
-      "isActive": true
+      "content": "Outlines refundable security deposit requirements, FASTag toll reconciliation, and release SLA.",
+      "category": "Deposits",
+      "isActive": true,
+      "revision": "Rev 1.9",
+      "lastUpdated": "2026-03-01"
     },
     {
       "id": "damage-insurance",
       "title": "Damage Liability & PrimeShield Cover",
-      "revision": "Rev 2.1",
-      "category": "Insurance",
-      "content": "Defines comprehensive insurance coverage, customer damage cap, and accident notification protocols.",
       "points": [
         "All vehicles are covered under comprehensive commercial self-drive insurance.",
         "Maximum customer liability in accidental damage is capped at the security deposit amount (with PrimeShield protection).",
         "Immediate reporting required within 2 hours of any collision, breakdown, or FIR incident.",
         "Negligent driving, water submersion, clutch burnout, or tire sidewall puncture due to reckless off-roading are not covered."
       ],
-      "lastUpdated": "2026-03-01",
-      "isActive": true
+      "content": "Defines comprehensive insurance coverage, customer damage cap, and accident notification protocols.",
+      "category": "Insurance",
+      "isActive": true,
+      "revision": "Rev 2.1",
+      "lastUpdated": "2026-03-01"
     },
     {
       "id": "interstate-travel",
       "title": "Interstate Travel & FASTag Guidelines",
-      "revision": "Rev 2.0",
-      "category": "Travel",
-      "content": "Commercial permit borders, state tax permits, and geo-fenced travel limits.",
       "points": [
         "Vehicles are legally permitted to travel across all Indian states and Union Territories.",
         "FASTag is pre-fitted on all vehicles; customer is responsible for maintaining toll balance or settling upon return.",
         "State border entry taxes (e.g. entering UP/Haryana/Himachal/Uttarakhand) are the customer's responsibility via online Parivahan portal.",
         "Travel to Leh/Ladakh or remote high-altitude routes requires prior concierge authorization."
       ],
-      "lastUpdated": "2026-03-01",
-      "isActive": true
+      "content": "Commercial permit borders, state tax permits, and geo-fenced travel limits.",
+      "category": "Travel",
+      "isActive": true,
+      "revision": "Rev 2.0",
+      "lastUpdated": "2026-03-01"
+    }
+  ],
+  "termsPageTitle": "Terms & Conditions",
+  "termsBreadcrumb": "Terms & Conditions",
+  "termsSidebarHeading": "Agreement Sections",
+  "termsAddendumBadge": "Active Policy Addendum",
+  "termsEffectiveDate": "Effective: September 2026",
+  "termsCtaHeading": "Have Questions About Rental Agreements?",
+  "termsCtaSubtitle": "Our 24/7 mobility legal & concierge desk is here to clarify any clause or condition.",
+  "termsCtaPrimaryText": "Contact Legal Desk",
+  "termsCtaPrimaryHref": "/contact",
+  "termsCtaSecondaryText": "Review Privacy Policy",
+  "termsCtaSecondaryHref": "/privacy",
+  "termsSections": [
+    {
+      "id": "eligibility",
+      "title": "1. Eligibility & Documentation",
+      "content": [
+        "Renters must be at least 21 years of age and hold a valid Indian driving licence (minimum 1 year old) or valid International Driving Permit (IDP).",
+        "A government-issued photo ID (Aadhaar / Passport) must be presented at the time of vehicle handover for instant verification.",
+        "PrimeRides reserves the right to refuse rental at its sole discretion if documentation is incomplete or if the renter is deemed unfit to drive."
+      ]
+    },
+    {
+      "id": "booking",
+      "title": "2. Bookings & Reservations",
+      "content": [
+        "All bookings are confirmed only after receipt of a booking confirmation email/SMS with a unique reservation code.",
+        "Prices are quoted inclusive of the selected KM package. Additional kilometres are billed at the rate specified in your rental plan.",
+        "Booking modifications (date/vehicle changes) are subject to fleet availability and may result in price adjustments."
+      ]
+    },
+    {
+      "id": "cancellation",
+      "title": "3. Cancellation & Refund Policy",
+      "content": [
+        "Cancellations made more than 24 hours before the pickup time are eligible for a full refund (excluding payment gateway charges).",
+        "Cancellations made 12–24 hours before pickup attract a 50% cancellation fee.",
+        "Cancellations made less than 12 hours before pickup, or no-shows, are non-refundable.",
+        "Security deposits are refunded in full within 5–7 business days after vehicle inspection and FASTag toll reconciliation."
+      ]
+    },
+    {
+      "id": "security-deposit",
+      "title": "4. Security Deposit",
+      "content": [
+        "A refundable security deposit is collected at the time of booking or vehicle curbside handover.",
+        "The deposit will be forfeited in cases of vehicle damage, traffic violations, toll evasion, or breach of these terms.",
+        "PrimeRides will provide an itemised deduction statement before any deposit is retained."
+      ]
+    },
+    {
+      "id": "vehicle-use",
+      "title": "5. Permitted Vehicle Use",
+      "content": [
+        "Vehicles must be driven only by the registered renter unless an additional authorised driver is declared and approved at booking.",
+        "Smoking inside the vehicle is strictly prohibited. A deep sanitization fee of ₹2,000 will be charged for violations.",
+        "Vehicles must not be used for any commercial taxi purpose, sub-letting, racing, off-roading, towing, or transporting goods."
+      ]
+    },
+    {
+      "id": "fuel",
+      "title": "6. Fuel Policy",
+      "content": [
+        "All vehicles are delivered on a like-to-like fuel policy. Return the vehicle with the same fuel level as dispatched.",
+        "If the vehicle is returned with less fuel, the difference will be charged at current market fuel rates plus a nominal service fee."
+      ]
+    },
+    {
+      "id": "damage",
+      "title": "7. Damage & Liability",
+      "content": [
+        "The renter is responsible for vehicle custody during the rental period. Comprehensive commercial insurance protects against major accidental loss.",
+        "Minor damage (scratches, dents) not covered by insurance will be billed at actual authorised workshop repair cost.",
+        "In the event of an accident, the renter must immediately inform PrimeRides 24/7 concierge and assist in documentation."
+      ]
+    },
+    {
+      "id": "interstate",
+      "title": "8. Interstate Travel & Permits",
+      "content": [
+        "All PrimeRides vehicles have commercial self-drive all-India permits. Interstate travel must be declared at reservation.",
+        "FASTag electronic tolls are billed automatically based on actual usage during the rental duration.",
+        "Travel to neighbouring countries (Nepal, Bhutan) is strictly prohibited."
+      ]
+    },
+    {
+      "id": "disputes",
+      "title": "9. Governing Law",
+      "content": [
+        "Any disputes arising from this agreement shall be subject to the exclusive jurisdiction of courts in Delhi NCR.",
+        "For operational assistance, reach our concierge at info@primerides.in or call +91 90453 01702."
+      ]
+    }
+  ],
+  "privacyPageTitle": "Privacy Policy",
+  "privacyBreadcrumb": "Privacy Policy",
+  "privacySidebarHeading": "Privacy Sections",
+  "privacyUpdatedLabel": "Updated: September 2026",
+  "privacyBannerTitle": "Our Privacy Commitment",
+  "privacyBannerBody": "PrimeRides never sells your personal data. We collect only what is strictly necessary to provide safe, verified, and legal vehicle mobility services across Delhi NCR and Lucknow.",
+  "privacyCtaHeading": "Questions Regarding Your Personal Data?",
+  "privacyCtaSubtitle": "Our Data Protection Officer and compliance desk are available at privacy@primerides.in.",
+  "privacyCtaPrimaryText": "Contact Privacy Desk",
+  "privacyCtaPrimaryHref": "/contact",
+  "privacyCtaSecondaryText": "Review Rental Terms",
+  "privacyCtaSecondaryHref": "/terms",
+  "privacySections": [
+    {
+      "id": "data-collected",
+      "title": "1. Data We Collect",
+      "content": [
+        "Account information: full name, email address, mobile number, and password (stored as a secure salted hash — never in plain text).",
+        "Identity documents: driving licence (front and back), Aadhaar card, or passport — collected solely for KYC verification prior to vehicle dispatch.",
+        "Booking data: rental dates, vehicle category, pickup/drop locations, KM packages selected, and transaction payment IDs.",
+        "Payment safety: We partner with RBI-licensed payment gateways (e.g. Razorpay). PrimeRides never stores credit/debit card numbers or CVV codes.",
+        "Device & telemetry data: IP address, device model, and crash logs — strictly utilized for fraud prevention and service stability."
+      ]
+    },
+    {
+      "id": "use-of-data",
+      "title": "2. How We Use Your Data",
+      "content": [
+        "To process, execute, and verify your self-drive vehicle reservation.",
+        "To perform identity validation and ensure driver eligibility prior to vehicle handover.",
+        "To dispatch real-time booking vouchers, vehicle status updates, and emergency roadside alerts via SMS and WhatsApp.",
+        "To prevent unauthorized vehicle use, investigate damage disputes, and enforce traffic compliance.",
+        "We strictly adhere to a zero-spam policy: We NEVER sell or broker personal contact information to third-party advertisers."
+      ]
+    },
+    {
+      "id": "data-sharing",
+      "title": "3. Authorized Data Sharing",
+      "content": [
+        "Payment Gateways: Customer identification and booking sums are shared securely with encrypted payment gateways.",
+        "SMS & Communication Gateways: Mobile numbers are transmitted to licensed telecom aggregators solely for transactional alert delivery.",
+        "Law Enforcement: Records may be disclosed when required by court orders, statutory regulations, or to report vehicle theft.",
+        "No Commercial Third Parties: We do not license or disclose customer profiles to marketing agencies."
+      ]
+    },
+    {
+      "id": "data-retention",
+      "title": "4. Data Retention & Safeguards",
+      "content": [
+        "Customer account profiles remain active until deletion is requested by the registered account owner.",
+        "KYC documentation is retained in compliance with Indian regulatory and transport authority guidelines.",
+        "Financial and booking transaction records are maintained for statutory audit and tax filing compliance.",
+        "You may request deletion of discretionary personal data by writing to privacy@primerides.in."
+      ]
+    },
+    {
+      "id": "data-security",
+      "title": "5. Security Infrastructure",
+      "content": [
+        "All web and mobile sessions are encrypted end-to-end via TLS 1.3 cryptographic protocols.",
+        "Customer credentials and tokens are secured using industry-standard hashing algorithms.",
+        "Access to administrative portals requires verified multi-factor staff authentication and audit logging.",
+        "Curbside vehicle condition inspection media is archived in access-controlled cloud repositories."
+      ]
+    },
+    {
+      "id": "your-rights",
+      "title": "6. Your Privacy Rights",
+      "content": [
+        "Access & Correction: You may review and update your profile details anytime via your PrimeRides customer dashboard.",
+        "Data Portability: You may request an export of your historical reservation records.",
+        "Consent Withdrawal: You may opt out of promotional communications with a single tap or email request.",
+        "Our compliance grievance desk responds to all formal privacy inquiries within 48 business hours."
+      ]
     }
   ]
 }

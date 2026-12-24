@@ -60,6 +60,9 @@ export default function FleetSearchResults({
   const initialLocation = normalizeLocationParam(searchParams?.get("location") || searchParams?.get("city"));
   const initialStartDate = searchParams?.get("startDate") || "";
   const initialEndDate = searchParams?.get("endDate") || "";
+  const initialPlanMode: "daily" | "monthly" =
+    searchParams?.get("plan") === "monthly" ? "monthly" : "daily";
+  const [planMode, setPlanMode] = useState<"daily" | "monthly">(initialPlanMode);
   const rawInitialCategory = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
   const initialCategory = normalizeCategoryParam(rawInitialCategory);
 
@@ -122,6 +125,7 @@ export default function FleetSearchResults({
       startDate: nextStartDate,
       endDate: nextEndDate,
     }));
+    setPlanMode(searchParams?.get("plan") === "monthly" ? "monthly" : "daily");
   }, [searchParams, searchParamsKey]);
 
   // Fetch cars when key query parameters change
@@ -334,6 +338,7 @@ export default function FleetSearchResults({
                 car={car}
                 startDate={filters.startDate}
                 endDate={filters.endDate}
+                planMode={planMode}
               />
             ))}
           </div>

@@ -1,22 +1,19 @@
 import React from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
-import { getPageMeta } from "@/server/seo";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
+import { getPoliciesConfigAsync, DEFAULT_POLICIES_CONFIG } from "@/server/settings";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
-  const customMeta = await getPageMeta("/privacy");
-  return {
-    title: customMeta?.meta_title || "Privacy Policy — PrimeRides Data Protection",
+  return buildPageMetadata("/privacy", {
+    title: "Privacy Policy — PrimeRides Data Protection",
     description:
-      customMeta?.meta_description ||
       "PrimeRides privacy policy: how we collect, use, store, and protect your personal data including name, phone, ID documents, and payment information.",
-    keywords: customMeta?.meta_keywords ? customMeta.meta_keywords.split(",") : undefined,
-    openGraph: {
-      title: customMeta?.og_title || customMeta?.meta_title || "Privacy Policy — PrimeRides",
-      description: customMeta?.og_description || customMeta?.meta_description || "",
-      images: customMeta?.og_image ? [customMeta.og_image] : undefined,
-    },
-  };
+  });
 }
 
 const PRIVACY_SECTIONS = [
@@ -85,11 +82,21 @@ const PRIVACY_SECTIONS = [
 ];
 
 export default async function PrivacyPage() {
+  const [policies, seoMeta] = await Promise.all([
+    getPoliciesConfigAsync(),
+    getPageMeta("/privacy"),
+  ]);
+  const sections =
+    Array.isArray(policies.privacySections) && policies.privacySections.length > 0
+      ? policies.privacySections
+      : DEFAULT_POLICIES_CONFIG.privacySections || PRIVACY_SECTIONS;
+
   return (
     <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <PageHeader
-        title="Privacy Policy"
-        breadcrumb="Privacy Policy"
+        title={seoMeta?.page_title?.trim() || policies.privacyPageTitle || "Privacy Policy"}
+        breadcrumb={seoMeta?.breadcrumb_label?.trim() || policies.privacyBreadcrumb || "Privacy Policy"}
         containerClassName="pt-20 md:pt-28 pb-2"
       />
 
@@ -104,10 +111,12 @@ export default async function PrivacyPage() {
               >
                 <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                   <i className="fa-solid fa-shield-halved" style={{ color: "var(--primary-color, #c59b27)" }}></i>
-                  <h6 className="fw-bold mb-0" style={{ color: "#090e1a" }}>Privacy Sections</h6>
+                  <h6 className="fw-bold mb-0" style={{ color: "#090e1a" }}>
+                    {policies.privacySidebarHeading || "Privacy Sections"}
+                  </h6>
                 </div>
                 <nav className="d-flex flex-column gap-2">
-                  {PRIVACY_SECTIONS.map((s) => (
+                  {sections.map((s) => (
                     <a
                       key={s.id}
                       href={`#${s.id}`}
@@ -123,9 +132,9 @@ export default async function PrivacyPage() {
                 <div className="mt-4 pt-3 border-top">
                   <div className="d-flex align-items-center gap-2 fs-13 mb-2" style={{ color: "#64748b" }}>
                     <i className="fa-solid fa-clock" style={{ color: "#c59b27" }}></i>
-                    <span>Updated: September 2026</span>
+                    <span>{policies.privacyUpdatedLabel || "Updated: September 2026"}</span>
                   </div>
-                  <Link href="/terms" className="btn btn-outline-dark btn-sm w-100 rounded-pill mt-2">
+                  <Link href={policies.privacyCtaSecondaryHref || "/terms"} className="btn btn-outline-dark btn-sm w-100 rounded-pill mt-2">
                     View Terms &amp; Conditions &rarr;
                   </Link>
                 </div>
@@ -146,15 +155,18 @@ export default async function PrivacyPage() {
                   <i className="fa-solid fa-lock"></i>
                 </div>
                 <div className="min-w-0">
-                  <h6 className="fw-bold mb-1" style={{ color: "#065f46" }}>Our Privacy Commitment</h6>
+                  <h6 className="fw-bold mb-1" style={{ color: "#065f46" }}>
+                    {policies.privacyBannerTitle || "Our Privacy Commitment"}
+                  </h6>
                   <p className="fs-14 mb-0" style={{ color: "#047857" }}>
-                    PrimeRides never sells your personal data. We collect only what is strictly necessary to provide safe, verified, and legal vehicle mobility services across Delhi NCR and Lucknow.
+                    {policies.privacyBannerBody ||
+                      "PrimeRides never sells your personal data. We collect only what is strictly necessary to provide safe, verified, and legal vehicle mobility services across Delhi NCR and Lucknow."}
                   </p>
                 </div>
               </div>
 
               <div className="d-flex flex-column gap-3 gap-md-4">
-                {PRIVACY_SECTIONS.map((section) => (
+                {sections.map((section) => (
                   <div
                     key={section.id}
                     id={section.id}
@@ -203,21 +215,21 @@ export default async function PrivacyPage() {
                   }}
                 >
                   <h5 className="fw-bold mb-2" style={{ color: "#ffffff", fontSize: "1.15rem" }}>
-                    Questions Regarding Your Personal Data?
+                    {policies.privacyCtaHeading || "Questions Regarding Your Personal Data?"}
                   </h5>
                   <p className="mb-3 mx-auto" style={{ color: "#cbd5e1", fontSize: "13.5px", maxWidth: "460px", lineHeight: 1.55 }}>
-                    Our Data Protection Officer and compliance desk are available at privacy@primerides.in.
+                    {policies.privacyCtaSubtitle || "Our Data Protection Officer and compliance desk are available at privacy@primerides.in."}
                   </p>
                   <div className="d-flex justify-content-center align-items-center gap-2.5 flex-wrap">
-                    <Link href="/contact" className="modern-card-btn text-decoration-none">
-                      Contact Privacy Desk &rarr;
+                    <Link href={policies.privacyCtaPrimaryHref || "/contact"} className="modern-card-btn text-decoration-none">
+                      {policies.privacyCtaPrimaryText || "Contact Privacy Desk"} &rarr;
                     </Link>
                     <Link
-                      href="/terms"
+                      href={policies.privacyCtaSecondaryHref || "/terms"}
                       className="btn btn-outline-light rounded-pill px-4 py-2 fw-semibold"
                       style={{ fontSize: "12.5px" }}
                     >
-                      Review Rental Terms
+                      {policies.privacyCtaSecondaryText || "Review Rental Terms"}
                     </Link>
                   </div>
                 </div>
@@ -226,6 +238,7 @@ export default async function PrivacyPage() {
           </div>
         </div>
       </section>
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>
   );
 }

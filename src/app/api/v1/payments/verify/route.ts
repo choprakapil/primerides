@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
       return apiError("Payment signature verification failed. Transaction was not captured.", 400);
     }
 
-    // 2. Fetch booking and confirm existence
+    // 2. Fetch booking and confirm existence + ownership
     const booking = await prisma.booking.findUnique({
       where: { id: bId },
       include: { customer: true, car: true },
@@ -66,6 +66,27 @@ export async function POST(req: NextRequest) {
 
     if (!booking) {
       return apiError("Booking reservation not found.", 404);
+    }
+
+    if (customer && !admin && booking.customer_id !== customer.id) {
+      return apiError("Unauthorized: You do not own this reservation.", 403);
+    }
+
+    const existingCaptured = await prisma.payment.findUnique({
+      where: { transaction_ref: razorpay_payment_id },
+    });
+    if (existingCaptured && (existingCaptured.status === "successful" || existingCaptured.status === "captured")) {
+      return apiSuccess(
+        {
+          paymentId: existingCaptured.id,
+          transactionRef: existingCaptured.transaction_ref,
+          bookingId: booking.id,
+          bookingCode: booking.booking_code,
+          bookingStatus: booking.status,
+          amount: Number(existingCaptured.amount),
+        },
+        "Payment already verified."
+      );
     }
 
     // 3. Atomically update Payment record and Booking status

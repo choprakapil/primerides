@@ -29,6 +29,11 @@ import {
   Info,
   Edit2,
   Power,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Calendar,
 } from "lucide-react";
 import {
   AdminCard,
@@ -39,12 +44,7 @@ import {
   AdminSelect,
   AdminTextarea,
   AdminImageUpload,
-  TableContainer,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableHeaderCell,
-  TableCell,
+  RichHtmlEditor,
 } from "@/components/admin/ui";
 
 interface FaqItem {
@@ -115,7 +115,9 @@ export default function CmsManager({
   };
   const [faqs, setFaqs] = useState<FaqItem[]>(initialFaqs);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [expandedFaqId, setExpandedFaqId] = useState<number | null>(
+    initialFaqs[0]?.id ?? null
+  );
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingFaqId, setEditingFaqId] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -132,6 +134,9 @@ export default function CmsManager({
 
   // Blog Management State
   const [blogList, setBlogList] = useState<BlogItem[]>(blogs);
+  const [blogSearchQuery, setBlogSearchQuery] = useState("");
+  const [blogPage, setBlogPage] = useState(1);
+  const BLOGS_PER_PAGE = 6;
   const [isAddBlogModalOpen, setIsAddBlogModalOpen] = useState(false);
   const [editingBlogId, setEditingBlogId] = useState<number | null>(null);
   const emptyBlogForm = {
@@ -190,19 +195,12 @@ export default function CmsManager({
     setIsAddBlogModalOpen(true);
   };
 
-  // Extract unique categories from FAQs
-  const availableCategories = Array.from(new Set(faqs.map((f) => f.category))).filter(Boolean);
-
   const filteredFaqs = faqs.filter((f) => {
-    const matchesSearch =
-      f.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.answer.toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesCategory =
-      selectedCategory === "all" || f.category.toLowerCase() === selectedCategory.toLowerCase();
-
-    return matchesSearch && matchesCategory;
+    const q = searchQuery.toLowerCase();
+    return (
+      f.question.toLowerCase().includes(q) ||
+      f.answer.toLowerCase().includes(q)
+    );
   });
 
   const handleToggleFaq = async (id: number, currentStatus: boolean) => {
@@ -605,8 +603,8 @@ export default function CmsManager({
                 id="admin-search-faqs"
                 name="admin-search-faqs"
                 type="text"
-                placeholder="Search FAQs by question, category, or answer..."
-                aria-label="Search FAQs by question, category, or answer"
+                placeholder="Search FAQs by question or answer..."
+                aria-label="Search FAQs by question or answer"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="form-control form-control-sm ps-5 rounded-pill"
@@ -628,44 +626,8 @@ export default function CmsManager({
             </div>
           </div>
 
-          {/* Category Filter Pills Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider shrink-0">
-              Category:
-            </span>
-            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter FAQs by category">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedCategory === "all"}
-                onClick={() => setSelectedCategory("all")}
-                className={`admin-pill-btn ${selectedCategory === "all" ? "active" : ""}`}
-              >
-                <span>All</span>
-                <span className="admin-pill-count">{faqs.length}</span>
-              </button>
-              {availableCategories.map((cat) => {
-                const count = faqs.filter((f) => f.category === cat).length;
-                const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`admin-pill-btn ${isSelected ? "active" : ""}`}
-                  >
-                    <span>{cat}</span>
-                    <span className="admin-pill-count">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* FAQ Items Cards */}
-          <div className="space-y-3">
+          {/* FAQ Items — Homepage Accordion Style */}
+          <div className="space-y-2.5">
             {filteredFaqs.length === 0 ? (
               <div
                 className="text-center py-16 bg-white border border-[#e8edf2]/80 p-6 text-slate-500"
@@ -674,178 +636,350 @@ export default function CmsManager({
                 <HelpCircle className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                 <h4 className="text-sm font-bold text-[#1c274c]">No matching FAQs found</h4>
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                  Try adjusting your search query or clear the selected category filter to view all questions.
+                  Try adjusting your search query or create a new FAQ item.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedCategory("all");
-                  }}
-                  className="mt-4 px-4 py-1.5 rounded-full text-xs font-bold bg-[#c59b27] text-[#090e1a] hover:bg-[#a68019] transition-colors"
-                >
-                  Reset Filters
-                </button>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="mt-4 px-4 py-1.5 rounded-full text-xs font-bold bg-[#c59b27] text-[#090e1a] hover:bg-[#a68019] transition-colors"
+                  >
+                    Reset Search
+                  </button>
+                )}
               </div>
             ) : (
-              filteredFaqs.map((faq) => (
-                <div
-                  key={faq.id}
-                  className="bg-white border border-[#e8edf2]/85 p-5 shadow-[0_3px_14px_rgba(15,23,42,0.03)] hover:shadow-[0_8px_24px_rgba(15,23,42,0.06),0_0_0_1px_rgba(197,155,39,0.3)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                  style={{ borderRadius: "18px" }}
-                >
-                  <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <AdminBadge variant="brand">{faq.category}</AdminBadge>
-                      <span className="text-[11px] text-slate-400 font-mono font-semibold">
-                        Order #{faq.sort_order}
-                      </span>
-                      <AdminBadge variant={faq.is_active ? "success" : "neutral"}>
-                        {faq.is_active ? "Live / Active" : "Inactive"}
-                      </AdminBadge>
+              filteredFaqs.map((faq) => {
+                const isExpanded = expandedFaqId === faq.id;
+                return (
+                  <div
+                    key={faq.id}
+                    className={`bg-white border transition-all duration-200 overflow-hidden ${
+                      isExpanded
+                        ? "border-[#c59b27] shadow-[0_8px_24px_rgba(197,155,39,0.12)]"
+                        : "border-[#e8edf2] hover:border-slate-300 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+                    }`}
+                    style={{ borderRadius: "16px" }}
+                  >
+                    <div
+                      onClick={() => setExpandedFaqId(isExpanded ? null : faq.id)}
+                      className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none"
+                    >
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono text-[11px] font-bold shrink-0 ${
+                            isExpanded
+                              ? "bg-[#c59b27] text-white"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          #{faq.sort_order}
+                        </span>
+                        <h4
+                          className={`text-[14px] font-bold leading-snug mb-0 ${
+                            isExpanded ? "text-[#9a7514]" : "text-[#1c274c]"
+                          }`}
+                        >
+                          {faq.question}
+                        </h4>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 shrink-0 self-end sm:self-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <AdminBadge variant={faq.is_active ? "success" : "neutral"}>
+                          {faq.is_active ? "Live" : "Inactive"}
+                        </AdminBadge>
+                        <button
+                          type="button"
+                          onClick={() => openEditFaqModal(faq)}
+                          className="px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                          title="Edit FAQ"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 text-[#c59b27]" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFaq(faq.id, faq.is_active)}
+                          className={`px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer border ${
+                            faq.is_active
+                              ? "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                          }`}
+                          title={faq.is_active ? "Deactivate FAQ" : "Publish FAQ Live"}
+                        >
+                          {faq.is_active ? (
+                            <>
+                              <X className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Hide</span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Publish</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFaq(faq.id)}
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          title="Delete FAQ"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedFaqId(isExpanded ? null : faq.id)}
+                          className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg cursor-pointer"
+                          aria-label={isExpanded ? "Collapse" : "Expand"}
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              isExpanded ? "rotate-180 text-[#c59b27]" : ""
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </div>
 
-                    <h4 className="text-[13.5px] font-bold text-[#1c274c] pt-1 leading-snug">
-                      {faq.question}
-                    </h4>
-                    <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-                      {faq.answer}
-                    </p>
+                    {isExpanded && (
+                      <div className="px-5 pb-4 pt-2 border-t border-slate-100 bg-amber-50/20">
+                        <p className="text-[13px] text-slate-600 leading-relaxed mb-0 pl-10">
+                          {faq.answer}
+                        </p>
+                      </div>
+                    )}
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                    <button
-                      type="button"
-                      onClick={() => openEditFaqModal(faq)}
-                      className="px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
-                      title="Edit FAQ"
-                    >
-                      <Edit2 className="w-3.5 h-3.5 text-[#c59b27]" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFaq(faq.id, faq.is_active)}
-                      className={`px-3 py-1.5 text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer border ${
-                        faq.is_active
-                          ? "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
-                      }`}
-                      
-                      title={faq.is_active ? "Deactivate from website" : "Make live on website"}
-                    >
-                      {faq.is_active ? (
-                        <>
-                          <X className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Deactivate</span>
-                        </>
-                      ) : (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Publish Live</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFaq(faq.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer"
-                      title="Delete FAQ"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
       )}
 
       {/* =========================================================================
-          TAB 2: ARTICLES & JOURNAL
+          TAB 2: ARTICLES & JOURNAL (LUXURY BLOG CARD GRID + PAGINATION)
           ========================================================================= */}
-      {activeTab === "blogs" && (
-        <TableContainer>
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>Article Title &amp; Slug</TableHeaderCell>
-              <TableHeaderCell>Category</TableHeaderCell>
-              <TableHeaderCell>Author</TableHeaderCell>
-              <TableHeaderCell>Read Time</TableHeaderCell>
-              <TableHeaderCell>Status</TableHeaderCell>
-              <TableHeaderCell>Published Date</TableHeaderCell>
-              <TableHeaderCell align="right">Actions</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {blogList.map((b) => (
-              <TableRow key={b.id}>
-                <TableCell className="font-semibold text-[#1c274c] max-w-sm">
-                  <div className="font-bold text-sm text-[#1c274c] line-clamp-1">{b.title}</div>
-                  <div className="text-[11px] text-slate-400 font-mono mt-0.5">/blogs/{b.slug}</div>
-                </TableCell>
-                <TableCell>
-                  <AdminBadge variant="info">{b.category?.name || "Travel"}</AdminBadge>
-                </TableCell>
-                <TableCell className="text-slate-700 font-semibold">{b.author_name}</TableCell>
-                <TableCell className="text-slate-600 font-medium">{b.read_time || "5 min read"}</TableCell>
-                <TableCell>
-                  <AdminBadge variant={b.is_published ? "success" : "neutral"}>
-                    {b.is_published ? "Published" : "Draft"}
-                  </AdminBadge>
-                </TableCell>
-                <TableCell className="text-slate-600 font-medium">
-                  {b.published_at ? new Date(b.published_at).toLocaleDateString("en-IN") : "Pending"}
-                </TableCell>
-                <TableCell align="right">
-                  <div className="inline-flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditBlogModal(b)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      title="Edit Article"
-                    >
-                      <Edit2 className="w-3 h-3 text-[#c59b27]" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBlogPublish(b)}
-                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                        b.is_published
-                          ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                          : "border-slate-200 text-slate-500 hover:bg-slate-100"
-                      }`}
-                      title={b.is_published ? "Move to Draft" : "Publish Article"}
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBlog(b)}
-                      className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                      title="Delete Article"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    <Link
-                      href={`/blogs/${b.slug}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-[#9a7514] bg-[#c59b27]/15 hover:bg-[#c59b27]/25 transition-colors"
-                    >
-                      <span>View</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
+      {activeTab === "blogs" && (() => {
+        const bQuery = blogSearchQuery.trim().toLowerCase();
+        const filteredBlogs = blogList.filter((b) => {
+          if (!bQuery) return true;
+          return (
+            b.title.toLowerCase().includes(bQuery) ||
+            (b.category?.name || "").toLowerCase().includes(bQuery) ||
+            (b.summary || "").toLowerCase().includes(bQuery)
+          );
+        });
+        const totalBlogPages = Math.max(1, Math.ceil(filteredBlogs.length / BLOGS_PER_PAGE));
+        const safeBlogPage = Math.min(blogPage, totalBlogPages);
+        const startIdx = (safeBlogPage - 1) * BLOGS_PER_PAGE;
+        const pagedBlogs = filteredBlogs.slice(startIdx, startIdx + BLOGS_PER_PAGE);
+
+        return (
+          <div className="space-y-4">
+            {/* Search & Count Bar */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#e8edf2]/80 px-4 py-3 shadow-xs"
+              style={{ borderRadius: "16px" }}
+            >
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search articles by title or category..."
+                  value={blogSearchQuery}
+                  onChange={(e) => {
+                    setBlogSearchQuery(e.target.value);
+                    setBlogPage(1);
+                  }}
+                  className="w-full pl-9 pr-8 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-full focus:outline-none focus:border-[#c59b27]"
+                />
+                {blogSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlogSearchQuery("");
+                      setBlogPage(1);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
+                <span>
+                  Showing <strong className="text-[#1c274c]">{pagedBlogs.length}</strong> of{" "}
+                  <strong className="text-[#1c274c]">{filteredBlogs.length}</strong> articles
+                  {totalBlogPages > 1 ? ` (Page ${safeBlogPage} of ${totalBlogPages})` : ""}
+                </span>
+                <Link
+                  href="/blogs"
+                  target="_blank"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#9a7514] font-bold hover:bg-amber-100"
+                >
+                  <span>Live /blogs</span>
+                  <ExternalLink className="w-3 h-3" />
+                </Link>
+              </div>
+            </div>
+
+            {pagedBlogs.length === 0 ? (
+              <div
+                className="text-center py-16 bg-white border border-[#e8edf2] p-6 text-slate-500"
+                style={{ borderRadius: "20px" }}
+              >
+                <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                <h4 className="text-sm font-bold text-[#1c274c]">No matching articles found</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Create a new travel article or reset your search filter.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {pagedBlogs.map((b) => (
+                  <div
+                    key={b.id}
+                    className="bg-white border border-[#e8edf2] rounded-4 overflow-hidden shadow-xs hover:shadow-md hover:border-[#c59b27]/50 transition-all duration-200 flex flex-col"
+                    style={{ borderRadius: "18px" }}
+                  >
+                    {/* Thumbnail matching /blogs card style */}
+                    <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                      <img
+                        src={b.featured_image || "/assets/img/blog/1.jpg"}
+                        alt={b.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <span
+                        className="position-absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                        style={{ backgroundColor: "rgba(255,255,255,0.94)", color: "#b68e23" }}
+                      >
+                        {b.category?.name || "Travel Guides"}
+                      </span>
+                      <span className="position-absolute top-3 end-3">
+                        <AdminBadge variant={b.is_published ? "success" : "neutral"}>
+                          {b.is_published ? "Published" : "Draft"}
+                        </AdminBadge>
+                      </span>
+                    </div>
+
+                    <div className="p-4 flex flex-col flex-1">
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 font-medium mb-2">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-[#c59b27]" />
+                          {b.published_at
+                            ? new Date(b.published_at).toLocaleDateString("en-IN")
+                            : "Draft"}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#c59b27]" />
+                          {b.read_time || "5 min read"}
+                        </span>
+                      </div>
+
+                      <h4 className="text-[15px] font-bold text-[#1c274c] leading-snug mb-1.5 line-clamp-2">
+                        {b.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 leading-relaxed mb-3 line-clamp-2 flex-1">
+                        {b.summary || "Curated self-drive travel insights by PrimeRides."}
+                      </p>
+
+                      <div className="text-[11px] text-slate-400 font-mono mb-3 truncate">
+                        /blogs/{b.slug}
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditBlogModal(b)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            title="Edit Article"
+                          >
+                            <Edit2 className="w-3 h-3 text-[#c59b27]" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleBlogPublish(b)}
+                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                              b.is_published
+                                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                : "border-slate-200 text-slate-500 hover:bg-slate-100"
+                            }`}
+                            title={b.is_published ? "Move to Draft" : "Publish Article"}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBlog(b)}
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Delete Article"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <Link
+                          href={`/blogs/${b.slug}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#9a7514] bg-[#c59b27]/15 hover:bg-[#c59b27]/25 transition-colors"
+                        >
+                          <span>Read Article</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
                   </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </TableContainer>
-      )}
+                ))}
+              </div>
+            )}
+
+            {/* Pagination Bar */}
+            {totalBlogPages > 1 && (
+              <div className="flex items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={safeBlogPage <= 1}
+                  onClick={() => setBlogPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                {Array.from({ length: totalBlogPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setBlogPage(pageNum)}
+                    className={`w-8 h-8 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      pageNum === safeBlogPage
+                        ? "bg-[#c59b27] text-white shadow-xs"
+                        : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safeBlogPage >= totalBlogPages}
+                  onClick={() => setBlogPage((p) => Math.min(totalBlogPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-700 disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* =========================================================================
           TAB 3: SINGLE-CONTROL CMS DIRECTORY (ONE SECTION = ONE EDITOR)
@@ -886,15 +1020,14 @@ export default function CmsManager({
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[
-              { title: "Homepage Hero & Sections", desc: "Hero headlines, trust badges, how-it-works & homepage guides.", href: "/admin/cms/homepage", badge: "Homepage" },
+              { title: "Homepage Hero Video & Sections", desc: "Hero video/poster mode, headlines, search bar CTA, trust badges & guides.", href: "/admin/cms/homepage", badge: "New Hero" },
               { title: "Top Announcement Bar & WA", desc: "Live site-wide promo banner, link URL & WhatsApp routing.", href: "/admin/notifications", badge: "Banner + WA" },
               { title: "Header Navigation & Logo", desc: "Navbar links, logo upload, phone & WhatsApp trigger buttons.", href: "/admin/cms/header", badge: "Header" },
               { title: "About Page & Brand Values", desc: "Company narrative, mission, vision counters & promise cards.", href: "/admin/cms/about", badge: "About" },
-              { title: "Contact & Support Hours", desc: "Concierge numbers, emails, hub addresses & desk timings.", href: "/admin/cms/contact", badge: "Contact" },
-              { title: "Fleet Catalog Header Copy", desc: "Eyebrow, headline & subtitle rendered atop /cars catalog.", href: "/admin/cms/fleet", badge: "/cars" },
+              { title: "Contact & Office Addresses", desc: "Concierge numbers, emails, office address CRUD & button icons.", href: "/admin/cms/contact", badge: "Contact" },
               { title: "Rental Terms & Policies", desc: "Add, edit, or toggle legal clauses & specifications.", href: "/admin/cms/policies", badge: "Legal" },
-              { title: "Footer Links & Copyright", desc: "Footer columns, contact strip & legal company line.", href: "/admin/cms/footer", badge: "Footer" },
-              { title: "SEO Meta & Social OG Tags", desc: "Per-route titles, descriptions & OpenGraph banner images.", href: "/admin/cms/seo", badge: "SEO" },
+              { title: "Footer Links & Copyright", desc: "Footer columns, operating hubs CRUD & legal company line.", href: "/admin/cms/footer", badge: "Footer" },
+              { title: "Page Titles, SEO & Scripts", desc: "Per-route titles, breadcrumbs, meta tags & head scripts.", href: "/admin/cms/seo", badge: "SEO" },
               { title: "Rental Hubs & Cities", desc: "Live Delhi NCR & Lucknow operational hubs & counts.", href: "/admin/locations", badge: "Hubs" },
               { title: "Fleet Categories & KM Plans", desc: "Vehicle inventory, dynamic categories & KM tariff rates.", href: "/admin/cars", badge: "Fleet" },
               { title: "Promotional Coupons & Offers", desc: "Discount codes & homepage offer banner visibility.", href: "/admin/coupons", badge: "Offers" },
@@ -950,51 +1083,6 @@ export default function CmsManager({
             helperText="Write clear, customer-friendly questions as travelers would ask."
           />
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Select Category *
-            </label>
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {[
-                "Booking & Eligibility",
-                "Kilometer Limit & Fuel",
-                "Delivery & Pickup",
-                "Security Deposit & Refunds",
-                "Emergency & Roadside Assistance",
-                "Interstate Permits & Fastag",
-                "General",
-              ].map((cat) => {
-                const isSelected = newFaq.category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setNewFaq({ ...newFaq, category: cat })}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#fdfaf2] text-[#b0871d] border-[#c59b27]/60 font-semibold shadow-sm"
-                        : "bg-slate-50 text-slate-600 border-[#e8edf2] hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-            <AdminSelect
-              value={newFaq.category}
-              onChange={(e) => setNewFaq({ ...newFaq, category: e.target.value })}
-            >
-              <option value="Booking & Eligibility">Booking &amp; Eligibility</option>
-              <option value="Kilometer Limit & Fuel">Kilometer Limit &amp; Fuel</option>
-              <option value="Delivery & Pickup">Delivery &amp; Pickup</option>
-              <option value="Security Deposit & Refunds">Security Deposit &amp; Refunds</option>
-              <option value="Emergency & Roadside Assistance">Emergency &amp; Roadside Assistance</option>
-              <option value="Interstate Permits & Fastag">Interstate Permits &amp; Fastag</option>
-              <option value="General">General</option>
-            </AdminSelect>
-          </div>
-
           <AdminTextarea
             label="Comprehensive Answer *"
             required
@@ -1010,34 +1098,8 @@ export default function CmsManager({
             type="number"
             value={newFaq.sort_order}
             onChange={(e) => setNewFaq({ ...newFaq, sort_order: parseInt(e.target.value || "0", 10) })}
-            helperText="Lower numbers appear first within the category."
+            helperText="Lower numbers appear first on /faq and the homepage."
           />
-
-          {/* Live Customer Preview Card */}
-          {(newFaq.question || newFaq.answer) && (
-            <div className="pt-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#c59b27]" />
-                Live Customer Card Preview
-              </label>
-              <div className="p-4 rounded-xl bg-slate-50 border border-[#e8edf2] text-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#fdfaf2] text-[#b0871d] border border-[#c59b27]/30">
-                    {newFaq.category}
-                  </span>
-                  <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Live on Save
-                  </span>
-                </div>
-                <p className="font-bold text-[#1c274c] text-sm">
-                  {newFaq.question || "Your question will appear here..."}
-                </p>
-                <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">
-                  {newFaq.answer || "Your answer will appear here..."}
-                </p>
-              </div>
-            </div>
-          )}
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#e8edf2]">
             <AdminButton
@@ -1143,14 +1205,17 @@ export default function CmsManager({
             onChange={(e) => setNewBlog((prev) => ({ ...prev, summary: e.target.value }))}
           />
 
-          <AdminTextarea
-            label="Full Article Content"
-            rows={5}
-            required
-            placeholder="Write the full travel guide or luxury car story here..."
-            value={newBlog.content}
-            onChange={(e) => setNewBlog((prev) => ({ ...prev, content: e.target.value }))}
-          />
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 block">
+              Full Article Content *
+            </label>
+            <RichHtmlEditor
+              value={newBlog.content}
+              onChange={(html) => setNewBlog((prev) => ({ ...prev, content: html }))}
+              placeholder="Write the full travel guide or luxury car story here..."
+              minHeight={220}
+            />
+          </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#e8edf2]">
             <AdminButton
