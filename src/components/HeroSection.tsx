@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SiteIcon from "@/components/SiteIcon";
 
@@ -177,6 +177,16 @@ function addDaysToDateStr(dateStr: string, days: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+function formatDateHourLabel(dateStr: string, hourVal: string): string {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hourOpt = HOUR_OPTIONS.find((h) => h.value === hourVal);
+  const hourText = hourOpt ? hourOpt.label : hourVal;
+  return `${d} ${months[m - 1] || ""} · ${hourText}`;
+}
+
 export default function HeroSection({ heroData, initialLocations }: HeroSectionProps) {
   const router = useRouter();
   const cityGroups = useMemo(() => buildCityGroups(initialLocations), [initialLocations]);
@@ -197,10 +207,30 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
   const [monthlyMonths, setMonthlyMonths] = useState("1");
   const [minimumDate, setMinimumDate] = useState("");
   const [formError, setFormError] = useState("");
+  const [activePopover, setActivePopover] = useState<"pickup" | "return" | null>(null);
+  const searchCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMinimumDate(formatLocalDate());
   }, []);
+
+  useEffect(() => {
+    if (!activePopover) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (searchCardRef.current && !searchCardRef.current.contains(ev.target as Node)) {
+        setActivePopover(null);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setActivePopover(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [activePopover]);
 
   useEffect(() => {
     if (activeGroup) {
@@ -264,7 +294,7 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
   const searchCtaText = heroData?.searchCtaText || "Explore cars";
 
   return (
-    <header className="turbo-hero-wrapper position-relative overflow-hidden">
+    <header className="turbo-hero-wrapper position-relative">
       <div className="turbo-hero-scene" aria-hidden="true">
         {mediaMode === "image" ? (
           <img
@@ -315,7 +345,7 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
           </div>
         </div>
 
-        <div className="turbo-search-card">
+        <div className="turbo-search-card" ref={searchCardRef}>
           {showMonthlyMode && (
             <div className="turbo-search-heading">
               <div className="turbo-mode-block">
@@ -389,7 +419,7 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
 
               <div className="turbo-field-start">
                 <div className="turbo-input-group">
-                  <label className="turbo-input-label" htmlFor="hero-pickup-date">
+                  <label className="turbo-input-label" htmlFor="hero-pickup-datetime-btn">
                     <SiteIcon icon={heroData?.startDateIcon} fallback="Calendar" size={13} className="text-gold" />
                     <span>
                       {rentalMode === "monthly"
@@ -397,67 +427,146 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                         : (heroData?.startDateLabel || "Pick-up date & time")}
                     </span>
                   </label>
-                  <div className="turbo-datetime-split">
-                    <input
-                      id="hero-pickup-date"
-                      type="date"
-                      aria-label="Pick-up date"
-                      className="turbo-input"
-                      value={pickupDate}
-                      min={minimumDate}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPickupDate(val);
-                        setFormError("");
-                        if (returnDate && val && returnDate < val) setReturnDate("");
-                      }}
-                      required
-                    />
-                    <select
-                      id="hero-pickup-hour"
-                      aria-label="Pick-up hour"
-                      className="turbo-select"
-                      value={pickupHour}
-                      onChange={(e) => { setPickupHour(e.target.value); setFormError(""); }}
-                    >
-                      {HOUR_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <button
+                    id="hero-pickup-datetime-btn"
+                    type="button"
+                    aria-expanded={activePopover === "pickup"}
+                    onClick={() => setActivePopover((p) => (p === "pickup" ? null : "pickup"))}
+                    className="turbo-picker-trigger"
+                  >
+                    <span className={pickupDate ? "turbo-picker-value" : "turbo-picker-placeholder"}>
+                      {pickupDate ? formatDateHourLabel(pickupDate, pickupHour) : "Select date & hour"}
+                    </span>
+                    <i className="fa-regular fa-calendar text-muted" style={{ fontSize: "13px", flexShrink: 0 }} />
+                  </button>
+
+                  {activePopover === "pickup" && (
+                    <div className="turbo-picker-popover" role="dialog" aria-label="Choose pick-up date and hour">
+                      <div className="mb-2.5">
+                        <label htmlFor="hero-pickup-date" className="d-block text-uppercase fw-bold mb-1" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                          Pick-up Date
+                        </label>
+                        <input
+                          id="hero-pickup-date"
+                          type="date"
+                          className="turbo-input"
+                          value={pickupDate}
+                          min={minimumDate}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPickupDate(val);
+                            setFormError("");
+                            if (returnDate && val && returnDate < val) setReturnDate("");
+                          }}
+                        />
+                      </div>
+                      <div className="mb-2">
+                        <span className="d-block text-uppercase fw-bold mb-1.5" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                          Pick-up Hour (Hourly Only)
+                        </span>
+                        <div className="turbo-picker-hours-grid">
+                          {HOUR_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                setPickupHour(opt.value);
+                                setFormError("");
+                                if (pickupDate) setActivePopover(null);
+                              }}
+                              className={`turbo-picker-hour-btn ${pickupHour === opt.value ? "active" : ""}`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="d-flex justify-content-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setActivePopover(null)}
+                          className="btn btn-sm fw-bold px-3 rounded-pill"
+                          style={{ background: "#090e1a", color: "#f7d58b", fontSize: "11px" }}
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {rentalMode === "daily" ? (
                 <div className="turbo-field-return">
                   <div className="turbo-input-group">
-                    <label className="turbo-input-label" htmlFor="hero-return-date">
+                    <label className="turbo-input-label" htmlFor="hero-return-datetime-btn">
                       <SiteIcon icon={heroData?.returnDateIcon} fallback="Calendar" size={13} className="text-gold" />
                       <span>{heroData?.returnDateLabel || "Return date & time"}</span>
                     </label>
-                    <div className="turbo-datetime-split">
-                      <input
-                        id="hero-return-date"
-                        type="date"
-                        aria-label="Return date"
-                        className="turbo-input"
-                        value={returnDate}
-                        min={pickupDate || minimumDate}
-                        onChange={(e) => { setReturnDate(e.target.value); setFormError(""); }}
-                        required
-                      />
-                      <select
-                        id="hero-return-hour"
-                        aria-label="Return hour"
-                        className="turbo-select"
-                        value={returnHour}
-                        onChange={(e) => { setReturnHour(e.target.value); setFormError(""); }}
-                      >
-                        {HOUR_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <button
+                      id="hero-return-datetime-btn"
+                      type="button"
+                      aria-expanded={activePopover === "return"}
+                      onClick={() => setActivePopover((p) => (p === "return" ? null : "return"))}
+                      className="turbo-picker-trigger"
+                    >
+                      <span className={returnDate ? "turbo-picker-value" : "turbo-picker-placeholder"}>
+                        {returnDate ? formatDateHourLabel(returnDate, returnHour) : "Select date & hour"}
+                      </span>
+                      <i className="fa-regular fa-calendar text-muted" style={{ fontSize: "13px", flexShrink: 0 }} />
+                    </button>
+
+                    {activePopover === "return" && (
+                      <div className="turbo-picker-popover" role="dialog" aria-label="Choose return date and hour">
+                        <div className="mb-2.5">
+                          <label htmlFor="hero-return-date" className="d-block text-uppercase fw-bold mb-1" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                            Return Date
+                          </label>
+                          <input
+                            id="hero-return-date"
+                            type="date"
+                            className="turbo-input"
+                            value={returnDate}
+                            min={pickupDate || minimumDate}
+                            onChange={(e) => {
+                              setReturnDate(e.target.value);
+                              setFormError("");
+                            }}
+                          />
+                        </div>
+                        <div className="mb-2">
+                          <span className="d-block text-uppercase fw-bold mb-1.5" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                            Return Hour (Hourly Only)
+                          </span>
+                          <div className="turbo-picker-hours-grid">
+                            {HOUR_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => {
+                                  setReturnHour(opt.value);
+                                  setFormError("");
+                                  if (returnDate) setActivePopover(null);
+                                }}
+                                className={`turbo-picker-hour-btn ${returnHour === opt.value ? "active" : ""}`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="d-flex justify-content-end pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setActivePopover(null)}
+                            className="btn btn-sm fw-bold px-3 rounded-pill"
+                            style={{ background: "#090e1a", color: "#f7d58b", fontSize: "11px" }}
+                          >
+                            Done
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (

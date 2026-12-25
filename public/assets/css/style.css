@@ -1930,7 +1930,7 @@ a:hover {
 .turbo-hero-wrapper {
   position: relative;
   min-height: 80svh;
-  padding: 88px 0 20px;
+  padding: 88px 0 38px;
   background: #09111e;
   display: flex;
   align-items: center;
@@ -2032,6 +2032,7 @@ a:hover {
 .turbo-search-card {
   position: relative;
   overflow: visible;
+  z-index: 20;
   color: #172235;
   background: transparent;
   border: 0;
@@ -2054,7 +2055,7 @@ a:hover {
 }
 
 .turbo-search-card form {
-  padding: 18px 18px 16px;
+  padding: 16px 18px 16px;
   border: 1px solid rgba(255, 255, 255, .76);
   border-radius: 22px;
   background: #ffffff;
@@ -2085,14 +2086,15 @@ a:hover {
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-  padding: 4px 2px;
+  padding: 2px 0;
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
+  position: relative;
   transition: background .18s ease, border-color .18s ease;
 }
 
-.turbo-input-group:focus-within { border-color: transparent; background: #f8fafc; }
+.turbo-input-group:focus-within { border-color: transparent; background: transparent; }
 
 .turbo-input-label {
   font-size: 10px;
@@ -2104,24 +2106,18 @@ a:hover {
   align-items: center;
   gap: 6px;
   margin-bottom: 0;
-}
-
-.turbo-datetime-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
-  gap: 6px;
-  width: 100%;
-  align-items: center;
+  padding-left: 2px;
 }
 
 .turbo-select,
-.turbo-input {
+.turbo-input,
+.turbo-picker-trigger {
   width: 100%;
   height: 44px;
   border-radius: 10px !important;
-  border: 1px solid #dce3ec;
-  background: #ffffff;
-  padding: 0 12px !important;
+  border: 1px solid #d8e0ea;
+  background-color: #ffffff;
+  padding: 0 14px !important;
   font-size: 13.5px;
   font-weight: 600;
   color: #172235;
@@ -2130,26 +2126,113 @@ a:hover {
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
-.turbo-datetime-split .turbo-input {
-  padding: 0 8px !important;
-  font-size: 13px;
+.turbo-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding: 0 34px 0 14px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
 }
 
-.turbo-datetime-split .turbo-select {
-  padding: 0 6px !important;
-  font-size: 12.5px;
+.turbo-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  padding: 0 13px 0 14px !important;
+}
+
+.turbo-picker-trigger .turbo-picker-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #172235;
+}
+
+.turbo-picker-trigger .turbo-picker-placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.turbo-picker-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 288px;
+  max-width: calc(100vw - 32px);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 20px 45px rgba(9, 14, 26, 0.22), 0 0 0 1px rgba(197, 155, 39, 0.14);
+  padding: 14px;
+  z-index: 80;
+}
+
+.turbo-field-return .turbo-picker-popover {
+  left: auto;
+  right: 0;
+}
+
+.turbo-picker-hours-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 176px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.turbo-picker-hour-btn {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.turbo-picker-hour-btn:hover {
+  border-color: #c59b27;
+  background: #fffbeb;
+  color: #090e1a;
+}
+
+.turbo-picker-hour-btn.active {
+  background: #090e1a;
+  border-color: #c59b27;
+  color: #f7d58b;
+  font-weight: 700;
 }
 
 .turbo-select:focus,
-.turbo-input:focus {
+.turbo-input:focus,
+.turbo-picker-trigger:focus,
+.turbo-picker-trigger[aria-expanded="true"] {
   border-color: #c59b27;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(197, 155, 39, .12);
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(197, 155, 39, .14);
   outline: none;
 }
 
 .turbo-search-btn {
-  height: 46px;
+  height: 44px;
   border-radius: 100px !important;
   background: linear-gradient(135deg, #d9ad3d 0%, #b88b1b 100%);
   color: #ffffff;
@@ -2171,24 +2254,24 @@ a:hover {
 
 .turbo-booking-fields {
   display: grid;
-  grid-template-columns: minmax(0, .78fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.42fr) minmax(0, 1.42fr) minmax(136px, .95fr);
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.08fr) minmax(0, 1.08fr) minmax(0, 1.24fr) minmax(0, 1.24fr) minmax(136px, .92fr);
   align-items: end;
-  gap: 8px;
+  gap: 6px;
 }
 
 .turbo-booking-fields.turbo-monthly-fields {
-  grid-template-columns: minmax(0, .82fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(138px, .95fr);
+  grid-template-columns: minmax(0, .84fr) minmax(0, 1.12fr) minmax(0, 1.12fr) minmax(0, 1.26fr) minmax(0, 1.02fr) minmax(136px, .94fr);
 }
 
 .turbo-booking-fields > div { min-width: 0; padding: 0; border-right: 0; }
-.turbo-booking-fields > .turbo-field-search { padding-right: 0; padding-bottom: 4px; border-right: 0; }
-.turbo-booking-fields .turbo-input-group { padding: 4px 2px; }
+.turbo-booking-fields > .turbo-field-search { padding-right: 0; padding-bottom: 2px; border-right: 0; }
+.turbo-booking-fields .turbo-input-group { padding: 2px 0; }
 .turbo-booking-fields .turbo-input-group:focus-within { border-color: transparent; }
 .turbo-booking-fields .turbo-input[type="date"] { color-scheme: light; }
 
 @media (max-width: 1199.98px) {
   .turbo-booking-fields,
-  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .turbo-booking-fields > div:nth-child(3) { border-right: 0; }
   .turbo-booking-fields > .turbo-field-start { border-right: 0; }
   .turbo-booking-fields > .turbo-field-return { border-right: 0; }
@@ -2197,7 +2280,7 @@ a:hover {
 
 @media (max-width: 767.98px) {
   .turbo-booking-fields,
-  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .turbo-booking-fields > div { border-right: 0; }
   .turbo-booking-fields > .turbo-field-city { grid-column: 1 / -1; }
   .turbo-booking-fields > .turbo-field-start,
@@ -2205,7 +2288,7 @@ a:hover {
   .turbo-booking-fields > .turbo-field-search { grid-column: 1 / -1; padding-left: 0; padding-top: 4px; }
   .turbo-booking-fields > .turbo-field-pickup,
   .turbo-booking-fields > .turbo-field-start { border-right: 0; }
-  .turbo-datetime-split { grid-template-columns: minmax(0, 1fr) 88px; gap: 6px; }
+  .turbo-picker-popover { width: 100%; }
 }
 
 .turbo-booking-fields .turbo-monthly-plan-note {
@@ -2233,13 +2316,13 @@ a:hover {
   background: rgba(255, 255, 255, .1);
   border: 1px solid rgba(255, 255, 255, .2);
   border-radius: 999px;
-  padding: 7px 12px;
+  padding: 7px 13px;
   backdrop-filter: blur(10px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
   white-space: nowrap;
 }
 
-.turbo-features-pills { gap: 10px !important; justify-content: center; margin-top: 18px; }
+.turbo-features-pills { gap: 10px !important; justify-content: center; margin-top: 28px !important; margin-bottom: 4px; }
 
 .badge-star {
   color: #f59e0b;
