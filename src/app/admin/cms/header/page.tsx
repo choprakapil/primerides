@@ -407,116 +407,116 @@ export default function AdminCmsHeaderPage() {
             </div>
 
             <div className="card-body p-4">
-              {/* Table */}
-              <div className="table-responsive mb-4">
-                <table className="table table-hover align-middle mb-0">
-                  <thead className="table-light text-muted text-[11px] text-uppercase fw-bold">
-                    <tr>
-                      <th style={{ width: "50px" }}>#</th>
-                      <th style={{ minWidth: "180px" }}>Display Label</th>
-                      <th style={{ minWidth: "200px" }}>Destination Route URL</th>
-                      <th style={{ width: "120px" }} className="text-center">Navbar Visibility</th>
-                      <th style={{ width: "140px" }} className="text-end">Sort & Delete</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {headerConfig.menuItems.map((item, idx) => (
-                      <tr key={item.id}>
-                        <td>
-                          <span
-                            className="badge bg-amber-100 text-amber-800 rounded-circle p-1.5 fw-bold text-[11px] d-inline-flex align-items-center justify-content-center"
-                            style={{ width: "26px", height: "26px" }}
-                          >
-                            {idx + 1}
+              {/* Navigation Link Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                {headerConfig.menuItems.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-2xl border border-[#e8edf2] bg-slate-50/70 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="badge bg-amber-100 text-amber-800 rounded-circle p-1.5 fw-bold text-[11px] d-inline-flex align-items-center justify-content-center"
+                          style={{ width: "26px", height: "26px" }}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="text-xs font-bold text-[#090e1a]">Nav Link #{idx + 1}</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleVisibility(item.id)}
+                          className={`btn btn-sm rounded-pill px-2.5 py-1 text-xs fw-semibold d-inline-flex align-items-center gap-1 transition-all ${
+                            item.isVisible
+                              ? "btn-success-subtle text-success border border-success-subtle"
+                              : "btn-secondary-subtle text-secondary border border-secondary-subtle"
+                          }`}
+                          title={item.isVisible ? "Click to hide link" : "Click to publish link"}
+                        >
+                          {item.isVisible ? (
+                            <>
+                              <Eye className="w-3 h-3 text-success" />
+                              <span>Visible</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3 h-3 text-secondary" />
+                              <span>Hidden</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveLink(idx, "up")}
+                          className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                          title="Move Left/Up in Navbar"
+                        >
+                          <MoveUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === headerConfig.menuItems.length - 1}
+                          onClick={() => handleMoveLink(idx, "down")}
+                          className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                          title="Move Right/Down in Navbar"
+                        >
+                          <MoveDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLink(item.id)}
+                          className="btn btn-outline-danger p-1.5 rounded shadow-xs"
+                          title="Delete Navigation Link"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10.5px] font-bold uppercase text-slate-500 block mb-1">
+                          Display Label
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm rounded-3 text-xs fw-bold"
+                          value={item.label}
+                          onChange={(e) => {
+                            const copy = [...headerConfig.menuItems];
+                            copy[idx].label = e.target.value;
+                            setHeaderConfig({ ...headerConfig, menuItems: copy });
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10.5px] font-bold uppercase text-slate-500 block mb-1">
+                          Destination URL
+                        </label>
+                        <div className="input-group input-group-sm">
+                          <span className="input-group-text bg-white text-muted text-[11px]">
+                            <Link2 className="w-3 h-3" />
                           </span>
-                        </td>
-                        <td>
                           <input
                             type="text"
-                            className="form-control form-control-sm rounded-3 text-xs fw-bold"
-                            value={item.label}
+                            className="form-control form-control-sm rounded-end-3 text-xs font-monospace"
+                            value={item.href}
                             onChange={(e) => {
                               const copy = [...headerConfig.menuItems];
-                              copy[idx].label = e.target.value;
+                              copy[idx].href = e.target.value;
                               setHeaderConfig({ ...headerConfig, menuItems: copy });
                             }}
                           />
-                        </td>
-                        <td>
-                          <div className="input-group input-group-sm">
-                            <span className="input-group-text bg-light text-muted text-[11px]">
-                              <Link2 className="w-3 h-3" />
-                            </span>
-                            <input
-                              type="text"
-                              className="form-control form-control-sm rounded-end-3 text-xs font-monospace"
-                              value={item.href}
-                              onChange={(e) => {
-                                const copy = [...headerConfig.menuItems];
-                                copy[idx].href = e.target.value;
-                                setHeaderConfig({ ...headerConfig, menuItems: copy });
-                              }}
-                            />
-                          </div>
-                        </td>
-                        <td className="text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleVisibility(item.id)}
-                            className={`btn btn-sm rounded-pill px-3 py-1 text-xs fw-semibold d-inline-flex align-items-center gap-1.5 transition-all ${
-                              item.isVisible
-                                ? "btn-success-subtle text-success border border-success-subtle shadow-xs"
-                                : "btn-secondary-subtle text-secondary border border-secondary-subtle"
-                            }`}
-                            title={item.isVisible ? "Click to hide link" : "Click to publish link"}
-                          >
-                            {item.isVisible ? (
-                              <>
-                                <Eye className="w-3 h-3 text-success" />
-                                <span>Visible</span>
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff className="w-3 h-3 text-secondary" />
-                                <span>Hidden</span>
-                              </>
-                            )}
-                          </button>
-                        </td>
-                        <td className="text-end">
-                          <div className="btn-group btn-group-sm">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveLink(idx, "up")}
-                              className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
-                              title="Move Left/Up in Navbar"
-                            >
-                              <MoveUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === headerConfig.menuItems.length - 1}
-                              onClick={() => handleMoveLink(idx, "down")}
-                              className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
-                              title="Move Right/Down in Navbar"
-                            >
-                              <MoveDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteLink(item.id)}
-                              className="btn btn-outline-danger p-1.5 ms-1 rounded shadow-xs"
-                              title="Delete Navigation Link"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
 
               {/* Add Custom Link Box */}

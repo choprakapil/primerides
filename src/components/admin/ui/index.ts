@@ -4,6 +4,7 @@ export { AdminPageHeader, PageHeader, default as PageHeaderDefault } from "./Pag
 export { default as AdminCard } from "./AdminCard";
 export { default as AdminSection } from "./AdminSection";
 export { default as AdminStat } from "./AdminStat";
+export { default as AdminPagination } from "./AdminPagination";
 
 // Button & Action Primitives
 export {

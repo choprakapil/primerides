@@ -33,6 +33,7 @@ import {
   AdminBadge,
   AdminModal,
   AdminEmptyState,
+  AdminPagination,
 } from "@/components/admin/ui";
 
 export interface SerializedCoupon {
@@ -80,6 +81,8 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "percentage" | "fixed">("all");
+  const [couponPage, setCouponPage] = useState(1);
+  const COUPONS_PAGE_SIZE = 9;
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Modal States
@@ -416,69 +419,82 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
       </div>
 
       {/* Filter Toolbar */}
-      <AdminCard className="p-4 mb-6 bg-white border border-gray-100 shadow-sm rounded-xl">
-        <div className="flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
-          {/* Search */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              id="admin-search-coupons"
-              name="admin-search-coupons"
-              type="text"
-              placeholder="Search coupon code or description..."
-              aria-label="Search coupon code or description"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#C5A880]/50"
-            />
-          </div>
-
-          {/* Status Tabs & Type Selector */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="admin-pill-bar" role="tablist" aria-label="Filter coupons by status">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "all"}
-                onClick={() => setStatusFilter("all")}
-                className={`admin-pill-btn ${statusFilter === "all" ? "active" : ""}`}
-              >
-                All Status
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "active"}
-                onClick={() => setStatusFilter("active")}
-                className={`admin-pill-btn ${statusFilter === "active" ? "active" : ""}`}
-              >
-                Active Only
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === "inactive"}
-                onClick={() => setStatusFilter("inactive")}
-                className={`admin-pill-btn ${statusFilter === "inactive" ? "active" : ""}`}
-              >
-                Inactive / Expired
-              </button>
-            </div>
-
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as any)}
-              className="px-3 py-2 text-xs font-medium border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#C5A880]/50"
+      <div className="admin-filter-shell mb-5 flex flex-col lg:flex-row gap-3 justify-between items-stretch lg:items-center">
+        {/* Status Tabs & Type Selector */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter coupons by status">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === "all"}
+              onClick={() => {
+                setStatusFilter("all");
+                setCouponPage(1);
+              }}
+              className={`admin-pill-btn ${statusFilter === "all" ? "active" : ""}`}
             >
-              <option value="all">All Discount Types</option>
-              <option value="percentage">Percentage (%)</option>
-              <option value="fixed">Flat Cash Off (₹)</option>
-            </select>
+              All Status
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === "active"}
+              onClick={() => {
+                setStatusFilter("active");
+                setCouponPage(1);
+              }}
+              className={`admin-pill-btn ${statusFilter === "active" ? "active" : ""}`}
+            >
+              Active Only
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === "inactive"}
+              onClick={() => {
+                setStatusFilter("inactive");
+                setCouponPage(1);
+              }}
+              className={`admin-pill-btn ${statusFilter === "inactive" ? "active" : ""}`}
+            >
+              Inactive / Expired
+            </button>
           </div>
-        </div>
-      </AdminCard>
 
-      {/* Coupons Table */}
+          <select
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value as any);
+              setCouponPage(1);
+            }}
+            className="h-9 px-3 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:border-[#c59b27]"
+          >
+            <option value="all">All Discount Types</option>
+            <option value="percentage">Percentage (%)</option>
+            <option value="fixed">Flat Cash Off (₹)</option>
+          </select>
+        </div>
+
+        {/* Search */}
+        <div className="relative w-full lg:w-72 shrink-0">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            id="admin-search-coupons"
+            name="admin-search-coupons"
+            type="text"
+            placeholder="Search coupon code or description..."
+            aria-label="Search coupon code or description"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCouponPage(1);
+            }}
+            className="w-full h-9 pl-8 pr-4 text-xs font-medium border border-slate-200 bg-slate-50 rounded-xl focus:bg-white focus:outline-none focus:border-[#c59b27]"
+          />
+        </div>
+      </div>
+
+      {/* Coupons Card Grid + Pagination */}
       {filteredCoupons.length === 0 ? (
         <AdminEmptyState
           title="No Coupons Found"
@@ -496,222 +512,215 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
           }
         />
       ) : (
-        <AdminCard className="bg-white border border-gray-100 shadow-sm rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="bg-gray-50/75 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Coupon Code</th>
-                  <th className="py-3 px-4">Discount Value</th>
-                  <th className="py-3 px-4">Thresholds & Expiry</th>
-                  <th className="py-3 px-4">Redemption Quota</th>
-                  <th className="py-3 px-4">Total Client Savings</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {filteredCoupons.map((coupon) => {
-                  const isLimitReached = coupon.usage_limit && coupon.used_count >= coupon.usage_limit;
-                  const isExpired = coupon.valid_until && new Date() > new Date(coupon.valid_until);
+        (() => {
+          const totalPages = Math.max(1, Math.ceil(filteredCoupons.length / COUPONS_PAGE_SIZE));
+          const safePage = Math.min(couponPage, totalPages);
+          const pagedCoupons = filteredCoupons.slice(
+            (safePage - 1) * COUPONS_PAGE_SIZE,
+            safePage * COUPONS_PAGE_SIZE
+          );
+
+          return (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {pagedCoupons.map((coupon) => {
+                  const isLimitReached = Boolean(coupon.usage_limit && coupon.used_count >= coupon.usage_limit);
+                  const isExpired = Boolean(coupon.valid_until && new Date() > new Date(coupon.valid_until));
+                  const pctUsed = coupon.usage_limit
+                    ? Math.min(100, Math.round((coupon.used_count / coupon.usage_limit) * 100))
+                    : 0;
 
                   return (
-                    <tr key={coupon.id} className="hover:bg-gray-50/50 transition-colors">
-                      {/* Code & Description */}
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-sm tracking-wide px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200/70 rounded-md">
-                            {coupon.code}
-                          </span>
-                          <button
-                            onClick={() => copyToClipboard(coupon.code)}
-                            className="text-gray-400 hover:text-gray-600 p-1"
-                            title="Copy code"
-                          >
-                            {copiedCode === coupon.code ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                    <div
+                      key={coupon.id}
+                      className="admin-data-card p-5 flex flex-col justify-between gap-3.5"
+                    >
+                      {/* Top Header: Code Badge + Copy + Status Badge */}
+                      <div className="space-y-2 pb-3 border-b border-slate-100">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-black text-sm tracking-wide px-3 py-1 bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-lg">
+                              {coupon.code}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(coupon.code)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer bg-transparent border-0"
+                              title="Copy code"
+                            >
+                              {copiedCode === coupon.code ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+
+                          {isExpired ? (
+                            <AdminBadge variant="danger">Expired</AdminBadge>
+                          ) : isLimitReached ? (
+                            <AdminBadge variant="warning">Limit Reached</AdminBadge>
+                          ) : coupon.is_active ? (
+                            <AdminBadge variant="success">Active</AdminBadge>
+                          ) : (
+                            <AdminBadge variant="neutral">Inactive</AdminBadge>
+                          )}
                         </div>
+
                         {coupon.description && (
-                          <p className="text-xs text-gray-500 mt-1 max-w-xs truncate">
-                            {coupon.description}
-                          </p>
+                          <p className="text-xs text-slate-600 line-clamp-2 mb-0">{coupon.description}</p>
                         )}
-                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {coupon.new_users_only && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded">
-                              ✨ New Users Only
+                            <span className="text-[10px] font-semibold px-2 py-0.5 bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
+                              New Users Only
                             </span>
                           )}
                           {coupon.show_in_slider && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
-                              🌟 Homepage Slider
+                            <span className="text-[10px] font-semibold px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
+                              Homepage Slider
                             </span>
                           )}
                           {coupon.per_user_limit ? (
-                            <span className="text-[10px] text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
-                              {coupon.per_user_limit}x/user
+                            <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+                              {coupon.per_user_limit}x / user
                             </span>
                           ) : null}
                           {coupon.applicable_platforms && coupon.applicable_platforms !== "web,android,ios" && (
-                            <span className="text-[10px] text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">
-                              📱 {coupon.applicable_platforms.split(",").map(p => p === "web" ? "Web" : p === "android" ? "Android" : "iOS").join(" • ")}
+                            <span className="text-[10px] text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200 font-semibold">
+                              {coupon.applicable_platforms
+                                .split(",")
+                                .map((p) => (p === "web" ? "Web" : p === "android" ? "Android" : "iOS"))
+                                .join(" • ")}
                             </span>
                           )}
                         </div>
-                      </td>
+                      </div>
 
-                      {/* Discount Value */}
-                      <td className="py-4 px-4">
-                        <div className="font-semibold text-gray-900 flex items-center gap-1.5">
-                          {coupon.discount_type === "percentage" ? (
-                            <>
-                              <Percent className="w-4 h-4 text-[#8d6910]" />
+                      {/* Middle Stats Grid */}
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Discount</span>
+                          <div className="font-black text-sm text-[#090e1a] mt-0.5 flex items-center gap-1">
+                            {coupon.discount_type === "percentage" ? (
                               <span>{coupon.discount_value}% OFF</span>
-                            </>
+                            ) : (
+                              <span>₹{coupon.discount_value.toLocaleString("en-IN")} OFF</span>
+                            )}
+                          </div>
+                          {coupon.discount_type === "percentage" && coupon.max_discount_amount ? (
+                            <span className="text-[10.5px] text-slate-500">
+                              Max ₹{coupon.max_discount_amount.toLocaleString("en-IN")}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Client Savings</span>
+                          <div className="font-black text-sm text-emerald-700 mt-0.5">
+                            ₹{coupon.total_discount_given.toLocaleString("en-IN")}
+                          </div>
+                          <span className="text-[10.5px] text-slate-500">
+                            {coupon.redemption_count} bookings
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Thresholds &amp; Expiry</span>
+                          <div className="font-semibold text-slate-700 mt-0.5">
+                            Min ₹{coupon.min_booking_amount.toLocaleString("en-IN")}
+                          </div>
+                          <span className="text-[10.5px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <Calendar className="w-3 h-3" />
+                            {coupon.valid_until
+                              ? new Date(coupon.valid_until).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })
+                              : "No expiry"}
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Redemption Quota</span>
+                          <div className="font-bold text-[#090e1a] mt-0.5">
+                            {coupon.used_count} / {coupon.usage_limit || "∞"}
+                          </div>
+                          {coupon.usage_limit ? (
+                            <div className="w-full bg-slate-200 rounded-full h-1.5 mt-1.5 overflow-hidden">
+                              <div
+                                className={`h-1.5 rounded-full ${isLimitReached ? "bg-rose-500" : "bg-emerald-500"}`}
+                                style={{ width: `${pctUsed}%` }}
+                              />
+                            </div>
                           ) : (
-                            <>
-                              <DollarSign className="w-4 h-4 text-emerald-500" />
-                              <span>₹{coupon.discount_value.toLocaleString("en-IN")} FLAT OFF</span>
-                            </>
+                            <span className="text-[10.5px] text-slate-400">Unlimited cap</span>
                           )}
                         </div>
-                        {coupon.discount_type === "percentage" && coupon.max_discount_amount && (
-                          <p className="text-xs text-gray-400 mt-0.5">
-                            Capped at ₹{coupon.max_discount_amount.toLocaleString("en-IN")}
-                          </p>
-                        )}
-                      </td>
+                      </div>
 
-                      {/* Thresholds & Expiry */}
-                      <td className="py-4 px-4">
-                        <p className="text-xs text-gray-600 font-medium">
-                          Min: ₹{coupon.min_booking_amount.toLocaleString("en-IN")}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          {coupon.valid_until
-                            ? new Date(coupon.valid_until).toLocaleDateString("en-IN", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              })
-                            : "No expiry"}
-                        </p>
-                      </td>
+                      {/* Actions Footer */}
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCouponForDossier(coupon)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#fdf5dd] text-slate-700 hover:text-[#78550d] text-xs font-bold border border-slate-200 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Redemptions ({coupon.redemption_count})</span>
+                        </button>
 
-                      {/* Quota / Used */}
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-gray-800">
-                            {coupon.used_count}
-                          </span>
-                          <span className="text-xs text-gray-400">
-                            / {coupon.usage_limit ? coupon.usage_limit : "∞"}
-                          </span>
-                        </div>
-                        {coupon.usage_limit && (
-                          <div className="w-24 bg-gray-200 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                            <div
-                              className={`h-1.5 rounded-full ${
-                                isLimitReached ? "bg-red-500" : "bg-emerald-500"
-                              }`}
-                              style={{
-                                width: `${Math.min(
-                                  100,
-                                  Math.round((coupon.used_count / coupon.usage_limit) * 100)
-                                )}%`,
-                              }}
-                            />
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Total Savings Granted */}
-                      <td className="py-4 px-4">
-                        <span className="font-bold text-gray-900">
-                          ₹{coupon.total_discount_given.toLocaleString("en-IN")}
-                        </span>
-                        <p className="text-[11px] text-gray-400">
-                          across {coupon.redemption_count} bookings
-                        </p>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-4 px-4 text-center">
-                        {isExpired ? (
-                          <AdminBadge variant="danger">Expired</AdminBadge>
-                        ) : isLimitReached ? (
-                          <AdminBadge variant="warning">Limit Reached</AdminBadge>
-                        ) : coupon.is_active ? (
-                          <AdminBadge variant="success">Active</AdminBadge>
-                        ) : (
-                          <AdminBadge variant="neutral">Inactive</AdminBadge>
-                        )}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-4 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Dossier Button */}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedCouponForDossier(coupon)}
-                            className="p-1.5 text-gray-500 hover:text-[#78550d] hover:bg-[#fdf5dd] rounded-lg transition-colors"
-                            title="View Redemptions Dossier"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-
-                          {/* Edit Button */}
-                          {canManage && (
+                        {canManage && (
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => openEditModal(coupon)}
-                              className="p-1.5 text-gray-500 hover:text-[#0f172a] hover:bg-gray-100 rounded-lg transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#090e1a] text-[#f7d58b] hover:brightness-110 text-xs font-bold border-0 cursor-pointer"
                               title="Edit promo code"
                             >
-                              <Edit2 className="w-4 h-4" />
+                              <Edit2 className="w-3 h-3" />
+                              <span>Edit</span>
                             </button>
-                          )}
-
-                          {/* Toggle Active Switch */}
-                          {canManage && (
                             <button
+                              type="button"
                               onClick={() => handleToggleStatus(coupon)}
-                              className={`p-1.5 rounded-lg transition-colors ${
+                              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                                 coupon.is_active
-                                  ? "text-emerald-600 hover:bg-emerald-50"
-                                  : "text-gray-400 hover:bg-gray-100"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
                               }`}
                               title={coupon.is_active ? "Deactivate promo" : "Activate promo"}
                             >
-                              <Power className="w-4 h-4" />
+                              <Power className="w-3.5 h-3.5" />
                             </button>
-                          )}
-
-                          {/* Delete / Retire Button */}
-                          {canManage && (
                             <button
+                              type="button"
                               onClick={() => handleDeleteCoupon(coupon)}
-                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
                               title="Retire promo code"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </AdminCard>
+              </div>
+
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filteredCoupons.length}
+                pageSize={COUPONS_PAGE_SIZE}
+                onPageChange={setCouponPage}
+                itemLabel="coupons"
+              />
+            </>
+          );
+        })()
       )}
 
       {/* CREATE / EDIT COUPON MODAL */}
@@ -1027,53 +1036,44 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
                 No customer bookings have applied this coupon yet.
               </div>
             ) : (
-              <div className="max-h-80 overflow-auto border border-gray-100 rounded-lg">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50 text-gray-500 font-semibold border-b border-gray-100 sticky top-0">
-                    <tr>
-                      <th className="py-2.5 px-3">Booking Code</th>
-                      <th className="py-2.5 px-3">Customer</th>
-                      <th className="py-2.5 px-3">Vehicle</th>
-                      <th className="py-2.5 px-3">Discount Given</th>
-                      <th className="py-2.5 px-3">Net Bill</th>
-                      <th className="py-2.5 px-3">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {selectedCouponForDossier.recent_redemptions.map((redemption) => (
-                      <tr key={redemption.id} className="hover:bg-gray-50">
-                        <td className="py-2.5 px-3 font-mono font-semibold text-[#8d6910]">
-                          <Link
-                            href={`/admin/bookings?search=${redemption.booking_code}`}
-                            className="hover:underline flex items-center gap-1"
-                          >
-                            {redemption.booking_code}
-                            <ExternalLink className="w-3 h-3" />
-                          </Link>
-                        </td>
-                        <td className="py-2.5 px-3 font-medium text-gray-800">
-                          {redemption.full_name}
-                          <span className="block text-[10px] text-gray-400">{redemption.phone}</span>
-                        </td>
-                        <td className="py-2.5 px-3 text-gray-600">
-                          {redemption.car_name || "Luxury Fleet"}
-                        </td>
-                        <td className="py-2.5 px-3 font-bold text-emerald-600">
-                          -₹{redemption.discount_amount.toLocaleString("en-IN")}
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold text-gray-900">
-                          ₹{redemption.total_amount.toLocaleString("en-IN")}
-                        </td>
-                        <td className="py-2.5 px-3 text-gray-400">
-                          {new Date(redemption.created_at).toLocaleDateString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                          })}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="max-h-80 overflow-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-1">
+                {selectedCouponForDossier.recent_redemptions.map((redemption) => (
+                  <div
+                    key={redemption.id}
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        href={`/admin/bookings?search=${redemption.booking_code}`}
+                        className="font-mono font-bold text-[#8d6910] hover:underline flex items-center gap-1"
+                      >
+                        {redemption.booking_code}
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(redemption.created_at).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </span>
+                    </div>
+                    <div className="font-semibold text-[#090e1a]">
+                      {redemption.full_name}{" "}
+                      <span className="font-mono text-[11px] text-slate-500 font-normal">
+                        ({redemption.phone})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600">{redemption.car_name || "Luxury Fleet"}</div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/80">
+                      <span className="font-bold text-emerald-700">
+                        Saved -₹{redemption.discount_amount.toLocaleString("en-IN")}
+                      </span>
+                      <span className="font-bold text-[#090e1a]">
+                        Bill ₹{redemption.total_amount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

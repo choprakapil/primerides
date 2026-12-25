@@ -49,6 +49,7 @@ import {
   AdminBadge,
   AdminModal,
   AdminEmptyState,
+  AdminPagination,
 } from "@/components/admin/ui";
 
 export interface PaymentRecord {
@@ -169,6 +170,8 @@ export default function AccountsManager({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [methodFilter, setMethodFilter] = useState<string>("all");
   const [hubFilter, setHubFilter] = useState<string>("all");
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const LEDGER_PAGE_SIZE = 10;
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
 
   // Modals
@@ -841,383 +844,359 @@ export default function AccountsManager({
         </div>
       </div>
 
-      {/* 3. TRANSACTION LEDGER CONTROLS (TABS, FILTERS & SEARCH) */}
-      <div className="card border mb-4">
-        <div className="card-body p-3">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            {/* Unified Luxury Capsule Filter Tabs */}
-            <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
-              <li className="nav-item">
+      {/* 3. TRANSACTION LEDGER CONTROLS (ALIGNED 2-ROW LUXURY TOOLBAR) */}
+      <div className="admin-filter-shell mb-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter transactions by status">
+            {[
+              { key: "all", label: "All", count: payments.length },
+              { key: "captured", label: "Settled / Captured" },
+              { key: "pending_verification", label: "Pending Verification", count: metrics.pendingVerificationCount },
+              { key: "authorized", label: "Authorized Holds" },
+              { key: "refunded", label: "Refunded" },
+              { key: "failed", label: "Failed" },
+            ].map((tab) => {
+              const isSelected = statusFilter === tab.key;
+              return (
                 <button
-                  className={`nav-link ${statusFilter === "all" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("all")}
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setStatusFilter(tab.key);
+                    setLedgerPage(1);
+                  }}
+                  className={`admin-pill-btn ${isSelected ? "active" : ""}`}
                 >
-                  All ({payments.length})
+                  <span>{tab.label}</span>
+                  {typeof tab.count === "number" && (
+                    <span className="admin-pill-count">{tab.count}</span>
+                  )}
                 </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${statusFilter === "captured" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("captured")}
-                >
-                  Settled / Captured
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${statusFilter === "pending_verification" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("pending_verification")}
-                >
-                  Pending Verification ({metrics.pendingVerificationCount})
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${statusFilter === "authorized" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("authorized")}
-                >
-                  Authorized Holds
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${statusFilter === "refunded" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("refunded")}
-                >
-                  Refunded
-                </button>
-              </li>
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${statusFilter === "failed" ? "active" : ""}`}
-                  onClick={() => setStatusFilter("failed")}
-                >
-                  Failed
-                </button>
-              </li>
-            </ul>
+              );
+            })}
+          </div>
+        </div>
 
-            {/* Filter Dropdowns & Search */}
-            <div className="d-flex align-items-center gap-2 flex-wrap ms-auto">
-              <select
-                value={methodFilter}
-                onChange={(e) => setMethodFilter(e.target.value)}
-                className="form-select form-select-sm w-auto"
-              >
-                <option value="all">All Modes</option>
-                <option value="online">Online Gateway</option>
-                <option value="curbside">Curbside POS & Cash</option>
-                <option value="upi">UPI QR Code</option>
-                <option value="refund">Refund Disbursements</option>
-              </select>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2 border-t border-slate-100">
+          <div className="md:col-span-6 relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="admin-search-accounts"
+              name="admin-search-accounts"
+              type="text"
+              placeholder="Search Txn ID, booking code, customer..."
+              aria-label="Search transactions by ID, customer, or method"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setLedgerPage(1);
+              }}
+              className="w-full h-9 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+            />
+          </div>
 
-              <select
-                value={hubFilter}
-                onChange={(e) => setHubFilter(e.target.value)}
-                className="form-select form-select-sm w-auto"
-              >
-                <option value="all">All Locations</option>
-                <option value="delhi">Delhi NCR</option>
-                <option value="lucknow">Lucknow</option>
-              </select>
+          <div className="md:col-span-3">
+            <select
+              value={methodFilter}
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                setLedgerPage(1);
+              }}
+              className="w-full h-9 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+            >
+              <option value="all">All Payment Modes</option>
+              <option value="online">Online Gateway</option>
+              <option value="curbside">Curbside POS &amp; Cash</option>
+              <option value="upi">UPI QR Code</option>
+              <option value="refund">Refund Disbursements</option>
+            </select>
+          </div>
 
-              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "min(220px, 100%)" }}>
-                <input
-                  id="admin-search-accounts"
-                  name="admin-search-accounts"
-                  type="text"
-                  placeholder="Search Txn ID, customer..."
-                  aria-label="Search transactions by ID, customer, or method"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="form-control form-control-sm ps-5"
-                />
-                <Search className="w-4 h-4 text-muted position-absolute top-50 start-0 translate-middle-y ms-2.5 pointer-events-none" />
-              </div>
-            </div>
+          <div className="md:col-span-3">
+            <select
+              value={hubFilter}
+              onChange={(e) => {
+                setHubFilter(e.target.value);
+                setLedgerPage(1);
+              }}
+              className="w-full h-9 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+            >
+              <option value="all">All Locations</option>
+              <option value="delhi">Delhi NCR</option>
+              <option value="lucknow">Lucknow</option>
+            </select>
           </div>
         </div>
       </div>
 
-      {/* 3B. PENDING UTR VERIFICATION QUEUE */}
+      {/* 3B. PENDING UTR VERIFICATION QUEUE (CARDS) */}
       {pendingVerificationPayments.length > 0 && (
-        <div className="card border border-warning-subtle mb-4 overflow-hidden">
-          <div className="card-header py-3 px-4 bg-warning-subtle border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div className="d-flex align-items-center gap-2">
-              <BadgeAlert className="w-4 h-4 text-warning" />
-              <h6 className="mb-0 fw-bold text-dark">
+        <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 mb-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/70">
+            <div className="flex items-center gap-2">
+              <BadgeAlert className="w-4 h-4 text-amber-700" />
+              <h6 className="mb-0 font-extrabold text-[#090e1a] text-sm">
                 Pending UTR Verification Queue ({pendingVerificationPayments.length})
               </h6>
             </div>
-            <small className="text-muted">
-              Verify bank statement credit before approving. Customer UTR submissions do not confirm bookings automatically.
+            <small className="text-amber-900/80 text-xs">
+              Verify bank statement credit before approving. UTR submissions never confirm bookings automatically.
             </small>
           </div>
-          <div className="table-responsive">
-            <table className="table table-sm align-middle mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Submitted UTR</th>
-                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Booking</th>
-                  <th className="py-2 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Customer</th>
-                  <th className="py-2 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Amount</th>
-                  <th className="py-2 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Verification</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingVerificationPayments.map((p) => (
-                  <tr key={`pending-utr-${p.id}`}>
-                    <td className="py-2.5 px-4">
-                      <code className="fw-bold text-dark bg-light px-2 py-0.5 rounded border">
-                        {p.transaction_ref}
-                      </code>
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className="fw-semibold text-primary">
-                        {p.booking?.booking_code || `BK-#${p.booking_id}`}
-                      </span>
-                      <small className="d-block text-muted">
-                        {p.booking?.car_name || p.booking?.car?.name || "Vehicle"}
-                      </small>
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <div className="fw-semibold text-dark">
-                        {p.booking?.full_name || p.booking?.customer?.full_name || "Guest"}
-                      </div>
-                      <small className="text-muted">
-                        {p.booking?.phone || p.booking?.customer?.phone || ""}
-                      </small>
-                    </td>
-                    <td className="py-2.5 px-4 text-end fw-bold">
-                      ₹{Number(p.amount || 0).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-2.5 px-4 text-end">
-                      {hasManagePermission ? (
-                        <div className="d-inline-flex align-items-center gap-1.5">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-success px-2.5"
-                            disabled={isVerifyingPayment}
-                            onClick={() => openVerifyModal(p, "approve")}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger px-2.5"
-                            disabled={isVerifyingPayment}
-                            onClick={() => openVerifyModal(p, "reject")}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="badge bg-light text-muted border">View Only</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {pendingVerificationPayments.map((p) => (
+              <div
+                key={`pending-utr-${p.id}`}
+                className="bg-white rounded-xl border border-amber-200 p-3.5 shadow-2xs space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-bold text-xs text-[#090e1a] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                    {p.transaction_ref}
+                  </code>
+                  <span className="font-black text-sm text-[#090e1a]">
+                    ₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="text-xs">
+                  <div className="font-bold text-[#8d6910]">
+                    {p.booking?.booking_code || `BK-#${p.booking_id}`} • {p.booking?.car_name || p.booking?.car?.name || "Vehicle"}
+                  </div>
+                  <div className="text-slate-600 mt-0.5">
+                    {p.booking?.full_name || p.booking?.customer?.full_name || "Guest"} • {p.booking?.phone || p.booking?.customer?.phone || ""}
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
+                  {hasManagePermission ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-success px-3 rounded-pill"
+                        disabled={isVerifyingPayment}
+                        onClick={() => openVerifyModal(p, "approve")}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger px-3 rounded-pill"
+                        disabled={isVerifyingPayment}
+                        onClick={() => openVerifyModal(p, "reject")}
+                      >
+                        Reject
+                      </button>
+                    </>
+                  ) : (
+                    <span className="badge bg-light text-muted border">View Only</span>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* 4. FINANCIAL LEDGER TABLE */}
-      <div className="card border mb-4 overflow-hidden">
-        <div className="card-header d-flex align-items-center justify-content-between py-3 px-4 border-bottom bg-transparent">
-          <h6 className="card-title mb-0 fw-bold text-dark">
+      {/* 4. FINANCIAL LEDGER CARDS GRID + PAGINATION */}
+      <div className="space-y-4 mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h6 className="mb-0 font-extrabold text-[#090e1a] text-sm">
             Transaction Ledger ({filteredPayments.length})
           </h6>
-          <small className="text-muted">
-            Click any row to inspect invoice & receipt breakdown
+          <small className="text-slate-500 text-xs">
+            Click any card to inspect full invoice &amp; receipt breakdown
           </small>
         </div>
 
         {filteredPayments.length === 0 ? (
-          <div className="card-body p-5 text-center">
-            <Receipt className="w-10 h-10 text-muted mb-2 mx-auto" />
-            <h6 className="fw-bold text-dark">No Transactions Found</h6>
-            <p className="text-muted mb-0" style={{ fontSize: "13px" }}>
+          <div className="bg-white rounded-2xl border border-[#e8edf2] p-8 text-center shadow-2xs">
+            <Receipt className="w-10 h-10 text-slate-400 mb-2 mx-auto" />
+            <h6 className="font-bold text-[#090e1a] mb-1">No Transactions Found</h6>
+            <p className="text-slate-500 mb-0 text-xs">
               No payments match your selected search query or filters.
             </p>
           </div>
         ) : (
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Txn Reference</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Date & Time</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Customer</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Booking / Vehicle</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Payment Mode</th>
-                  <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Status</th>
-                  <th className="py-3 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Amount</th>
-                  <th className="py-3 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPayments.map((p) => {
-                  const isCopied = copiedRef === `TXN-${p.id}`;
-                  return (
-                    <tr
-                      key={p.id}
-                      className="cursor-pointer"
-                      onClick={() => setInspectingPayment(p)}
-                    >
-                      {/* Txn Reference */}
-                      <td className="py-3 px-4">
-                        <div className="d-flex align-items-center gap-1.5">
-                          <code className="text-dark fw-bold bg-light px-2 py-0.5 rounded border" style={{ fontSize: "11.5px" }}>
-                            {p.transaction_ref}
-                          </code>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-link p-0 text-muted"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              copyToClipboard(p.transaction_ref, `TXN-${p.id}`);
-                            }}
-                            title="Copy Transaction Ref"
-                          >
-                            {isCopied ? (
-                              <Check className="w-3.5 h-3.5 text-success" />
+          (() => {
+            const totalPages = Math.max(1, Math.ceil(filteredPayments.length / LEDGER_PAGE_SIZE));
+            const safePage = Math.min(ledgerPage, totalPages);
+            const pagedPayments = filteredPayments.slice(
+              (safePage - 1) * LEDGER_PAGE_SIZE,
+              safePage * LEDGER_PAGE_SIZE
+            );
+
+            return (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {pagedPayments.map((p) => {
+                    const isCopied = copiedRef === `TXN-${p.id}`;
+                    const isRefund = p.status === "refunded" || p.payment_method === "refund";
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => setInspectingPayment(p)}
+                        className="admin-data-card p-4 sm:p-5 cursor-pointer flex flex-col justify-between gap-3.5"
+                      >
+                        {/* Top Header: Ref + Copy + Date + Amount */}
+                        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <code className="text-[#090e1a] font-bold bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200 text-xs">
+                                {p.transaction_ref}
+                              </code>
+                              <button
+                                type="button"
+                                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer bg-transparent border-0"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  copyToClipboard(p.transaction_ref, `TXN-${p.id}`);
+                                }}
+                                title="Copy Transaction Ref"
+                              >
+                                {isCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+                              <span className="font-medium text-slate-700">
+                                {new Date(p.created_at).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}{" "}
+                                •{" "}
+                                {new Date(p.created_at).toLocaleTimeString("en-IN", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                              <span>• GW: {p.gateway}</span>
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            {isRefund ? (
+                              <>
+                                <div className="font-black text-base text-purple-700">
+                                  -₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                                </div>
+                                <span className="text-[10px] font-bold uppercase text-purple-600">
+                                  REFUND CREDIT
+                                </span>
+                              </>
                             ) : (
-                              <Copy className="w-3.5 h-3.5" />
+                              <>
+                                <div className="font-black text-lg text-[#090e1a]">
+                                  ₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                                </div>
+                                <span className="text-[10px] font-bold uppercase text-slate-400">
+                                  {p.currency || "INR"}
+                                </span>
+                              </>
                             )}
-                          </button>
+                          </div>
                         </div>
-                        <small className="text-muted d-block mt-0.5" style={{ fontSize: "11px" }}>
-                          GW: {p.gateway}
-                        </small>
-                      </td>
 
-                      {/* Date & Time */}
-                      <td className="py-3 px-4">
-                        <div className="fw-semibold text-dark" style={{ fontSize: "13px" }}>
-                          {new Date(p.created_at).toLocaleDateString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </div>
-                        <small className="text-muted" style={{ fontSize: "11px" }}>
-                          {new Date(p.created_at).toLocaleTimeString("en-IN", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </small>
-                      </td>
-
-                      {/* Customer */}
-                      <td className="py-3 px-4">
-                        <div className="fw-bold text-dark" style={{ fontSize: "13px" }}>
-                          {p.booking?.full_name || p.booking?.customer?.full_name || "Guest Customer"}
-                        </div>
-                        <small className="text-muted" style={{ fontSize: "11.5px" }}>
-                          {p.booking?.phone || p.booking?.customer?.phone || "No phone"}
-                        </small>
-                      </td>
-
-                      {/* Booking / Vehicle */}
-                      <td className="py-3 px-4">
-                        <div className="d-flex align-items-center gap-1.5">
-                          <code className="text-primary fw-bold" style={{ fontSize: "12px" }}>
-                            {p.booking?.booking_code || `BK-#${p.booking_id}`}
-                          </code>
-                          {p.booking?.location?.city && (
-                            <span className="badge bg-light text-muted border rounded-pill" style={{ fontSize: "10px" }}>
-                              {p.booking.location.city}
+                        {/* Middle Details Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Customer
                             </span>
-                          )}
-                        </div>
-                        <small className="text-muted d-block mt-0.5" style={{ fontSize: "11.5px" }}>
-                          {p.booking?.car_name || p.booking?.car?.name || "Vehicle"}
-                        </small>
-                      </td>
-
-                      {/* Payment Mode */}
-                      <td className="py-3 px-4">
-                        {getMethodBadge(p.payment_method, p.gateway)}
-                      </td>
-
-                      {/* Settlement Status */}
-                      <td className="py-3 px-4">
-                        {getStatusBadge(p.status)}
-                      </td>
-
-                      {/* Amount */}
-                      <td className="py-3 px-4 text-end">
-                        {p.status === "refunded" || p.payment_method === "refund" ? (
-                          <div>
-                            <div className="fw-bold text-purple-700" style={{ fontSize: "14px" }}>
-                              -₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                            <div className="font-bold text-[#090e1a] mt-0.5">
+                              {p.booking?.full_name || p.booking?.customer?.full_name || "Guest Customer"}
                             </div>
-                            <small className="text-purple fw-semibold text-uppercase" style={{ fontSize: "10px" }}>
-                              REFUND CREDIT
-                            </small>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="fw-bold text-dark" style={{ fontSize: "14px" }}>
-                              ₹{Number(p.amount || 0).toLocaleString("en-IN")}
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {p.booking?.phone || p.booking?.customer?.phone || "No phone"}
                             </div>
-                            <small className="text-muted text-uppercase" style={{ fontSize: "10.5px" }}>
-                              {p.currency || "INR"}
-                            </small>
                           </div>
-                        )}
-                      </td>
 
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-end">
-                        <div className="d-inline-flex align-items-center gap-1.5">
-                          {p.status === "pending_verification" && hasManagePermission && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-success"
-                                disabled={isVerifyingPayment}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openVerifyModal(p, "approve");
-                                }}
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger"
-                                disabled={isVerifyingPayment}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openVerifyModal(p, "reject");
-                                }}
-                              >
-                                Reject
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-white border shadow-sm d-inline-flex align-items-center gap-1"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setInspectingPayment(p);
-                            }}
-                          >
-                            <Eye className="w-3.5 h-3.5 text-primary" />
-                            <span>View</span>
-                          </button>
+                          <div className="bg-slate-50/80 rounded-xl p-2.5 border border-slate-100">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Booking &amp; Hub
+                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                              <code className="text-[#8d6910] font-bold text-xs">
+                                {p.booking?.booking_code || `BK-#${p.booking_id}`}
+                              </code>
+                              {p.booking?.location?.city && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b]">
+                                  {p.booking.location.city}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                              {p.booking?.car_name || p.booking?.car?.name || "Vehicle"}
+                            </div>
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+
+                        {/* Bottom Footer: Badges + Actions */}
+                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {getMethodBadge(p.payment_method, p.gateway)}
+                            {getStatusBadge(p.status)}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {p.status === "pending_verification" && hasManagePermission && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-success rounded-pill px-2.5"
+                                  disabled={isVerifyingPayment}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openVerifyModal(p, "approve");
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger rounded-pill px-2.5"
+                                  disabled={isVerifyingPayment}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openVerifyModal(p, "reject");
+                                  }}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#090e1a] text-[#f7d58b] hover:brightness-110 transition-all border-0 cursor-pointer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectingPayment(p);
+                              }}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Inspect Receipt</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <AdminPagination
+                  currentPage={safePage}
+                  totalItems={filteredPayments.length}
+                  pageSize={LEDGER_PAGE_SIZE}
+                  onPageChange={setLedgerPage}
+                  itemLabel="transactions"
+                />
+              </>
+            );
+          })()
         )}
       </div>
 
@@ -1336,53 +1315,49 @@ export default function AccountsManager({
               </div>
             </div>
 
-            {/* Price Snapshot & Ledger breakdown */}
-            <div className="card border mb-0">
-              <div className="card-header py-2.5 px-3 bg-light border-bottom">
-                <h6 className="mb-0 fw-bold" style={{ fontSize: "12.5px" }}>
-                  Rental Package & Ledger Breakdown
+            {/* Price Snapshot & Ledger breakdown (Clean Card Grid) */}
+            <div className="rounded-xl border border-[#e8edf2] overflow-hidden bg-white">
+              <div className="py-2.5 px-3.5 bg-slate-50 border-b border-[#e8edf2]">
+                <h6 className="mb-0 font-bold text-xs text-[#090e1a]">
+                  Rental Package &amp; Ledger Breakdown
                 </h6>
               </div>
-              <div className="table-responsive">
-                <table className="table table-sm table-bordered align-middle mb-0" style={{ fontSize: "12.5px" }}>
-                  <tbody>
-                    <tr>
-                      <td className="text-muted ps-3" style={{ width: "40%" }}>KM Package Tier</td>
-                      <td className="fw-semibold ps-3">
-                        {inspectingPayment.booking?.price_snapshot?.plan_name ||
-                          inspectingPayment.booking?.rental_plan?.name ||
-                          "Standard Rental"}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="text-muted ps-3">Included Kilometers</td>
-                      <td className="fw-semibold ps-3">
-                        {inspectingPayment.booking?.price_snapshot?.free_km ||
-                          inspectingPayment.booking?.rental_plan?.free_km ||
-                          300}{" "}
-                        KM
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="text-muted ps-3">Extra KM Overage Rate</td>
-                      <td className="fw-semibold ps-3">
-                        ₹{Number(inspectingPayment.booking?.price_snapshot?.extra_km_rate || 7)} / km
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="text-muted ps-3">Security Deposit (Refundable)</td>
-                      <td className="fw-semibold ps-3">
-                        ₹{Number(inspectingPayment.booking?.price_snapshot?.security_deposit || 5000).toLocaleString("en-IN")}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="text-muted ps-3">Payment Gateway / Processor</td>
-                      <td className="fw-semibold ps-3 text-capitalize">
-                        {inspectingPayment.gateway} ({inspectingPayment.payment_method || "standard"})
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 text-xs">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10.5px] font-bold uppercase text-slate-400 block">KM Package Tier</span>
+                  <span className="font-bold text-[#090e1a]">
+                    {inspectingPayment.booking?.price_snapshot?.plan_name ||
+                      inspectingPayment.booking?.rental_plan?.name ||
+                      "Standard Rental"}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Included Kilometers</span>
+                  <span className="font-bold text-[#090e1a]">
+                    {inspectingPayment.booking?.price_snapshot?.free_km ||
+                      inspectingPayment.booking?.rental_plan?.free_km ||
+                      300}{" "}
+                    KM
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Extra KM Overage Rate</span>
+                  <span className="font-bold text-[#090e1a]">
+                    ₹{Number(inspectingPayment.booking?.price_snapshot?.extra_km_rate || 7)} / km
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Security Deposit (Refundable)</span>
+                  <span className="font-bold text-[#090e1a]">
+                    ₹{Number(inspectingPayment.booking?.price_snapshot?.security_deposit || 5000).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="sm:col-span-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Payment Gateway / Processor</span>
+                  <span className="font-bold text-[#090e1a] capitalize">
+                    {inspectingPayment.gateway} ({inspectingPayment.payment_method || "standard"})
+                  </span>
+                </div>
               </div>
             </div>
           </div>

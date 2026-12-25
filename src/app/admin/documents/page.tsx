@@ -27,6 +27,7 @@ import {
   AdminTextarea,
   AdminEmptyState,
   AdminLoadingState,
+  AdminPagination,
 } from "@/components/admin/ui";
 
 const QUICK_DECLINE_REASONS = [
@@ -62,6 +63,8 @@ interface AdminDoc {
 export default function AdminDocumentsReviewPage() {
   const [documents, setDocuments] = useState<AdminDoc[]>([]);
   const [filter, setFilter] = useState<string>("all");
+  const [docPage, setDocPage] = useState(1);
+  const DOCS_PAGE_SIZE = 9;
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
@@ -201,7 +204,10 @@ export default function AdminDocumentsReviewPage() {
               <li className="nav-item" key={tab}>
                 <button
                   type="button"
-                  onClick={() => setFilter(tab)}
+                  onClick={() => {
+                    setFilter(tab);
+                    setDocPage(1);
+                  }}
                   className={`nav-link text-capitalize ${filter === tab ? "active" : ""}`}
                 >
                   {tab}
@@ -228,8 +234,18 @@ export default function AdminDocumentsReviewPage() {
           }
         />
       ) : (
-        <div className="row g-4">
-          {documents.map((doc) => {
+        (() => {
+          const totalDocPages = Math.max(1, Math.ceil(documents.length / DOCS_PAGE_SIZE));
+          const safeDocPage = Math.min(docPage, totalDocPages);
+          const pagedDocs = documents.slice(
+            (safeDocPage - 1) * DOCS_PAGE_SIZE,
+            safeDocPage * DOCS_PAGE_SIZE
+          );
+
+          return (
+            <>
+              <div className="row g-4">
+                {pagedDocs.map((doc) => {
             const isProcessing = actionLoadingId === doc.id;
             return (
               <div className="col-12 col-md-6 col-xl-4" key={doc.id}>
@@ -407,7 +423,18 @@ export default function AdminDocumentsReviewPage() {
             );
           })}
         </div>
-      )}
+
+        <AdminPagination
+          currentPage={safeDocPage}
+          totalItems={documents.length}
+          pageSize={DOCS_PAGE_SIZE}
+          onPageChange={setDocPage}
+          itemLabel="documents"
+        />
+      </>
+    );
+  })()
+)}
 
       {/* Unified Customer Documents Inspection Modal */}
       <AdminModal

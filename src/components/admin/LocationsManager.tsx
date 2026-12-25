@@ -31,6 +31,7 @@ import {
   AdminTextarea,
   AdminImageUpload,
   AdminIconPicker,
+  AdminPagination,
 } from "@/components/admin/ui";
 import SiteIcon from "@/components/SiteIcon";
 import TrendArrowBadge from "./ui/TrendArrowBadge";
@@ -118,6 +119,8 @@ export default function LocationsManager({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCity, setFilterCity] = useState<string>("all");
+  const [hubPage, setHubPage] = useState(1);
+  const HUB_PAGE_SIZE = 6;
   const [isLoading, setIsLoading] = useState(false);
 
   // Page Copy Save State
@@ -170,6 +173,13 @@ export default function LocationsManager({
       );
     });
   }, [locations, filterCity, searchQuery]);
+
+  const hubTotalPages = Math.max(1, Math.ceil(filteredLocations.length / HUB_PAGE_SIZE));
+  const safeHubPage = Math.min(hubPage, hubTotalPages);
+  const paginatedLocations = filteredLocations.slice(
+    (safeHubPage - 1) * HUB_PAGE_SIZE,
+    safeHubPage * HUB_PAGE_SIZE
+  );
 
   const refreshList = async () => {
     setIsLoading(true);
@@ -461,54 +471,68 @@ export default function LocationsManager({
         </div>
       )}
 
-      {/* Compact 4 KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <div className="card border pastel-card pastel-card-lavender rounded-3xl overflow-hidden shadow-2xs">
-          <div className="card-body p-4 flex items-center justify-between">
-            <div>
-              <div className="text-slate-500 text-[11px] font-bold uppercase">Total Hubs</div>
-              <div className="text-2xl font-black text-slate-900">{stats.totalHubs}</div>
+      {/* Compact 4 KPI Summary Cards Matching Dashboard & Fleet */}
+      <div className="dash-kpi-grid mb-5">
+        <div className="dash-kpi-card kpi-card-gold">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-gold">
+              <MapPin className="w-5 h-5" />
             </div>
-            <TrendArrowBadge value={`${stats.activeHubs} Live`} period="network" pastelTheme="lavender" />
+            <TrendArrowBadge value={`${stats.activeHubs} Live`} period="network" pastelTheme="peach" />
           </div>
+          <div className="dash-kpi-label">Total Rental Hubs</div>
+          <div className="dash-kpi-value">{stats.totalHubs} Hubs</div>
+          <div className="dash-kpi-sub">Published operational branches</div>
         </div>
-        <div className="card border pastel-card pastel-card-mint rounded-3xl overflow-hidden shadow-2xs">
-          <div className="card-body p-4 flex items-center justify-between">
-            <div>
-              <div className="text-slate-500 text-[11px] font-bold uppercase">Active Operations</div>
-              <div className="text-2xl font-black text-slate-900">{stats.activeHubs}</div>
+
+        <div className="dash-kpi-card kpi-card-emerald">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-emerald">
+              <CheckCircle2 className="w-5 h-5" />
             </div>
-            <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+            <TrendArrowBadge value={`${Math.round((stats.activeHubs / Math.max(1, stats.totalHubs)) * 100)}%`} period="online" pastelTheme="mint" />
           </div>
+          <div className="dash-kpi-label">Active Operations</div>
+          <div className="dash-kpi-value">{stats.activeHubs} Live</div>
+          <div className="dash-kpi-sub">Visible on /locations &amp; Hero search</div>
         </div>
-        <div className="card border pastel-card pastel-card-sky rounded-3xl overflow-hidden shadow-2xs">
-          <div className="card-body p-4 flex items-center justify-between">
-            <div>
-              <div className="text-slate-500 text-[11px] font-bold uppercase">Assigned Fleet</div>
-              <div className="text-2xl font-black text-slate-900">{stats.totalVehiclesAssigned} Cars</div>
+
+        <div className="dash-kpi-card kpi-card-sky">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-sky">
+              <Car className="w-5 h-5" />
             </div>
-            <Car className="w-6 h-6 text-sky-600" />
+            <TrendArrowBadge value="Fleet" period="assigned" pastelTheme="sky" />
           </div>
+          <div className="dash-kpi-label">Assigned Fleet</div>
+          <div className="dash-kpi-value">{stats.totalVehiclesAssigned} Cars</div>
+          <div className="dash-kpi-sub">Vehicles mapped across active hubs</div>
         </div>
-        <div className="card border pastel-card pastel-card-peach rounded-3xl overflow-hidden shadow-2xs">
-          <div className="card-body p-4 flex items-center justify-between">
-            <div>
-              <div className="text-slate-500 text-[11px] font-bold uppercase">Reservations</div>
-              <div className="text-2xl font-black text-slate-900">{stats.totalReservations}</div>
+
+        <div className="dash-kpi-card kpi-card-amber">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-amber">
+              <CalendarCheck className="w-5 h-5" />
             </div>
-            <CalendarCheck className="w-6 h-6 text-amber-600" />
+            <TrendArrowBadge value="Bookings" period="total" pastelTheme="peach" />
           </div>
+          <div className="dash-kpi-label">Total Reservations</div>
+          <div className="dash-kpi-value">{stats.totalReservations}</div>
+          <div className="dash-kpi-sub">Cumulative multi-hub orders</div>
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="admin-pill-bar" role="tablist" aria-label="Filter hubs by city">
+      <div className="admin-filter-shell mb-5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter hubs by city">
           <button
             type="button"
             role="tab"
             aria-selected={filterCity === "all"}
-            onClick={() => setFilterCity("all")}
+            onClick={() => {
+              setFilterCity("all");
+              setHubPage(1);
+            }}
             className={`admin-pill-btn ${filterCity === "all" ? "active" : ""}`}
           >
             <span>All Cities</span>
@@ -517,31 +541,39 @@ export default function LocationsManager({
           {uniqueCities.map((city) => {
             const cityCount = locations.filter((l) => l.city === city).length;
             const isSelected = filterCity === city;
+            const shortCity = city.replace(/^Self Drive Car Rental in /i, "").trim() || city;
             return (
               <button
                 key={city}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                onClick={() => setFilterCity(city)}
+                onClick={() => {
+                  setFilterCity(city);
+                  setHubPage(1);
+                }}
+                title={city}
                 className={`admin-pill-btn ${isSelected ? "active" : ""}`}
               >
-                <MapPin className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
-                <span>{city}</span>
+                <MapPin className={`w-3 h-3 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{shortCity}</span>
                 <span className="admin-pill-count">{cityCount}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative w-full sm:w-auto sm:min-w-[280px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="relative w-full sm:w-64 shrink-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setHubPage(1);
+            }}
             placeholder="Search hub, address, slug..."
-            className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 focus:bg-white focus:border-[#c59b27] focus:outline-none transition-all"
+            className="w-full h-9 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3.5 focus:bg-white focus:border-[#c59b27] focus:outline-none transition-all"
           />
         </div>
       </div>
@@ -561,8 +593,9 @@ export default function LocationsManager({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
-          {filteredLocations.map((hub) => {
+        <>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-4">
+            {paginatedLocations.map((hub) => {
             const visual = resolveVisualMeta(hub, cmsConfig.hubMetaBySlug || {});
             return (
               <div
@@ -697,7 +730,17 @@ export default function LocationsManager({
               </div>
             );
           })}
-        </div>
+          </div>
+
+          <AdminPagination
+            currentPage={safeHubPage}
+            totalItems={filteredLocations.length}
+            pageSize={HUB_PAGE_SIZE}
+            onPageChange={setHubPage}
+            itemLabel="hubs"
+            className="mb-6"
+          />
+        </>
       )}
 
       {/* SECTION 3 MIRROR: Live Website "Airport & Intercity Assistance" Split Card Editor */}

@@ -31,7 +31,7 @@ import {
   AdminModal,
   AdminCard,
   AdminEmptyState,
-  TableContainer,
+  AdminPagination,
 } from "@/components/admin/ui";
 
 export interface CustomerBooking {
@@ -96,6 +96,8 @@ export default function CustomerDirectory({
   const [customers, setCustomers] = useState<CustomerRecord[]>(initialCustomers);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<"all" | "verified" | "pending" | "unverified">("all");
+  const [customerPage, setCustomerPage] = useState(1);
+  const CUSTOMERS_PAGE_SIZE = 10;
   const [inspectingCustomer, setInspectingCustomer] = useState<CustomerRecord | null>(null);
   const [activeDossierTab, setActiveDossierTab] = useState<"overview" | "bookings" | "documents">("overview");
 
@@ -215,7 +217,10 @@ export default function CustomerDirectory({
             name="admin-search-customers"
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCustomerPage(1);
+            }}
             placeholder="Search by name, phone, email, ID..."
             aria-label="Search customers by name, phone, email, or ID"
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-500 focus:outline-none focus:border-[#c59b27] focus:bg-white transition-all"
@@ -247,7 +252,10 @@ export default function CustomerDirectory({
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                onClick={() => setSelectedStatus(filter.key)}
+                onClick={() => {
+                  setSelectedStatus(filter.key);
+                  setCustomerPage(1);
+                }}
                 className={`admin-pill-btn ${isSelected ? "active" : ""}`}
               >
                 {filter.label}
@@ -270,144 +278,160 @@ export default function CustomerDirectory({
           />
         </div>
       ) : (
-        <div className="card border mb-4 overflow-hidden"><div className="table-responsive"><table className="table table-hover align-middle mb-0">
-          <thead className="table-light">
-            <tr>
-              <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Customer</th>
-              <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Contact Info</th>
-              <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>KYC Status</th>
-              <th className="py-3 px-4 text-uppercase text-muted" style={{ fontSize: "11px" }}>Reservations</th>
-              <th className="py-3 px-4 text-uppercase text-muted text-end" style={{ fontSize: "11px" }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-              {filteredCustomers.map((cust) => {
-                const initials = cust.full_name
-                  .split(" ")
-                  .map((n) => n[0])
-                  .slice(0, 2)
-                  .join("")
-                  .toUpperCase();
+        (() => {
+          const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / CUSTOMERS_PAGE_SIZE));
+          const safePage = Math.min(customerPage, totalPages);
+          const pagedCustomers = filteredCustomers.slice(
+            (safePage - 1) * CUSTOMERS_PAGE_SIZE,
+            safePage * CUSTOMERS_PAGE_SIZE
+          );
 
-                const formattedDate = new Date(cust.created_at).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                });
+          return (
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {pagedCustomers.map((cust) => {
+                  const initials = cust.full_name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase();
 
-                return (
-                  <tr key={cust.id} className="hover:bg-slate-50/60 transition-colors group">
-                    {/* Customer */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="avatar avatar-sm rounded-circle bg-primary-subtle text-primary fw-bold me-2 d-flex align-items-center justify-content-center">
-                          {initials || "PR"}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-slate-900 text-sm group-hover:text-amber-700 transition-colors">
-                            {cust.full_name}
-                          </p>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-600">
-                            <span>ID: PR-CUST-{cust.id}</span>
-                            <span>•</span>
-                            <span>Joined {formattedDate}</span>
+                  const formattedDate = new Date(cust.created_at).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  });
+
+                  return (
+                    <div
+                      key={cust.id}
+                      className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                    >
+                      {/* Top Header: Avatar + Name + KYC Badge */}
+                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] font-black text-xs flex items-center justify-center shrink-0">
+                            {initials || "PR"}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-[#090e1a] text-sm mb-0 truncate">
+                              {cust.full_name}
+                            </p>
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                              <span className="font-mono font-semibold">PR-CUST-{cust.id}</span>
+                              <span>•</span>
+                              <span>Joined {formattedDate}</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
 
-                    {/* Contact */}
-                    <td className="py-3.5 px-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-slate-800 font-medium">{cust.phone}</span>
-                          <a
-                            href={`https://wa.me/${cust.phone.replace(/[^0-9]/g, "")}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors"
-                            title="Open WhatsApp"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                          </a>
-                          <a
-                            href={`tel:${cust.phone}`}
-                            className="p-1 rounded-md text-slate-500 hover:bg-slate-100 transition-colors"
-                            title="Call customer"
-                          >
-                            <Phone className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
-                        {cust.email ? (
-                          <a
-                            href={`mailto:${cust.email}`}
-                            className="text-[11px] text-slate-600 hover:text-slate-900 block truncate max-w-[200px]"
-                          >
-                            {cust.email}
-                          </a>
-                        ) : (
-                          <span className="text-[11px] text-slate-500 italic">No email provided</span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* KYC Status */}
-                    <td className="py-3.5 px-4">
-                      {cust.computedKycStatus === "verified" ? (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Verified</span>
-                        </div>
-                      ) : cust.computedKycStatus === "pending" ? (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                          <Clock className="w-3.5 h-3.5 text-amber-600" />
-                          <span>In Review</span>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                          <ShieldAlert className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Unverified</span>
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Reservations & Spend */}
-                    <td className="py-3.5 px-4">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">
-                            {cust.totalBookings} booking{cust.totalBookings === 1 ? "" : "s"}
-                          </span>
-                          {cust.activeBookingsCount > 0 && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                              {cust.activeBookingsCount} Active
+                        <div className="shrink-0">
+                          {cust.computedKycStatus === "verified" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Verified</span>
+                            </span>
+                          ) : cust.computedKycStatus === "pending" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Clock className="w-3.5 h-3.5 text-amber-600" />
+                              <span>In Review</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              <ShieldAlert className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Unverified</span>
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-600 font-medium">
-                          {formatCurrency(cust.totalSpend)} total spend
-                        </p>
                       </div>
-                    </td>
 
-                    {/* Action */}
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => {
-                          setInspectingCustomer(cust);
-                          setActiveDossierTab("overview");
-                        }}
-                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-[#c59b27] text-white hover:text-[#090e1a] font-semibold text-xs transition-all shadow-sm hover:shadow-sm"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Inspect Dossier</span>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-        </table></div></div>
+                      {/* Middle Grid: Contact + Bookings & Spend */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="bg-slate-50/80 rounded-xl p-3 border border-slate-100 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Contact Channels
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs text-[#090e1a] font-bold">{cust.phone}</span>
+                            <a
+                              href={`https://wa.me/${cust.phone.replace(/[^0-9]/g, "")}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors"
+                              title="Open WhatsApp"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                            </a>
+                            <a
+                              href={`tel:${cust.phone}`}
+                              className="p-1 rounded-md text-slate-500 hover:bg-slate-100 transition-colors"
+                              title="Call customer"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                          {cust.email ? (
+                            <a
+                              href={`mailto:${cust.email}`}
+                              className="text-[11px] text-slate-600 hover:text-slate-900 block truncate"
+                            >
+                              {cust.email}
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 italic">No email provided</span>
+                          )}
+                        </div>
+
+                        <div className="bg-slate-50/80 rounded-xl p-3 border border-slate-100 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Rentals &amp; Lifetime Value
+                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-black text-sm text-[#090e1a]">
+                              {cust.totalBookings} booking{cust.totalBookings === 1 ? "" : "s"}
+                            </span>
+                            {cust.activeBookingsCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                {cust.activeBookingsCount} Active
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-emerald-700 font-bold mb-0">
+                            {formatCurrency(cust.totalSpend)} total spend
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInspectingCustomer(cust);
+                            setActiveDossierTab("overview");
+                          }}
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-full bg-[#090e1a] hover:bg-[#c59b27] text-[#f7d58b] hover:text-[#090e1a] font-bold text-xs transition-all border-0 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Inspect Dossier</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filteredCustomers.length}
+                pageSize={CUSTOMERS_PAGE_SIZE}
+                onPageChange={setCustomerPage}
+                itemLabel="customers"
+              />
+            </>
+          );
+        })()
       )}
 
       {/* 4. Customer Dossier Modal */}

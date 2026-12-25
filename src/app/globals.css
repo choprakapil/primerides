@@ -408,6 +408,28 @@
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09) !important;
 }
 
+/* Unified Luxury Admin Filter Toolbar & Card Surface */
+.admin-filter-shell {
+  background: #ffffff;
+  border: 1px solid #e8edf2;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+}
+
+.admin-data-card {
+  background: #ffffff;
+  border: 1px solid #e8edf2;
+  border-radius: 18px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.admin-data-card:hover {
+  border-color: rgba(197, 155, 39, 0.45);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
 .modern-car-img-box {
   width: 100% !important;
   height: 180px !important;

@@ -196,7 +196,7 @@ export default function AdminDashboardOverview({
         storageKey="primerides_admin_overview_widgets_v2"
       />
 
-      {/* ── Recent Reservations Table ──────────────────── */}
+      {/* ── Recent Reservations Cards Grid ───────────────── */}
       <div className="dash-table-card">
         <div className="dash-table-header">
           <div>
@@ -209,53 +209,52 @@ export default function AdminDashboardOverview({
           </Link>
         </div>
 
-        <div className="dash-table-body">
-          <table className="dash-table">
-            <thead>
-              <tr>
-                {["Booking ID", "Customer", "Vehicle", "Hub", "Amount", "Status"].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {recentBookings.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="dash-table-empty">
-                    No reservations found.
-                  </td>
-                </tr>
-              ) : (
-                recentBookings.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <Link href={`/admin/bookings?selected=${b.id}`} className="dash-booking-id">
-                        #{b.booking_code || b.id}
-                      </Link>
-                    </td>
-                    <td>
-                      <div className="dash-cell-primary">{b.customer?.full_name || "Customer"}</div>
-                      <div className="dash-cell-secondary">{b.customer?.phone || "—"}</div>
-                    </td>
-                    <td>
-                      <div className="dash-cell-primary">{b.car?.name || "Vehicle"}</div>
-                      <div className="dash-cell-secondary">
-                        {b.with_chauffeur ? "Chauffeur-Driven" : "Self-Drive"}
-                        {b.car?.fuel_type ? ` • ${b.car.fuel_type}` : ""}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="dash-hub-badge">{b.location?.name || b.location?.city || "Unassigned"}</span>
-                    </td>
-                    <td>
-                      <span className="dash-amount">₹{Number(b.total_amount || 0).toLocaleString("en-IN")}</span>
-                    </td>
-                    <td>{renderStatus(b.status)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="p-4">
+          {recentBookings.length === 0 ? (
+            <div className="text-center py-8 text-xs text-slate-500">
+              No reservations found.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {recentBookings.map((b) => (
+                <Link
+                  key={b.id}
+                  href={`/admin/bookings?selected=${b.id}`}
+                  className="admin-data-card p-4 flex flex-col justify-between gap-2.5 text-decoration-none"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <span className="dash-booking-id">#{b.booking_code || b.id}</span>
+                    {renderStatus(b.status)}
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <div className="font-bold text-[#090e1a] text-sm">
+                      {b.customer?.full_name || b.full_name || "Customer"}
+                    </div>
+                    <div className="text-slate-500 font-mono text-[11px]">
+                      {b.customer?.phone || b.phone || "—"}
+                    </div>
+                    <div className="font-semibold text-[#1c274c] pt-1">
+                      {b.car?.name || b.car_name || "Vehicle"}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {b.with_chauffeur ? "Chauffeur-Driven" : "Self-Drive"}
+                      {b.car?.fuel_type ? ` • ${b.car.fuel_type}` : ""}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <span className="dash-hub-badge">
+                      {b.location?.name || b.location?.city || "Unassigned"}
+                    </span>
+                    <span className="dash-amount font-black text-[#090e1a]">
+                      ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

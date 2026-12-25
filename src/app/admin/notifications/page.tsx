@@ -677,76 +677,72 @@ export default function AdminNotificationsPage() {
                 Choose which events trigger WhatsApp, SMS, or Email to your Admin contacts
               </span>
             </div>
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px]">
-                  <tr>
-                    <th className="px-3 py-2">Event Use Case</th>
-                    <th className="px-3 py-2 text-center">WhatsApp</th>
-                    <th className="px-3 py-2 text-center">SMS</th>
-                    <th className="px-3 py-2 text-center">Email</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {ADMIN_EVENT_ROWS.map((row) => {
-                    const rule = data.adminAlerts.events?.[row.key] || {
-                      whatsapp: true,
-                      sms: false,
-                      email: true,
-                    };
-                    const toggle = (channel: "whatsapp" | "sms" | "email", checked: boolean) => {
-                      const prevEvents =
-                        data.adminAlerts.events ||
-                        DEFAULT_NOTIFICATION_SETTINGS.adminAlerts.events!;
-                      setData({
-                        ...data,
-                        adminAlerts: {
-                          ...data.adminAlerts,
-                          events: {
-                            ...prevEvents,
-                            [row.key]: { ...rule, [channel]: checked },
-                          },
-                        },
-                      });
-                    };
-                    return (
-                      <tr key={row.key} className="hover:bg-slate-50/70">
-                        <td className="px-3 py-2">
-                          <div className="font-semibold text-slate-800">{row.label}</div>
-                          <div className="text-[11px] text-slate-500">{row.hint}</div>
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.whatsapp}
-                            onChange={(e) => toggle("whatsapp", e.target.checked)}
-                            aria-label={`${row.label} Admin WhatsApp`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.sms}
-                            onChange={(e) => toggle("sms", e.target.checked)}
-                            aria-label={`${row.label} Admin SMS`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.email}
-                            onChange={(e) => toggle("email", e.target.checked)}
-                            aria-label={`${row.label} Admin Email`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {ADMIN_EVENT_ROWS.map((row) => {
+                const rule = data.adminAlerts.events?.[row.key] || {
+                  whatsapp: true,
+                  sms: false,
+                  email: true,
+                };
+                const toggle = (channel: "whatsapp" | "sms" | "email", checked: boolean) => {
+                  const prevEvents =
+                    data.adminAlerts.events ||
+                    DEFAULT_NOTIFICATION_SETTINGS.adminAlerts.events!;
+                  setData({
+                    ...data,
+                    adminAlerts: {
+                      ...data.adminAlerts,
+                      events: {
+                        ...prevEvents,
+                        [row.key]: { ...rule, [channel]: checked },
+                      },
+                    },
+                  });
+                };
+                return (
+                  <div
+                    key={row.key}
+                    className="p-3.5 rounded-xl border border-[#e8edf2] bg-slate-50/60 flex flex-col justify-between gap-2.5"
+                  >
+                    <div>
+                      <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.whatsapp}
+                          onChange={(e) => toggle("whatsapp", e.target.checked)}
+                          aria-label={`${row.label} Admin WhatsApp`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>WhatsApp</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.sms}
+                          onChange={(e) => toggle("sms", e.target.checked)}
+                          aria-label={`${row.label} Admin SMS`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>SMS</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.email}
+                          onChange={(e) => toggle("email", e.target.checked)}
+                          aria-label={`${row.label} Admin Email`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>Email</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -797,78 +793,74 @@ export default function AdminNotificationsPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px]">
-                  <tr>
-                    <th className="px-3 py-2">Customer Use Case</th>
-                    <th className="px-3 py-2 text-center">Allow WhatsApp</th>
-                    <th className="px-3 py-2 text-center">Allow SMS</th>
-                    <th className="px-3 py-2 text-center">Send Email</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {CUSTOMER_USECASE_ROWS.map((row) => {
-                    const routing =
-                      data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!;
-                    const rule = routing.events[row.key] || {
-                      allowWhatsapp: true,
-                      allowSms: true,
-                      sendEmail: row.key !== "otp",
-                    };
-                    const toggle = (
-                      field: "allowWhatsapp" | "allowSms" | "sendEmail",
-                      checked: boolean
-                    ) => {
-                      setData({
-                        ...data,
-                        customerRouting: {
-                          ...routing,
-                          events: {
-                            ...routing.events,
-                            [row.key]: { ...rule, [field]: checked },
-                          },
-                        },
-                      });
-                    };
-                    return (
-                      <tr key={row.key} className="hover:bg-slate-50/70">
-                        <td className="px-3 py-2">
-                          <div className="font-semibold text-slate-800">{row.label}</div>
-                          <div className="text-[11px] text-slate-500">{row.hint}</div>
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.allowWhatsapp}
-                            onChange={(e) => toggle("allowWhatsapp", e.target.checked)}
-                            aria-label={`${row.label} Customer WhatsApp`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.allowSms}
-                            onChange={(e) => toggle("allowSms", e.target.checked)}
-                            aria-label={`${row.label} Customer SMS`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={rule.sendEmail}
-                            onChange={(e) => toggle("sendEmail", e.target.checked)}
-                            aria-label={`${row.label} Customer Email`}
-                            className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {CUSTOMER_USECASE_ROWS.map((row) => {
+                const routing =
+                  data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!;
+                const rule = routing.events[row.key] || {
+                  allowWhatsapp: true,
+                  allowSms: true,
+                  sendEmail: row.key !== "otp",
+                };
+                const toggle = (
+                  field: "allowWhatsapp" | "allowSms" | "sendEmail",
+                  checked: boolean
+                ) => {
+                  setData({
+                    ...data,
+                    customerRouting: {
+                      ...routing,
+                      events: {
+                        ...routing.events,
+                        [row.key]: { ...rule, [field]: checked },
+                      },
+                    },
+                  });
+                };
+                return (
+                  <div
+                    key={row.key}
+                    className="p-3.5 rounded-xl border border-[#e8edf2] bg-slate-50/60 flex flex-col justify-between gap-2.5"
+                  >
+                    <div>
+                      <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.allowWhatsapp}
+                          onChange={(e) => toggle("allowWhatsapp", e.target.checked)}
+                          aria-label={`${row.label} Customer WhatsApp`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>Allow WhatsApp</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.allowSms}
+                          onChange={(e) => toggle("allowSms", e.target.checked)}
+                          aria-label={`${row.label} Customer SMS`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>Allow SMS</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={rule.sendEmail}
+                          onChange={(e) => toggle("sendEmail", e.target.checked)}
+                          aria-label={`${row.label} Customer Email`}
+                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                        />
+                        <span>Send Email</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </AdminCard>

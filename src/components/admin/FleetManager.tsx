@@ -42,6 +42,7 @@ import {
   AdminTextarea,
   AdminCheckbox,
   AdminImageUpload,
+  AdminPagination,
 } from "@/components/admin/ui";
 import TrendArrowBadge from "./ui/TrendArrowBadge";
 
@@ -338,6 +339,8 @@ export default function FleetManager({
   defaultChauffeurRate = 1500,
 }: FleetManagerProps) {
   const [cars, setCars] = useState<CarData[]>(initialCars);
+  const [fleetPage, setFleetPage] = useState(1);
+  const FLEET_PAGE_SIZE = 12;
   const [categoriesState, setCategoriesState] = useState<Category[]>(categories);
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<Category | null>(null);
@@ -777,6 +780,17 @@ export default function FleetManager({
     return Boolean(nameMatch || brandMatch || catMatch || fuelMatch || cityMatch || badgeMatch);
   });
 
+  useEffect(() => {
+    setFleetPage(1);
+  }, [selectedLocationFilter, statusFilter, searchQuery]);
+
+  const fleetTotalPages = Math.max(1, Math.ceil(filteredCars.length / FLEET_PAGE_SIZE));
+  const safeFleetPage = Math.min(fleetPage, fleetTotalPages);
+  const paginatedCars = filteredCars.slice(
+    (safeFleetPage - 1) * FLEET_PAGE_SIZE,
+    safeFleetPage * FLEET_PAGE_SIZE
+  );
+
     const resetCategoryForm = () => {
       setEditingCat(null);
       setCatName("");
@@ -973,12 +987,11 @@ export default function FleetManager({
         </div>
       </div>
 
-      {/* ── Luxury Filter & Search Toolbar (Matching Dashboard Design) ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-        {/* Hub Filter Tabs & Status Toggle */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Hub Pills */}
-          <div className="admin-pill-bar" role="tablist" aria-label="Filter fleet by hub">
+      {/* ── Compact Filter & Search Toolbar ─────────────────────────── */}
+      <div className="admin-filter-shell mb-5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Compact Hub Pills */}
+          <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter fleet by hub">
             <button
               type="button"
               role="tab"
@@ -992,6 +1005,10 @@ export default function FleetManager({
             {locations.map((loc) => {
               const count = cars.filter((c) => c.location_id === loc.id).length;
               const isSelected = selectedLocationFilter === String(loc.id);
+              const shortCity =
+                (loc.city || loc.name || "")
+                  .replace(/^Self Drive Car Rental in /i, "")
+                  .trim() || loc.city;
               return (
                 <button
                   key={loc.id}
@@ -999,10 +1016,11 @@ export default function FleetManager({
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setSelectedLocationFilter(String(loc.id))}
+                  title={loc.city}
                   className={`admin-pill-btn ${isSelected ? "active" : ""}`}
                 >
-                  <MapPin className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
-                  <span>{loc.city}</span>
+                  <MapPin className={`w-3 h-3 shrink-0 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                  <span>{shortCity}</span>
                   <span className="admin-pill-count">{count}</span>
                 </button>
               );
@@ -1010,7 +1028,7 @@ export default function FleetManager({
           </div>
 
           {/* Status Quick Toggle */}
-          <div className="admin-pill-bar" role="tablist" aria-label="Filter fleet by availability">
+          <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter fleet by availability">
             <button
               type="button"
               role="tab"
@@ -1044,31 +1062,29 @@ export default function FleetManager({
           </div>
         </div>
 
-        {/* Right side: Search Bar */}
-        <div className="flex items-center gap-2.5 w-full lg:w-auto">
-          <div className="relative w-full lg:w-auto lg:min-w-[260px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="admin-search-fleet"
-              name="admin-search-fleet"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search model, brand, hub..."
-              aria-label="Search fleet by model, brand, or hub"
-              className="w-full h-9 pl-9 pr-8 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20 outline-none transition-all shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                title="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+        {/* Right side: Compact Search Bar */}
+        <div className="relative w-full xl:w-64 shrink-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            id="admin-search-fleet"
+            name="admin-search-fleet"
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search model, brand, hub..."
+            aria-label="Search fleet by model, brand, or hub"
+            className="w-full h-9 pl-8 pr-8 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:ring-2 focus:ring-[#c59b27]/20 outline-none transition-all"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+              title="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -1116,25 +1132,35 @@ export default function FleetManager({
           }
         />
       ) : (
-        <div className="row g-4 mt-0">
-          {filteredCars.map((car) => (
-            <div className="col-12 col-lg-6 col-xl-4" key={car.id}>
-              <FleetCarCard
-                car={car}
-                onEdit={openEditModal}
-                onDelete={handleDelete}
-                onPublishToHub={(c) => {
-                  setCloningCar(c);
-                  const otherLoc = locations.find((l) => l.id !== c.location_id) || locations[0];
-                  setTargetHubId(otherLoc?.id || 1);
-                  setTargetFleetCount("1");
-                  setCloneError(null);
-                  setIsCloneModalOpen(true);
-                }}
-              />
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {paginatedCars.map((car) => (
+              <div key={car.id} className="h-full">
+                <FleetCarCard
+                  car={car}
+                  onEdit={openEditModal}
+                  onDelete={handleDelete}
+                  onPublishToHub={(c) => {
+                    setCloningCar(c);
+                    const otherLoc = locations.find((l) => l.id !== c.location_id) || locations[0];
+                    setTargetHubId(otherLoc?.id || 1);
+                    setTargetFleetCount("1");
+                    setCloneError(null);
+                    setIsCloneModalOpen(true);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+
+          <AdminPagination
+            currentPage={safeFleetPage}
+            totalItems={filteredCars.length}
+            pageSize={FLEET_PAGE_SIZE}
+            onPageChange={setFleetPage}
+            itemLabel="vehicles"
+          />
+        </>
       )}
 
       {/* Add/Edit Luxury Vehicle Modal */}

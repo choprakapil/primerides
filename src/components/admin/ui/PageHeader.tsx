@@ -17,17 +17,38 @@ export function AdminPageHeader({
   icon,
   className = "",
 }: AdminPageHeaderProps) {
-  // If actions exist, render them as a clean top-aligned action bar.
-  // Eyebrow, Title, Description are removed per user request to eliminate heading clutter across admin tabs.
-  if (!actions) {
-    return null;
-  }
-
   return (
-    <div className={`dash-page-actions-bar mb-3 d-flex justify-content-end align-items-center ${className}`}>
-      <div className="dash-page-actions d-flex flex-wrap align-items-center justify-content-end gap-2">
-        {actions}
+    <div
+      className={`dash-page-header-bar mb-5 pb-3.5 border-b border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-3.5 ${className}`}
+    >
+      <div className="flex items-start gap-3 min-w-0">
+        {icon && (
+          <div className="w-10 h-10 rounded-xl bg-amber-50/90 border border-[#e6cf8b] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+            {icon}
+          </div>
+        )}
+        <div className="min-w-0">
+          {eyebrow && (
+            <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-[0.09em] text-[#8d6910] mb-0.5">
+              {eyebrow}
+            </span>
+          )}
+          <h1 className="font-heading text-lg sm:text-xl font-black text-[#090e1a] leading-tight tracking-tight mb-0">
+            {title}
+          </h1>
+          {description && (
+            <p className="text-xs text-slate-500 font-medium mt-0.5 mb-0 leading-snug max-w-2xl">
+              {description}
+            </p>
+          )}
+        </div>
       </div>
+
+      {actions && (
+        <div className="dash-page-actions flex flex-wrap items-center md:justify-end gap-2 shrink-0">
+          {actions}
+        </div>
+      )}
     </div>
   );
 }

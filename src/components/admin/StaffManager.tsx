@@ -38,6 +38,7 @@ import {
   AdminButton,
   AdminBadge,
   AdminModal,
+  AdminPagination,
 } from "@/components/admin/ui";
 import { createStaffAction } from "@/server/actions/staff";
 
@@ -86,6 +87,8 @@ export default function StaffManager({
   // Filter & Search
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "superadmin" | "staff">("all");
+  const [staffPage, setStaffPage] = useState(1);
+  const STAFF_PAGE_SIZE = 10;
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Inspector & Edit Modals
@@ -439,60 +442,76 @@ export default function StaffManager({
       {activeTab === "directory" && (
         <div className="space-y-4">
           {/* Search & Role Filter Sub-bar */}
-          <div className="card border mb-4">
-            <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-              <ul className="nav nav-pills nav-pills-custom mb-0" role="tablist">
-                <li className="nav-item">
-                  <button
-                    type="button"
-                    onClick={() => setRoleFilter("all")}
-                    className={`nav-link ${roleFilter === "all" ? "active" : ""}`}
-                  >
-                    All ({staff.length})
-                  </button>
-                </li>
-                <li className="nav-item">
-                  <button
-                    type="button"
-                    onClick={() => setRoleFilter("superadmin")}
-                    className={`nav-link ${roleFilter === "superadmin" ? "active" : ""}`}
-                  >
-                    Superadmins ({superadminCount})
-                  </button>
-                </li>
-                <li className="nav-item">
-                  <button
-                    type="button"
-                    onClick={() => setRoleFilter("staff")}
-                    className={`nav-link ${roleFilter === "staff" ? "active" : ""}`}
-                  >
-                    Staff ({staffCount})
-                  </button>
-                </li>
-              </ul>
+          <div className="admin-filter-shell mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter staff by role">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={roleFilter === "all"}
+                onClick={() => {
+                  setRoleFilter("all");
+                  setStaffPage(1);
+                }}
+                className={`admin-pill-btn ${roleFilter === "all" ? "active" : ""}`}
+              >
+                <span>All</span>
+                <span className="admin-pill-count">{staff.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={roleFilter === "superadmin"}
+                onClick={() => {
+                  setRoleFilter("superadmin");
+                  setStaffPage(1);
+                }}
+                className={`admin-pill-btn ${roleFilter === "superadmin" ? "active" : ""}`}
+              >
+                <span>Superadmins</span>
+                <span className="admin-pill-count">{superadminCount}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={roleFilter === "staff"}
+                onClick={() => {
+                  setRoleFilter("staff");
+                  setStaffPage(1);
+                }}
+                className={`admin-pill-btn ${roleFilter === "staff" ? "active" : ""}`}
+              >
+                <span>Staff</span>
+                <span className="admin-pill-count">{staffCount}</span>
+              </button>
+            </div>
 
-              <div className="position-relative w-full sm:w-auto" style={{ minWidth: "min(260px, 100%)" }}>
-                <input
-                  id="admin-search-staff"
-                  name="admin-search-staff"
-                  type="text"
-                  placeholder="Search staff by name, email..."
-                  aria-label="Search staff by name, email, or role"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="form-control form-control-sm ps-5"
-                />
-                <Search className="w-4 h-4 text-muted position-absolute top-50 start-0 translate-middle-y ms-2.5 pointer-events-none" />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="btn btn-sm btn-link position-absolute top-50 end-0 translate-middle-y p-0 me-2 text-muted"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+            <div className="relative w-full sm:w-72 shrink-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="admin-search-staff"
+                name="admin-search-staff"
+                type="text"
+                placeholder="Search staff by name, email..."
+                aria-label="Search staff by name, email, or role"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setStaffPage(1);
+                }}
+                className="w-full h-9 pl-8 pr-8 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#c59b27] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStaffPage(1);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 bg-transparent border-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -516,45 +535,28 @@ export default function StaffManager({
             </div>
           )}
 
-          {/* Directory Floating Card Rows Table */}
-          <div
-            className="card border mb-4 overflow-hidden"
-            
-          >
-            {filteredStaff.length === 0 ? (
-              <div className="text-center py-16 text-slate-500 text-xs space-y-2">
-                <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                <p className="text-[#1c274c] font-bold text-sm">No administrators found</p>
-                <p className="text-slate-500">
-                  Adjust your search keyword or role filter to view existing staff accounts.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto min-w-0">
-                <table className="table table-hover align-middle mb-0">
-                  <thead className="table-light"><tr>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[220px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Administrator</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[200px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Work Email</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[140px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Role Tier</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[210px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Granted Access Scope</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[130px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Enrolled Date</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[130px] text-right text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredStaff.map((user) => {
+          {/* Staff Directory Cards Grid + Pagination */}
+          {filteredStaff.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-[#e8edf2] p-12 text-center text-slate-500 text-xs space-y-2">
+              <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+              <p className="text-[#090e1a] font-bold text-sm mb-0">No administrators found</p>
+              <p className="text-slate-500 mb-0">
+                Adjust your search keyword or role filter to view existing staff accounts.
+              </p>
+            </div>
+          ) : (
+            (() => {
+              const totalPages = Math.max(1, Math.ceil(filteredStaff.length / STAFF_PAGE_SIZE));
+              const safePage = Math.min(staffPage, totalPages);
+              const pagedStaff = filteredStaff.slice(
+                (safePage - 1) * STAFF_PAGE_SIZE,
+                safePage * STAFF_PAGE_SIZE
+              );
+
+              return (
+                <>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {pagedStaff.map((user) => {
                       const isSuper = user.role === "superadmin";
                       const isCurrent = currentAdminEmail === user.email;
                       const perms = isSuper
@@ -562,7 +564,6 @@ export default function StaffManager({
                         : Array.isArray(user.permissions)
                         ? (user.permissions as string[])
                         : [];
-
                       const initials = user.name
                         .split(" ")
                         .map((n) => n[0])
@@ -571,15 +572,15 @@ export default function StaffManager({
                         .toUpperCase();
 
                       return (
-                        <tr
+                        <div
                           key={user.id}
-                          className="group align-middle"
+                          className="admin-data-card p-5 flex flex-col justify-between gap-3.5"
                         >
-                          {/* Admin Identity */}
-                          <td className="py-3 px-4 bg-white border-y border-l border-[#e8edf2] rounded-l-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <div className="flex items-center gap-3">
+                          {/* Header: Avatar + Name + Role Badges */}
+                          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-3 min-w-0">
                               <div
-                                className={`w-9 h-9 rounded-full flex items-center justify-center font-heading font-black text-xs shadow-sm shrink-0 ${
+                                className={`w-10 h-10 rounded-full flex items-center justify-center font-heading font-black text-xs shadow-sm shrink-0 ${
                                   isSuper
                                     ? "bg-gradient-to-br from-[#c59b27] to-[#8d6910] text-white ring-2 ring-[#c59b27]/30"
                                     : "bg-slate-100 text-slate-800 border border-slate-300"
@@ -587,56 +588,31 @@ export default function StaffManager({
                               >
                                 {initials}
                               </div>
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-[#1c274c] text-xs">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-extrabold text-[#090e1a] text-sm truncate">
                                     {user.name}
                                   </span>
                                   {isCurrent && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                       You
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                                <p className="text-[11px] text-slate-500 font-mono mt-0.5 mb-0">
                                   @{user.username}
                                 </p>
                               </div>
                             </div>
-                          </td>
 
-                          {/* Work Email */}
-                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <div className="flex items-center gap-1.5">
-                              <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span className="font-mono text-[11px] text-slate-600">
-                                {user.email}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(user.email)}
-                                className="p-1 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                                title="Copy email address"
-                              >
-                                {copiedText === user.email ? (
-                                  <Check className="w-3 h-3 text-emerald-600" />
-                                ) : (
-                                  <Copy className="w-3 h-3" />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-
-                          {/* Role Tier */}
-                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                               {isSuper ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                   <Sparkles className="w-3 h-3 text-[#c59b27]" />
                                   <span>Superadmin</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-800 border border-sky-200/80 shadow-sm">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
                                   <Shield className="w-3 h-3 text-sky-600" />
                                   <span>Staff Admin</span>
                                 </span>
@@ -647,49 +623,84 @@ export default function StaffManager({
                                 </span>
                               )}
                             </div>
-                          </td>
+                          </div>
 
-                          {/* Granted Access Scope */}
-                          <td className="py-3 px-4 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            {isSuper ? (
-                              <span className="text-[11px] font-semibold text-[#8d6910] flex items-center gap-1">
-                                <Sparkles className="w-3 h-3 text-[#c59b27]" />
-                                <span>Full Cluster Privileges (*)</span>
+                          {/* Middle Details Grid */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                Work Email
                               </span>
-                            ) : perms.length === 0 ? (
-                              <span className="text-slate-400 italic text-[11px]">No scoped permissions</span>
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-[#e8edf2]">
-                                  {perms.length} {perms.length === 1 ? "Permission" : "Permissions"}
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="font-mono text-[11px] text-slate-700 truncate">
+                                  {user.email}
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => setInspectingUser(user)}
-                                  className="text-[11px] text-[#c59b27] hover:underline font-bold cursor-pointer"
+                                  onClick={() => handleCopy(user.email)}
+                                  className="p-1 text-slate-400 hover:text-slate-700 bg-transparent border-0 cursor-pointer shrink-0"
+                                  title="Copy email address"
                                 >
-                                  View Scope
+                                  {copiedText === user.email ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
                                 </button>
                               </div>
-                            )}
-                          </td>
-
-                          {/* Enrolled Date */}
-                          <td className="py-4 px-4 align-middle whitespace-nowrap min-w-[130px] text-slate-500 text-[11px] bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <div className="flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5 text-slate-400" />
-                              <span>{new Date(user.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}</span>
                             </div>
-                          </td>
 
-                          {/* Actions */}
-                          <td className="py-4 px-4 align-middle text-right whitespace-nowrap min-w-[190px] bg-white border-y border-r border-[#e8edf2] rounded-r-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                Granted Access Scope
+                              </span>
+                              <div className="mt-0.5">
+                                {isSuper ? (
+                                  <span className="text-[11px] font-bold text-[#8d6910] inline-flex items-center gap-1">
+                                    <Sparkles className="w-3 h-3 text-[#c59b27]" />
+                                    Full Cluster Privileges (*)
+                                  </span>
+                                ) : perms.length === 0 ? (
+                                  <span className="text-slate-400 italic text-[11px]">No scoped permissions</span>
+                                ) : (
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-slate-700 border border-[#e8edf2]">
+                                      {perms.length} {perms.length === 1 ? "Permission" : "Permissions"}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setInspectingUser(user)}
+                                      className="text-[11px] text-[#c59b27] hover:underline font-bold cursor-pointer bg-transparent border-0 p-0"
+                                    >
+                                      View Scope
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Footer: Enrolled Date & Actions */}
+                          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>
+                                Enrolled{" "}
+                                {new Date(user.created_at).toLocaleDateString("en-IN", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}
+                              </span>
+                            </div>
+
+                            <div className="inline-flex items-center gap-1.5">
                               <AdminButton
                                 variant="secondary"
                                 size="sm"
                                 icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
-                                className="!h-7 !px-2 !text-[11px] justify-center shadow-sm"
+                                className="!h-7.5 !px-2.5 !text-[11px]"
                                 onClick={() => setInspectingUser(user)}
                                 title="Inspect Scope"
                               >
@@ -700,7 +711,7 @@ export default function StaffManager({
                                   variant="secondary"
                                   size="sm"
                                   icon={<Edit2 className="w-3 h-3 text-slate-700" />}
-                                  className="!h-7 !px-2 !text-[11px] justify-center shadow-sm"
+                                  className="!h-7.5 !px-2.5 !text-[11px]"
                                   onClick={() => openEditModal(user)}
                                   title="Edit Staff Account & Permissions"
                                 >
@@ -714,8 +725,8 @@ export default function StaffManager({
                                     onClick={() => handleToggleStaffActive(user)}
                                     className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                                       user.is_active !== false
-                                        ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                                        : "border-slate-200 text-slate-500 hover:bg-slate-100"
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                        : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
                                     }`}
                                     title={user.is_active !== false ? "Disable Staff Access" : "Enable Staff Access"}
                                   >
@@ -724,7 +735,7 @@ export default function StaffManager({
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteStaff(user)}
-                                    className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                    className="p-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-500 hover:text-white transition-colors cursor-pointer"
                                     title="Remove Staff Account"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -732,15 +743,23 @@ export default function StaffManager({
                                 </>
                               )}
                             </div>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  </div>
+
+                  <AdminPagination
+                    currentPage={safePage}
+                    totalItems={filteredStaff.length}
+                    pageSize={STAFF_PAGE_SIZE}
+                    onPageChange={setStaffPage}
+                    itemLabel="staff accounts"
+                  />
+                </>
+              );
+            })()
+          )}
         </div>
       )}
 

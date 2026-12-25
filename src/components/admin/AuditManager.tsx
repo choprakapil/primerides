@@ -18,6 +18,7 @@ import {
   AdminButton,
   AdminModal,
   AdminEmptyState,
+  AdminPagination,
 } from "@/components/admin/ui";
 import TrendArrowBadge from "./ui/TrendArrowBadge";
 
@@ -54,6 +55,8 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEntity, setSelectedEntity] = useState<string>("all");
   const [selectedAction, setSelectedAction] = useState<string>("all");
+  const [auditPage, setAuditPage] = useState(1);
+  const AUDIT_PAGE_SIZE = 12;
   const [isLoading, setIsLoading] = useState(false);
 
   // Forensic Inspection Modal State
@@ -315,22 +318,22 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
         </form>
       </div>
 
-      {/* Audit Logs Table */}
-      <div className="card border rounded-4 shadow-sm bg-white overflow-hidden">
-        <div className="card-header bg-light bg-opacity-50 border-bottom p-3.5 d-flex align-items-center justify-content-between">
-          <div className="d-flex align-items-center gap-2">
-            <Terminal className="w-4 h-4 text-primary" />
-            <h6 className="mb-0 fw-bold text-dark text-sm">
+      {/* Audit Logs Cards Grid */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-[#c59b27]" />
+            <h6 className="mb-0 font-extrabold text-[#090e1a] text-sm">
               Recorded Activity Ledger ({displayLogs.length} events)
             </h6>
           </div>
-          <span className="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 text-[11px]">
+          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-[#e8edf2] text-[11px] font-semibold">
             Source: tbl_audit_logs
           </span>
         </div>
 
         {displayLogs.length === 0 ? (
-          <div className="p-5 text-center">
+          <div className="bg-white rounded-2xl border border-[#e8edf2] p-10 text-center">
             <AdminEmptyState
               icon={<History className="w-10 h-10 text-muted mx-auto mb-2" />}
               title="No matching audit activity found"
@@ -338,89 +341,105 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
             />
           </div>
         ) : (
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light text-muted text-[11px] text-uppercase fw-bold">
-                <tr>
-                  <th style={{ width: "60px" }}>Log ID</th>
-                  <th style={{ width: "175px" }}>Timestamp</th>
-                  <th>Actor / Operator</th>
-                  <th>Action</th>
-                  <th>Target Entity</th>
-                  <th>IP Address</th>
-                  <th style={{ width: "110px" }} className="text-end">Forensics</th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td>
-                      <span className="font-monospace text-xs text-muted fw-bold">
-                        #{log.id}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="d-flex align-items-center gap-1.5 text-xs text-dark">
-                        <Clock className="w-3 h-3 text-muted shrink-0" />
-                        <span>{formatDateTime(log.createdAt)}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="avatar avatar-xs rounded-circle bg-purple-100 text-purple-800 d-flex align-items-center justify-content-center fw-bold text-[10px]" style={{ width: "26px", height: "26px" }}>
-                          {log.actorName.charAt(0)}
+          (() => {
+            const totalPages = Math.max(1, Math.ceil(displayLogs.length / AUDIT_PAGE_SIZE));
+            const safePage = Math.min(auditPage, totalPages);
+            const pagedLogs = displayLogs.slice(
+              (safePage - 1) * AUDIT_PAGE_SIZE,
+              safePage * AUDIT_PAGE_SIZE
+            );
+
+            return (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {pagedLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-extrabold text-[#090e1a] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            #{log.id}
+                          </span>
+                          <span
+                            className={`badge border text-[10px] font-mono px-2.5 py-1 rounded-full font-bold ${getActionBadgeColor(
+                              log.action
+                            )}`}
+                          >
+                            {log.action}
+                          </span>
                         </div>
-                        <div>
-                          <div className="fw-bold text-dark text-xs leading-tight">
-                            {log.actorName}
+
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
+                          <Clock className="w-3 h-3" />
+                          <span>{formatDateTime(log.createdAt)}</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                            Actor / Operator
+                          </span>
+                          <div className="flex items-center gap-2 mt-1">
+                            <div
+                              className="rounded-full bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] flex items-center justify-center font-bold text-[10px] shrink-0"
+                              style={{ width: "26px", height: "26px" }}
+                            >
+                              {log.actorName.charAt(0)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#090e1a] truncate">{log.actorName}</div>
+                              <span className="text-[10px] text-slate-500">{log.actorRole}</span>
+                            </div>
                           </div>
-                          <span className="badge bg-light text-muted border text-[9px] px-1.5 py-0.5 rounded">
-                            {log.actorRole}
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                            Target Entity &amp; IP
                           </span>
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-bold text-[11px]">
+                              {log.entity}
+                            </span>
+                            {log.entityId !== null && (
+                              <span className="px-2 py-0.5 rounded bg-[#090e1a] text-[#f7d58b] font-mono font-bold text-[10px]">
+                                #{log.entityId}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-mono text-[10.5px] text-slate-500 mt-1">
+                            IP: {log.ipAddress}
+                          </div>
                         </div>
                       </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge border text-[10px] font-monospace px-2 py-1 rounded-pill fw-bold ${getActionBadgeColor(
-                          log.action
-                        )}`}
-                      >
-                        {log.action}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="d-flex align-items-center gap-1.5">
-                        <span className="badge bg-slate-100 text-slate-700 text-xs px-2 py-1 rounded">
-                          {log.entity}
-                        </span>
-                        {log.entityId !== null && (
-                          <span className="badge bg-dark bg-opacity-75 text-white font-monospace text-[10px] px-1.5 py-0.5 rounded">
-                            #{log.entityId}
-                          </span>
-                        )}
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setInspectingItem(log)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#090e1a] text-[#f7d58b] hover:brightness-110 text-xs font-bold border-0 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Inspect Payload</span>
+                        </button>
                       </div>
-                    </td>
-                    <td>
-                      <span className="font-monospace text-muted text-[11px]">
-                        {log.ipAddress}
-                      </span>
-                    </td>
-                    <td className="text-end">
-                      <button
-                        type="button"
-                        onClick={() => setInspectingItem(log)}
-                        className="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 text-xs d-inline-flex align-items-center gap-1"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>Inspect</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  ))}
+                </div>
+
+                <AdminPagination
+                  currentPage={safePage}
+                  totalItems={displayLogs.length}
+                  pageSize={AUDIT_PAGE_SIZE}
+                  onPageChange={setAuditPage}
+                  itemLabel="events"
+                />
+              </>
+            );
+          })()
         )}
       </div>
 

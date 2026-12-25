@@ -619,85 +619,85 @@ export default function AdminCmsFooterPage() {
           </div>
 
           <div className="card-body p-4">
-            <div className="table-responsive mb-4">
-              <table className="table table-hover align-middle mb-0">
-                <thead className="table-light text-muted text-[11px] text-uppercase fw-bold">
-                  <tr>
-                    <th style={{ width: "50px" }}>#</th>
-                    <th>Link Label</th>
-                    <th>Target Route URL</th>
-                    <th style={{ width: "130px" }} className="text-end">Sort & Remove</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {footerConfig.quickLinks.map((link, idx) => (
-                    <tr key={idx}>
-                      <td>
-                        <span
-                          className="badge bg-blue-100 text-blue-700 rounded-circle p-1.5 fw-bold text-[11px] d-inline-flex align-items-center justify-content-center"
-                          style={{ width: "26px", height: "26px" }}
-                        >
-                          {idx + 1}
-                        </span>
-                      </td>
-                      <td>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm rounded-3 text-xs fw-bold"
-                          value={link.label}
-                          onChange={(e) => {
-                            const copy = [...footerConfig.quickLinks];
-                            copy[idx].label = e.target.value;
-                            setFooterConfig({ ...footerConfig, quickLinks: copy });
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm rounded-3 text-xs font-monospace"
-                          value={link.href}
-                          onChange={(e) => {
-                            const copy = [...footerConfig.quickLinks];
-                            copy[idx].href = e.target.value;
-                            setFooterConfig({ ...footerConfig, quickLinks: copy });
-                          }}
-                        />
-                      </td>
-                      <td className="text-end">
-                        <div className="btn-group btn-group-sm">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveLink(idx, "up")}
-                            className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
-                            title="Move Up"
-                          >
-                            <MoveUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === footerConfig.quickLinks.length - 1}
-                            onClick={() => handleMoveLink(idx, "down")}
-                            className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
-                            title="Move Down"
-                          >
-                            <MoveDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLink(idx)}
-                            className="btn btn-outline-danger p-1.5 ms-1 rounded shadow-xs"
-                            title="Remove Link"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+              {footerConfig.quickLinks.map((link, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl border border-[#e8edf2] bg-slate-50/70 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="badge bg-blue-100 text-blue-700 rounded-circle p-1.5 fw-bold text-[11px] d-inline-flex align-items-center justify-content-center"
+                        style={{ width: "26px", height: "26px" }}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="text-xs font-bold text-[#090e1a]">Footer Link #{idx + 1}</span>
+                    </div>
+                    <div className="btn-group btn-group-sm">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveLink(idx, "up")}
+                        className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                        title="Move Up"
+                      >
+                        <MoveUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === footerConfig.quickLinks.length - 1}
+                        onClick={() => handleMoveLink(idx, "down")}
+                        className="btn btn-light p-1.5 text-secondary rounded shadow-xs"
+                        title="Move Down"
+                      >
+                        <MoveDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLink(idx)}
+                        className="btn btn-outline-danger p-1.5 ms-1 rounded shadow-xs"
+                        title="Remove Link"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10.5px] font-bold uppercase text-slate-500 block mb-1">
+                        Link Label
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3 text-xs fw-bold"
+                        value={link.label}
+                        onChange={(e) => {
+                          const copy = [...footerConfig.quickLinks];
+                          copy[idx].label = e.target.value;
+                          setFooterConfig({ ...footerConfig, quickLinks: copy });
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10.5px] font-bold uppercase text-slate-500 block mb-1">
+                        Target Route URL
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3 text-xs font-monospace"
+                        value={link.href}
+                        onChange={(e) => {
+                          const copy = [...footerConfig.quickLinks];
+                          copy[idx].href = e.target.value;
+                          setFooterConfig({ ...footerConfig, quickLinks: copy });
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Add New Link */}

@@ -49,6 +49,7 @@ import {
   AdminBadge,
   AdminTextarea,
   AdminEmptyState,
+  AdminPagination,
 } from "@/components/admin/ui";
 import { formatIstDate } from "@/lib/dates";
 import {
@@ -255,6 +256,10 @@ export default function BookingsManager({
 
   const [bookings, setBookings] = useState<BookingRow[]>(initialBookings);
   const [leads, setLeads] = useState<LeadRow[]>(initialLeads);
+  const [bookingsPage, setBookingsPage] = useState(1);
+  const [leadsPage, setLeadsPage] = useState(1);
+  const BOOKINGS_PAGE_SIZE = 10;
+  const LEADS_PAGE_SIZE = 10;
 
   const [isSearching, setIsSearching] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
@@ -297,6 +302,10 @@ export default function BookingsManager({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setBookingsPage(1);
+  }, [statusFilter, searchQuery, dateFrom, dateTo]);
 
   // Debounced server-side search & filtering
   useEffect(() => {
@@ -1434,652 +1443,373 @@ export default function BookingsManager({
                 <p className="text-slate-500">Bookings submitted on Web or Mobile will stream here.</p>
               </div>
             ) : (
-              <>
-                {/* Tablet Portrait & Mobile Responsive Card Fallback (< 1200px / xl) */}
-                <div className="block xl:hidden p-3 sm:p-4 space-y-3.5">
-                  {filteredBookings.map((b) => {
-                    const isProcessing = actionLoadingId === b.id;
-                    const rentalDays = Math.max(
-                      1,
-                      Math.round(
-                        (new Date(b.end_date).getTime() - new Date(b.start_date).getTime()) /
-                          (1000 * 60 * 60 * 24)
-                      )
-                    );
-                    const canRefund = (b.refundableBalance !== undefined ? b.refundableBalance > 0 : (b.totalPaid && b.totalPaid > 0));
+              (() => {
+                const totalBookingPages = Math.max(1, Math.ceil(filteredBookings.length / BOOKINGS_PAGE_SIZE));
+                const safeBookingPage = Math.min(bookingsPage, totalBookingPages);
+                const pagedBookings = filteredBookings.slice(
+                  (safeBookingPage - 1) * BOOKINGS_PAGE_SIZE,
+                  safeBookingPage * BOOKINGS_PAGE_SIZE
+                );
 
-                    return (
-                      <div
-                        key={b.id}
-                        className="bg-white rounded-2xl border border-[#e8edf2] p-4 shadow-xs hover:shadow-md hover:border-[#c59b27]/40 transition-all space-y-3"
-                      >
-                        {/* Header: Code + Badges */}
-                        <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[#8d6910] font-extrabold text-xs tracking-wide select-all">
-                              {b.booking_code}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => copyBookingCode(b.booking_code)}
-                              className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
-                              title="Copy booking code"
-                            >
-                              {copiedCode === b.booking_code ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          </div>
+                return (
+                  <div className="p-2.5 sm:p-4 space-y-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      {pagedBookings.map((b) => {
+                        const isProcessing = actionLoadingId === b.id;
+                        const rentalDays = Math.max(
+                          1,
+                          Math.round(
+                            (new Date(b.end_date).getTime() - new Date(b.start_date).getTime()) /
+                              (1000 * 60 * 60 * 24)
+                          )
+                        );
+                        const netPaid = Math.max(0, Number(b.totalPaid || 0) - Number(b.totalRefunded || 0));
+                        const totalBill = Number(b.total_amount || 0);
+                        const remainingDue = Math.max(0, Math.round((totalBill - netPaid) * 100) / 100);
+                        const canRefund =
+                          b.refundableBalance !== undefined
+                            ? b.refundableBalance > 0
+                            : Boolean(b.totalPaid && b.totalPaid > 0);
+                        const vehicleLabel = (() => {
+                          const name = b.car_name || b.car?.name || "Luxury Vehicle";
+                          const brand = b.car?.brand || "";
+                          if (brand && !name.toLowerCase().startsWith(brand.toLowerCase())) {
+                            return `${brand} ${name}`;
+                          }
+                          return name;
+                        })();
 
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {/* Payment Status Pill */}
-                            {b.isPaid ? (
-                              <span className="px-2 py-0.5 text-[9.5px] font-extrabold bg-emerald-100 text-emerald-800 rounded-md border border-emerald-200">
-                                PAID
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 text-[9.5px] font-extrabold bg-amber-100 text-amber-800 rounded-md border border-amber-200">
-                                UNPAID
-                              </span>
-                            )}
-
-                            {/* Booking Status Badge (SSOT) */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingStatusBooking(b);
-                                setSelectedNewStatus(b.status);
-                                setStatusUpdateNote(b.admin_notes || "");
-                              }}
-                              className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-md cursor-pointer transition-all hover:scale-105 ${
-                                getBookingStatusMeta(b.status).badgeClass
-                              }`}
-                              title="Click to edit status"
-                            >
-                              {getBookingStatusMeta(b.status).label}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Customer & Vehicle Info */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                          {/* Customer */}
-                          <div>
-                            <p className="font-bold text-[#1c274c] text-xs">{b.full_name}</p>
-                            <a
-                              href={`tel:${b.phone}`}
-                              className="text-[11px] text-slate-600 hover:text-[#c59b27] flex items-center gap-1.5 mt-1 font-mono transition-colors"
-                            >
-                              <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                              <span>{b.phone}</span>
-                            </a>
-                            {b.email && (
-                              <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 truncate">
-                                <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="font-mono text-slate-600 truncate">{b.email}</span>
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Vehicle & Hub */}
-                          <div>
-                            <p className="font-bold text-[#1c274c] text-xs">
-                              {b.car?.brand ? `${b.car.brand} ` : ""}{b.car_name || b.car?.name || "Luxury Vehicle"}
-                            </p>
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
-                                <Car className="w-2.5 h-2.5 shrink-0" />
-                                <span>{b.location?.city || "Delhi NCR"} Hub</span>
-                              </span>
-                              {b.with_chauffeur ? (
-                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
-                                  {b.driver ? `Chauffeur: ${b.driver.name}` : "Chauffeur (Unassigned)"}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-[#e8edf2] rounded-full">
-                                  Self-Drive
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Rental Window & KYC */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
-                          <div>
-                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Rental Window</span>
-                            <div className="flex items-center gap-1 text-[#1c274c] font-bold text-xs mt-0.5">
-                              <span>{formatIstDate(b.start_date)}</span>
-                              <span className="text-slate-400">→</span>
-                              <span>{formatIstDate(b.end_date)}</span>
-                            </div>
-                            <span className="text-slate-500 font-medium text-[10.5px]">
-                              {rentalDays} Day Rental
-                            </span>
-                          </div>
-
-                          <div>
-                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">KYC Verification</span>
-                            <div className="mt-0.5">
-                              {b.hasVerifiedDL ? (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 rounded-md">
-                                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                                  Verified DL (Ready)
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1 rounded-md">
-                                  <ShieldAlert className="w-3 h-3 text-amber-600" />
-                                  Unverified (DL Required)
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Tariff & KM Plan */}
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                          <div>
-                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Total Tariff</span>
-                            <span className="text-[#1c274c] font-black text-sm block tracking-tight">
-                              ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium">
-                              {b.price_snapshot?.plan_name || "KM Package"}
-                              {b.price_snapshot?.free_km ? ` • ${b.price_snapshot.free_km} km` : ""}
-                            </span>
-                          </div>
-
-                          {b.coupon_code && Number(b.discount_amount || 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 text-emerald-800 text-[10px] font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                              🏷️ {b.coupon_code} (-₹{Number(b.discount_amount).toLocaleString("en-IN")})
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Actions Strip */}
-                        <div className="pt-3 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-                          {canManage && b.status === "pending" && (
-                            <AdminButton
-                              variant="primary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              isLoading={isProcessing}
-                              onClick={() => openStatusModal(b, "confirmed")}
-                            >
-                              Confirm
-                            </AdminButton>
-                          )}
-
-                          {canManage && b.status === "confirmed" && (
-                            <AdminButton
-                              variant="success"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              icon={<Key className="w-3 h-3" />}
-                              isLoading={isProcessing}
-                              onClick={() => {
-                                setHandoverBooking(b);
-                                setHandoverOdometer("");
-                                setHandoverFuel("100% (Full)");
-                                setHandoverInspection("Vehicle exterior & interior inspected. Pristine condition, keys handed over.");
-                                const total = Number(b.total_amount || 0);
-                                const bal = total - Number(b.totalPaid || 0);
-                                setHandoverPaymentAmount(bal > 0 ? String(bal) : "");
-                                setHandoverPaymentMethod("cash");
-                                setHandoverPaymentRef(bal > 0 ? `POS_RECEIPT_${Date.now().toString().slice(-6)}` : "");
-                                setHandoverError(null);
-                              }}
-                              title="Authorizes vehicle release"
-                            >
-                              Handover
-                            </AdminButton>
-                          )}
-
-                          {canManage && b.status === "active" && (
-                            <AdminButton
-                              variant="secondary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm whitespace-nowrap"
-                              isLoading={isProcessing}
-                              onClick={() => openStatusModal(b, "completed")}
-                            >
-                              Complete Trip
-                            </AdminButton>
-                          )}
-
-                          {canManage && (
-                            <AdminButton
-                              variant="secondary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                              onClick={() => openStatusModal(b)}
-                              title="Change status or add internal admin notes"
-                            >
-                              Status
-                            </AdminButton>
-                          )}
-
-                          {canManage && b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
-                            <AdminButton
-                              variant="secondary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              icon={<User className="w-3 h-3 text-[#8d6910]" />}
-                              onClick={() => openDriverAssignModal(b)}
-                              title="Assign or change chauffeur"
-                            >
-                              {b.driver ? "Change Driver" : "Assign Driver"}
-                            </AdminButton>
-                          )}
-
-                          <a
-                            href={`/api/v1/bookings/${b.id}/invoice`}
-                            download={`Invoice-${b.booking_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
-                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] justify-center rounded-lg font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs transition-colors shrink-0"
-                            title="Download official GST Tax Invoice (PDF)"
+                        return (
+                          <div
+                            key={b.id}
+                            className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3.5"
                           >
-                            <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
-                            <span>Invoice</span>
-                          </a>
+                            {/* Top Strip: Code, Booking Status & Payment Pill */}
+                            <div className="flex items-start justify-between gap-2 flex-wrap pb-3 border-b border-slate-100">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-[#090e1a] font-extrabold text-xs tracking-wider select-all bg-[#fdf5dd] px-2.5 py-1 rounded-lg border border-[#e6cf8b]">
+                                  {b.booking_code}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => copyBookingCode(b.booking_code)}
+                                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
+                                  title="Copy booking code"
+                                >
+                                  {copiedCode === b.booking_code ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
 
-                          {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
-                            <AdminButton
-                              variant="primary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm !bg-emerald-600 hover:!bg-emerald-700"
-                              icon={<Banknote className="w-3 h-3" />}
-                              onClick={() => openCollectModal(b)}
-                              title="Record balance or cash payment"
-                            >
-                              Collect ₹
-                            </AdminButton>
-                          )}
-
-                          {canManagePayments && canRefund && (
-                            <AdminButton
-                              variant="secondary"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
-                              icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
-                              onClick={() => openRefundModal(b)}
-                              title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
-                            >
-                              Refund
-                            </AdminButton>
-                          )}
-
-                          {canManage && b.status !== "completed" && b.status !== "cancelled" && (
-                            <AdminButton
-                              variant="danger"
-                              size="sm"
-                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                              isLoading={isProcessing}
-                              onClick={() => setCancellingBooking(b)}
-                              title="Cancel booking"
-                            >
-                              Cancel
-                            </AdminButton>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Desktop Full Table View (>= 1200px / xl) */}
-                <div className="hidden xl:block w-full max-w-full overflow-x-auto min-w-0">
-                  <table className="table table-hover align-middle mb-0 w-full">
-                  <thead className="table-light"><tr>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Booking Code
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Customer
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Vehicle &amp; Hub
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Rental Window
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        KM Plan &amp; Total
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        KYC Status
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Status
-                      </th>
-                      <th className="py-3 px-3 whitespace-nowrap text-right text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredBookings.map((b) => {
-                      const isProcessing = actionLoadingId === b.id;
-
-                      return (
-                        <tr
-                          key={b.id}
-                          className="align-middle"
-                        >
-                          {/* Booking Code */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-slate-900 font-bold text-xs tracking-wider select-all bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/90 shadow-2xs">
-                                {b.booking_code}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => copyBookingCode(b.booking_code)}
-                                className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
-                                title="Copy booking code"
-                              >
-                                {copiedCode === b.booking_code ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {b.isPaid ? (
+                                  <span className="px-2.5 py-0.5 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
+                                    PAID IN FULL
+                                  </span>
+                                ) : Number(b.totalPaid || 0) > 0 ? (
+                                  <span className="px-2.5 py-0.5 text-[10px] font-extrabold bg-sky-50 text-sky-800 rounded-full border border-sky-200">
+                                    PARTIAL PAID
+                                  </span>
                                 ) : (
-                                  <Copy className="w-3.5 h-3.5" />
+                                  <span className="px-2.5 py-0.5 text-[10px] font-extrabold bg-amber-50 text-amber-800 rounded-full border border-amber-200">
+                                    UNPAID
+                                  </span>
                                 )}
-                              </button>
-                            </div>
-                          </td>
 
-                          {/* Customer */}
-                          <td className="py-3 px-3">
-                            <p className="font-bold text-slate-900 text-xs leading-tight mb-0">{b.full_name}</p>
-                            <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 mb-0 font-mono whitespace-nowrap">
-                              <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                              <span>{b.phone}</span>
-                            </p>
-                            {b.email && (
-                              <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 mb-0 max-w-[175px]">
-                                <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="font-mono text-[11px] text-slate-600 truncate">{b.email}</span>
-                              </p>
-                            )}
-                          </td>
-
-                          {/* Vehicle & Hub */}
-                          <td className="py-3 px-3">
-                            <p className="font-bold text-slate-900 text-xs leading-tight mb-0">
-                              {(() => {
-                                const name = b.car_name || b.car?.name || "Luxury Vehicle";
-                                const brand = b.car?.brand || "";
-                                if (brand && !name.toLowerCase().startsWith(brand.toLowerCase())) {
-                                  return `${brand} ${name}`;
-                                }
-                                return name;
-                              })()}
-                            </p>
-                            <div className="flex items-center gap-1 mt-1 flex-wrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-full whitespace-nowrap">
-                                <Car className="w-2.5 h-2.5 text-slate-500 shrink-0" />
-                                <span>{b.location?.city || "Delhi NCR"} Hub</span>
-                              </span>
-                              {b.with_chauffeur ? (
-                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full whitespace-nowrap">
-                                  {b.driver ? `Driver: ${b.driver.name}` : "Chauffeur (Unassigned)"}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-50 text-slate-600 border border-slate-200 rounded-full whitespace-nowrap">
-                                  Self-Drive
-                                </span>
-                              )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingStatusBooking(b);
+                                    setSelectedNewStatus(b.status);
+                                    setStatusUpdateNote(b.admin_notes || "");
+                                  }}
+                                  className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-full cursor-pointer transition-all hover:scale-105 ${
+                                    getBookingStatusMeta(b.status).badgeClass
+                                  }`}
+                                  title="Click to edit reservation status"
+                                >
+                                  {getBookingStatusMeta(b.status).label}
+                                </button>
+                              </div>
                             </div>
-                          </td>
 
-                          {/* Rental Window */}
-                          <td className="py-3 px-3 align-middle whitespace-nowrap text-[11px]">
-                            <div className="flex items-center gap-1 text-[#1c274c] font-bold">
-                              <span>{formatIstDate(b.start_date)}</span>
-                              <span className="text-slate-400">→</span>
-                              <span>{formatIstDate(b.end_date)}</span>
-                            </div>
-                            <span className="block text-slate-500 font-medium text-[10.5px] mt-0.5">
-                              {Math.max(
-                                1,
-                                Math.round(
-                                  (new Date(b.end_date).getTime() - new Date(b.start_date).getTime()) /
-                                    (1000 * 60 * 60 * 24)
-                                )
-                              )}{" "}
-                              Day Rental
-                            </span>
-                          </td>
+                            {/* Body Grid: Customer + Vehicle + Schedule + KYC */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                              {/* Customer Info */}
+                              <div className="bg-slate-50/75 rounded-xl p-3 border border-slate-100 space-y-1">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                                  Customer
+                                </span>
+                                <p className="font-bold text-[#090e1a] text-sm mb-0">{b.full_name}</p>
+                                <a
+                                  href={`tel:${b.phone}`}
+                                  className="text-[11.5px] text-[#8d6910] hover:underline flex items-center gap-1.5 font-mono"
+                                >
+                                  <Phone className="w-3 h-3 shrink-0" />
+                                  <span>{b.phone}</span>
+                                </a>
+                                {b.email && (
+                                  <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mb-0 truncate">
+                                    <Mail className="w-3 h-3 shrink-0 text-slate-400" />
+                                    <span className="font-mono truncate">{b.email}</span>
+                                  </p>
+                                )}
+                              </div>
 
-                          {/* KM Plan & Total + Payment Status */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[#1c274c] font-black text-sm block tracking-tight">
-                                ₹{Number(b.total_amount || 0).toLocaleString("en-IN")}
-                              </span>
-                              {b.isPaid ? (
-                                <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-emerald-100 text-emerald-800 rounded-md border border-emerald-200">
-                                  PAID
+                              {/* Vehicle & Hub */}
+                              <div className="bg-slate-50/75 rounded-xl p-3 border border-slate-100 space-y-1.5">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                                  Vehicle &amp; Service Mode
                                 </span>
-                              ) : (
-                                <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-amber-100 text-amber-800 rounded-md border border-amber-200">
-                                  UNPAID
+                                <p className="font-bold text-[#090e1a] text-sm mb-0 truncate" title={vehicleLabel}>
+                                  {vehicleLabel}
+                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-full">
+                                    <Car className="w-2.5 h-2.5 shrink-0" />
+                                    <span>{b.location?.city || "Delhi NCR"}</span>
+                                  </span>
+                                  {b.with_chauffeur ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
+                                      {b.driver ? `Driver: ${b.driver.name}` : "Chauffeur (Unassigned)"}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold bg-white text-slate-600 border border-slate-200 rounded-full">
+                                      Self-Drive
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Rental Window */}
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                                  Rental Window
                                 </span>
-                              )}
+                                <div className="flex items-center gap-1.5 text-[#1c274c] font-bold text-xs flex-wrap">
+                                  <span>{formatIstDate(b.start_date)}</span>
+                                  <span className="text-slate-400">→</span>
+                                  <span>{formatIstDate(b.end_date)}</span>
+                                </div>
+                                <span className="text-slate-500 font-medium text-[11px] block">
+                                  {rentalDays} Day Rental • {b.price_snapshot?.plan_name || "KM Package"}
+                                  {b.price_snapshot?.free_km ? ` (${b.price_snapshot.free_km} km)` : ""}
+                                </span>
+                              </div>
+
+                              {/* KYC Status */}
+                              <div className="space-y-1">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                                  KYC &amp; Handover Gate
+                                </span>
+                                {b.hasVerifiedDL ? (
+                                  <span className="px-2.5 py-1 text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5 rounded-lg">
+                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                    Verified DL (Ready for Handover)
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-1 text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1.5 rounded-lg">
+                                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                                    Unverified (DL Required)
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <div className="flex flex-col text-[10px] text-slate-500 font-medium mt-0.5 leading-tight">
-                              <span className="font-semibold text-slate-700">
-                                {b.price_snapshot?.plan_name || "KM Package"}
-                              </span>
-                              {b.price_snapshot?.free_km ? (
-                                <span className="text-slate-500 text-[9.5px]">
-                                  {b.price_snapshot.free_km} km included
-                                </span>
-                              ) : null}
-                              {b.coupon_code && Number(b.discount_amount || 0) > 0 ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-800 text-[9.5px] font-bold bg-emerald-50/90 border border-emerald-200/80 px-1.5 py-0.5 rounded mt-0.5 w-fit">
+
+                            {/* Financial Breakdown Strip */}
+                            <div className="p-3 rounded-xl bg-[#fffdf7] border border-[#e6cf8b]/60 flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex flex-wrap items-center gap-4 text-xs">
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase text-slate-500 block">Total Bill</span>
+                                  <span className="font-black text-base text-[#090e1a]">
+                                    ₹{totalBill.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase text-slate-500 block">Settled</span>
+                                  <span className="font-bold text-sm text-emerald-700">
+                                    ₹{(b.totalPaid || 0).toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                                {(b.totalRefunded || 0) > 0 && (
+                                  <div>
+                                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Refunded</span>
+                                    <span className="font-bold text-sm text-rose-600">
+                                      -₹{Number(b.totalRefunded).toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                )}
+                                {remainingDue > 0 && (
+                                  <div>
+                                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Balance Due</span>
+                                    <span className="font-bold text-sm text-amber-700">
+                                      ₹{remainingDue.toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {b.coupon_code && Number(b.discount_amount || 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 text-emerald-800 text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
                                   🏷️ {b.coupon_code} (-₹{Number(b.discount_amount).toLocaleString("en-IN")})
                                 </span>
-                              ) : null}
-                              {b.totalPaid && b.totalPaid > 0 && !b.isPaid ? (
-                                <span className="text-emerald-700 text-[9.5px] font-semibold">
-                                  Paid: ₹{b.totalPaid.toLocaleString("en-IN")}
-                                </span>
-                              ) : null}
+                              )}
                             </div>
-                          </td>
 
-                          {/* KYC Status Badge */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            {b.hasVerifiedDL ? (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md inline-flex items-center gap-1 w-fit">
-                                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                                  Verified DL
-                                </span>
-                                <span className="text-[9.5px] text-emerald-700/80 font-medium pl-0.5">
-                                  Ready for Handover
-                                </span>
+                            {/* Actions Footer */}
+                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {canManage && b.status === "pending" && (
+                                  <AdminButton
+                                    variant="primary"
+                                    size="sm"
+                                    className="!h-7.5 !px-3 !text-[11px]"
+                                    isLoading={isProcessing}
+                                    onClick={() => openStatusModal(b, "confirmed")}
+                                  >
+                                    Confirm
+                                  </AdminButton>
+                                )}
+
+                                {canManage && b.status === "confirmed" && (
+                                  <AdminButton
+                                    variant="success"
+                                    size="sm"
+                                    className="!h-7.5 !px-3 !text-[11px]"
+                                    icon={<Key className="w-3 h-3" />}
+                                    isLoading={isProcessing}
+                                    onClick={() => {
+                                      setHandoverBooking(b);
+                                      setHandoverOdometer("");
+                                      setHandoverFuel("100% (Full)");
+                                      setHandoverInspection(
+                                        "Vehicle exterior & interior inspected. Pristine condition, keys handed over."
+                                      );
+                                      const bal = totalBill - Number(b.totalPaid || 0);
+                                      setHandoverPaymentAmount(bal > 0 ? String(bal) : "");
+                                      setHandoverPaymentMethod("cash");
+                                      setHandoverPaymentRef(
+                                        bal > 0 ? `POS_RECEIPT_${Date.now().toString().slice(-6)}` : ""
+                                      );
+                                      setHandoverError(null);
+                                    }}
+                                    title="Authorizes vehicle release. Requires verified DL and settled payment."
+                                  >
+                                    Handover
+                                  </AdminButton>
+                                )}
+
+                                {canManage && b.status === "active" && (
+                                  <AdminButton
+                                    variant="secondary"
+                                    size="sm"
+                                    className="!h-7.5 !px-3 !text-[11px]"
+                                    isLoading={isProcessing}
+                                    onClick={() => openStatusModal(b, "completed")}
+                                  >
+                                    Complete Trip
+                                  </AdminButton>
+                                )}
+
+                                {canManage && (
+                                  <AdminButton
+                                    variant="secondary"
+                                    size="sm"
+                                    className="!h-7.5 !px-2.5 !text-[11px]"
+                                    icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
+                                    onClick={() => openStatusModal(b)}
+                                    title="Change status or add internal admin notes"
+                                  >
+                                    Status
+                                  </AdminButton>
+                                )}
+
+                                {canManage &&
+                                  b.with_chauffeur &&
+                                  b.status !== "completed" &&
+                                  b.status !== "cancelled" && (
+                                    <AdminButton
+                                      variant="secondary"
+                                      size="sm"
+                                      className="!h-7.5 !px-2.5 !text-[11px]"
+                                      icon={<User className="w-3 h-3 text-[#8d6910]" />}
+                                      onClick={() => openDriverAssignModal(b)}
+                                      title="Assign or change chauffeur"
+                                    >
+                                      {b.driver ? "Change Driver" : "Assign Driver"}
+                                    </AdminButton>
+                                  )}
+
+                                <a
+                                  href={`/api/v1/bookings/${b.id}/invoice`}
+                                  download={`Invoice-${b.booking_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
+                                  className="inline-flex items-center gap-1.5 h-[30px] px-2.5 text-[11px] justify-center rounded-lg font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs transition-colors text-decoration-none"
+                                  title="Download official GST Tax Invoice (PDF)"
+                                >
+                                  <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
+                                  <span>Invoice</span>
+                                </a>
                               </div>
-                            ) : (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-md inline-flex items-center gap-1 w-fit">
-                                  <ShieldAlert className="w-3 h-3 text-amber-600" />
-                                  Unverified
-                                </span>
-                                <span className="text-[9.5px] text-amber-700/80 font-medium pl-0.5">
-                                  DL Required
-                                </span>
+
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
+                                  <AdminButton
+                                    variant="primary"
+                                    size="sm"
+                                    className="!h-7.5 !px-2.5 !text-[11px] !bg-emerald-600 hover:!bg-emerald-700 !text-white !border-emerald-700"
+                                    icon={<Banknote className="w-3 h-3" />}
+                                    onClick={() => openCollectModal(b)}
+                                    title="Record balance or cash payment"
+                                  >
+                                    Collect ₹
+                                  </AdminButton>
+                                )}
+
+                                {canManagePayments && canRefund && (
+                                  <AdminButton
+                                    variant="secondary"
+                                    size="sm"
+                                    className="!h-7.5 !px-2.5 !text-[11px] !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
+                                    icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
+                                    onClick={() => openRefundModal(b)}
+                                    title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
+                                  >
+                                    Refund
+                                  </AdminButton>
+                                )}
+
+                                {canManage && b.status !== "completed" && b.status !== "cancelled" && (
+                                  <AdminButton
+                                    variant="danger"
+                                    size="sm"
+                                    className="!h-7.5 !px-2.5 !text-[11px]"
+                                    isLoading={isProcessing}
+                                    onClick={() => setCancellingBooking(b)}
+                                    title="Cancel booking"
+                                  >
+                                    Cancel
+                                  </AdminButton>
+                                )}
                               </div>
-                            )}
-                          </td>
-
-                          {/* Current Status (Clickable to Edit - SSOT) */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="flex flex-col gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingStatusBooking(b);
-                                  setSelectedNewStatus(b.status);
-                                  setStatusUpdateNote(b.admin_notes || "");
-                                }}
-                                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold uppercase border cursor-pointer transition-all hover:scale-105 shadow-2xs w-fit ${
-                                  getBookingStatusMeta(b.status).badgeClass
-                                }`}
-                                title="Click to edit status directly"
-                              >
-                                {getBookingStatusMeta(b.status).label}
-                              </button>
-                              <span className="text-[9.5px] text-slate-400 pl-0.5 font-medium">
-                                Click to edit
-                              </span>
                             </div>
-                          </td>
+                          </div>
+                        );
+                      })}
+                    </div>
 
-                          {/* Action Controls — Vertically Stacked */}
-                          <td className="py-3 px-3 align-middle text-right whitespace-nowrap">
-                            <div className="flex flex-col items-end justify-center gap-1.5 w-full">
-                              {/* Quick Transition Buttons */}
-                              {canManage && b.status === "pending" && (
-                                <AdminButton
-                                  variant="primary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                  isLoading={isProcessing}
-                                  onClick={() => openStatusModal(b, "confirmed")}
-                                >
-                                  Confirm
-                                </AdminButton>
-                              )}
-
-                              {canManage && b.status === "confirmed" && (
-                                <AdminButton
-                                  variant="success"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                  icon={<Key className="w-3 h-3" />}
-                                  isLoading={isProcessing}
-                                  onClick={() => {
-                                    setHandoverBooking(b);
-                                    setHandoverOdometer("");
-                                    setHandoverFuel("100% (Full)");
-                                    setHandoverInspection("Vehicle exterior & interior inspected. Pristine condition, keys handed over.");
-                                    const total = Number(b.total_amount || 0);
-                                    const bal = total - Number(b.totalPaid || 0);
-                                    setHandoverPaymentAmount(bal > 0 ? String(bal) : "");
-                                    setHandoverPaymentMethod("cash");
-                                    setHandoverPaymentRef(bal > 0 ? `POS_RECEIPT_${Date.now().toString().slice(-6)}` : "");
-                                    setHandoverError(null);
-                                  }}
-                                  title="Authorizes vehicle release. Requires verified driving license and recorded payment."
-                                >
-                                  Handover
-                                </AdminButton>
-                              )}
-
-                              {canManage && b.status === "active" && (
-                                <AdminButton
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm whitespace-nowrap"
-                                  isLoading={isProcessing}
-                                  onClick={() => openStatusModal(b, "completed")}
-                                >
-                                  Complete Trip
-                                </AdminButton>
-                              )}
-
-                              {/* Direct Edit Status Action */}
-                              {canManage && (
-                                <AdminButton
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                  icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
-                                  onClick={() => openStatusModal(b)}
-                                  title="Change status or add internal admin notes"
-                                >
-                                  Status
-                                </AdminButton>
-                              )}
-
-                              {/* Driver Assignment Action (Chauffeur bookings only) */}
-                              {canManage && b.with_chauffeur && b.status !== "completed" && b.status !== "cancelled" && (
-                                <AdminButton
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                  icon={<User className="w-3 h-3 text-[#8d6910]" />}
-                                  onClick={() => openDriverAssignModal(b)}
-                                  title="Assign or change chauffeur"
-                                >
-                                  {b.driver ? "Reassign" : "Assign Driver"}
-                                </AdminButton>
-                              )}
-
-                              {/* Statutory GST Tax Invoice Action */}
-                              <a
-                                href={`/api/v1/bookings/${b.id}/invoice`}
-                                download={`Invoice-${b.booking_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
-                                className="inline-flex items-center gap-1.5 w-[108px] h-7 px-2.5 text-[11px] justify-center rounded-lg font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs transition-colors shrink-0"
-                                title="Download official GST Tax Invoice (PDF)"
-                              >
-                                <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
-                                <span>Invoice</span>
-                              </a>
-
-                              {/* Collect Remaining Balance Payment */}
-                              {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
-                                <AdminButton
-                                  variant="primary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm !bg-emerald-600 hover:!bg-emerald-700"
-                                  icon={<Banknote className="w-3 h-3" />}
-                                  onClick={() => openCollectModal(b)}
-                                  title="Register payment / settle remaining balance"
-                                >
-                                  Collect ₹
-                                </AdminButton>
-                              )}
-
-                              {/* Refund Action (for bookings with captured payments) */}
-                              {canManagePayments && ((b.refundableBalance !== undefined ? b.refundableBalance > 0 : (b.totalPaid && b.totalPaid > 0))) && (
-                                <AdminButton
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
-                                  icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
-                                  onClick={() => openRefundModal(b)}
-                                  title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
-                                >
-                                  Refund
-                                </AdminButton>
-                              )}
-
-                              {/* Cancel Button */}
-                              {canManage && b.status !== "completed" && b.status !== "cancelled" && (
-                                <AdminButton
-                                  variant="danger"
-                                  size="sm"
-                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm"
-                                  isLoading={isProcessing}
-                                  onClick={() => setCancellingBooking(b)}
-                                  title="Cancel booking"
-                                >
-                                  Cancel
-                                </AdminButton>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                    <AdminPagination
+                      currentPage={safeBookingPage}
+                      totalItems={filteredBookings.length}
+                      pageSize={BOOKINGS_PAGE_SIZE}
+                      onPageChange={setBookingsPage}
+                      itemLabel="reservations"
+                    />
+                  </div>
+                );
+              })()
             )}
           </div>
         </div>
@@ -2099,151 +1829,81 @@ export default function BookingsManager({
                 description="Inquiries submitted via the Contact page will appear here for staff review and follow-up."
               />
             ) : (
-              <>
-                {/* Tablet Portrait & Mobile Responsive Card Fallback (< 1200px / xl) */}
-                <div className="block xl:hidden space-y-3">
-                  {leads.map((lead) => (
-                    <div
-                      key={lead.id}
-                      className="bg-white rounded-2xl border border-[#e8edf2] p-4 shadow-xs hover:shadow-md hover:border-[#c59b27]/40 transition-all space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100">
-                        <span className="text-slate-500 text-[11px] font-medium">
-                          {new Date(lead.created_at).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        </span>
-                        <span
-                          className={`px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-md border shadow-xs ${
-                            lead.status === "contacted"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          }`}
+              (() => {
+                const totalLeadPages = Math.max(1, Math.ceil(leads.length / LEADS_PAGE_SIZE));
+                const safeLeadPage = Math.min(leadsPage, totalLeadPages);
+                const pagedLeads = leads.slice(
+                  (safeLeadPage - 1) * LEADS_PAGE_SIZE,
+                  safeLeadPage * LEADS_PAGE_SIZE
+                );
+
+                return (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      {pagedLeads.map((lead) => (
+                        <div
+                          key={lead.id}
+                          className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3"
                         >
-                          {lead.status}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <p className="font-bold text-[#1c274c] text-xs">{lead.name}</p>
-                          <a
-                            href={`tel:${lead.phone}`}
-                            className="text-[11px] text-[#8d6910] hover:underline font-mono mt-0.5 block"
-                          >
-                            {lead.phone}
-                          </a>
-                          {lead.email && <p className="text-[10px] text-slate-500 font-mono mt-0.5 truncate">{lead.email}</p>}
-                        </div>
-                        <div>
-                          <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Subject</span>
-                          <p className="font-semibold text-[#1c274c] text-xs mt-0.5">{lead.subject || "Car Rental"}</p>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">Message</span>
-                        <p className="text-xs text-slate-600 line-clamp-3 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                          {lead.message}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5 flex-wrap">
-                        <AdminButton
-                          variant="secondary"
-                          size="sm"
-                          className="!h-7 !px-2.5 !text-[11px] shadow-sm"
-                          icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
-                          onClick={() => setInspectingLead(lead)}
-                          title="Inspect full inquiry message"
-                        >
-                          Inspect
-                        </AdminButton>
-                        <AdminButton
-                          href={`https://api.whatsapp.com/send?phone=${lead.phone.replace(/[^0-9]/g, "")}&text=${encodeURIComponent(`Hello ${lead.name}, thank you for contacting PrimeRides!`)}`}
-                          variant="success"
-                          size="sm"
-                          className="!h-7 !px-2.5 !text-[11px] shadow-sm"
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          WhatsApp
-                        </AdminButton>
-                        {canManageLeads && lead.status === "new" && (
-                          <AdminButton
-                            variant="secondary"
-                            size="sm"
-                            className="!h-7 !px-2.5 !text-[11px] shadow-sm"
-                            onClick={() => handleLeadStatusChange(lead.id, "contacted")}
-                          >
-                            Done
-                          </AdminButton>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Desktop Full Table View (>= 1200px / xl) */}
-                <div className="hidden xl:block overflow-x-auto min-w-0">
-                  <table className="w-full min-w-[760px] text-left text-xs border-separate border-spacing-x-0 border-spacing-y-2.5 sm:border-spacing-y-3">
-                  <thead>
-                    <tr>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[140px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Date</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[200px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Customer</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[180px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Requested Vehicle &amp; Hub</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[240px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Message</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[110px] text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Status</span>
-                      </th>
-                      <th className="py-3 px-4 whitespace-nowrap min-w-[140px] text-right text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
-                        <span className="whitespace-nowrap inline-block">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leads.map((lead) => (
-                      <tr
-                        key={lead.id}
-                        className="align-middle"
-                      >
-                        <td className="py-4 px-4 align-middle whitespace-nowrap min-w-[140px] text-slate-500 text-[11px] font-medium bg-white border-y border-l border-[#e8edf2] rounded-l-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                          {new Date(lead.created_at).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        </td>
-                        <td className="py-3 px-4">
-                          <p className="font-bold text-[#1c274c] text-xs">{lead.name}</p>
-                          <p className="text-[11px] text-[#8d6910] font-mono mt-0.5">{lead.phone}</p>
-                          {lead.email && <p className="text-[10px] text-slate-500 font-mono mt-0.5">{lead.email}</p>}
-                        </td>
-                        <td className="py-3 px-4">
-                          <p className="font-semibold text-[#1c274c]">{lead.subject || "Car Rental"}</p>
-                        </td>
-                        <td className="py-4 px-4 align-middle min-w-[240px] text-slate-600 bg-white border-y border-[#e8edf2] group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                          <p className="line-clamp-2">{lead.message}</p>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2.5 py-1 text-[10px] font-bold uppercase border shadow-sm ${lead.status === "contacted"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          <div className="flex items-center justify-between gap-2 flex-wrap pb-2.5 border-b border-slate-100">
+                            <span className="text-slate-500 text-[11px] font-semibold">
+                              {new Date(lead.created_at).toLocaleDateString("en-IN", {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full border ${
+                                lead.status === "contacted"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
                               }`}
-                            
-                          >
-                            {lead.status}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4 align-middle text-right whitespace-nowrap min-w-[140px] bg-white border-y border-r border-[#e8edf2] rounded-r-2xl group-hover:border-[#c59b27]/40 group-hover:bg-[#fdfaf2]/40 transition-all">
-                          <div className="flex items-center justify-end gap-1.5 w-full">
+                            >
+                              {lead.status}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <div>
+                              <p className="font-bold text-[#090e1a] text-sm mb-0">{lead.name}</p>
+                              <a
+                                href={`tel:${lead.phone}`}
+                                className="text-[11.5px] text-[#8d6910] hover:underline font-mono mt-0.5 block"
+                              >
+                                {lead.phone}
+                              </a>
+                              {lead.email && (
+                                <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate mb-0">
+                                  {lead.email}
+                                </p>
+                              )}
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
+                                Subject / Hub Request
+                              </span>
+                              <p className="font-semibold text-[#1c274c] text-xs mt-0.5 mb-0">
+                                {lead.subject || "Car Rental"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                              Message
+                            </span>
+                            <p className="text-xs text-slate-600 line-clamp-3 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-0">
+                              {lead.message}
+                            </p>
+                          </div>
+
+                          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap">
                             <AdminButton
                               variant="secondary"
                               size="sm"
-                              className="!h-7 !px-2 !text-[11px] shadow-sm"
+                              className="!h-7.5 !px-3 !text-[11px]"
                               icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
                               onClick={() => setInspectingLead(lead)}
                               title="Inspect full inquiry message"
@@ -2254,7 +1914,7 @@ export default function BookingsManager({
                               href={`https://api.whatsapp.com/send?phone=${lead.phone.replace(/[^0-9]/g, "")}&text=${encodeURIComponent(`Hello ${lead.name}, thank you for contacting PrimeRides!`)}`}
                               variant="success"
                               size="sm"
-                              className="!h-7 !px-2 !text-[11px] shadow-sm"
+                              className="!h-7.5 !px-3 !text-[11px]"
                               target="_blank"
                               rel="noreferrer"
                             >
@@ -2264,20 +1924,27 @@ export default function BookingsManager({
                               <AdminButton
                                 variant="secondary"
                                 size="sm"
-                                className="!h-7 !px-2 !text-[11px] shadow-sm"
+                                className="!h-7.5 !px-3 !text-[11px]"
                                 onClick={() => handleLeadStatusChange(lead.id, "contacted")}
                               >
                                 Done
                               </AdminButton>
                             )}
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                        </div>
+                      ))}
+                    </div>
+
+                    <AdminPagination
+                      currentPage={safeLeadPage}
+                      totalItems={leads.length}
+                      pageSize={LEADS_PAGE_SIZE}
+                      onPageChange={setLeadsPage}
+                      itemLabel="inquiries"
+                    />
+                  </div>
+                );
+              })()
             )}
           </div>
         </div>
