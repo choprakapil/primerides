@@ -19,30 +19,38 @@ export default function PolicyDocumentView({ page, allPages }: PolicyDocumentVie
           className="bg-white p-3 p-sm-4 p-lg-5 rounded-4 shadow-sm overflow-hidden"
           style={{ border: "1px solid var(--border-color, #e2e8f0)" }}
         >
-          {(page.subtitle || page.updatedAt) && (
-            <div className="pb-3 mb-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-              {page.subtitle ? (
-                <p className="mb-0 fs-14" style={{ color: "#475569", maxWidth: "760px" }}>
+          <div className="pb-3 mb-4 border-bottom d-flex flex-wrap align-items-end justify-content-between gap-2">
+            <div>
+              <h1
+                className="fw-bold mb-1"
+                style={{
+                  color: "#090e1a",
+                  fontSize: "clamp(1.5rem, 2.4vw, 2.1rem)",
+                  lineHeight: 1.2,
+                }}
+              >
+                {page.title}
+              </h1>
+              {page.subtitle && (
+                <p className="mb-0 mt-1 fs-14" style={{ color: "#475569", maxWidth: "760px" }}>
                   {page.subtitle}
                 </p>
-              ) : (
-                <span />
-              )}
-              {page.updatedAt && (
-                <span
-                  className="badge rounded-pill px-3 py-1.5"
-                  style={{
-                    background: "rgba(197, 155, 39, 0.12)",
-                    color: "#855f13",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                  }}
-                >
-                  Updated: {page.updatedAt}
-                </span>
               )}
             </div>
-          )}
+            {page.updatedAt && (
+              <span
+                className="badge rounded-pill px-3 py-1.5"
+                style={{
+                  background: "rgba(197, 155, 39, 0.12)",
+                  color: "#855f13",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                }}
+              >
+                Updated: {page.updatedAt}
+              </span>
+            )}
+          </div>
 
           {cleanHtml ? (
             <div

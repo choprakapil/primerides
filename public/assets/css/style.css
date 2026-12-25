@@ -4940,3 +4940,74 @@ svg.lucide {
   color: #64748b;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   Rich HTML / CKEditor Prose Styling (Policy Pages & SEO Content)
+   ========================================================================== */
+.seo-rich-html-body {
+  color: #334155;
+  font-size: 15px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+.seo-rich-html-body h1,
+.seo-rich-html-body h2,
+.seo-rich-html-body h3,
+.seo-rich-html-body h4 {
+  color: #090e1a;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.seo-rich-html-body h1:first-child,
+.seo-rich-html-body h2:first-child,
+.seo-rich-html-body h3:first-child {
+  margin-top: 0;
+}
+
+.seo-rich-html-body h1 { font-size: 1.55rem; }
+.seo-rich-html-body h2 { font-size: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.4rem; }
+.seo-rich-html-body h3 { font-size: 1.08rem; }
+.seo-rich-html-body h4 { font-size: 1rem; }
+
+.seo-rich-html-body p {
+  margin-bottom: 0.85rem;
+  color: #475569;
+}
+
+.seo-rich-html-body ul,
+.seo-rich-html-body ol {
+  margin-bottom: 1rem;
+  padding-left: 1.4rem;
+}
+
+.seo-rich-html-body ul { list-style-type: disc; }
+.seo-rich-html-body ol { list-style-type: decimal; }
+
+.seo-rich-html-body li {
+  margin-bottom: 0.45rem;
+  color: #475569;
+}
+
+.seo-rich-html-body strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.seo-rich-html-body a {
+  color: #a67c00;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.seo-rich-html-body blockquote {
+  margin: 1rem 0;
+  padding: 0.85rem 1.1rem;
+  background: #fffbeb;
+  border-left: 3px solid #c59b27;
+  border-radius: 0.5rem;
+  color: #475569;
+}
