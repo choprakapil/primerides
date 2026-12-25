@@ -12,7 +12,8 @@ import {
   RefreshControl,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { api } from "../../src/services/api";
+import * as WebBrowser from "expo-web-browser";
+import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { PaymentRecord, UnpaidBookingRecord, PaymentLedgerData } from "../../src/types";
 import {
@@ -44,14 +45,23 @@ export default function MobilePaymentsScreen() {
   // Payment Modal State
   const [selectedBooking, setSelectedBooking] = useState<UnpaidBookingRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"gateway" | "upi" | "handover_cod">("gateway");
+  const [paymentOption, setPaymentOption] = useState<"advance" | "full">("advance");
+  const [minAdvancePct, setMinAdvancePct] = useState<number>(20);
   const [utrNumber, setUtrNumber] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchPayments = async () => {
     try {
-      const res = await api.payments.getMyPayments();
+      const [res, settingsRes] = await Promise.all([
+        api.payments.getMyPayments(),
+        api.cms.getSettings(),
+      ]);
       if (res.success && res.data) {
         setData(res.data);
+      }
+      const pct = settingsRes?.data?.bookingPayment?.minAdvancePercentage;
+      if (typeof pct === "number" && pct > 0 && pct < 100) {
+        setMinAdvancePct(pct);
       }
     } catch (err) {
       console.error("Failed to load payment ledger:", err);
@@ -98,27 +108,73 @@ export default function MobilePaymentsScreen() {
   const handleExecutePayment = async () => {
     if (!selectedBooking) return;
 
-    if (paymentMethod === "upi" && !utrNumber.trim()) {
-      Alert.alert("UTR Number Required", "Please enter your 12-digit UPI reference number after transferring.");
+    if (paymentMethod === "upi" && utrNumber.trim().length < 8) {
+      Alert.alert("UTR Number Required", "Please enter a valid UPI bank UTR / transaction reference (min 8 chars).");
       return;
     }
 
+    const totalAmt = Number(selectedBooking.total_amount || 0);
+    const paidAmt = Number(selectedBooking.totalPaid || 0);
+    const remainingAmt = Math.max(0, totalAmt - paidAmt);
+    const advanceAmt = Math.max(1, Math.min(remainingAmt, Math.round((totalAmt * minAdvancePct) / 100)));
+    const effectiveOption = paidAmt > 0 ? "full" : paymentOption;
+    const payableNow = effectiveOption === "advance" ? advanceAmt : remainingAmt;
+
     setIsSubmitting(true);
     try {
+      if (paymentMethod === "gateway") {
+        const orderRes = await api.payments.createRazorpayOrder({
+          bookingId: selectedBooking.id,
+          paymentOption: effectiveOption,
+        });
+        if (!orderRes.success || !orderRes.data) {
+          Alert.alert("Payment Error", orderRes.error || "Unable to initialize Razorpay order.");
+          return;
+        }
+        if (!orderRes.data.isMock) {
+          // Live Razorpay gateway: open authenticated web checkout sheet to complete cryptographic signature verification
+          await WebBrowser.openBrowserAsync(
+            `${API_BASE_URL}/account/payments?bookingId=${selectedBooking.id}&checkout=1`
+          );
+          setSelectedBooking(null);
+          fetchPayments();
+          return;
+        }
+        const simRes = await api.payments.submitPayment({
+          bookingId: selectedBooking.id,
+          paymentMethod: "gateway",
+          paymentOption: effectiveOption,
+          transactionRef: orderRes.data.orderId,
+          amount: payableNow,
+          notes: `Mobile Sandbox Payment (${effectiveOption})`,
+        });
+        if (simRes.success) {
+          Alert.alert("Payment Captured", "Sandbox payment captured and reservation confirmed!", [
+            { text: "OK", onPress: () => setSelectedBooking(null) },
+          ]);
+          fetchPayments();
+        } else {
+          Alert.alert("Payment Failed", simRes.error || "Unable to complete transaction.");
+        }
+        return;
+      }
+
       const res = await api.payments.submitPayment({
         bookingId: selectedBooking.id,
         paymentMethod,
+        paymentOption: effectiveOption,
         transactionRef: paymentMethod === "upi" ? utrNumber.trim() : undefined,
-        amount: Number(selectedBooking.total_amount),
+        amount: payableNow,
         notes: `Mobile App Payment via ${paymentMethod.toUpperCase()}`,
       });
 
       if (res.success) {
         Alert.alert(
-          "Payment Recorded",
-          paymentMethod === "handover_cod"
-            ? "Curbside collection scheduled! Please have cash or card ready at vehicle delivery."
-            : "Payment captured successfully! Your luxury rental reservation is confirmed.",
+          paymentMethod === "upi" ? "UTR Submitted" : "Handover Payment Scheduled",
+          res.message ||
+            (paymentMethod === "handover_cod"
+              ? "Curbside collection scheduled! Please have cash or card ready at vehicle delivery."
+              : "UPI UTR submitted! Admin will verify and confirm your reservation shortly."),
           [{ text: "OK", onPress: () => setSelectedBooking(null) }]
         );
         fetchPayments();
@@ -349,6 +405,34 @@ export default function MobilePaymentsScreen() {
               </TouchableOpacity>
             </View>
 
+            {/* Advance % vs Full Payment Selector */}
+            {Number(selectedBooking?.totalPaid || 0) <= 0 && (
+              <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+                {([
+                  { key: "advance" as const, label: `${minAdvancePct}% Advance` },
+                  { key: "full" as const, label: "100% Full Payment" },
+                ]).map((opt) => (
+                  <TouchableOpacity
+                    key={opt.key}
+                    onPress={() => setPaymentOption(opt.key)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 9,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      borderWidth: 1,
+                      borderColor: paymentOption === opt.key ? "#f59e0b" : "#333",
+                      backgroundColor: paymentOption === opt.key ? "rgba(245,158,11,0.16)" : "#141414",
+                    }}
+                  >
+                    <Text style={{ color: paymentOption === opt.key ? "#f59e0b" : "#a3a3a3", fontSize: 12, fontWeight: "700" }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
             {/* Payment Method Selector */}
             <View style={styles.methodsContainer}>
               <TouchableOpacity
@@ -369,7 +453,7 @@ export default function MobilePaymentsScreen() {
                 <QrCode size={18} color={paymentMethod === "upi" ? "#f59e0b" : "#888"} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.methodLabel}>UPI Transfer / QR Code</Text>
-                  <Text style={styles.methodHint}>GPay / PhonePe / Paytm to primerides@icici</Text>
+                  <Text style={styles.methodHint}>Verified by PrimeRides accounts team after UTR submission</Text>
                 </View>
               </TouchableOpacity>
 

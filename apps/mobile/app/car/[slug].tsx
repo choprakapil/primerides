@@ -45,10 +45,31 @@ export default function CarDetailScreen() {
   const [bookingSuccessAmount, setBookingSuccessAmount] = useState<number | null>(null);
   const [conflictError, setConflictError] = useState<string | null>(null);
 
-  // Booking Form State
+  // Dynamic Booking Form State
+  const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(1500);
+  const [gstRatePct, setGstRatePct] = useState(18);
   const [withChauffeur, setWithChauffeur] = useState(false);
+  const [pickupDayOffset, setPickupDayOffset] = useState(1);
+  const [pickupHour, setPickupHour] = useState(10);
+  const [customDurationDays, setCustomDurationDays] = useState<number | null>(null);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropLocation, setDropLocation] = useState("");
+
+  useEffect(() => {
+    api.cms.getSettings().then((res) => {
+      if (res.success && res.data?.site) {
+        if (typeof res.data.site.defaultChauffeurRatePerDay === "number") {
+          setChauffeurRatePerDay(res.data.site.defaultChauffeurRatePerDay);
+        }
+        if (typeof res.data.site.gstRatePercentage === "number") {
+          setGstRatePct(res.data.site.gstRatePercentage);
+        }
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
@@ -56,6 +77,12 @@ export default function CarDetailScreen() {
     api.fleet.getCarBySlug(slug).then((res) => {
       if (res.success && res.data) {
         setCar(res.data);
+        if (res.data.chauffeur_rate_per_day != null) {
+          setChauffeurRatePerDay(Number(res.data.chauffeur_rate_per_day));
+        }
+        if (res.data.rental_mode === "chauffeur") {
+          setWithChauffeur(true);
+        }
         if (res.data.rental_plans && res.data.rental_plans.length > 0) {
           setSelectedPlanId(res.data.rental_plans[0].id);
         }
@@ -73,29 +100,56 @@ export default function CarDetailScreen() {
     return car.rental_plans.find((p) => p.id === selectedPlanId) || car.rental_plans[0];
   }, [car, selectedPlanId]);
 
-  // Dynamic Date calculation based on selected plan duration
+  const effectiveDurationDays = useMemo(() => {
+    const minPlanDays = selectedPlan?.duration_days || 1;
+    if (customDurationDays && customDurationDays >= minPlanDays) return customDurationDays;
+    return minPlanDays;
+  }, [selectedPlan, customDurationDays]);
+
+  // Dynamic Date calculation using selected Pickup Day, Hourly Slot & Duration
   const { startDate, endDate, startFormatted, endFormatted } = useMemo(() => {
-    const durationDays = selectedPlan ? selectedPlan.duration_days : 1;
-    const start = new Date(Date.now() + 86400000 * 2); // 2 days ahead
-    const end = new Date(start.getTime() + 86400000 * durationDays);
+    const start = new Date();
+    start.setDate(start.getDate() + pickupDayOffset);
+    start.setHours(pickupHour, 0, 0, 0);
+    const end = new Date(start.getTime() + 86400000 * effectiveDurationDays);
     return {
       startDate: start.toISOString(),
       endDate: end.toISOString(),
-      startFormatted: formatIstDate(start, { month: "short", day: "numeric" }),
-      endFormatted: formatIstDate(end, { month: "short", day: "numeric" }),
+      startFormatted: `${formatIstDate(start, { month: "short", day: "numeric" })} • ${pickupHour % 12 === 0 ? 12 : pickupHour % 12}:00 ${pickupHour >= 12 ? "PM" : "AM"}`,
+      endFormatted: `${formatIstDate(end, { month: "short", day: "numeric" })} • ${pickupHour % 12 === 0 ? 12 : pickupHour % 12}:00 ${pickupHour >= 12 ? "PM" : "AM"}`,
     };
-  }, [selectedPlan]);
+  }, [effectiveDurationDays, pickupDayOffset, pickupHour]);
 
   // Live Display-Only Price Estimate (Server recalculates authoritatively)
   const priceEstimate = useMemo(() => {
-    if (!selectedPlan) return { base: 0, chauffeur: 0, deposit: 0, total: 0 };
-    const base = Number(selectedPlan.price);
-    const durationDays = selectedPlan.duration_days || 1;
-    const chauffeur = withChauffeur ? 1500 * durationDays : 0;
+    if (!selectedPlan) return { base: 0, chauffeur: 0, gst: 0, deposit: 0, discount: 0, total: 0 };
+    const planDays = Math.max(1, selectedPlan.duration_days || 1);
+    const base = Math.round(Number(selectedPlan.price) * (effectiveDurationDays / planDays));
+    const chauffeur = withChauffeur ? chauffeurRatePerDay * effectiveDurationDays : 0;
+    const taxable = Math.max(0, base + chauffeur - couponDiscount);
+    const gst = Math.round((taxable * gstRatePct) / 100);
     const deposit = Number(selectedPlan.security_deposit || 5000);
-    const total = base + chauffeur + deposit;
-    return { base, chauffeur, deposit, total };
-  }, [selectedPlan, withChauffeur]);
+    const total = taxable + gst + deposit;
+    return { base, chauffeur, gst, deposit, discount: couponDiscount, total };
+  }, [selectedPlan, effectiveDurationDays, withChauffeur, chauffeurRatePerDay, couponDiscount, gstRatePct]);
+
+  const handleApplyCoupon = async () => {
+    const clean = couponCode.trim().toUpperCase();
+    if (!clean) return;
+    const res = await api.coupons.validate({
+      code: clean,
+      amount: priceEstimate.base + priceEstimate.chauffeur,
+    });
+    if (res.success && res.data) {
+      setAppliedCouponCode(res.data.code);
+      setCouponDiscount(Number(res.data.discountAmount || 0));
+      Alert.alert("Promo Applied", `Saved ₹${Number(res.data.discountAmount || 0).toLocaleString("en-IN")} with ${res.data.code}!`);
+    } else {
+      setAppliedCouponCode(null);
+      setCouponDiscount(0);
+      Alert.alert("Invalid Code", res.error || "Coupon could not be applied.");
+    }
+  };
 
   const handleBookingSubmit = async () => {
     setConflictError(null);
@@ -126,6 +180,7 @@ export default function CarDetailScreen() {
         pickupLocation: pickupLocation || car.location?.name || "Pickup Location",
         dropLocation: dropLocation || car.location?.name || "Pickup Location",
         withChauffeur,
+        couponCode: appliedCouponCode || undefined,
       });
 
       if (res.success && res.data) {
@@ -341,28 +396,127 @@ export default function CarDetailScreen() {
               })}
             </View>
 
+            {/* Interactive Pickup Day, Hour & Duration Picker */}
+            <View style={{ marginBottom: 14, gap: 10 }}>
+              <Text style={styles.inputLabel}>Select Pickup Day &amp; Hour (Hourly Only)</Text>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {[
+                  { label: "Tomorrow", offset: 1 },
+                  { label: "+2 Days", offset: 2 },
+                  { label: "+3 Days", offset: 3 },
+                  { label: "+7 Days", offset: 7 },
+                ].map((dOpt) => (
+                  <TouchableOpacity
+                    key={dOpt.offset}
+                    onPress={() => setPickupDayOffset(dOpt.offset)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: "center",
+                      borderWidth: 1,
+                      borderColor: pickupDayOffset === dOpt.offset ? "#f59e0b" : "#262626",
+                      backgroundColor: pickupDayOffset === dOpt.offset ? "rgba(245,158,11,0.16)" : "#141414",
+                    }}
+                  >
+                    <Text style={{ color: pickupDayOffset === dOpt.offset ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
+                      {dOpt.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {[8, 10, 12, 16, 20].map((hr) => (
+                  <TouchableOpacity
+                    key={hr}
+                    onPress={() => setPickupHour(hr)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: "center",
+                      borderWidth: 1,
+                      borderColor: pickupHour === hr ? "#f59e0b" : "#262626",
+                      backgroundColor: pickupHour === hr ? "#f59e0b" : "#141414",
+                    }}
+                  >
+                    <Text style={{ color: pickupHour === hr ? "#000" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
+                      {hr % 12 === 0 ? 12 : hr % 12}{hr >= 12 ? "PM" : "AM"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {[1, 2, 3, 5, 7, 30].map((days) => (
+                  <TouchableOpacity
+                    key={days}
+                    onPress={() => setCustomDurationDays(days)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: "center",
+                      borderWidth: 1,
+                      borderColor: effectiveDurationDays === days ? "#f59e0b" : "#262626",
+                      backgroundColor: effectiveDurationDays === days ? "rgba(245,158,11,0.16)" : "#141414",
+                    }}
+                  >
+                    <Text style={{ color: effectiveDurationDays === days ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
+                      {days === 30 ? "1 Mo" : `${days}D`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
             {/* Selected Plan Dates Summary */}
             <View style={styles.datesSummaryCard}>
               <Calendar size={14} color="#f59e0b" style={{ marginRight: 8 }} />
               <Text style={styles.datesSummaryText}>
-                Reservation Dates: <Text style={{ color: "#fff", fontWeight: "700" }}>{startFormatted} – {endFormatted}</Text>
+                Trip: <Text style={{ color: "#fff", fontWeight: "700" }}>{startFormatted} – {endFormatted}</Text>
               </Text>
             </View>
 
-            {/* Chauffeur Toggle */}
-            <View style={[styles.formRow, { borderBottomWidth: 0, paddingBottom: 4 }]}>
-              <View>
-                <Text style={styles.formLabel}>Professional Chauffeur</Text>
-                <Text style={styles.formSub}>
-                  Uniformed driver (+₹1,500/day = ₹{1500 * (selectedPlan?.duration_days || 1)})
-                </Text>
+            {/* Chauffeur Toggle (hidden when fixed self_drive) */}
+            {car.rental_mode !== "self_drive" && (
+              <View style={[styles.formRow, { borderBottomWidth: 0, paddingBottom: 4 }]}>
+                <View>
+                  <Text style={styles.formLabel}>Professional Chauffeur</Text>
+                  <Text style={styles.formSub}>
+                    Uniformed driver (+₹{chauffeurRatePerDay.toLocaleString("en-IN")}/day = ₹{(chauffeurRatePerDay * effectiveDurationDays).toLocaleString("en-IN")})
+                  </Text>
+                </View>
+                <Switch
+                  value={car.rental_mode === "chauffeur" ? true : withChauffeur}
+                  disabled={car.rental_mode === "chauffeur"}
+                  onValueChange={setWithChauffeur}
+                  trackColor={{ false: "#333", true: "#f59e0b" }}
+                  thumbColor={withChauffeur ? "#000" : "#888"}
+                />
               </View>
-              <Switch
-                value={withChauffeur}
-                onValueChange={setWithChauffeur}
-                trackColor={{ false: "#333", true: "#f59e0b" }}
-                thumbColor={withChauffeur ? "#000" : "#888"}
-              />
+            )}
+
+            {/* Promo Coupon Code */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Promo Code (Optional)</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TextInput
+                  style={[styles.textInput, { flex: 1 }]}
+                  value={couponCode}
+                  onChangeText={(t) => setCouponCode(t.toUpperCase())}
+                  placeholder="Enter code (e.g. WELCOME10)"
+                  placeholderTextColor="#737373"
+                  autoCapitalize="characters"
+                />
+                <TouchableOpacity
+                  onPress={handleApplyCoupon}
+                  style={{ backgroundColor: "#262626", paddingHorizontal: 14, justifyContent: "center", borderRadius: 10 }}
+                >
+                  <Text style={{ color: "#f59e0b", fontSize: 12, fontWeight: "700" }}>Apply</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Pickup & Drop inputs */}
@@ -398,10 +552,20 @@ export default function CarDetailScreen() {
               </View>
               {withChauffeur && (
                 <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownText}>Chauffeur Fee ({selectedPlan?.duration_days} days)</Text>
+                  <Text style={styles.breakdownText}>Chauffeur Fee ({effectiveDurationDays} days)</Text>
                   <Text style={styles.breakdownVal}>₹{priceEstimate.chauffeur.toLocaleString("en-IN")}</Text>
                 </View>
               )}
+              {priceEstimate.discount > 0 && (
+                <View style={styles.breakdownRow}>
+                  <Text style={[styles.breakdownText, { color: "#10b981" }]}>Promo Discount ({appliedCouponCode})</Text>
+                  <Text style={[styles.breakdownVal, { color: "#10b981" }]}>-₹{priceEstimate.discount.toLocaleString("en-IN")}</Text>
+                </View>
+              )}
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownText}>GST ({gstRatePct}%)</Text>
+                <Text style={styles.breakdownVal}>+₹{priceEstimate.gst.toLocaleString("en-IN")}</Text>
+              </View>
               <View style={styles.breakdownRow}>
                 <Text style={styles.breakdownText}>Refundable Security Deposit</Text>
                 <Text style={styles.breakdownVal}>₹{priceEstimate.deposit.toLocaleString("en-IN")}</Text>

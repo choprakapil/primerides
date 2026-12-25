@@ -775,6 +775,275 @@ export default function AdminCmsHomepage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Hero Monthly Duration Selector CRUD */}
+                  <div className="col-12 mt-3 pt-3 border-top space-y-2.5">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <div>
+                        <h6 className="fw-bold text-dark text-xs mb-0">
+                          Monthly Mode Duration Options ({(heroData.monthlyDurations || []).length})
+                        </h6>
+                        <p className="text-muted text-[11px] mb-0">
+                          Controls the month duration choices shown in Hero search when switched to Monthly mode.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHeroData({
+                            ...heroData,
+                            monthlyDurations: [
+                              ...(heroData.monthlyDurations || []),
+                              { months: 1, label: "1 Month" },
+                            ],
+                          })
+                        }
+                        className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Duration</span>
+                      </button>
+                    </div>
+                    <div className="row g-2">
+                      {(heroData.monthlyDurations || []).map((dur, dIdx) => (
+                        <div key={dIdx} className="col-12 col-sm-6">
+                          <div className="d-flex items-center gap-2 p-2 border rounded-3 bg-white">
+                            <input
+                              type="number"
+                              min={1}
+                              max={36}
+                              className="form-control form-control-sm"
+                              style={{ width: "70px" }}
+                              value={dur.months}
+                              onChange={(e) => {
+                                const next = [...(heroData.monthlyDurations || [])];
+                                next[dIdx] = { ...next[dIdx], months: Math.max(1, Number(e.target.value) || 1) };
+                                setHeroData({ ...heroData, monthlyDurations: next });
+                              }}
+                              title="Months count"
+                            />
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Display label (e.g. 3 Months)"
+                              value={dur.label}
+                              onChange={(e) => {
+                                const next = [...(heroData.monthlyDurations || [])];
+                                next[dIdx] = { ...next[dIdx], label: e.target.value };
+                                setHeroData({ ...heroData, monthlyDurations: next });
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHeroData({
+                                  ...heroData,
+                                  monthlyDurations: (heroData.monthlyDurations || []).filter((_, i) => i !== dIdx),
+                                })
+                              }
+                              className="btn btn-sm btn-outline-danger p-1.5 rounded shrink-0"
+                              title="Remove Duration"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Hero City Pickup & Drop-off Stops CRUD */}
+                  <div className="col-12 mt-3 pt-3 border-top space-y-3">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <div>
+                        <h6 className="fw-bold text-dark text-xs mb-0">
+                          Hero Search — City Pickup &amp; Drop-off Stops ({Object.keys(heroData.cityStops || {}).length} Cities)
+                        </h6>
+                        <p className="text-muted text-[11px] mb-0">
+                          Customize Pick-up &amp; Drop-off dropdown locations shown in the Hero search bar for each city slug.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const slug = window.prompt("Enter city slug (e.g. noida, jaipur):", "delhi-ncr")?.trim().toLowerCase();
+                          if (!slug) return;
+                          const stops = { ...(heroData.cityStops || {}) };
+                          if (!stops[slug]) {
+                            stops[slug] = {
+                              cityLabel: slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
+                              pickup: [{ value: `${slug} Airport Terminal`, label: "Airport Terminal" }],
+                              drop: [{ value: "Same as Pickup Location", label: "Same as pickup" }],
+                            };
+                            setHeroData({ ...heroData, cityStops: stops });
+                          }
+                        }}
+                        className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add City Group</span>
+                      </button>
+                    </div>
+
+                    {Object.entries(heroData.cityStops || {}).map(([cityKey, grp]) => (
+                      <div key={cityKey} className="p-3 rounded-3 border bg-white space-y-3">
+                        <div className="d-flex flex-wrap items-center justify-content-between gap-2 pb-2 border-bottom">
+                          <div className="d-flex items-center gap-2">
+                            <span className="badge bg-amber-100 text-amber-800 font-mono text-[10px]">{cityKey}</span>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm fw-bold"
+                              style={{ width: "170px" }}
+                              value={grp.cityLabel || cityKey}
+                              onChange={(e) => {
+                                const stops = { ...(heroData.cityStops || {}) };
+                                stops[cityKey] = { ...grp, cityLabel: e.target.value };
+                                setHeroData({ ...heroData, cityStops: stops });
+                              }}
+                              placeholder="City Label"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const stops = { ...(heroData.cityStops || {}) };
+                              delete stops[cityKey];
+                              setHeroData({ ...heroData, cityStops: stops });
+                            }}
+                            className="btn btn-sm btn-outline-danger text-xs px-2 py-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <div className="row g-3">
+                          {/* Pickup Stops */}
+                          <div className="col-12 col-md-6 space-y-2">
+                            <div className="d-flex items-center justify-content-between">
+                              <span className="text-[11px] fw-bold text-slate-700">Pick-up Stops ({(grp.pickup || []).length})</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  stops[cityKey] = {
+                                    ...grp,
+                                    pickup: [...(grp.pickup || []), { value: "New Pickup Stop", label: "New Pickup Stop" }],
+                                  };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                                className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
+                              >
+                                + Add Pick-up
+                              </button>
+                            </div>
+                            {(grp.pickup || []).map((st, sIdx) => (
+                              <div key={sIdx} className="d-flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Label"
+                                  value={st.label}
+                                  onChange={(e) => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    const next = [...(grp.pickup || [])];
+                                    next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
+                                    stops[cityKey] = { ...grp, pickup: next };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                />
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Full value"
+                                  value={st.value}
+                                  onChange={(e) => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    const next = [...(grp.pickup || [])];
+                                    next[sIdx] = { ...next[sIdx], value: e.target.value };
+                                    stops[cityKey] = { ...grp, pickup: next };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    stops[cityKey] = { ...grp, pickup: (grp.pickup || []).filter((_, i) => i !== sIdx) };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                  className="btn btn-sm btn-outline-danger p-1 shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Drop-off Stops */}
+                          <div className="col-12 col-md-6 space-y-2">
+                            <div className="d-flex items-center justify-content-between">
+                              <span className="text-[11px] fw-bold text-slate-700">Drop-off Stops ({(grp.drop || []).length})</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  stops[cityKey] = {
+                                    ...grp,
+                                    drop: [...(grp.drop || []), { value: "New Drop-off Stop", label: "New Drop-off Stop" }],
+                                  };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                                className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
+                              >
+                                + Add Drop-off
+                              </button>
+                            </div>
+                            {(grp.drop || []).map((st, sIdx) => (
+                              <div key={sIdx} className="d-flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Label"
+                                  value={st.label}
+                                  onChange={(e) => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    const next = [...(grp.drop || [])];
+                                    next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
+                                    stops[cityKey] = { ...grp, drop: next };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                />
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Full value"
+                                  value={st.value}
+                                  onChange={(e) => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    const next = [...(grp.drop || [])];
+                                    next[sIdx] = { ...next[sIdx], value: e.target.value };
+                                    stops[cityKey] = { ...grp, drop: next };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const stops = { ...(heroData.cityStops || {}) };
+                                    stops[cityKey] = { ...grp, drop: (grp.drop || []).filter((_, i) => i !== sIdx) };
+                                    setHeroData({ ...heroData, cityStops: stops });
+                                  }}
+                                  className="btn btn-sm btn-outline-danger p-1 shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1274,6 +1543,168 @@ export default function AdminCmsHomepage() {
                         })
                       }
                     />
+                  </div>
+                  <div className="col-12 col-md-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Percentage Offer Badge Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.percentageTag ?? "Special Percentage Savings"}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, percentageTag: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12 col-md-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Fixed Discount Badge Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.fixedTag ?? "Welcome Deal"}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, fixedTag: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12 col-md-4">
+                    <label className="form-label text-[11px] fw-bold mb-1">Default Card Subtext</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={sections.offersSection?.defaultSubtext ?? "Valid on luxury self-drive fleet in Delhi NCR & Lucknow."}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: { ...sections.offersSection!, defaultSubtext: e.target.value },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="col-12">
+                    <label className="form-label text-[11px] fw-bold mb-1">
+                      Default Offer Card Images (comma-separated URLs matching cards 1–3)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm font-monospace"
+                      value={(sections.offersSection?.cardImages || ["/assets/img/cars/11.jpg", "/assets/img/cars/7.jpg", "/assets/img/cars/3.jpg"]).join(", ")}
+                      onChange={(e) =>
+                        setSections({
+                          ...sections,
+                          offersSection: {
+                            ...sections.offersSection!,
+                            cardImages: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                          },
+                        })
+                      }
+                    />
+                  </div>
+
+                  {/* Per-Coupon Visual Card Overrides CRUD */}
+                  <div className="col-12 pt-2 border-top space-y-2">
+                    <div className="d-flex flex-wrap items-center justify-content-between gap-2">
+                      <div>
+                        <span className="text-[11px] fw-bold text-slate-800 d-block">
+                          Per-Coupon Card Overrides ({(sections.offersSection?.cardOverrides || []).length})
+                        </span>
+                        <span className="text-[10.5px] text-muted">
+                          Optional: override badge tag, headline, subtext, or background image for a specific live coupon code (codes managed in <Link href="/admin/coupons">Coupons &amp; Offers</Link>).
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSections({
+                            ...sections,
+                            offersSection: {
+                              ...sections.offersSection!,
+                              cardOverrides: [
+                                ...(sections.offersSection?.cardOverrides || []),
+                                { code: "WELCOME10", tag: "Welcome Deal", title: "", subtext: "", imageUrl: "" },
+                              ],
+                            },
+                          })
+                        }
+                        className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Card Override</span>
+                      </button>
+                    </div>
+                    {(sections.offersSection?.cardOverrides || []).map((ov, oIdx) => (
+                      <div key={oIdx} className="row g-2 align-items-center p-2 border rounded-3 bg-slate-50">
+                        <div className="col-6 col-md-2">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm font-monospace fw-bold"
+                            placeholder="CODE"
+                            value={ov.code}
+                            onChange={(e) => {
+                              const next = [...(sections.offersSection?.cardOverrides || [])];
+                              next[oIdx] = { ...next[oIdx], code: e.target.value.toUpperCase() };
+                              setSections({ ...sections, offersSection: { ...sections.offersSection!, cardOverrides: next } });
+                            }}
+                          />
+                        </div>
+                        <div className="col-6 col-md-2">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Badge tag"
+                            value={ov.tag || ""}
+                            onChange={(e) => {
+                              const next = [...(sections.offersSection?.cardOverrides || [])];
+                              next[oIdx] = { ...next[oIdx], tag: e.target.value };
+                              setSections({ ...sections, offersSection: { ...sections.offersSection!, cardOverrides: next } });
+                            }}
+                          />
+                        </div>
+                        <div className="col-12 col-md-3">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Custom title (optional)"
+                            value={ov.title || ""}
+                            onChange={(e) => {
+                              const next = [...(sections.offersSection?.cardOverrides || [])];
+                              next[oIdx] = { ...next[oIdx], title: e.target.value };
+                              setSections({ ...sections, offersSection: { ...sections.offersSection!, cardOverrides: next } });
+                            }}
+                          />
+                        </div>
+                        <div className="col-10 col-md-4">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm font-monospace"
+                            placeholder="Image URL (e.g. /uploads/cars/...)"
+                            value={ov.imageUrl || ""}
+                            onChange={(e) => {
+                              const next = [...(sections.offersSection?.cardOverrides || [])];
+                              next[oIdx] = { ...next[oIdx], imageUrl: e.target.value };
+                              setSections({ ...sections, offersSection: { ...sections.offersSection!, cardOverrides: next } });
+                            }}
+                          />
+                        </div>
+                        <div className="col-2 col-md-1 text-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (sections.offersSection?.cardOverrides || []).filter((_, i) => i !== oIdx);
+                              setSections({ ...sections, offersSection: { ...sections.offersSection!, cardOverrides: next } });
+                            }}
+                            className="btn btn-sm btn-outline-danger p-1.5 rounded"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>

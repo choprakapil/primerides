@@ -378,6 +378,14 @@ function mergeHomepageConfig(raw: Partial<HomepageConfig> | null | undefined): H
     heroData: {
       ...DEFAULT_HOMEPAGE_CONFIG.heroData,
       ...(input.heroData || {}),
+      cityStops:
+        input.heroData?.cityStops && Object.keys(input.heroData.cityStops).length > 0
+          ? input.heroData.cityStops
+          : DEFAULT_HOMEPAGE_CONFIG.heroData.cityStops,
+      monthlyDurations:
+        Array.isArray(input.heroData?.monthlyDurations) && input.heroData.monthlyDurations.length > 0
+          ? input.heroData.monthlyDurations
+          : DEFAULT_HOMEPAGE_CONFIG.heroData.monthlyDurations,
     },
     seoGuide: {
       ...DEFAULT_HOMEPAGE_CONFIG.seoGuide!,

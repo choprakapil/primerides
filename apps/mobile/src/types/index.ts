@@ -70,6 +70,8 @@ export interface Car {
   features?: string[] | null;
   is_available: boolean;
   is_featured: boolean;
+  rental_mode?: "self_drive" | "chauffeur" | "both";
+  chauffeur_rate_per_day?: number | string | null;
   rental_plans?: RentalPlan[];
 }
 
@@ -123,7 +125,7 @@ export interface PaymentRecord {
   transaction_ref?: string | null;
   gateway_payment_id?: string | null;
   payment_method?: string | null;
-  status: "pending" | "authorized" | "captured" | "failed" | "refunded";
+  status: "pending" | "pending_verification" | "authorized" | "captured" | "successful" | "failed" | "refunded";
   created_at: string;
   booking?: {
     id: number;

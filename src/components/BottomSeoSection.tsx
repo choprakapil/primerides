@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { sanitizeRichHtml } from "@/lib/sanitizeHtml";
 
 interface BottomSeoSectionProps {
   html?: string | null;
@@ -11,7 +12,7 @@ interface BottomSeoSectionProps {
  */
 export default function BottomSeoSection({ html }: BottomSeoSectionProps) {
   const [expanded, setExpanded] = useState(false);
-  const content = (html || "").trim();
+  const content = sanitizeRichHtml(html);
   if (!content) return null;
 
   return (

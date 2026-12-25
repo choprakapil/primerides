@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getCarBySlug, getFleetCars } from "@/server/fleet";
 import { getCurrentCustomer } from "@/server/auth/customer";
-import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { getSiteSettings, getSiteSettingsAsync, getContactConfigAsync } from "@/server/settings";
+import { prisma } from "@/server/db/client";
 import CarBookingCard from "@/components/CarBookingCard";
 import CarGallery from "@/components/fleet/CarGallery";
 import CarCard from "@/components/fleet/CarCard";
@@ -52,12 +53,40 @@ export default async function CarDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [car, customer, siteSettings] = await Promise.all([
+  const [car, customer, siteSettings, contactCfg, activeLocations] = await Promise.all([
     getCarBySlug(slug),
     getCurrentCustomer(),
     // Same source the authoritative server booking calculation reads (R-01).
     getSiteSettingsAsync().catch(() => getSiteSettings()),
+    getContactConfigAsync().catch(() => null),
+    prisma.location
+      .findMany({
+        where: { deleted_at: null, is_active: true },
+        orderBy: { sort_order: "asc" },
+        select: { id: true, name: true, city: true, address: true },
+      })
+      .catch(() => []),
   ]);
+
+  const dynamicPickupHubs = Array.from(
+    new Set(
+      [
+        ...(car?.location
+          ? [
+              car.location.address
+                ? `${car.location.name} (${car.location.address})`
+                : car.location.name,
+            ]
+          : []),
+        ...activeLocations.map((l) =>
+          l.address ? `${l.name} (${l.address})` : l.name
+        ),
+        ...(contactCfg?.offices || []).map((o) =>
+          o.address ? `${o.title}: ${o.address.split("\n")[0].trim()}` : o.title
+        ),
+      ].filter(Boolean)
+    )
+  );
   const configuredGstRate =
     typeof siteSettings.gstRatePercentage === "number" && Number.isFinite(siteSettings.gstRatePercentage)
       ? siteSettings.gstRatePercentage
@@ -244,6 +273,7 @@ export default async function CarDetailPage({
               }
               slug={slug}
               gstRatePercentage={configuredGstRate}
+              pickupHubs={dynamicPickupHubs}
             />
           </div>
 

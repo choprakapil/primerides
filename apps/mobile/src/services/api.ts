@@ -2,8 +2,8 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { ApiResponse, AuthTokens, Booking, Car, CustomerUser, IdentityDocument, Location, PaymentLedgerData } from "../types";
 
-// Auto-detect local backend IP depending on platform, with production fallback
-const PROD_FALLBACK_URL = "https://primerides.in";
+// Auto-detect local backend IP depending on platform, with live production fallback
+const PROD_FALLBACK_URL = "https://new.primerides.in";
 const DEFAULT_HOST = Platform.OS === "android" ? "http://10.0.2.2:3000" : "http://localhost:3000";
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? DEFAULT_HOST : PROD_FALLBACK_URL);
 
@@ -158,6 +158,46 @@ export const api = {
       return res;
     },
 
+    async sendOtp(data: { phone: string; purpose?: "login" | "register" | "reset_password"; channel?: "whatsapp" | "sms" }) {
+      return await apiRequest<{
+        sent: boolean;
+        accountExists?: boolean;
+        channelUsed?: string;
+        expiresInSeconds?: number;
+      }>("/api/v1/auth/otp/send", {
+        method: "POST",
+        body: JSON.stringify({
+          phone: data.phone,
+          purpose: data.purpose || "login",
+          channel: data.channel || "whatsapp",
+        }),
+      }, false);
+    },
+
+    async verifyOtp(data: { phone: string; otp: string; purpose?: "login" | "register" | "reset_password"; fullName?: string }) {
+      const res = await apiRequest<{
+        accessToken: string;
+        refreshToken: string;
+        createdNewAccount?: boolean;
+        customer: CustomerUser;
+      }>("/api/v1/auth/otp/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          phone: data.phone,
+          otp: data.otp,
+          purpose: data.purpose || "login",
+          fullName: data.fullName,
+        }),
+      }, false);
+
+      if (res.success && res.data) {
+        setAccessToken(res.data.accessToken);
+        await saveRefreshToken(res.data.refreshToken);
+      }
+
+      return res;
+    },
+
     async me() {
       return await apiRequest<CustomerUser>("/api/v1/auth/me");
     },
@@ -185,13 +225,37 @@ export const api = {
   },
 
   locations: {
-    async getLocations() {
-      return await apiRequest<Location[]>("/api/v1/locations");
+    async getLocations(): Promise<ApiResponse<Location[]>> {
+      const res = await apiRequest<any>("/api/v1/locations");
+      if (res.success && res.data) {
+        const list = Array.isArray(res.data) ? res.data : res.data.locations || [];
+        return { ...res, data: list };
+      }
+      return res;
+    },
+  },
+
+  cms: {
+    async getSettings() {
+      return await apiRequest<any>("/api/v1/cms/settings");
+    },
+  },
+
+  coupons: {
+    async validate(data: { code: string; amount: number; customerId?: number; phone?: string }) {
+      return await apiRequest<{
+        code: string;
+        discountAmount: number;
+        netPayableAmount: number;
+      }>("/api/v1/coupons/validate", {
+        method: "POST",
+        body: JSON.stringify({ ...data, platform: Platform.OS }),
+      });
     },
   },
 
   fleet: {
-    async getCars(params?: { categoryId?: number; featuredOnly?: boolean; search?: string; location_id?: number }) {
+    async getCars(params?: { categoryId?: number; featuredOnly?: boolean; search?: string; location_id?: number }): Promise<ApiResponse<Car[]>> {
       let qs = "";
       if (params) {
         const query = new URLSearchParams();
@@ -201,7 +265,12 @@ export const api = {
         if (params.location_id) query.append("location_id", String(params.location_id));
         qs = `?${query.toString()}`;
       }
-      return await apiRequest<Car[]>(`/api/v1/cars${qs}`);
+      const res = await apiRequest<any>(`/api/v1/cars${qs}`);
+      if (res.success && res.data) {
+        const list = Array.isArray(res.data) ? res.data : res.data.cars || [];
+        return { ...res, data: list };
+      }
+      return res;
     },
 
     async getCarBySlug(slug: string) {
@@ -210,8 +279,13 @@ export const api = {
   },
 
   bookings: {
-    async getMyBookings() {
-      return await apiRequest<Booking[]>("/api/v1/bookings");
+    async getMyBookings(): Promise<ApiResponse<Booking[]>> {
+      const res = await apiRequest<any>("/api/v1/bookings");
+      if (res.success && res.data) {
+        const list = Array.isArray(res.data) ? res.data : res.data.bookings || [];
+        return { ...res, data: list };
+      }
+      return res;
     },
 
     async createBooking(data: {
@@ -223,6 +297,7 @@ export const api = {
       pickupLocation?: string;
       dropLocation?: string;
       withChauffeur?: boolean;
+      couponCode?: string;
     }) {
       return await apiRequest<Booking>("/api/v1/bookings", {
         method: "POST",
@@ -252,6 +327,7 @@ export const api = {
     async submitPayment(data: {
       bookingId: number;
       paymentMethod: string;
+      paymentOption?: "advance" | "full";
       transactionRef?: string;
       amount?: number;
       notes?: string;
@@ -259,6 +335,20 @@ export const api = {
       return await apiRequest("/api/v1/customer/payments", {
         method: "POST",
         body: JSON.stringify(data),
+      });
+    },
+
+    async createRazorpayOrder(data: { bookingId: number; paymentOption: "advance" | "full" }) {
+      return await apiRequest<{
+        orderId: string;
+        amount: number;
+        amountInRupees: number;
+        currency: string;
+        keyId: string;
+        isMock: boolean;
+      }>("/api/v1/payments/create-order", {
+        method: "POST",
+        body: JSON.stringify({ ...data, currency: "INR" }),
       });
     },
   },

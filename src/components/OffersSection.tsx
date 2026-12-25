@@ -3,6 +3,14 @@
 import React, { useState } from "react";
 import SiteIcon from "@/components/SiteIcon";
 
+interface OfferCardOverride {
+  code: string;
+  tag?: string;
+  title?: string;
+  subtext?: string;
+  imageUrl?: string;
+}
+
 interface OffersSectionProps {
   initialOffers?: any[];
   sectionConfig?: {
@@ -12,6 +20,11 @@ interface OffersSectionProps {
     titleHighlight?: string;
     subtitle?: string;
     codeLabel?: string;
+    percentageTag?: string;
+    fixedTag?: string;
+    defaultSubtext?: string;
+    cardImages?: string[];
+    cardOverrides?: OfferCardOverride[];
   };
 }
 
@@ -24,12 +37,24 @@ export default function OffersSection({ initialOffers, sectionConfig }: OffersSe
     if (!Array.isArray(initialOffers) || initialOffers.length === 0) {
       return [];
     }
-    const fallbackImages = [
-      "/assets/img/cars/11.jpg",
-      "/assets/img/cars/7.jpg",
-      "/assets/img/cars/3.jpg",
-    ];
+    const fallbackImages =
+      Array.isArray(sectionConfig?.cardImages) && sectionConfig.cardImages.length > 0
+        ? sectionConfig.cardImages
+        : [
+            "/assets/img/cars/11.jpg",
+            "/assets/img/cars/7.jpg",
+            "/assets/img/cars/3.jpg",
+          ];
+    const overrideMap = new Map<string, OfferCardOverride>();
+    if (Array.isArray(sectionConfig?.cardOverrides)) {
+      for (const item of sectionConfig.cardOverrides) {
+        if (item?.code) overrideMap.set(item.code.trim().toUpperCase(), item);
+      }
+    }
+
     return initialOffers.slice(0, 3).map((c, idx) => {
+      const codeUpper = String(c.code || "").trim().toUpperCase();
+      const ov = overrideMap.get(codeUpper);
       const isPct = c.discount_type === "percentage";
       const discountLabel = isPct
         ? `${c.discount_value}% OFF`
@@ -38,15 +63,22 @@ export default function OffersSection({ initialOffers, sectionConfig }: OffersSe
 
       return {
         id: themeId,
-        tag: isPct ? "Special Percentage Savings" : "Welcome Deal",
-        title: c.description || `Exclusive Savings with Code ${c.code}`,
+        tag:
+          ov?.tag?.trim() ||
+          (isPct
+            ? sectionConfig?.percentageTag || "Special Percentage Savings"
+            : sectionConfig?.fixedTag || "Welcome Deal"),
+        title: ov?.title?.trim() || c.description || `Exclusive Savings with Code ${c.code}`,
         discount: discountLabel,
         code: c.code,
-        subtext: "Valid on luxury self-drive fleet in Delhi NCR & Lucknow.",
-        carImg: fallbackImages[idx % fallbackImages.length],
+        subtext:
+          ov?.subtext?.trim() ||
+          sectionConfig?.defaultSubtext ||
+          "Valid on luxury self-drive fleet in Delhi NCR & Lucknow.",
+        carImg: ov?.imageUrl?.trim() || fallbackImages[idx % fallbackImages.length],
       };
     });
-  }, [initialOffers]);
+  }, [initialOffers, sectionConfig]);
 
   if (offers.length === 0) return null;
 

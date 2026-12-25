@@ -384,6 +384,30 @@ export interface WeddingChauffeurConfig {
   whatsappMessage: string;
 }
 
+export interface HeroStopOption {
+  value: string;
+  label: string;
+}
+
+export interface HeroCityStopGroup {
+  cityLabel?: string;
+  pickup: HeroStopOption[];
+  drop: HeroStopOption[];
+}
+
+export interface HeroMonthlyDurationOption {
+  months: number;
+  label: string;
+}
+
+export interface OfferCardOverride {
+  code: string;
+  tag?: string;
+  title?: string;
+  subtext?: string;
+  imageUrl?: string;
+}
+
 export interface HomepageConfig {
   heroData: {
     badgeText: string;
@@ -420,6 +444,8 @@ export interface HomepageConfig {
     startDateIcon?: string;
     returnDateIcon?: string;
     monthlyPlanIcon?: string;
+    cityStops?: Record<string, HeroCityStopGroup>;
+    monthlyDurations?: HeroMonthlyDurationOption[];
   };
   hubs: HomepageHubItem[];
   trustHighlights: {
@@ -478,6 +504,11 @@ export interface HomepageConfig {
       titleHighlight: string;
       subtitle: string;
       codeLabel: string;
+      percentageTag?: string;
+      fixedTag?: string;
+      defaultSubtext?: string;
+      cardImages?: string[];
+      cardOverrides?: OfferCardOverride[];
     };
     weddingSection?: WeddingChauffeurConfig;
     aboutSection?: {
@@ -669,6 +700,51 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     startDateIcon: "Calendar",
     returnDateIcon: "Calendar",
     monthlyPlanIcon: "CalendarCheck",
+    cityStops: {
+      "delhi-ncr": {
+        cityLabel: "Delhi NCR",
+        pickup: [
+          { value: "Delhi - IGI Airport Terminal 3 (Arrivals Gate)", label: "IGI Airport · Terminal 3" },
+          { value: "Delhi - IGI Airport Terminal 1 & 2", label: "IGI Airport · Terminal 1 & 2" },
+          { value: "Delhi - Aerocity Hub", label: "Delhi Aerocity" },
+          { value: "Gurugram - Cyber City & Golf Course Rd", label: "Gurugram Cyber City" },
+          { value: "Noida - Sector 18 & Metro Hub", label: "Noida Sector 18" },
+          { value: "Doorstep Handover (Home / Hotel)", label: "Doorstep delivery" },
+        ],
+        drop: [
+          { value: "Delhi - IGI Airport Terminal 3", label: "IGI Airport · Terminal 3" },
+          { value: "Delhi - IGI Airport T1 & 2", label: "IGI Airport · Terminal 1 & 2" },
+          { value: "Delhi - Aerocity Hub", label: "Delhi Aerocity" },
+          { value: "Gurugram - Cyber City", label: "Gurugram Cyber City" },
+          { value: "Noida - Sector 18", label: "Noida Sector 18" },
+          { value: "Outstation Trip (Himachal / Uttarakhand)", label: "Outstation / Hills" },
+          { value: "Same as Pickup Location", label: "Same as pickup" },
+        ],
+      },
+      lucknow: {
+        cityLabel: "Lucknow",
+        pickup: [
+          { value: "Lucknow - CCS Airport", label: "CCS Airport" },
+          { value: "Lucknow - Gomti Nagar Hub", label: "Gomti Nagar" },
+          { value: "Lucknow - Hazratganj", label: "Hazratganj" },
+          { value: "Lucknow - Doorstep Handover", label: "Doorstep delivery" },
+        ],
+        drop: [
+          { value: "Lucknow - CCS Airport", label: "CCS Airport" },
+          { value: "Lucknow - Gomti Nagar Hub", label: "Gomti Nagar" },
+          { value: "Lucknow - Hazratganj", label: "Hazratganj" },
+          { value: "Lucknow - Outstation Trip", label: "Outstation" },
+          { value: "Same as Pickup Location", label: "Same as pickup" },
+        ],
+      },
+    },
+    monthlyDurations: [
+      { months: 1, label: "1 Month" },
+      { months: 2, label: "2 Months" },
+      { months: 3, label: "3 Months" },
+      { months: 6, label: "6 Months" },
+      { months: 12, label: "12 Months" },
+    ],
   },
   hubs: [
     {
@@ -850,6 +926,15 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       titleHighlight: "Offers",
       subtitle: "Grab the best deals and make your journey more exciting.",
       codeLabel: "Code",
+      percentageTag: "Special Percentage Savings",
+      fixedTag: "Welcome Deal",
+      defaultSubtext: "Valid on luxury self-drive fleet in Delhi NCR & Lucknow.",
+      cardImages: [
+        "/assets/img/cars/11.jpg",
+        "/assets/img/cars/7.jpg",
+        "/assets/img/cars/3.jpg",
+      ],
+      cardOverrides: [],
     },
     weddingSection: {
       enabled: true,

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { TARIFF_TABLE_DATA } from "@/data";
+import { sanitizeRichHtml } from "@/lib/sanitizeHtml";
 
 interface SeoGuideProps {
   seoGuide?: {
@@ -83,7 +84,7 @@ export default function SeoContentSection({ seoGuide, sectionConfig }: SeoGuideP
             {hasRichHtml ? (
               <div
                 className="seo-rich-html-body"
-                dangerouslySetInnerHTML={{ __html: seoGuide!.richHtml! }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(seoGuide?.richHtml) }}
               />
             ) : (
               <>

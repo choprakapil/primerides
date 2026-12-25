@@ -4,6 +4,7 @@ import FleetSearchResults from "@/components/fleet/FleetSearchResults";
 import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { getFleetCarsWithAvailability, getPublicCategories } from "@/server/fleet";
+import { prisma } from "@/server/db/client";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 
 export const dynamic = "force-dynamic";
@@ -27,18 +28,27 @@ export default async function CarsPage({
 
   let initialCars: any[] = [];
   let initialCategories: Array<{ id: number; name: string; slug: string }> = [];
+  let initialLocations: Array<{ id: number; name: string; city: string; slug: string }> = [];
   const [seoMeta] = await Promise.all([getPageMeta("/cars")]);
 
   try {
-    const [rawCars, rawCategories] = await Promise.all([
+    const [rawCars, rawCategories, rawLocations] = await Promise.all([
       getFleetCarsWithAvailability({
         categorySlug: category && category !== "all" ? category : undefined,
         locationSlug: location && location !== "all" ? location : undefined,
       }),
       getPublicCategories(),
+      prisma.location
+        .findMany({
+          where: { deleted_at: null, is_active: true },
+          orderBy: { sort_order: "asc" },
+          select: { id: true, name: true, city: true, slug: true },
+        })
+        .catch(() => []),
     ]);
     initialCars = JSON.parse(JSON.stringify(rawCars));
     initialCategories = JSON.parse(JSON.stringify(rawCategories));
+    initialLocations = JSON.parse(JSON.stringify(rawLocations));
   } catch (err) {
     console.error("[CarsPage] Failed to load server-side fleet:", err);
   }
@@ -52,7 +62,11 @@ export default async function CarsPage({
         containerClassName="pt-20 md:pt-28 pb-1.5"
       />
       <Suspense fallback={<div className="text-center py-12 text-slate-500 font-medium">Loading Live Fleet Inventory...</div>}>
-        <FleetSearchResults initialCars={initialCars} initialCategories={initialCategories} />
+        <FleetSearchResults
+          initialCars={initialCars}
+          initialCategories={initialCategories}
+          initialLocations={initialLocations}
+        />
       </Suspense>
       <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>

@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import SiteIcon from "@/components/SiteIcon";
 
+import { DEFAULT_HOMEPAGE_CONFIG, type HeroCityStopGroup, type HeroMonthlyDurationOption } from "@/types/siteSettings";
+
 interface LocationRow {
   id?: number;
   name: string;
@@ -49,6 +51,8 @@ interface HeroSectionProps {
     startDateIcon?: string;
     returnDateIcon?: string;
     monthlyPlanIcon?: string;
+    cityStops?: Record<string, HeroCityStopGroup>;
+    monthlyDurations?: HeroMonthlyDurationOption[];
   };
 }
 
@@ -60,49 +64,22 @@ type CityGroup = {
   drop: PlaceOption[];
 };
 
-const KNOWN_CITY_STOPS: Record<string, { pickup: PlaceOption[]; drop: PlaceOption[] }> = {
-  "delhi-ncr": {
-    pickup: [
-      { value: "Delhi - IGI Airport Terminal 3 (Arrivals Gate)", label: "IGI Airport · Terminal 3" },
-      { value: "Delhi - IGI Airport Terminal 1 & 2", label: "IGI Airport · Terminal 1 & 2" },
-      { value: "Delhi - Aerocity Hub", label: "Delhi Aerocity" },
-      { value: "Gurugram - Cyber City & Golf Course Rd", label: "Gurugram Cyber City" },
-      { value: "Noida - Sector 18 & Metro Hub", label: "Noida Sector 18" },
-      { value: "Doorstep Handover (Home / Hotel)", label: "Doorstep delivery" },
-    ],
-    drop: [
-      { value: "Delhi - IGI Airport Terminal 3", label: "IGI Airport · Terminal 3" },
-      { value: "Delhi - IGI Airport T1 & 2", label: "IGI Airport · Terminal 1 & 2" },
-      { value: "Delhi - Aerocity Hub", label: "Delhi Aerocity" },
-      { value: "Gurugram - Cyber City", label: "Gurugram Cyber City" },
-      { value: "Noida - Sector 18", label: "Noida Sector 18" },
-      { value: "Outstation Trip (Himachal / Uttarakhand)", label: "Outstation / Hills" },
-      { value: "Same as Pickup Location", label: "Same as pickup" },
-    ],
-  },
-  lucknow: {
-    pickup: [
-      { value: "Lucknow - CCS Airport", label: "CCS Airport" },
-      { value: "Lucknow - Gomti Nagar Hub", label: "Gomti Nagar" },
-      { value: "Lucknow - Hazratganj", label: "Hazratganj" },
-      { value: "Lucknow - Doorstep Handover", label: "Doorstep delivery" },
-    ],
-    drop: [
-      { value: "Lucknow - CCS Airport", label: "CCS Airport" },
-      { value: "Lucknow - Gomti Nagar Hub", label: "Gomti Nagar" },
-      { value: "Lucknow - Hazratganj", label: "Hazratganj" },
-      { value: "Lucknow - Outstation Trip", label: "Outstation" },
-      { value: "Same as Pickup Location", label: "Same as pickup" },
-    ],
-  },
-};
+function buildCityGroups(
+  locations?: LocationRow[],
+  cmsCityStops?: Record<string, HeroCityStopGroup>
+): CityGroup[] {
+  const configuredStops =
+    cmsCityStops && Object.keys(cmsCityStops).length > 0
+      ? cmsCityStops
+      : DEFAULT_HOMEPAGE_CONFIG.heroData.cityStops || {};
 
-function buildCityGroups(locations?: LocationRow[]): CityGroup[] {
   if (!Array.isArray(locations) || locations.length === 0) {
-    return [
-      { slug: "delhi-ncr", label: "Delhi NCR", ...KNOWN_CITY_STOPS["delhi-ncr"] },
-      { slug: "lucknow", label: "Lucknow", ...KNOWN_CITY_STOPS.lucknow },
-    ];
+    return Object.entries(configuredStops).map(([slug, cfg]) => ({
+      slug,
+      label: cfg.cityLabel || (slug === "delhi-ncr" ? "Delhi NCR" : slug.replace(/-/g, " ")),
+      pickup: cfg.pickup || [],
+      drop: cfg.drop || [],
+    }));
   }
 
   const byKey = new Map<string, CityGroup>();
@@ -117,16 +94,17 @@ function buildCityGroups(locations?: LocationRow[]): CityGroup[] {
       : lowerCity.includes("lucknow")
       ? "lucknow"
       : loc.slug || lowerCity.replace(/[^a-z0-9]+/g, "-");
-    const label = isDelhiGroup ? "Delhi NCR" : cityTitle;
+
+    const preset = configuredStops[slug];
+    const label = preset?.cityLabel?.trim() || (isDelhiGroup ? "Delhi NCR" : lowerCity.includes("lucknow") ? "Lucknow" : cityTitle);
 
     if (!byKey.has(slug)) {
-      const preset = KNOWN_CITY_STOPS[slug];
-      if (preset) {
+      if (preset && (preset.pickup?.length > 0 || preset.drop?.length > 0)) {
         byKey.set(slug, {
           slug,
           label,
-          pickup: [...preset.pickup],
-          drop: [...preset.drop],
+          pickup: [...(preset.pickup || [])],
+          drop: [...(preset.drop || [])],
         });
       } else {
         byKey.set(slug, {
@@ -143,7 +121,7 @@ function buildCityGroups(locations?: LocationRow[]): CityGroup[] {
           ],
         });
       }
-    } else if (!KNOWN_CITY_STOPS[slug]) {
+    } else if (!preset) {
       const existing = byKey.get(slug)!;
       if (loc.name && !existing.pickup.some((p) => p.label === loc.name)) {
         existing.pickup.unshift({ value: `${loc.name}${loc.address ? ` (${loc.address})` : ""}`, label: loc.name });
@@ -189,7 +167,21 @@ function formatDateHourLabel(dateStr: string, hourVal: string): string {
 
 export default function HeroSection({ heroData, initialLocations }: HeroSectionProps) {
   const router = useRouter();
-  const cityGroups = useMemo(() => buildCityGroups(initialLocations), [initialLocations]);
+  const cityGroups = useMemo(
+    () => buildCityGroups(initialLocations, heroData?.cityStops),
+    [initialLocations, heroData?.cityStops]
+  );
+  const monthlyDurationOptions = useMemo(() => {
+    const raw = heroData?.monthlyDurations;
+    if (Array.isArray(raw) && raw.length > 0) return raw;
+    return DEFAULT_HOMEPAGE_CONFIG.heroData.monthlyDurations || [
+      { months: 1, label: "1 Month" },
+      { months: 2, label: "2 Months" },
+      { months: 3, label: "3 Months" },
+      { months: 6, label: "6 Months" },
+      { months: 12, label: "12 Months" },
+    ];
+  }, [heroData?.monthlyDurations]);
 
   const [citySlug, setCitySlug] = useState<string>(cityGroups[0]?.slug || "delhi-ncr");
   const activeGroup = useMemo(
@@ -204,7 +196,9 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
   const [pickupHour, setPickupHour] = useState("10:00");
   const [returnDate, setReturnDate] = useState("");
   const [returnHour, setReturnHour] = useState("10:00");
-  const [monthlyMonths, setMonthlyMonths] = useState("1");
+  const [monthlyMonths, setMonthlyMonths] = useState(
+    String(monthlyDurationOptions[0]?.months || 1)
+  );
   const [minimumDate, setMinimumDate] = useState("");
   const [formError, setFormError] = useState("");
   const [activePopover, setActivePopover] = useState<"pickup" | "return" | null>(null);
@@ -582,11 +576,11 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                       value={monthlyMonths}
                       onChange={(e) => { setMonthlyMonths(e.target.value); setFormError(""); }}
                     >
-                      <option value="1">1 Month</option>
-                      <option value="2">2 Months</option>
-                      <option value="3">3 Months</option>
-                      <option value="6">6 Months</option>
-                      <option value="12">12 Months</option>
+                      {monthlyDurationOptions.map((opt) => (
+                        <option key={opt.months} value={String(opt.months)}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

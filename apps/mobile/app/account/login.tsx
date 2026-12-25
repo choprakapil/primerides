@@ -13,14 +13,44 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
-import { Lock, Phone, ArrowRight } from "lucide-react-native";
+import { Lock, Phone, ArrowRight, Smartphone, KeyRound } from "lucide-react-native";
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login, isLoading, error } = useAuthStore();
+  const { login, sendLoginOtp, verifyLoginOtp, isLoading, error } = useAuthStore();
+
+  const [mode, setMode] = useState<"otp" | "password">("otp");
+  const [phone, setPhone] = useState("");
+  const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
+  const [otp, setOtp] = useState("");
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+
+  const handleSendOtp = async () => {
+    if (!phone.trim()) {
+      Alert.alert("Required", "Please enter your 10-digit mobile number.");
+      return;
+    }
+    const res = await sendLoginOtp(phone.trim(), channel);
+    if (res.ok) {
+      setOtpStep("verify");
+      setOtpNotice(res.message || `6-digit OTP sent via ${channel.toUpperCase()}.`);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!otp.trim()) {
+      Alert.alert("Required", "Please enter the 6-digit OTP.");
+      return;
+    }
+    const success = await verifyLoginOtp(phone.trim(), otp.trim());
+    if (success) {
+      router.back();
+    }
+  };
 
   const handleLogin = async () => {
     if (!identifier.trim() || !password) {
@@ -43,7 +73,49 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <Text style={styles.brandSubtitle}>PRIMERIDES LUXURY</Text>
           <Text style={styles.title}>Member Sign In</Text>
-          <Text style={styles.subtitle}>Enter your verified phone number or email to access your account.</Text>
+          <Text style={styles.subtitle}>
+            Sign in with your mobile number — if you don&apos;t have an account yet, it is created automatically.
+          </Text>
+        </View>
+
+        {/* Auth Method Switcher */}
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 18, backgroundColor: "#141414", padding: 4, borderRadius: 12, borderWidth: 1, borderColor: "#262626" }}>
+          <TouchableOpacity
+            onPress={() => setMode("otp")}
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              paddingVertical: 10,
+              borderRadius: 9,
+              backgroundColor: mode === "otp" ? "#f59e0b" : "transparent",
+            }}
+          >
+            <Smartphone size={14} color={mode === "otp" ? "#000" : "#a3a3a3"} />
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: mode === "otp" ? "#000" : "#a3a3a3" }}>
+              Mobile OTP
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setMode("password")}
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              paddingVertical: 10,
+              borderRadius: 9,
+              backgroundColor: mode === "password" ? "#f59e0b" : "transparent",
+            }}
+          >
+            <KeyRound size={14} color={mode === "password" ? "#000" : "#a3a3a3"} />
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: mode === "password" ? "#000" : "#a3a3a3" }}>
+              Password
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {error && (
@@ -52,60 +124,165 @@ export default function LoginScreen() {
           </View>
         )}
 
-        <View style={styles.form}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Phone Number or Email</Text>
-            <View style={styles.inputWrapper}>
-              <Phone size={16} color="#737373" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="+91 98112 23344 or email"
-                placeholderTextColor="#666"
-                value={identifier}
-                onChangeText={setIdentifier}
-                autoCapitalize="none"
-                keyboardType="default"
-              />
-            </View>
+        {otpNotice && mode === "otp" && (
+          <View style={{ backgroundColor: "rgba(16, 185, 129, 0.15)", borderWidth: 1, borderColor: "rgba(16, 185, 129, 0.35)", padding: 12, borderRadius: 12, marginBottom: 14 }}>
+            <Text style={{ color: "#6ee7b7", fontSize: 12, fontWeight: "600" }}>{otpNotice}</Text>
           </View>
+        )}
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Account Password</Text>
-            <View style={styles.inputWrapper}>
-              <Lock size={16} color="#737373" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="••••••••"
-                placeholderTextColor="#666"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-            </View>
-          </View>
+        {mode === "otp" ? (
+          <View style={styles.form}>
+            {otpStep === "request" ? (
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Mobile Number</Text>
+                  <View style={styles.inputWrapper}>
+                    <Phone size={16} color="#737373" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="+91 98112 23344"
+                      placeholderTextColor="#666"
+                      value={phone}
+                      onChangeText={setPhone}
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                </View>
 
-          <TouchableOpacity
-            style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
-            onPress={handleLogin}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#000" />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {(["whatsapp", "sms"] as const).map((ch) => (
+                    <TouchableOpacity
+                      key={ch}
+                      onPress={() => setChannel(ch)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                        alignItems: "center",
+                        borderWidth: 1,
+                        borderColor: channel === ch ? "#f59e0b" : "#262626",
+                        backgroundColor: channel === ch ? "rgba(245,158,11,0.14)" : "#141414",
+                      }}
+                    >
+                      <Text style={{ color: channel === ch ? "#f59e0b" : "#a3a3a3", fontSize: 12, fontWeight: "700" }}>
+                        {ch === "whatsapp" ? "WhatsApp OTP" : "SMS OTP"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
+                  onPress={handleSendOtp}
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color="#000" />
+                  ) : (
+                    <View style={styles.btnContent}>
+                      <Text style={styles.submitBtnText}>Send 6-Digit OTP</Text>
+                      <ArrowRight size={16} color="#000" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </>
             ) : (
-              <View style={styles.btnContent}>
-                <Text style={styles.submitBtnText}>Sign In</Text>
-                <ArrowRight size={16} color="#000" />
-              </View>
-            )}
-          </TouchableOpacity>
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Enter 6-Digit OTP ({phone})</Text>
+                  <View style={styles.inputWrapper}>
+                    <Lock size={16} color="#737373" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="123456"
+                      placeholderTextColor="#666"
+                      value={otp}
+                      onChangeText={setOtp}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                    />
+                  </View>
+                </View>
 
-          <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Don't have a PrimeRides account? </Text>
-            <TouchableOpacity onPress={() => router.replace("/account/register" as any)}>
-              <Text style={styles.registerLink}>Register</Text>
+                <TouchableOpacity
+                  style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
+                  onPress={handleVerifyOtp}
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color="#000" />
+                  ) : (
+                    <View style={styles.btnContent}>
+                      <Text style={styles.submitBtnText}>Verify &amp; Continue</Text>
+                      <ArrowRight size={16} color="#000" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setOtpStep("request");
+                    setOtp("");
+                    setOtpNotice(null);
+                  }}
+                  style={{ alignItems: "center", paddingVertical: 8 }}
+                >
+                  <Text style={{ color: "#a3a3a3", fontSize: 12, textDecorationLine: "underline" }}>
+                    Change number or resend OTP
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        ) : (
+          <View style={styles.form}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Phone Number or Email</Text>
+              <View style={styles.inputWrapper}>
+                <Phone size={16} color="#737373" style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="+91 98112 23344 or email"
+                  placeholderTextColor="#666"
+                  value={identifier}
+                  onChangeText={setIdentifier}
+                  autoCapitalize="none"
+                  keyboardType="default"
+                />
+              </View>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Account Password</Text>
+              <View style={styles.inputWrapper}>
+                <Lock size={16} color="#737373" style={styles.inputIcon} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="••••••••"
+                  placeholderTextColor="#666"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
+              onPress={handleLogin}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#000" />
+              ) : (
+                <View style={styles.btnContent}>
+                  <Text style={styles.submitBtnText}>Sign In</Text>
+                  <ArrowRight size={16} color="#000" />
+                </View>
+              )}
             </TouchableOpacity>
           </View>
-        </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );

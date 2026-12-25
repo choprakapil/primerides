@@ -22,9 +22,17 @@ interface FleetCategoryOption {
   slug: string;
 }
 
+interface FleetLocationOption {
+  id?: number;
+  name: string;
+  city: string;
+  slug: string;
+}
+
 interface FleetSearchResultsProps {
   initialCars?: any[];
   initialCategories?: FleetCategoryOption[];
+  initialLocations?: FleetLocationOption[];
 }
 
 function normalizeLocationParam(raw?: string | null): string {
@@ -50,6 +58,7 @@ function normalizeCategoryParam(raw?: string | null): string {
 export default function FleetSearchResults({
   initialCars = [],
   initialCategories = [],
+  initialLocations = [],
 }: FleetSearchResultsProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -88,7 +97,26 @@ export default function FleetSearchResults({
   const [sortBy, setSortBy] = useState<string>("popular");
   const [cars, setCars] = useState<any[]>(initialCars);
   const [dynamicCategories, setDynamicCategories] = useState<FleetCategoryOption[]>(initialCategories);
+  const [dynamicLocations, setDynamicLocations] = useState<FleetLocationOption[]>(initialLocations);
   const [loading, setLoading] = useState(false);
+
+  const dynamicBrands = useMemo(() => {
+    const source = initialCars.length > 0 ? initialCars : cars;
+    return Array.from(
+      new Set(
+        source
+          .map((c: any) => String(c?.brand || "").trim())
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b));
+  }, [initialCars, cars]);
+
+  const maxFleetBudget = useMemo(() => {
+    const source = initialCars.length > 0 ? initialCars : cars;
+    const prices = source.map((c: any) => Number(c?.price_per_day || c?.rental_plans?.[0]?.price || 0)).filter(Boolean);
+    const highest = prices.length > 0 ? Math.max(...prices) : 15000;
+    return Math.max(15000, Math.ceil(highest / 1000) * 1000);
+  }, [initialCars, cars]);
 
   useEffect(() => {
     if (initialCategories.length > 0) {
@@ -104,6 +132,22 @@ export default function FleetSearchResults({
       })
       .catch(() => {});
   }, [initialCategories]);
+
+  useEffect(() => {
+    if (initialLocations.length > 0) {
+      setDynamicLocations(initialLocations);
+      return;
+    }
+    fetch("/api/v1/locations")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const list = json?.data?.locations || json?.data;
+        if (json?.success && Array.isArray(list)) {
+          setDynamicLocations(list);
+        }
+      })
+      .catch(() => {});
+  }, [initialLocations]);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const filterModalRef = useFocusTrap({
     isOpen: isMobileDrawerOpen,
@@ -419,6 +463,9 @@ export default function FleetSearchResults({
                 sortBy={sortBy}
                 onSortChange={setSortBy}
                 dynamicCategories={dynamicCategories}
+                dynamicLocations={dynamicLocations}
+                dynamicBrands={dynamicBrands}
+                maxBudgetCeiling={maxFleetBudget}
               />
             </div>
 

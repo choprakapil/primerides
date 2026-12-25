@@ -68,9 +68,16 @@ interface CarBookingCardProps {
   slug: string;
   /** Admin-configured GST rate from site settings (server page-sourced). */
   gstRatePercentage?: number;
+  pickupHubs?: string[];
 }
 
-export default function CarBookingCard({ car, customer, slug, gstRatePercentage: gstRatePercentageProp }: CarBookingCardProps) {
+export default function CarBookingCard({
+  car,
+  customer,
+  slug,
+  gstRatePercentage: gstRatePercentageProp,
+  pickupHubs = [],
+}: CarBookingCardProps) {
   const router = useRouter();
 
   // Safely read searchParams for server rendering / test environments
@@ -156,7 +163,20 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
 
   // Handover Mode: Delivery vs Hub Pickup
   const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">("hub");
-  const [selectedHub, setSelectedHub] = useState(car.location?.name || "Delhi NCR Hub - IGI T3 Valet Station");
+  const hubSelectOptions = useMemo(() => {
+    if (pickupHubs.length > 0) return pickupHubs;
+    const items: string[] = [];
+    if (car.location?.name) {
+      items.push(
+        car.location.address
+          ? `${car.location.name} (${car.location.address})`
+          : car.location.name
+      );
+    }
+    if (items.length === 0) items.push("Delhi NCR Hub - IGI T3 Valet Station");
+    return items;
+  }, [pickupHubs, car.location?.name, car.location?.address]);
+  const [selectedHub, setSelectedHub] = useState(hubSelectOptions[0]);
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
   const effectivePickupLocation = useMemo(() => {
@@ -598,12 +618,11 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                         onChange={(e) => setSelectedHub(e.target.value)}
                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 bg-white text-xs font-medium shadow-2xs"
                       >
-                        <option value={car.location?.name || "Delhi NCR Hub - IGI T3 Valet"}>
-                          {car.location?.name || "Delhi NCR Hub"} (Terminal 3 VIP Valet Desk)
-                        </option>
-                        <option value={`${car.location?.city || "Delhi NCR"} Central Executive Station`}>
-                          {car.location?.city || "Delhi NCR"} Central Executive Station
-                        </option>
+                        {hubSelectOptions.map((hubLabel) => (
+                          <option key={hubLabel} value={hubLabel}>
+                            {hubLabel}
+                          </option>
+                        ))}
                       </select>
                     ) : (
                       <input
@@ -1050,12 +1069,11 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                         onChange={(e) => setSelectedHub(e.target.value)}
                         className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white text-xs font-medium shadow-2xs"
                       >
-                        <option value={car.location?.name || "Delhi NCR Hub - IGI T3 Valet"}>
-                          {car.location?.name || "Delhi NCR Hub"} (Terminal 3 VIP Valet Desk)
-                        </option>
-                        <option value={`${car.location?.city || "Delhi NCR"} Central Executive Station`}>
-                          {car.location?.city || "Delhi NCR"} Central Executive Station
-                        </option>
+                        {hubSelectOptions.map((hubLabel) => (
+                          <option key={hubLabel} value={hubLabel}>
+                            {hubLabel}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   ) : (

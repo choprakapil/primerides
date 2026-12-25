@@ -36,6 +36,8 @@ interface AuthState {
   error: string | null;
 
   login: (identifier: string, pass: string) => Promise<boolean>;
+  sendLoginOtp: (phone: string, channel?: "whatsapp" | "sms") => Promise<{ ok: boolean; message?: string; accountExists?: boolean }>;
+  verifyLoginOtp: (phone: string, otp: string, fullName?: string) => Promise<boolean>;
   register: (fullName: string, phone: string, pass: string, email?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<boolean>;
@@ -70,6 +72,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       return false;
     }
+  },
+
+  async sendLoginOtp(phone: string, channel: "whatsapp" | "sms" = "whatsapp") {
+    set({ isLoading: true, error: null });
+    const res = await api.auth.sendOtp({ phone, purpose: "login", channel });
+    set({ isLoading: false, error: res.success ? null : res.error || "Failed to send OTP." });
+    return {
+      ok: Boolean(res.success),
+      message: res.message,
+      accountExists: res.data?.accountExists,
+    };
+  },
+
+  async verifyLoginOtp(phone: string, otp: string, fullName?: string) {
+    set({ isLoading: true, error: null });
+    const res = await api.auth.verifyOtp({ phone, otp, purpose: "login", fullName });
+    if (res.success && res.data) {
+      set({
+        user: res.data.customer,
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+      });
+      syncDevicePushToken().catch(() => {});
+      return true;
+    }
+    set({
+      user: null,
+      isAuthenticated: false,
+      isLoading: false,
+      error: res.error || "Invalid or expired OTP.",
+    });
+    return false;
   },
 
   async register(fullName: string, phone: string, pass: string, email?: string) {

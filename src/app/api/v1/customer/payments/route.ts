@@ -6,6 +6,7 @@ import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
 import { getPoliciesConfigAsync } from "@/server/settings";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { isPaymentSimulationAllowed, isRazorpayConfigured } from "@/server/payments/razorpay";
 
 /**
  * GET /api/v1/customer/payments
@@ -143,13 +144,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Online Payment or UPI QR with UTR
+    // Manual UPI QR requires UTR claim and awaits admin verification; Online gateway simulation is blocked when live Razorpay is active or in production
+    const isUpiManual = paymentMethod === "upi";
+    if (!isUpiManual && (isRazorpayConfigured() || !isPaymentSimulationAllowed())) {
+      return apiError(
+        "Direct simulated gateway capture is disabled in production. Please use Razorpay checkout.",
+        403
+      );
+    }
+
+    if (isUpiManual && (!transactionRef || String(transactionRef).trim().length < 8)) {
+      return apiError("Please enter a valid UPI Transaction / UTR reference number (min 8 characters).", 400);
+    }
+
+    // Online Payment simulation (dev/test only) or UPI QR with UTR (pending admin verification)
     const generatedRef =
       transactionRef && String(transactionRef).trim()
         ? String(transactionRef).trim()
         : `PAY_PR_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const gateway = paymentMethod === "upi" ? "upi" : "razorpay";
+    const gateway = isUpiManual ? "upi" : "razorpay";
+    const resolvedStatus = isUpiManual ? "pending_verification" : "captured";
 
     const existingRef = await prisma.payment.findUnique({
       where: { transaction_ref: generatedRef },
@@ -172,11 +187,11 @@ export async function POST(req: NextRequest) {
         customer_id: customer.id,
         customer_name: customer.fullName,
         customer_phone: customer.phone,
-        paid_via: paymentMethod === "upi" ? "UPI QR Transfer" : "Online Gateway (Simulated Razorpay)",
+        paid_via: isUpiManual ? "UPI QR Transfer (Awaiting Admin Verification)" : "Online Gateway (Simulated Sandbox)",
         paymentOption: body.paymentOption === "advance" && alreadyPaidAmount <= 0 ? "advance" : "full",
         advancePercentage: body.paymentOption === "advance" && alreadyPaidAmount <= 0 ? minPct : 100,
         notes,
-        settledAt: new Date().toISOString(),
+        ...(isUpiManual ? { submittedAt: new Date().toISOString() } : { settledAt: new Date().toISOString() }),
       };
 
       const createdPayment = existingRef
@@ -186,7 +201,7 @@ export async function POST(req: NextRequest) {
               gateway,
               amount: payableAmount,
               currency: "INR",
-              status: "captured",
+              status: resolvedStatus,
               payment_method: paymentMethod,
               metadata: paymentMetadata,
             },
@@ -198,14 +213,14 @@ export async function POST(req: NextRequest) {
               gateway,
               amount: payableAmount,
               currency: "INR",
-              status: "captured",
+              status: resolvedStatus,
               payment_method: paymentMethod,
               metadata: paymentMetadata,
             },
           });
 
-      // If booking was pending, auto-confirm since payment is captured
-      if (booking.status === "pending") {
+      // Only auto-confirm booking when payment is genuinely captured (never on unverified UPI UTR submission)
+      if (resolvedStatus === "captured" && booking.status === "pending") {
         await tx.booking.update({
           where: { id: booking.id },
           data: {
@@ -240,7 +255,7 @@ export async function POST(req: NextRequest) {
       totalAmount: Number(payment.amount),
       amount: Number(payment.amount),
       pickupLocation: booking.pickup_location,
-      bookingStatus: booking.status === "pending" ? "confirmed" : booking.status,
+      bookingStatus: resolvedStatus === "captured" && booking.status === "pending" ? "confirmed" : booking.status,
       paymentStatus: payment.status,
       method: payment.payment_method,
       transactionRef: payment.transaction_ref,
@@ -254,7 +269,9 @@ export async function POST(req: NextRequest) {
         status: payment.status,
         bookingCode: booking.booking_code,
       },
-      "Payment processed successfully! Your reservation is confirmed."
+      isUpiManual
+        ? "UPI UTR reference submitted! Our team will verify and confirm your reservation shortly."
+        : "Payment processed successfully! Your reservation is confirmed."
     );
   } catch (err: any) {
     return apiError(err.message || "Failed to process customer payment", 500);

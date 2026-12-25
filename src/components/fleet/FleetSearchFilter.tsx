@@ -36,6 +36,13 @@ interface DynamicCategoryOption {
   slug: string;
 }
 
+interface DynamicLocationOption {
+  id?: number;
+  name: string;
+  city: string;
+  slug: string;
+}
+
 interface FleetSearchFilterProps {
   filters: FilterState;
   onChange: (filters: FilterState) => void;
@@ -45,6 +52,9 @@ interface FleetSearchFilterProps {
   sortBy?: string;
   onSortChange?: (sortBy: string) => void;
   dynamicCategories?: DynamicCategoryOption[];
+  dynamicLocations?: DynamicLocationOption[];
+  dynamicBrands?: string[];
+  maxBudgetCeiling?: number;
 }
 
 export default function FleetSearchFilter({
@@ -56,6 +66,9 @@ export default function FleetSearchFilter({
   sortBy = "popular",
   onSortChange,
   dynamicCategories = [],
+  dynamicLocations = [],
+  dynamicBrands = [],
+  maxBudgetCeiling = 15000,
 }: FleetSearchFilterProps) {
   const updateFilter = (key: keyof FilterState, value: any) => {
     onChange({
@@ -100,13 +113,43 @@ export default function FleetSearchFilter({
     { label: "8 Seater", value: "8" },
   ];
 
-  const brands = [
-    { label: "All Brands", value: "all" },
-    { label: "Toyota", value: "Toyota" },
-    { label: "Maruti Suzuki", value: "Maruti Suzuki" },
-    { label: "Mahindra", value: "Mahindra" },
-    { label: "Hyundai", value: "Hyundai" },
-  ];
+  const locationOptions = React.useMemo(() => {
+    const base = [{ label: "All Cities", value: "all" }];
+    if (dynamicLocations.length > 0) {
+      const seen = new Set<string>();
+      for (const loc of dynamicLocations) {
+        const val = loc.slug || loc.city;
+        if (!val || seen.has(val)) continue;
+        seen.add(val);
+        const cleanLabel = loc.name
+          ? loc.name.replace(/\s+hub$/i, "").trim()
+          : loc.city.replace(/^Self Drive Car Rental in\s+/i, "").trim();
+        base.push({ label: cleanLabel || loc.city, value: val });
+      }
+      return base;
+    }
+    return [
+      { label: "All Cities", value: "all" },
+      { label: "Delhi NCR", value: "delhi-ncr" },
+      { label: "Lucknow", value: "lucknow" },
+    ];
+  }, [dynamicLocations]);
+
+  const brands = React.useMemo(() => {
+    if (dynamicBrands.length > 0) {
+      return [
+        { label: "All Brands", value: "all" },
+        ...dynamicBrands.map((b) => ({ label: b, value: b })),
+      ];
+    }
+    return [
+      { label: "All Brands", value: "all" },
+      { label: "Toyota", value: "Toyota" },
+      { label: "Maruti Suzuki", value: "Maruti Suzuki" },
+      { label: "Mahindra", value: "Mahindra" },
+      { label: "Hyundai", value: "Hyundai" },
+    ];
+  }, [dynamicBrands]);
 
   const hasActiveFilters =
     filters.location !== "all" ||
@@ -195,11 +238,7 @@ export default function FleetSearchFilter({
               <span>Pickup City Hub</span>
             </div>
             <div role="group" aria-labelledby="fleet-filter-city-label" className="flex flex-wrap gap-1.5">
-              {[
-                { label: "All Cities", value: "all" },
-                { label: "Delhi NCR", value: "delhi-ncr" },
-                { label: "Lucknow", value: "lucknow" },
-              ].map((loc) => {
+              {locationOptions.map((loc) => {
                 const isSelected = filters.location === loc.value;
                 return (
                   <button
@@ -281,20 +320,20 @@ export default function FleetSearchFilter({
               aria-label="Maximum daily rental budget"
               type="range"
               min="1500"
-              max="15000"
+              max={maxBudgetCeiling}
               step="500"
-              value={filters.maxPrice}
+              value={Math.min(filters.maxPrice, maxBudgetCeiling)}
               aria-valuemin={1500}
-              aria-valuemax={15000}
-              aria-valuenow={filters.maxPrice}
-              aria-valuetext={`₹${filters.maxPrice.toLocaleString("en-IN")} per day`}
+              aria-valuemax={maxBudgetCeiling}
+              aria-valuenow={Math.min(filters.maxPrice, maxBudgetCeiling)}
+              aria-valuetext={`₹${Math.min(filters.maxPrice, maxBudgetCeiling).toLocaleString("en-IN")} per day`}
               onChange={(e) => updateFilter("maxPrice", Number(e.target.value))}
               className="w-full accent-amber-600 cursor-pointer h-1.5"
             />
             <div className="flex justify-between text-[10px] font-medium text-slate-400">
               <span>₹1,500</span>
-              <span>₹7,500</span>
-              <span>₹15,000+</span>
+              <span>₹{Math.round((1500 + maxBudgetCeiling) / 2).toLocaleString("en-IN")}</span>
+              <span>₹{maxBudgetCeiling.toLocaleString("en-IN")}+</span>
             </div>
           </div>
 

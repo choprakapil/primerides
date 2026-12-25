@@ -25,7 +25,6 @@ const searchRoutes = [
   { label: "Leads & CRM",                href: "/admin/leads",           keywords: ["lead", "crm", "contact", "enquiry"] },
   { label: "Media Library",              href: "/admin/cms/media",       keywords: ["media", "image", "upload", "gallery"] },
   { label: "Homepage CMS",               href: "/admin/cms/homepage",    keywords: ["cms", "homepage", "hero", "banner"] },
-  { label: "Website Sections & Banners", href: "/admin/cms/website",     keywords: ["website", "promo", "announcement", "cms"] },
   { label: "Header & Navigation CMS",    href: "/admin/cms/header",      keywords: ["header", "menu", "logo", "navbar"] },
   { label: "Footer CMS",                 href: "/admin/cms/footer",      keywords: ["footer", "links", "cms"] },
   { label: "About Page CMS",             href: "/admin/cms/about",       keywords: ["about", "mission", "vision", "cms"] },

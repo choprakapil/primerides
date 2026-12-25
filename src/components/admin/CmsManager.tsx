@@ -75,7 +75,7 @@ interface CmsManagerProps {
   initialFaqs: FaqItem[];
   blogs: BlogItem[];
   leadCount: number;
-  defaultTab?: "faqs" | "blogs" | "website" | "policies";
+  defaultTab?: "faqs" | "blogs" | "policies";
 }
 
 export default function CmsManager({
@@ -88,27 +88,25 @@ export default function CmsManager({
   const router = useRouter();
   const urlTab = searchParams.get("tab");
 
-  const [activeTab, setActiveTab] = useState<"faqs" | "blogs" | "website" | "policies">(
-    urlTab && ["faqs", "blogs", "website", "policies"].includes(urlTab)
-      ? (urlTab as "faqs" | "blogs" | "website" | "policies")
+  const [activeTab, setActiveTab] = useState<"faqs" | "blogs" | "policies">(
+    urlTab && ["faqs", "blogs", "policies"].includes(urlTab)
+      ? (urlTab as "faqs" | "blogs" | "policies")
       : defaultTab
   );
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
-    if (tabParam && ["faqs", "blogs", "website", "policies"].includes(tabParam)) {
-      setActiveTab(tabParam as "faqs" | "blogs" | "website" | "policies");
+    if (tabParam && ["faqs", "blogs", "policies"].includes(tabParam)) {
+      setActiveTab(tabParam as "faqs" | "blogs" | "policies");
     }
   }, [searchParams]);
 
-  const handleTabChange = (tab: "faqs" | "blogs" | "website" | "policies") => {
+  const handleTabChange = (tab: "faqs" | "blogs" | "policies") => {
     setActiveTab(tab);
     if (tab === "faqs") {
       router.push("/admin/cms/faqs");
     } else if (tab === "blogs") {
       router.push("/admin/cms/blogs");
-    } else if (tab === "website") {
-      router.push("/admin/cms/website");
     } else if (tab === "policies") {
       router.push("/admin/cms/policies");
     }
@@ -522,14 +520,13 @@ export default function CmsManager({
           </li>
 
           <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => handleTabChange("website")}
-              className={`nav-link ${activeTab === "website" ? "active" : ""}`}
+            <Link
+              href="/admin/cms/homepage"
+              className="nav-link"
             >
               <Layout className="w-3.5 h-3.5 opacity-85" />
-              <span>CMS Module Hub</span>
-            </button>
+              <span>Homepage &amp; Hero</span>
+            </Link>
           </li>
 
           <li className="nav-item">
@@ -980,83 +977,6 @@ export default function CmsManager({
           </div>
         );
       })()}
-
-      {/* =========================================================================
-          TAB 3: SINGLE-CONTROL CMS DIRECTORY (ONE SECTION = ONE EDITOR)
-          ========================================================================= */}
-      {activeTab === "website" && (
-        <div className="space-y-6">
-          <div
-            className="p-5 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-transparent border border-[#c59b27]/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-            style={{ borderRadius: "20px" }}
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#1c274c] text-[#f7d58b] flex items-center justify-center shrink-0 shadow-xs">
-                <Globe className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#1c274c] flex items-center gap-2">
-                  <span>Authoritative Website Control Hub</span>
-                  <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 rounded-full">
-                    Single Source of Truth
-                  </span>
-                </h4>
-                <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
-                  Every public section has one dedicated editor to eliminate conflicting controls. Select any module below to update live content.
-                </p>
-              </div>
-            </div>
-
-            <AdminButton
-              href="/"
-              target="_blank"
-              variant="secondary"
-              size="sm"
-              icon={<ExternalLink className="w-3.5 h-3.5 text-slate-500" />}
-            >
-              Preview Live Site
-            </AdminButton>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[
-              { title: "Homepage Hero Video & Sections", desc: "Hero video/poster mode, headlines, search bar CTA, trust badges & guides.", href: "/admin/cms/homepage", badge: "New Hero" },
-              { title: "Top Announcement Bar & WA", desc: "Live site-wide promo banner, link URL & WhatsApp routing.", href: "/admin/notifications", badge: "Banner + WA" },
-              { title: "Header Navigation & Logo", desc: "Navbar links, logo upload, phone & WhatsApp trigger buttons.", href: "/admin/cms/header", badge: "Header" },
-              { title: "About Page & Brand Values", desc: "Company narrative, mission, vision counters & promise cards.", href: "/admin/cms/about", badge: "About" },
-              { title: "Contact & Office Addresses", desc: "Concierge numbers, emails, office address CRUD & button icons.", href: "/admin/cms/contact", badge: "Contact" },
-              { title: "Rental Terms & Policies", desc: "Add, edit, or toggle legal clauses & specifications.", href: "/admin/cms/policies", badge: "Legal" },
-              { title: "Footer Links & Copyright", desc: "Footer columns, operating hubs CRUD & legal company line.", href: "/admin/cms/footer", badge: "Footer" },
-              { title: "Page Titles, SEO & Scripts", desc: "Per-route titles, breadcrumbs, meta tags & head scripts.", href: "/admin/cms/seo", badge: "SEO" },
-              { title: "Rental Hubs & Cities", desc: "Live Delhi NCR & Lucknow operational hubs & counts.", href: "/admin/locations", badge: "Hubs" },
-              { title: "Fleet Categories & KM Plans", desc: "Vehicle inventory, dynamic categories & KM tariff rates.", href: "/admin/cars", badge: "Fleet" },
-              { title: "Promotional Coupons & Offers", desc: "Discount codes & homepage offer banner visibility.", href: "/admin/coupons", badge: "Offers" },
-            ].map((mod) => (
-              <Link
-                key={mod.href}
-                href={mod.href}
-                className="bg-white border border-[#e8edf2] hover:border-[#c59b27]/60 p-5 rounded-2xl shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3 group"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-sm font-bold text-[#1c274c] group-hover:text-[#9a7514] transition-colors">
-                      {mod.title}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                      {mod.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{mod.desc}</p>
-                </div>
-                <div className="text-xs font-bold text-[#9a7514] flex items-center gap-1 pt-2 border-t border-slate-100">
-                  <span>Open Editor</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* =========================================================================
           MODAL: ADD NEW FAQ
