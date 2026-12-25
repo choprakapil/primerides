@@ -640,7 +640,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                     <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
                         <FileText className="w-3.5 h-3.5 text-amber-700" />
-                        <span>{commercialTerms.linkLabel || "Key Commercial Terms"}</span>
+                        <span>{(commercialTerms.linkLabel || "Key Commercial Terms").replace(/\s*\(pdf\)/gi, "").trim() || "Key Commercial Terms"}</span>
                       </span>
                       <button
                         type="button"
@@ -648,7 +648,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                         className="px-3 py-1 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-bold hover:brightness-110 cursor-pointer border-0 inline-flex items-center gap-1"
                       >
                         <Info className="w-3 h-3" />
-                        <span>Read Key Commercial Terms</span>
+                        <span>Read Terms</span>
                       </button>
                     </div>
                   )}
@@ -1206,7 +1206,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                   <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-300/80 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
                       <FileText className="w-4 h-4 text-[#c59b27] shrink-0" />
-                      <span>{commercialTerms.linkLabel || "Key Commercial Terms"}</span>
+                      <span>{(commercialTerms.linkLabel || "Key Commercial Terms").replace(/\s*\(pdf\)/gi, "").trim() || "Key Commercial Terms"}</span>
                     </div>
                     <button
                       type="button"
@@ -1214,7 +1214,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-bold border-0 cursor-pointer hover:brightness-110"
                     >
                       <Info className="w-3.5 h-3.5" />
-                      <span>Read Key Commercial Terms</span>
+                      <span>Read Terms</span>
                     </button>
                   </div>
                 )}
@@ -1271,7 +1271,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                 <ShieldCheck className="w-5 h-5 text-[#c59b27] shrink-0" />
                 <div className="min-w-0">
                   <h4 className="font-bold text-sm sm:text-base text-slate-900 mb-0 truncate">
-                    {commercialTerms.linkLabel || "Key Commercial Terms"}
+                    {(commercialTerms.linkLabel || "Key Commercial Terms").replace(/\s*\(pdf\)/gi, "").trim() || "Key Commercial Terms"}
                   </h4>
                   <span className="text-[11px] text-slate-500">
                     Important commercial terms &amp; rental guidelines

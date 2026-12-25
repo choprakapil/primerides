@@ -533,9 +533,16 @@ export default function ContactPageClient({
 
                   <div className="row g-3 g-md-4">
                     {offices.map((office, idx) => {
-                      const phones = Array.isArray(office.phones)
+                      const explicitPhones = Array.isArray(office.phones)
                         ? office.phones.map((p) => String(p).trim()).filter(Boolean)
                         : [];
+                      const extractedPhones =
+                        explicitPhones.length > 0
+                          ? explicitPhones
+                          : (office.address?.match(/(?:\+91[\s-]*)?[6-9]\d{9}/g) || []).map((m) =>
+                              m.trim()
+                            );
+                      const phones = Array.from(new Set(extractedPhones));
                       const colClass = offices.length >= 3 ? "col-12 col-md-6 col-lg-4" : offices.length === 1 ? "col-12" : "col-12 col-md-6";
                       return (
                         <div key={office.id || idx} className={colClass}>
