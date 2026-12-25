@@ -28,6 +28,8 @@ export default function Footer() {
     cityHubs?: { name: string; tag?: string }[];
     brandDisplayName?: string;
     supportHeading?: string;
+    supportPhone?: string;
+    supportEmail?: string;
     categoriesHeading?: string;
     linksHeading?: string;
     policiesHeading?: string;
@@ -36,7 +38,15 @@ export default function Footer() {
     designCredit?: string;
     categoryLinks?: { label: string; href: string }[];
     policyLinks?: { label: string; href: string }[];
-    socialLinks?: { facebook?: string; instagram?: string; showWhatsapp?: boolean };
+    socialLinks?: {
+      facebook?: string;
+      instagram?: string;
+      youtube?: string;
+      linkedin?: string;
+      twitter?: string;
+      whatsappNumber?: string;
+      showWhatsapp?: boolean;
+    };
   }>({
     aboutText: "Primerides is Delhi NCR's premier self-drive car rental company. We offer clean, company-owned hatchbacks, sedans, 7-seater MPVs, and 4x4 SUVs with doorstep delivery, unlimited kilometers, and 24/7 roadside assistance.",
     copyrightText: "© 2026 Primerides Self Drive Cars. All rights reserved.",
@@ -86,6 +96,26 @@ export default function Footer() {
       .catch(() => {});
   }, []);
 
+  const displayPhone = footer.supportPhone?.trim() || settings.phone || "+91 90453 01702";
+  const displayPhoneHref = displayPhone.replace(/[^0-9+]/g, "") || settings.phoneRaw || "+919045301702";
+  const displayEmail = footer.supportEmail?.trim() || settings.email || "info@primerides.in";
+  const fbUrl =
+    footer.socialLinks?.facebook !== undefined
+      ? footer.socialLinks.facebook.trim()
+      : "https://facebook.com/primerides";
+  const igUrl =
+    footer.socialLinks?.instagram !== undefined
+      ? footer.socialLinks.instagram.trim()
+      : "https://instagram.com/primerides.in";
+  const ytUrl = footer.socialLinks?.youtube?.trim() || "";
+  const liUrl = footer.socialLinks?.linkedin?.trim() || "";
+  const twUrl = footer.socialLinks?.twitter?.trim() || "";
+  const waDigits = (
+    footer.socialLinks?.whatsappNumber ||
+    settings.whatsappRaw ||
+    displayPhone
+  ).replace(/[^0-9]/g, "");
+
   return (
     <footer className="footer">
       <div className="footer-upper">
@@ -95,9 +125,9 @@ export default function Footer() {
               <img src={logoUrl} alt={`${footer.brandDisplayName || "PrimeRides"} Logo`} className="footer-logo" />
               <span>{footer.brandDisplayName ? footer.brandDisplayName : <>Prime<span>Rides</span></>}</span>
             </Link>
-            <a className="footer-support" href={`tel:${settings.phoneRaw || "+919045301702"}`}>
+            <a className="footer-support" href={`tel:${displayPhoneHref}`}>
               <span className="footer-support-label">{footer.supportHeading || "24/7 CUSTOMER SUPPORT"}</span>
-              <span className="footer-support-number"><i className="fa-solid fa-phone" aria-hidden="true"></i>{settings.phone || "+91 90453 01702"}</span>
+              <span className="footer-support-number"><i className="fa-solid fa-phone" aria-hidden="true"></i>{displayPhone}</span>
             </a>
           </div>
           <div className="footer-hubs-grid">
@@ -169,17 +199,26 @@ export default function Footer() {
               <div className="footer-widget footer-contact-widget">
                 <h4>{footer.contactHeading || "CONTACT DETAILS"}</h4>
                 <div className="footer-contact-line"><i className="fa-solid fa-location-dot" aria-hidden="true"></i><span>{footer.locationSummary || "Delhi NCR & Lucknow, India"}</span></div>
-                <a className="footer-contact-line" href={`tel:${settings.phoneRaw || "+919045301702"}`}><i className="fa-solid fa-phone" aria-hidden="true"></i><span>{settings.phone || "+91 90453 01702"}</span></a>
-                <a className="footer-contact-line" href={`mailto:${settings.email || "info@primerides.in"}`}><i className="fa-solid fa-envelope" aria-hidden="true"></i><span>{settings.email || "info@primerides.in"}</span></a>
+                <a className="footer-contact-line" href={`tel:${displayPhoneHref}`}><i className="fa-solid fa-phone" aria-hidden="true"></i><span>{displayPhone}</span></a>
+                <a className="footer-contact-line" href={`mailto:${displayEmail}`}><i className="fa-solid fa-envelope" aria-hidden="true"></i><span>{displayEmail}</span></a>
                 <div className="footer-socials">
-                  {(footer.socialLinks?.facebook ?? "https://facebook.com/primerides") && (
-                    <a href={footer.socialLinks?.facebook || "https://facebook.com/primerides"} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Facebook"><i className="fa-brands fa-facebook-f"></i></a>
+                  {fbUrl && (
+                    <a href={fbUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Facebook"><i className="fa-brands fa-facebook-f"></i></a>
                   )}
-                  {(footer.socialLinks?.instagram ?? "https://instagram.com/primerides.in") && (
-                    <a href={footer.socialLinks?.instagram || "https://instagram.com/primerides.in"} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
+                  {igUrl && (
+                    <a href={igUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
+                  )}
+                  {ytUrl && (
+                    <a href={ytUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="YouTube"><i className="fa-brands fa-youtube"></i></a>
+                  )}
+                  {liUrl && (
+                    <a href={liUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="LinkedIn"><i className="fa-brands fa-linkedin-in"></i></a>
+                  )}
+                  {twUrl && (
+                    <a href={twUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="X / Twitter"><i className="fa-brands fa-x-twitter"></i></a>
                   )}
                   {footer.socialLinks?.showWhatsapp !== false && (
-                    <a href={`https://api.whatsapp.com/send?phone=${settings.whatsappRaw || "919045301702"}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
+                    <a href={`https://api.whatsapp.com/send?phone=${waDigits || "919045301702"}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
                   )}
                 </div>
               </div>

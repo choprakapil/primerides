@@ -73,6 +73,10 @@ export interface FooterConfig {
   socialLinks?: {
     facebook?: string;
     instagram?: string;
+    youtube?: string;
+    linkedin?: string;
+    twitter?: string;
+    whatsappNumber?: string;
     showWhatsapp?: boolean;
   };
 }
@@ -267,6 +271,10 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
   socialLinks: {
     facebook: "https://facebook.com/primerides",
     instagram: "https://instagram.com/primerides.in",
+    youtube: "",
+    linkedin: "",
+    twitter: "",
+    whatsappNumber: "+919045301702",
     showWhatsapp: true,
   },
 };

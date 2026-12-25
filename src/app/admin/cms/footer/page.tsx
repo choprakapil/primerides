@@ -461,7 +461,7 @@ export default function AdminCmsFooterPage() {
               </div>
               <div className="card-body p-4 space-y-3">
                 <div className="mb-3">
-                  <label className="form-label fw-bold text-dark text-xs mb-1.5">Support Phone Number</label>
+                  <label className="form-label fw-bold text-dark text-xs mb-1.5">Footer Mobile / Support Number</label>
                   <input
                     type="text"
                     className="form-control form-control-sm rounded-3"
@@ -469,10 +469,11 @@ export default function AdminCmsFooterPage() {
                     onChange={(e) => setFooterConfig({ ...footerConfig, supportPhone: e.target.value })}
                     placeholder="+91 90453 01702"
                   />
+                  <div className="form-text text-[11px] text-muted">Shown in Footer Support bar &amp; Contact Details column.</div>
                 </div>
 
                 <div className="mb-3">
-                  <label className="form-label fw-bold text-dark text-xs mb-1.5">Support Email Address</label>
+                  <label className="form-label fw-bold text-dark text-xs mb-1.5">Footer Email ID</label>
                   <input
                     type="email"
                     className="form-control form-control-sm rounded-3"
@@ -483,7 +484,7 @@ export default function AdminCmsFooterPage() {
                 </div>
 
                 <div className="pt-2 border-top space-y-2">
-                  <div className="fw-bold text-dark text-xs">Social Profile Links</div>
+                  <div className="fw-bold text-dark text-xs">Footer Social Media Profiles (leave URL empty to hide icon)</div>
                   <div>
                     <label className="form-label text-[11px] text-muted mb-0.5">Facebook URL</label>
                     <input
@@ -512,6 +513,66 @@ export default function AdminCmsFooterPage() {
                         })
                       }
                       placeholder="https://instagram.com/primerides.in"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">YouTube URL (optional)</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.youtube || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), youtube: e.target.value },
+                        })
+                      }
+                      placeholder="https://youtube.com/@primerides"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">LinkedIn URL (optional)</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.linkedin || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), linkedin: e.target.value },
+                        })
+                      }
+                      placeholder="https://linkedin.com/company/primerides"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">X / Twitter URL (optional)</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.twitter || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), twitter: e.target.value },
+                        })
+                      }
+                      placeholder="https://x.com/primerides"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] text-muted mb-0.5">Footer WhatsApp Number</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3 font-monospace"
+                      value={footerConfig.socialLinks?.whatsappNumber || ""}
+                      onChange={(e) =>
+                        setFooterConfig({
+                          ...footerConfig,
+                          socialLinks: { ...(footerConfig.socialLinks || {}), whatsappNumber: e.target.value },
+                        })
+                      }
+                      placeholder="+919045301702"
                     />
                   </div>
                   <div className="form-check form-switch pt-1">
