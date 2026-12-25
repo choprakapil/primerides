@@ -38,7 +38,7 @@ export default function AdminButton({
 }: AdminButtonProps) {
   const variantClassMap: Record<AdminButtonVariant, string> = {
     primary: "btn-primary pr-btn-pill",
-    secondary: "btn-secondary pr-btn-pill",
+    secondary: "admin-btn admin-btn-secondary pr-btn-pill",
     outline: "btn-outline-primary pr-btn-pill",
     danger: "btn-danger pr-btn-pill",
     success: "btn-success pr-btn-pill",

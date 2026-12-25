@@ -1432,7 +1432,7 @@ export default function BookingsManager({
                 <h5 className="card-title mb-0 fw-bold text-dark">Live Reservations Ledger</h5>
                 <small className="text-muted">Showing {filteredBookings.length} bookings matching active criteria</small>
               </div>
-              <span className="badge bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] rounded-pill px-3 py-1 font-bold text-xs shrink-0">
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] font-bold text-xs shrink-0">
                 {filteredBookings.length} Matches
               </span>
             </div>
@@ -1454,7 +1454,8 @@ export default function BookingsManager({
                 return (
                   <div className="p-2.5 sm:p-4 space-y-4">
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                      {pagedBookings.map((b) => {
+                      {pagedBookings.map((b, bIdx) => {
+                        const serialNo = (safeBookingPage - 1) * BOOKINGS_PAGE_SIZE + bIdx + 1;
                         const isProcessing = actionLoadingId === b.id;
                         const rentalDays = Math.max(
                           1,
@@ -1484,9 +1485,12 @@ export default function BookingsManager({
                             key={b.id}
                             className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3.5"
                           >
-                            {/* Top Strip: Code, Booking Status & Payment Pill */}
+                            {/* Top Strip: Serial + Code, Booking Status & Payment Pill */}
                             <div className="flex items-start justify-between gap-2 flex-wrap pb-3 border-b border-slate-100">
                               <div className="flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center justify-center h-6 px-2 rounded-md bg-[#090e1a] text-[#f7d58b] font-mono text-[10.5px] font-extrabold">
+                                  #{String(serialNo).padStart(2, "0")}
+                                </span>
                                 <span className="font-mono text-[#090e1a] font-extrabold text-xs tracking-wider select-all bg-[#fdf5dd] px-2.5 py-1 rounded-lg border border-[#e6cf8b]">
                                   {b.booking_code}
                                 </span>
@@ -1659,28 +1663,25 @@ export default function BookingsManager({
                               )}
                             </div>
 
-                            {/* Actions Footer */}
-                            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                            {/* Actions Footer — High-Contrast Clean Luxury Pills */}
+                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {canManage && b.status === "pending" && (
-                                  <AdminButton
-                                    variant="primary"
-                                    size="sm"
-                                    className="!h-7.5 !px-3 !text-[11px]"
-                                    isLoading={isProcessing}
+                                  <button
+                                    type="button"
+                                    disabled={isProcessing}
                                     onClick={() => openStatusModal(b, "confirmed")}
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-[#c59b27] hover:bg-[#b0871e] text-[#090e1a] border border-[#b0871e] transition-all cursor-pointer disabled:opacity-50"
                                   >
-                                    Confirm
-                                  </AdminButton>
+                                    <CheckCircle className="w-3.5 h-3.5" />
+                                    <span>Confirm</span>
+                                  </button>
                                 )}
 
                                 {canManage && b.status === "confirmed" && (
-                                  <AdminButton
-                                    variant="success"
-                                    size="sm"
-                                    className="!h-7.5 !px-3 !text-[11px]"
-                                    icon={<Key className="w-3 h-3" />}
-                                    isLoading={isProcessing}
+                                  <button
+                                    type="button"
+                                    disabled={isProcessing}
                                     onClick={() => {
                                       setHandoverBooking(b);
                                       setHandoverOdometer("");
@@ -1697,101 +1698,99 @@ export default function BookingsManager({
                                       setHandoverError(null);
                                     }}
                                     title="Authorizes vehicle release. Requires verified DL and settled payment."
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 transition-all cursor-pointer disabled:opacity-50"
                                   >
-                                    Handover
-                                  </AdminButton>
+                                    <Key className="w-3.5 h-3.5" />
+                                    <span>Handover</span>
+                                  </button>
                                 )}
 
                                 {canManage && b.status === "active" && (
-                                  <AdminButton
-                                    variant="secondary"
-                                    size="sm"
-                                    className="!h-7.5 !px-3 !text-[11px]"
-                                    isLoading={isProcessing}
+                                  <button
+                                    type="button"
+                                    disabled={isProcessing}
                                     onClick={() => openStatusModal(b, "completed")}
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-white hover:bg-slate-50 text-[#090e1a] border border-slate-300 transition-all cursor-pointer disabled:opacity-50"
                                   >
-                                    Complete Trip
-                                  </AdminButton>
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>Complete Trip</span>
+                                  </button>
                                 )}
 
                                 {canManage && (
-                                  <AdminButton
-                                    variant="secondary"
-                                    size="sm"
-                                    className="!h-7.5 !px-2.5 !text-[11px]"
-                                    icon={<Edit3 className="w-3 h-3 text-[#c59b27]" />}
+                                  <button
+                                    type="button"
                                     onClick={() => openStatusModal(b)}
                                     title="Change status or add internal admin notes"
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-white hover:bg-[#fffdf7] text-[#090e1a] border border-slate-200 hover:border-[#c59b27] transition-all cursor-pointer"
                                   >
-                                    Status
-                                  </AdminButton>
+                                    <Edit3 className="w-3.5 h-3.5 text-[#c59b27]" />
+                                    <span>Status</span>
+                                  </button>
                                 )}
 
                                 {canManage &&
                                   b.with_chauffeur &&
                                   b.status !== "completed" &&
                                   b.status !== "cancelled" && (
-                                    <AdminButton
-                                      variant="secondary"
-                                      size="sm"
-                                      className="!h-7.5 !px-2.5 !text-[11px]"
-                                      icon={<User className="w-3 h-3 text-[#8d6910]" />}
+                                    <button
+                                      type="button"
                                       onClick={() => openDriverAssignModal(b)}
                                       title="Assign or change chauffeur"
+                                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-white hover:bg-[#fffdf7] text-[#090e1a] border border-slate-200 hover:border-[#c59b27] transition-all cursor-pointer"
                                     >
-                                      {b.driver ? "Change Driver" : "Assign Driver"}
-                                    </AdminButton>
+                                      <User className="w-3.5 h-3.5 text-[#8d6910]" />
+                                      <span>{b.driver ? "Change Driver" : "Assign Driver"}</span>
+                                    </button>
                                   )}
 
                                 <a
                                   href={`/api/v1/bookings/${b.id}/invoice`}
                                   download={`Invoice-${b.booking_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`}
-                                  className="inline-flex items-center gap-1.5 h-[30px] px-2.5 text-[11px] justify-center rounded-lg font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs transition-colors text-decoration-none"
+                                  className="inline-flex items-center gap-1.5 h-8 px-3 text-[11.5px] justify-center rounded-lg font-bold border border-slate-200 bg-white text-[#090e1a] hover:bg-slate-50 hover:border-[#c59b27] transition-all text-decoration-none"
                                   title="Download official GST Tax Invoice (PDF)"
                                 >
-                                  <FileText className="w-3 h-3 text-[#8d6910] shrink-0" />
+                                  <FileText className="w-3.5 h-3.5 text-[#8d6910] shrink-0" />
                                   <span>Invoice</span>
                                 </a>
                               </div>
 
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
-                                  <AdminButton
-                                    variant="primary"
-                                    size="sm"
-                                    className="!h-7.5 !px-2.5 !text-[11px] !bg-emerald-600 hover:!bg-emerald-700 !text-white !border-emerald-700"
-                                    icon={<Banknote className="w-3 h-3" />}
+                                  <button
+                                    type="button"
                                     onClick={() => openCollectModal(b)}
                                     title="Record balance or cash payment"
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-[#090e1a] hover:bg-slate-800 text-[#f7d58b] border border-[#c59b27]/40 transition-all cursor-pointer"
                                   >
-                                    Collect ₹
-                                  </AdminButton>
+                                    <Banknote className="w-3.5 h-3.5" />
+                                    <span>Collect ₹</span>
+                                  </button>
                                 )}
 
                                 {canManagePayments && canRefund && (
-                                  <AdminButton
-                                    variant="secondary"
-                                    size="sm"
-                                    className="!h-7.5 !px-2.5 !text-[11px] !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
-                                    icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
+                                  <button
+                                    type="button"
                                     onClick={() => openRefundModal(b)}
                                     title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-all cursor-pointer"
                                   >
-                                    Refund
-                                  </AdminButton>
+                                    <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
+                                    <span>Refund</span>
+                                  </button>
                                 )}
 
                                 {canManage && b.status !== "completed" && b.status !== "cancelled" && (
-                                  <AdminButton
-                                    variant="danger"
-                                    size="sm"
-                                    className="!h-7.5 !px-2.5 !text-[11px]"
-                                    isLoading={isProcessing}
+                                  <button
+                                    type="button"
+                                    disabled={isProcessing}
                                     onClick={() => setCancellingBooking(b)}
                                     title="Cancel booking"
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 transition-all cursor-pointer disabled:opacity-50"
                                   >
-                                    Cancel
-                                  </AdminButton>
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>Cancel</span>
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -1840,70 +1839,95 @@ export default function BookingsManager({
                 return (
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                      {pagedLeads.map((lead) => (
+                      {pagedLeads.map((lead, idx) => {
+                        const serial = (safeLeadPage - 1) * LEADS_PAGE_SIZE + idx + 1;
+                        return (
                         <div
                           key={lead.id}
-                          className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3"
+                          className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3.5 hover:border-[#c59b27]/40 transition-all"
                         >
-                          <div className="flex items-center justify-between gap-2 flex-wrap pb-2.5 border-b border-slate-100">
-                            <span className="text-slate-500 text-[11px] font-semibold">
-                              {new Date(lead.created_at).toLocaleDateString("en-IN", {
-                                month: "short",
-                                day: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
+                          <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-slate-100">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] tabular-nums">
+                                #{String(serial).padStart(2, "0")}
+                              </span>
+                              <span className="text-slate-500 text-[11px] font-semibold">
+                                {new Date(lead.created_at).toLocaleDateString("en-IN", {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
                             <span
                               className={`px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full border ${
                                 lead.status === "contacted"
                                   ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-300"
                               }`}
                             >
-                              {lead.status}
+                              {lead.status === "contacted" ? "Contacted" : "New Inquiry"}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                            <div>
-                              <p className="font-bold text-[#090e1a] text-sm mb-0">{lead.name}</p>
-                              <a
-                                href={`tel:${lead.phone}`}
-                                className="text-[11.5px] text-[#8d6910] hover:underline font-mono mt-0.5 block"
-                              >
-                                {lead.phone}
-                              </a>
-                              {lead.email && (
-                                <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate mb-0">
-                                  {lead.email}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-full bg-[#090e1a] text-[#f7d58b] border border-[#c59b27]/40 font-black text-xs flex items-center justify-center shrink-0">
+                                {lead.name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")
+                                  .toUpperCase() || "IN"}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-extrabold text-[#090e1a] text-sm mb-0 truncate">
+                                  {lead.name}
                                 </p>
-                              )}
+                                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                  <a
+                                    href={`tel:${lead.phone}`}
+                                    className="text-[11.5px] text-[#8d6910] hover:underline font-mono font-bold"
+                                  >
+                                    {lead.phone}
+                                  </a>
+                                  {lead.email && (
+                                    <span className="text-[11px] text-slate-400 font-mono truncate">
+                                      • {lead.email}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                                Subject / Hub Request
-                              </span>
-                              <p className="font-semibold text-[#1c274c] text-xs mt-0.5 mb-0">
-                                {lead.subject || "Car Rental"}
-                              </p>
-                            </div>
+                            <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-[#f8fafc] text-[#1c274c] border border-slate-200">
+                              {lead.subject || "Car Rental"}
+                            </span>
                           </div>
 
-                          <div className="pt-2 border-t border-slate-100">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
-                              Message
+                          <div className="p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 border-l-[3px] border-l-[#c59b27]">
+                            <span className="text-[9.5px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                              Customer Message
                             </span>
-                            <p className="text-xs text-slate-600 line-clamp-3 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-0">
+                            <p className="text-xs text-slate-700 leading-relaxed line-clamp-3 mb-0">
                               {lead.message}
                             </p>
                           </div>
 
                           <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap">
                             <AdminButton
+                              href={`tel:${lead.phone}`}
+                              variant="outline"
+                              size="sm"
+                              className="!h-8 !px-3 !text-[11px] !text-slate-700"
+                              icon={<Phone className="w-3 h-3 text-[#c59b27]" />}
+                            >
+                              Call
+                            </AdminButton>
+                            <AdminButton
                               variant="secondary"
                               size="sm"
-                              className="!h-7.5 !px-3 !text-[11px]"
+                              className="!h-8 !px-3 !text-[11px]"
                               icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
                               onClick={() => setInspectingLead(lead)}
                               title="Inspect full inquiry message"
@@ -1914,7 +1938,7 @@ export default function BookingsManager({
                               href={`https://api.whatsapp.com/send?phone=${lead.phone.replace(/[^0-9]/g, "")}&text=${encodeURIComponent(`Hello ${lead.name}, thank you for contacting PrimeRides!`)}`}
                               variant="success"
                               size="sm"
-                              className="!h-7.5 !px-3 !text-[11px]"
+                              className="!h-8 !px-3 !text-[11px]"
                               target="_blank"
                               rel="noreferrer"
                             >
@@ -1924,15 +1948,16 @@ export default function BookingsManager({
                               <AdminButton
                                 variant="secondary"
                                 size="sm"
-                                className="!h-7.5 !px-3 !text-[11px]"
+                                className="!h-8 !px-3 !text-[11px]"
                                 onClick={() => handleLeadStatusChange(lead.id, "contacted")}
                               >
-                                Done
+                                Mark Done
                               </AdminButton>
                             )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     <AdminPagination
@@ -2187,9 +2212,23 @@ export default function BookingsManager({
             )}
 
             {refundError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{refundError}</span>
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{refundError}</span>
+                </div>
+                {refundChannel === "auto" && /razorpay|balance|gateway/i.test(refundError) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRefundChannel("offline");
+                      setRefundError(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090e1a] text-[#f7d58b] font-bold text-[11px] border-0 cursor-pointer"
+                  >
+                    Switch to Manual / Offline Refund Channel &rarr;
+                  </button>
+                )}
               </div>
             )}
 

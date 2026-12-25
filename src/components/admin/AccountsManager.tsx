@@ -1029,7 +1029,8 @@ export default function AccountsManager({
             return (
               <>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {pagedPayments.map((p) => {
+                  {pagedPayments.map((p, idx) => {
+                    const serial = (safePage - 1) * LEDGER_PAGE_SIZE + idx + 1;
                     const isCopied = copiedRef === `TXN-${p.id}`;
                     const isRefund = p.status === "refunded" || p.payment_method === "refund";
                     return (
@@ -1042,6 +1043,9 @@ export default function AccountsManager({
                         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] tabular-nums">
+                                #{String(serial).padStart(2, "0")}
+                              </span>
                               <code className="text-[#090e1a] font-bold bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200 text-xs">
                                 {p.transaction_ref}
                               </code>

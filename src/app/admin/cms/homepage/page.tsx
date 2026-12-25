@@ -27,6 +27,8 @@ import {
   Video,
   Crown,
   MessageCircle,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import {
   PageContainer,
@@ -48,6 +50,10 @@ export default function AdminCmsHomepage() {
   const [activeTab, setActiveTab] = useState<
     "hero" | "sections" | "wedding" | "trust" | "hubs" | "seoGuide"
   >("hero");
+  const [heroPanel, setHeroPanel] = useState<"headline" | "usps" | "search" | "stops">("headline");
+  const [sectionPanel, setSectionPanel] = useState<
+    "locations" | "fleet" | "offers" | "whyUs" | "reviews" | "faqs"
+  >("locations");
 
   // Form States
   const [heroData, setHeroData] = useState(DEFAULT_HOMEPAGE_CONFIG.heroData);
@@ -365,90 +371,96 @@ export default function AdminCmsHomepage() {
         </div>
       )}
 
-      {/* Navigation Pills */}
-      <div className="mb-4">
-        <ul className="nav nav-pills nav-pills-custom mb-0">
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("hero")}
-              className={`nav-link ${activeTab === "hero" ? "active" : ""}`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Hero Video &amp; Search</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("sections")}
-              className={`nav-link ${activeTab === "sections" ? "active" : ""}`}
-            >
-              <Car className="w-3.5 h-3.5" />
-              <span>All Sections &amp; Buttons</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("wedding")}
-              className={`nav-link ${activeTab === "wedding" ? "active" : ""}`}
-            >
-              <Crown className="w-3.5 h-3.5" />
-              <span>Wedding &amp; Chauffeur</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("trust")}
-              className={`nav-link ${activeTab === "trust" ? "active" : ""}`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Trust Bar Highlights ({trustHighlights.length})</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("hubs")}
-              className={`nav-link ${activeTab === "hubs" ? "active" : ""}`}
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>City Hubs Spotlight</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("seoGuide")}
-              className={`nav-link ${activeTab === "seoGuide" ? "active" : ""}`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>SEO Guide &amp; Routes</span>
-            </button>
-          </li>
-        </ul>
+      {/* Website-Aligned Section Navigation Bar */}
+      <div className="admin-filter-shell mb-5">
+        <div className="admin-pill-bar admin-pill-bar--sm w-full" role="tablist" aria-label="Homepage sections">
+          {[
+            { key: "hero", label: "1. Hero & Search", icon: Sparkles },
+            { key: "trust", label: `2. Trust Bar (${trustHighlights.length})`, icon: ShieldCheck },
+            { key: "sections", label: "3. Section Headings", icon: Car },
+            { key: "wedding", label: "4. Wedding & VIP", icon: Crown },
+            { key: "hubs", label: "5. City Hubs", icon: MapPin },
+            { key: "seoGuide", label: "6. SEO Prose & Links", icon: FileText },
+          ].map((item) => {
+            const Icon = item.icon;
+            const isSelected = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTab(item.key as any)}
+                className={`admin-pill-btn ${isSelected ? "active" : ""}`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isSelected ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Tab 1: Hero Banner & USPs */}
       {activeTab === "hero" && (
-        <div className="row g-4 align-items-start">
-          {/* Left Column: Editor Controls */}
-          <div className="col-12 col-xl-7">
-            <div className="card border pastel-card pastel-card-peach">
-              <div className="card-header bg-transparent border-bottom d-flex align-items-center justify-content-between p-3.5">
-                <div>
-                  <h6 className="mb-0 fw-bold text-dark">Hero Headline & Value Proposition</h6>
-                  <p className="text-muted text-xs mb-0">
-                    Controls the primary headline, golden accents, and USP badges on the live homepage.
-                  </p>
-                </div>
-                <span className="badge bg-amber-100 text-amber-800 rounded-pill px-2.5 py-1 text-xs fw-semibold">
-                  Live Section 1
+        <div className="space-y-5">
+          {/* Live Visual Hero Preview Card */}
+          <div
+            className="rounded-2xl p-5 sm:p-6 text-white border border-[#c59b27]/40 shadow-sm relative overflow-hidden"
+            style={{ background: "linear-gradient(135deg, #090e1a 0%, #151e34 100%)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider bg-white/10 text-[#f7d58b] border border-[#c59b27]/40">
+                <Sparkles className="w-3 h-3" />
+                {heroData.badgeText || "DELHI NCR & LUCKNOW · PREMIUM SELF-DRIVE"}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-300">
+                Live Visual Hero Preview • {(heroData.mediaMode || "video") === "video" ? "Video Mode" : "Image Mode"}
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black mb-1 text-white">
+              {heroData.titleLine1 || "The open road"}{" "}
+              <span className="text-[#f7d58b]">{heroData.titleLine2 || "is yours."}</span>
+            </h2>
+            <p className="text-xs text-slate-300 mb-3 max-w-2xl">{heroData.subtext}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3.5 py-1.5 rounded-full bg-[#c59b27] text-[#090e1a] text-xs font-extrabold">
+                {heroData.searchCtaText || "Explore cars"} &rarr;
+              </span>
+              {[heroData.usp1, heroData.usp2, heroData.usp3].filter(Boolean).map((u, i) => (
+                <span
+                  key={i}
+                  className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-200"
+                >
+                  {u}
                 </span>
-              </div>
-              <div className="card-body p-4">
+              ))}
+            </div>
+          </div>
+
+          <div className="row g-4 align-items-start">
+          {/* Left Column: 4 Neat Collapsible Panels (Only 1 Open at a Time) */}
+          <div className="col-12 col-xl-7 space-y-3">
+            {/* Panel 1: Headline & Primary Value Prop */}
+            <div className="admin-data-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setHeroPanel("headline")}
+                className="w-full p-4 bg-slate-50/70 hover:bg-slate-50 flex items-center justify-between gap-2 text-left border-0 cursor-pointer"
+              >
+                <div>
+                  <div className="text-xs font-extrabold text-[#090e1a] flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#090e1a] text-[#f7d58b] font-mono text-[10px]">01</span>
+                    <span>Hero Headline, Badge &amp; Search CTA Button</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {heroData.titleLine1} {heroData.titleLine2}
+                  </div>
+                </div>
+                {heroPanel === "headline" ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+              </button>
+              {heroPanel === "headline" && (
+              <div className="p-4 border-t border-slate-100">
                 <div className="row g-3">
                   {/* Eyebrow Pill */}
                   <div className="col-12">
@@ -462,9 +474,6 @@ export default function AdminCmsHomepage() {
                       onChange={(e) => setHeroData({ ...heroData, badgeText: e.target.value })}
                       placeholder="e.g. Luxury Self-Drive Redefined"
                     />
-                    <div className="form-text text-muted text-[11px]">
-                      Appears in the small gold pill above the main headline.
-                    </div>
                   </div>
 
                   {/* Title Line 1 */}
@@ -501,551 +510,545 @@ export default function AdminCmsHomepage() {
                       Hero Subtitle / Description
                     </label>
                     <textarea
-                      rows={3}
+                      rows={2}
                       className="form-control form-control-sm rounded-3"
                       value={heroData.subtext || ""}
                       onChange={(e) => setHeroData({ ...heroData, subtext: e.target.value })}
-                      placeholder="Describe key customer benefits, fleet quality, or zero-deposit highlights..."
+                      placeholder="Describe key customer benefits..."
                     />
                   </div>
 
-                  {/* Feature USPs & Icons (Clean Stacked Subcards) */}
-                  <div className="col-12 pt-2 border-top mt-2">
-                    <div className="text-xs font-bold text-slate-700 mb-2">
-                      Hero USP Highlight Pills (3)
-                    </div>
-                    <div className="row g-3">
-                      <div className="col-12 col-md-4">
-                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
-                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
-                            USP Pill 1 Text
-                          </label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm rounded-3"
-                            value={heroData.usp1 || ""}
-                            onChange={(e) => setHeroData({ ...heroData, usp1: e.target.value })}
-                            placeholder="e.g. Clear, simple rentals"
-                          />
-                          <AdminIconPicker
-                            label="USP 1 Icon"
-                            value={heroData.usp1Icon || "ShieldCheck"}
-                            onChange={(val) => setHeroData({ ...heroData, usp1Icon: val })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-12 col-md-4">
-                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
-                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
-                            USP Pill 2 Text
-                          </label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm rounded-3"
-                            value={heroData.usp2 || ""}
-                            onChange={(e) => setHeroData({ ...heroData, usp2: e.target.value })}
-                            placeholder="e.g. Airport handover"
-                          />
-                          <AdminIconPicker
-                            label="USP 2 Icon"
-                            value={heroData.usp2Icon || "PlaneLanding"}
-                            onChange={(val) => setHeroData({ ...heroData, usp2Icon: val })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-12 col-md-4">
-                        <div className="p-3 bg-white border rounded-3 space-y-2 h-100">
-                          <label className="form-label fw-bold text-dark text-[11px] mb-1">
-                            USP Pill 3 Text
-                          </label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm rounded-3"
-                            value={heroData.usp3 || ""}
-                            onChange={(e) => setHeroData({ ...heroData, usp3: e.target.value })}
-                            placeholder="e.g. Monthly plans"
-                          />
-                          <AdminIconPicker
-                            label="USP 3 Icon"
-                            value={heroData.usp3Icon || "Infinity"}
-                            onChange={(val) => setHeroData({ ...heroData, usp3Icon: val })}
-                          />
-                        </div>
-                      </div>
-                    </div>
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1.5">
+                      Search Bar CTA Button Label
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm rounded-3"
+                      value={heroData.searchCtaText || ""}
+                      onChange={(e) => setHeroData({ ...heroData, searchCtaText: e.target.value })}
+                      placeholder="Explore cars"
+                    />
                   </div>
-
-                  {/* Hero Booking Field Icons */}
-                  <div className="col-12 pt-2 border-top mt-2">
-                    <div className="text-xs font-bold text-slate-700 mb-2">
-                      Search Widget Field Icons
-                    </div>
-                    <div className="row g-3">
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="City Label Icon"
-                          value={heroData.cityIcon || "MapPin"}
-                          onChange={(val) => setHeroData({ ...heroData, cityIcon: val })}
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="Pick-up Label Icon"
-                          value={heroData.pickupIcon || "MapPin"}
-                          onChange={(val) => setHeroData({ ...heroData, pickupIcon: val })}
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="Drop-off Label Icon"
-                          value={heroData.dropoffIcon || "Navigation"}
-                          onChange={(val) => setHeroData({ ...heroData, dropoffIcon: val })}
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="Pick-up / Start Date Icon"
-                          value={heroData.startDateIcon || "Calendar"}
-                          onChange={(val) => setHeroData({ ...heroData, startDateIcon: val })}
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="Return Date Icon"
-                          value={heroData.returnDateIcon || "Calendar"}
-                          onChange={(val) => setHeroData({ ...heroData, returnDateIcon: val })}
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <AdminIconPicker
-                          label="Monthly Plan Label Icon"
-                          value={heroData.monthlyPlanIcon || "CalendarCheck"}
-                          onChange={(val) => setHeroData({ ...heroData, monthlyPlanIcon: val })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* New Design Search Card Controls */}
-                  <div className="col-12 pt-2 border-top mt-2">
-                    <div className="row g-3 align-items-center">
-                      <div className="col-12 col-md-6">
-                        <label className="form-label fw-bold text-dark text-xs mb-1.5">
-                          Search Bar CTA Button Label
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm rounded-3"
-                          value={heroData.searchCtaText || ""}
-                          onChange={(e) => setHeroData({ ...heroData, searchCtaText: e.target.value })}
-                          placeholder="Explore cars"
-                        />
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <label className="form-label fw-bold text-dark text-xs mb-1.5 d-block">
-                          Rental Mode Switcher
-                        </label>
-                        <div className="form-check form-switch">
-                          <input
-                            id="enableMonthlyModeToggle"
-                            type="checkbox"
-                            className="form-check-input"
-                            checked={heroData.enableMonthlyMode !== false}
-                            onChange={(e) =>
-                              setHeroData({ ...heroData, enableMonthlyMode: e.target.checked })
-                            }
-                          />
-                          <label htmlFor="enableMonthlyModeToggle" className="form-check-label text-xs fw-semibold text-dark">
-                            Show Daily / Monthly toggle in hero search card
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Hero Daily / Monthly Toggle & Field Labels */}
-                    <div className="row g-3 pt-3 mt-2 border-top">
-                      <div className="col-12">
-                        <div className="text-xs font-bold text-slate-700">
-                          Daily / Monthly Toggle &amp; Search Field Labels
-                        </div>
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <div className="p-3 bg-white border rounded-3 space-y-2">
-                          <label className="form-label text-[11px] fw-bold mb-1">Daily Mode Label</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={heroData.dailyLabel ?? "Daily"}
-                            onChange={(e) => setHeroData({ ...heroData, dailyLabel: e.target.value })}
-                          />
-                          <AdminIconPicker
-                            label="Daily Tab Icon"
-                            value={heroData.dailyIcon || "Clock"}
-                            onChange={(val) => setHeroData({ ...heroData, dailyIcon: val })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-12 col-md-6">
-                        <div className="p-3 bg-white border rounded-3 space-y-2">
-                          <label className="form-label text-[11px] fw-bold mb-1">Monthly Mode Label</label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            value={heroData.monthlyLabel ?? "Monthly"}
-                            onChange={(e) => setHeroData({ ...heroData, monthlyLabel: e.target.value })}
-                          />
-                          <AdminIconPicker
-                            label="Monthly Tab Icon"
-                            value={heroData.monthlyIcon || "Calendar"}
-                            onChange={(val) => setHeroData({ ...heroData, monthlyIcon: val })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">City Field Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.cityLabel ?? "City"}
-                          onChange={(e) => setHeroData({ ...heroData, cityLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">Pick-up Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.pickupLabel ?? "Pick-up"}
-                          onChange={(e) => setHeroData({ ...heroData, pickupLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">Drop-off Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.dropoffLabel ?? "Drop-off"}
-                          onChange={(e) => setHeroData({ ...heroData, dropoffLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">Daily Start Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.startDateLabel ?? "Pick-up date & time"}
-                          onChange={(e) => setHeroData({ ...heroData, startDateLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">Daily Return Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.returnDateLabel ?? "Return date & time"}
-                          onChange={(e) => setHeroData({ ...heroData, returnDateLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-4">
-                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Start Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.monthlyStartDateLabel ?? "Start date & time"}
-                          onChange={(e) => setHeroData({ ...heroData, monthlyStartDateLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-6">
-                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Field Label</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.planDurationLabel ?? "Plan duration"}
-                          onChange={(e) => setHeroData({ ...heroData, planDurationLabel: e.target.value })}
-                        />
-                      </div>
-                      <div className="col-6 col-md-6">
-                        <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Display Text</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={heroData.monthlyPlanValueText ?? "Monthly rental plan"}
-                          onChange={(e) => setHeroData({ ...heroData, monthlyPlanValueText: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Hero Monthly Duration Selector CRUD */}
-                  <div className="col-12 mt-3 pt-3 border-top space-y-2.5">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                      <div>
-                        <h6 className="fw-bold text-dark text-xs mb-0">
-                          Monthly Mode Duration Options ({(heroData.monthlyDurations || []).length})
-                        </h6>
-                        <p className="text-muted text-[11px] mb-0">
-                          Controls the month duration choices shown in Hero search when switched to Monthly mode.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHeroData({
-                            ...heroData,
-                            monthlyDurations: [
-                              ...(heroData.monthlyDurations || []),
-                              { months: 1, label: "1 Month" },
-                            ],
-                          })
+                  <div className="col-12 col-md-6">
+                    <label className="form-label fw-bold text-dark text-xs mb-1.5 d-block">
+                      Rental Mode Switcher
+                    </label>
+                    <div className="form-check form-switch mt-1">
+                      <input
+                        id="enableMonthlyModeToggle"
+                        type="checkbox"
+                        className="form-check-input"
+                        checked={heroData.enableMonthlyMode !== false}
+                        onChange={(e) =>
+                          setHeroData({ ...heroData, enableMonthlyMode: e.target.checked })
                         }
-                        className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Duration</span>
-                      </button>
-                    </div>
-                    <div className="row g-2">
-                      {(heroData.monthlyDurations || []).map((dur, dIdx) => (
-                        <div key={dIdx} className="col-12 col-sm-6">
-                          <div className="d-flex items-center gap-2 p-2 border rounded-3 bg-white">
-                            <input
-                              type="number"
-                              min={1}
-                              max={36}
-                              className="form-control form-control-sm"
-                              style={{ width: "70px" }}
-                              value={dur.months}
-                              onChange={(e) => {
-                                const next = [...(heroData.monthlyDurations || [])];
-                                next[dIdx] = { ...next[dIdx], months: Math.max(1, Number(e.target.value) || 1) };
-                                setHeroData({ ...heroData, monthlyDurations: next });
-                              }}
-                              title="Months count"
-                            />
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              placeholder="Display label (e.g. 3 Months)"
-                              value={dur.label}
-                              onChange={(e) => {
-                                const next = [...(heroData.monthlyDurations || [])];
-                                next[dIdx] = { ...next[dIdx], label: e.target.value };
-                                setHeroData({ ...heroData, monthlyDurations: next });
-                              }}
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setHeroData({
-                                  ...heroData,
-                                  monthlyDurations: (heroData.monthlyDurations || []).filter((_, i) => i !== dIdx),
-                                })
-                              }
-                              className="btn btn-sm btn-outline-danger p-1.5 rounded shrink-0"
-                              title="Remove Duration"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                      />
+                      <label htmlFor="enableMonthlyModeToggle" className="form-check-label text-xs fw-semibold text-dark">
+                        Show Daily / Monthly toggle in hero search card
+                      </label>
                     </div>
                   </div>
+                </div>
+              </div>
+              )}
+            </div>
 
-                  {/* Hero City Pickup & Drop-off Stops CRUD */}
-                  <div className="col-12 mt-3 pt-3 border-top space-y-3">
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                      <div>
-                        <h6 className="fw-bold text-dark text-xs mb-0">
-                          Hero Search — City Pickup &amp; Drop-off Stops ({Object.keys(heroData.cityStops || {}).length} Cities)
-                        </h6>
-                        <p className="text-muted text-[11px] mb-0">
-                          Customize Pick-up &amp; Drop-off dropdown locations shown in the Hero search bar for each city slug.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const slug = window.prompt("Enter city slug (e.g. noida, jaipur):", "delhi-ncr")?.trim().toLowerCase();
-                          if (!slug) return;
-                          const stops = { ...(heroData.cityStops || {}) };
-                          if (!stops[slug]) {
-                            stops[slug] = {
-                              cityLabel: slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
-                              pickup: [{ value: `${slug} Airport Terminal`, label: "Airport Terminal" }],
-                              drop: [{ value: "Same as Pickup Location", label: "Same as pickup" }],
-                            };
-                            setHeroData({ ...heroData, cityStops: stops });
-                          }
-                        }}
-                        className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add City Group</span>
-                      </button>
+            {/* Panel 2: 3 USP Pills Below Search Form */}
+            <div className="admin-data-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setHeroPanel("usps")}
+                className="w-full p-4 bg-slate-50/70 hover:bg-slate-50 flex items-center justify-between gap-2 text-left border-0 cursor-pointer"
+              >
+                <div>
+                  <div className="text-xs font-extrabold text-[#090e1a] flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#090e1a] text-[#f7d58b] font-mono text-[10px]">02</span>
+                    <span>Hero USP Highlight Pills (3) &amp; Icons</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {heroData.usp1 || "Clear rentals"} • {heroData.usp2 || "Airport handover"} • {heroData.usp3 || "Monthly plans"}
+                  </div>
+                </div>
+                {heroPanel === "usps" ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+              </button>
+              {heroPanel === "usps" && (
+              <div className="p-4 border-t border-slate-100 space-y-3">
+                {[
+                  { key: "usp1" as const, iconKey: "usp1Icon" as const, fallbackIcon: "ShieldCheck", num: "USP Pill 1" },
+                  { key: "usp2" as const, iconKey: "usp2Icon" as const, fallbackIcon: "PlaneLanding", num: "USP Pill 2" },
+                  { key: "usp3" as const, iconKey: "usp3Icon" as const, fallbackIcon: "Infinity", num: "USP Pill 3" },
+                ].map((usp) => (
+                  <div key={usp.key} className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="form-label fw-bold text-dark text-[11px] mb-1">{usp.num} Text</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm rounded-3"
+                        value={heroData[usp.key] || ""}
+                        onChange={(e) => setHeroData({ ...heroData, [usp.key]: e.target.value })}
+                      />
                     </div>
+                    <AdminIconPicker
+                      label={`${usp.num} Icon`}
+                      value={heroData[usp.iconKey] || usp.fallbackIcon}
+                      onChange={(val) => setHeroData({ ...heroData, [usp.iconKey]: val })}
+                    />
+                  </div>
+                ))}
+              </div>
+              )}
+            </div>
 
-                    {Object.entries(heroData.cityStops || {}).map(([cityKey, grp]) => (
-                      <div key={cityKey} className="p-3 rounded-3 border bg-white space-y-3">
-                        <div className="d-flex flex-wrap items-center justify-content-between gap-2 pb-2 border-bottom">
-                          <div className="d-flex items-center gap-2">
-                            <span className="badge bg-amber-100 text-amber-800 font-mono text-[10px]">{cityKey}</span>
-                            <input
-                              type="text"
-                              className="form-control form-control-sm fw-bold"
-                              style={{ width: "170px" }}
-                              value={grp.cityLabel || cityKey}
-                              onChange={(e) => {
-                                const stops = { ...(heroData.cityStops || {}) };
-                                stops[cityKey] = { ...grp, cityLabel: e.target.value };
-                                setHeroData({ ...heroData, cityStops: stops });
-                              }}
-                              placeholder="City Label"
-                            />
-                          </div>
+            {/* Panel 3: Search Widget Field Labels & Icons */}
+            <div className="admin-data-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setHeroPanel("search")}
+                className="w-full p-4 bg-slate-50/70 hover:bg-slate-50 flex items-center justify-between gap-2 text-left border-0 cursor-pointer"
+              >
+                <div>
+                  <div className="text-xs font-extrabold text-[#090e1a] flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#090e1a] text-[#f7d58b] font-mono text-[10px]">03</span>
+                    <span>Search Form Field Labels &amp; Icons</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Daily / Monthly tab labels, City, Pick-up, Drop-off, Date &amp; Plan duration icons
+                  </div>
+                </div>
+                {heroPanel === "search" ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+              </button>
+              {heroPanel === "search" && (
+              <div className="p-4 border-t border-slate-100 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="p-3 bg-slate-50 border rounded-xl space-y-2">
+                    <label className="form-label text-[11px] fw-bold mb-1">Daily Mode Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.dailyLabel ?? "Daily"}
+                      onChange={(e) => setHeroData({ ...heroData, dailyLabel: e.target.value })}
+                    />
+                    <AdminIconPicker
+                      label="Daily Tab Icon"
+                      value={heroData.dailyIcon || "Clock"}
+                      onChange={(val) => setHeroData({ ...heroData, dailyIcon: val })}
+                    />
+                  </div>
+                  <div className="p-3 bg-slate-50 border rounded-xl space-y-2">
+                    <label className="form-label text-[11px] fw-bold mb-1">Monthly Mode Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.monthlyLabel ?? "Monthly"}
+                      onChange={(e) => setHeroData({ ...heroData, monthlyLabel: e.target.value })}
+                    />
+                    <AdminIconPicker
+                      label="Monthly Tab Icon"
+                      value={heroData.monthlyIcon || "Calendar"}
+                      onChange={(val) => setHeroData({ ...heroData, monthlyIcon: val })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">City Field Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.cityLabel ?? "City"}
+                      onChange={(e) => setHeroData({ ...heroData, cityLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Pick-up Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.pickupLabel ?? "Pick-up"}
+                      onChange={(e) => setHeroData({ ...heroData, pickupLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Drop-off Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.dropoffLabel ?? "Drop-off"}
+                      onChange={(e) => setHeroData({ ...heroData, dropoffLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Daily Start Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.startDateLabel ?? "Pick-up date & time"}
+                      onChange={(e) => setHeroData({ ...heroData, startDateLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Daily Return Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.returnDateLabel ?? "Return date & time"}
+                      onChange={(e) => setHeroData({ ...heroData, returnDateLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Monthly Start Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.monthlyStartDateLabel ?? "Start date & time"}
+                      onChange={(e) => setHeroData({ ...heroData, monthlyStartDateLabel: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Field Label</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.planDurationLabel ?? "Plan duration"}
+                      onChange={(e) => setHeroData({ ...heroData, planDurationLabel: e.target.value })}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="form-label text-[11px] fw-bold mb-1">Monthly Plan Display Text</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={heroData.monthlyPlanValueText ?? "Monthly rental plan"}
+                      onChange={(e) => setHeroData({ ...heroData, monthlyPlanValueText: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t">
+                  <AdminIconPicker
+                    label="City Label Icon"
+                    value={heroData.cityIcon || "MapPin"}
+                    onChange={(val) => setHeroData({ ...heroData, cityIcon: val })}
+                  />
+                  <AdminIconPicker
+                    label="Pick-up Label Icon"
+                    value={heroData.pickupIcon || "MapPin"}
+                    onChange={(val) => setHeroData({ ...heroData, pickupIcon: val })}
+                  />
+                  <AdminIconPicker
+                    label="Drop-off Label Icon"
+                    value={heroData.dropoffIcon || "Navigation"}
+                    onChange={(val) => setHeroData({ ...heroData, dropoffIcon: val })}
+                  />
+                  <AdminIconPicker
+                    label="Pick-up / Start Date Icon"
+                    value={heroData.startDateIcon || "Calendar"}
+                    onChange={(val) => setHeroData({ ...heroData, startDateIcon: val })}
+                  />
+                  <AdminIconPicker
+                    label="Return Date Icon"
+                    value={heroData.returnDateIcon || "Calendar"}
+                    onChange={(val) => setHeroData({ ...heroData, returnDateIcon: val })}
+                  />
+                  <AdminIconPicker
+                    label="Monthly Plan Label Icon"
+                    value={heroData.monthlyPlanIcon || "CalendarCheck"}
+                    onChange={(val) => setHeroData({ ...heroData, monthlyPlanIcon: val })}
+                  />
+                </div>
+              </div>
+              )}
+            </div>
+
+            {/* Panel 4: Hero City Pickup / Drop-off Stops & Monthly Presets */}
+            <div className="admin-data-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setHeroPanel("stops")}
+                className="w-full p-4 bg-slate-50/70 hover:bg-slate-50 flex items-center justify-between gap-2 text-left border-0 cursor-pointer"
+              >
+                <div>
+                  <div className="text-xs font-extrabold text-[#090e1a] flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#090e1a] text-[#f7d58b] font-mono text-[10px]">04</span>
+                    <span>Hero City Pickup / Drop Stops &amp; Monthly Options ({Object.keys(heroData.cityStops || {}).length} Cities)</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Configure airport &amp; hub dropdown stops shown in Hero search bar
+                  </div>
+                </div>
+                {heroPanel === "stops" ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+              </button>
+              {heroPanel === "stops" && (
+              <div className="p-4 border-t border-slate-100 space-y-4">
+                <div className="space-y-2.5">
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                      <h6 className="fw-bold text-dark text-xs mb-0">
+                        Monthly Mode Default Option ({(heroData.monthlyDurations || []).length})
+                      </h6>
+                      <p className="text-muted text-[11px] mb-0">
+                        First item sets the default starting month count for the Hero +/- stepper.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setHeroData({
+                          ...heroData,
+                          monthlyDurations: [
+                            ...(heroData.monthlyDurations || []),
+                            { months: 1, label: "1 Month" },
+                          ],
+                        })
+                      }
+                      className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Duration</span>
+                    </button>
+                  </div>
+                  <div className="row g-2">
+                    {(heroData.monthlyDurations || []).map((dur, dIdx) => (
+                      <div key={dIdx} className="col-12 col-sm-6">
+                        <div className="d-flex items-center gap-2 p-2 border rounded-3 bg-white">
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            className="form-control form-control-sm"
+                            style={{ width: "70px" }}
+                            value={dur.months}
+                            onChange={(e) => {
+                              const next = [...(heroData.monthlyDurations || [])];
+                              next[dIdx] = { ...next[dIdx], months: Math.max(1, Number(e.target.value) || 1) };
+                              setHeroData({ ...heroData, monthlyDurations: next });
+                            }}
+                            title="Months count"
+                          />
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Display label (e.g. 3 Months)"
+                            value={dur.label}
+                            onChange={(e) => {
+                              const next = [...(heroData.monthlyDurations || [])];
+                              next[dIdx] = { ...next[dIdx], label: e.target.value };
+                              setHeroData({ ...heroData, monthlyDurations: next });
+                            }}
+                          />
                           <button
                             type="button"
-                            onClick={() => {
-                              const stops = { ...(heroData.cityStops || {}) };
-                              delete stops[cityKey];
-                              setHeroData({ ...heroData, cityStops: stops });
-                            }}
-                            className="btn btn-sm btn-outline-danger text-xs px-2 py-1"
+                            onClick={() =>
+                              setHeroData({
+                                ...heroData,
+                                monthlyDurations: (heroData.monthlyDurations || []).filter((_, i) => i !== dIdx),
+                              })
+                            }
+                            className="btn btn-sm btn-outline-danger p-1.5 rounded shrink-0"
+                            title="Remove Duration"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        </div>
-
-                        <div className="row g-3">
-                          {/* Pickup Stops */}
-                          <div className="col-12 col-md-6 space-y-2">
-                            <div className="d-flex items-center justify-content-between">
-                              <span className="text-[11px] fw-bold text-slate-700">Pick-up Stops ({(grp.pickup || []).length})</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const stops = { ...(heroData.cityStops || {}) };
-                                  stops[cityKey] = {
-                                    ...grp,
-                                    pickup: [...(grp.pickup || []), { value: "New Pickup Stop", label: "New Pickup Stop" }],
-                                  };
-                                  setHeroData({ ...heroData, cityStops: stops });
-                                }}
-                                className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
-                              >
-                                + Add Pick-up
-                              </button>
-                            </div>
-                            {(grp.pickup || []).map((st, sIdx) => (
-                              <div key={sIdx} className="d-flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="Label"
-                                  value={st.label}
-                                  onChange={(e) => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    const next = [...(grp.pickup || [])];
-                                    next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
-                                    stops[cityKey] = { ...grp, pickup: next };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                />
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="Full value"
-                                  value={st.value}
-                                  onChange={(e) => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    const next = [...(grp.pickup || [])];
-                                    next[sIdx] = { ...next[sIdx], value: e.target.value };
-                                    stops[cityKey] = { ...grp, pickup: next };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    stops[cityKey] = { ...grp, pickup: (grp.pickup || []).filter((_, i) => i !== sIdx) };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                  className="btn btn-sm btn-outline-danger p-1 shrink-0"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Drop-off Stops */}
-                          <div className="col-12 col-md-6 space-y-2">
-                            <div className="d-flex items-center justify-content-between">
-                              <span className="text-[11px] fw-bold text-slate-700">Drop-off Stops ({(grp.drop || []).length})</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const stops = { ...(heroData.cityStops || {}) };
-                                  stops[cityKey] = {
-                                    ...grp,
-                                    drop: [...(grp.drop || []), { value: "New Drop-off Stop", label: "New Drop-off Stop" }],
-                                  };
-                                  setHeroData({ ...heroData, cityStops: stops });
-                                }}
-                                className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
-                              >
-                                + Add Drop-off
-                              </button>
-                            </div>
-                            {(grp.drop || []).map((st, sIdx) => (
-                              <div key={sIdx} className="d-flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="Label"
-                                  value={st.label}
-                                  onChange={(e) => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    const next = [...(grp.drop || [])];
-                                    next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
-                                    stops[cityKey] = { ...grp, drop: next };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                />
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="Full value"
-                                  value={st.value}
-                                  onChange={(e) => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    const next = [...(grp.drop || [])];
-                                    next[sIdx] = { ...next[sIdx], value: e.target.value };
-                                    stops[cityKey] = { ...grp, drop: next };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const stops = { ...(heroData.cityStops || {}) };
-                                    stops[cityKey] = { ...grp, drop: (grp.drop || []).filter((_, i) => i !== sIdx) };
-                                    setHeroData({ ...heroData, cityStops: stops });
-                                  }}
-                                  className="btn btn-sm btn-outline-danger p-1 shrink-0"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
+
+                {/* City Stops */}
+                <div className="pt-3 border-top space-y-3">
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                      <h6 className="fw-bold text-dark text-xs mb-0">
+                        City Pickup &amp; Drop-off Stops ({Object.keys(heroData.cityStops || {}).length} Cities)
+                      </h6>
+                      <p className="text-muted text-[11px] mb-0">
+                        Customize Pick-up &amp; Drop-off stops per city slug.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const slug = window.prompt("Enter city slug (e.g. noida, jaipur):", "delhi-ncr")?.trim().toLowerCase();
+                        if (!slug) return;
+                        const stops = { ...(heroData.cityStops || {}) };
+                        if (!stops[slug]) {
+                          stops[slug] = {
+                            cityLabel: slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
+                            pickup: [{ value: `${slug} Airport Terminal`, label: "Airport Terminal" }],
+                            drop: [{ value: "Same as Pickup Location", label: "Same as pickup" }],
+                          };
+                          setHeroData({ ...heroData, cityStops: stops });
+                        }
+                      }}
+                      className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-inline-flex align-items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add City Group</span>
+                    </button>
+                  </div>
+
+                  {Object.entries(heroData.cityStops || {}).map(([cityKey, grp]) => (
+                    <div key={cityKey} className="p-3 rounded-3 border bg-slate-50/60 space-y-3">
+                      <div className="d-flex flex-wrap items-center justify-content-between gap-2 pb-2 border-bottom">
+                        <div className="d-flex items-center gap-2">
+                          <span className="badge bg-amber-100 text-amber-800 font-mono text-[10px]">{cityKey}</span>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm fw-bold"
+                            style={{ width: "170px" }}
+                            value={grp.cityLabel || cityKey}
+                            onChange={(e) => {
+                              const stops = { ...(heroData.cityStops || {}) };
+                              stops[cityKey] = { ...grp, cityLabel: e.target.value };
+                              setHeroData({ ...heroData, cityStops: stops });
+                            }}
+                            placeholder="City Label"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const stops = { ...(heroData.cityStops || {}) };
+                            delete stops[cityKey];
+                            setHeroData({ ...heroData, cityStops: stops });
+                          }}
+                          className="btn btn-sm btn-outline-danger text-xs px-2 py-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="row g-3">
+                        <div className="col-12 col-md-6 space-y-2">
+                          <div className="d-flex items-center justify-content-between">
+                            <span className="text-[11px] fw-bold text-slate-700">Pick-up Stops ({(grp.pickup || []).length})</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const stops = { ...(heroData.cityStops || {}) };
+                                stops[cityKey] = {
+                                  ...grp,
+                                  pickup: [...(grp.pickup || []), { value: "New Pickup Stop", label: "New Pickup Stop" }],
+                                };
+                                setHeroData({ ...heroData, cityStops: stops });
+                              }}
+                              className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
+                            >
+                              + Add Pick-up
+                            </button>
+                          </div>
+                          {(grp.pickup || []).map((st, sIdx) => (
+                            <div key={sIdx} className="d-flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Label"
+                                value={st.label}
+                                onChange={(e) => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  const next = [...(grp.pickup || [])];
+                                  next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
+                                  stops[cityKey] = { ...grp, pickup: next };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                              />
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Full value"
+                                value={st.value}
+                                onChange={(e) => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  const next = [...(grp.pickup || [])];
+                                  next[sIdx] = { ...next[sIdx], value: e.target.value };
+                                  stops[cityKey] = { ...grp, pickup: next };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  stops[cityKey] = { ...grp, pickup: (grp.pickup || []).filter((_, i) => i !== sIdx) };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                                className="btn btn-sm btn-outline-danger p-1 shrink-0"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="col-12 col-md-6 space-y-2">
+                          <div className="d-flex items-center justify-content-between">
+                            <span className="text-[11px] fw-bold text-slate-700">Drop-off Stops ({(grp.drop || []).length})</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const stops = { ...(heroData.cityStops || {}) };
+                                stops[cityKey] = {
+                                  ...grp,
+                                  drop: [...(grp.drop || []), { value: "New Drop-off Stop", label: "New Drop-off Stop" }],
+                                };
+                                setHeroData({ ...heroData, cityStops: stops });
+                              }}
+                              className="btn btn-sm btn-light border text-[11px] px-2 py-0.5"
+                            >
+                              + Add Drop-off
+                            </button>
+                          </div>
+                          {(grp.drop || []).map((st, sIdx) => (
+                            <div key={sIdx} className="d-flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Label"
+                                value={st.label}
+                                onChange={(e) => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  const next = [...(grp.drop || [])];
+                                  next[sIdx] = { ...next[sIdx], label: e.target.value, value: next[sIdx].value || e.target.value };
+                                  stops[cityKey] = { ...grp, drop: next };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                              />
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Full value"
+                                value={st.value}
+                                onChange={(e) => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  const next = [...(grp.drop || [])];
+                                  next[sIdx] = { ...next[sIdx], value: e.target.value };
+                                  stops[cityKey] = { ...grp, drop: next };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const stops = { ...(heroData.cityStops || {}) };
+                                  stops[cityKey] = { ...grp, drop: (grp.drop || []).filter((_, i) => i !== sIdx) };
+                                  setHeroData({ ...heroData, cityStops: stops });
+                                }}
+                                className="btn btn-sm btn-outline-danger p-1 shrink-0"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
+              )}
             </div>
           </div>
 
@@ -1253,29 +1256,49 @@ export default function AdminCmsHomepage() {
               </div>
             </div>
           </div>
+          </div>
         </div>
       )}
 
-      {/* Tab 1b: All Homepage Sections, Headings, Buttons, Benefits, Facts & Steps (Exact Homepage Order) */}
+      {/* Tab 1b: All Homepage Sections, Headings, Buttons, Benefits, Facts & Steps (Organized Sub-Panels) */}
       {activeTab === "sections" && (
         <div className="space-y-4">
-          <div className="alert alert-light border rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
-            <span className="text-xs text-slate-600">
-              Ordered top-to-bottom matching your live Homepage layout: Locations &rarr; Fleet &rarr; Offers &rarr; Why Drivers Prefer PrimeRides &rarr; Book in 4 Easy Steps &rarr; Reviews &rarr; Travel Desk &rarr; FAQ &rarr; SEO Guide.
-            </span>
-            <Link href="/admin/cms/seo" className="text-xs font-bold text-[#c59b27] hover:underline">
-              Manage Subpage Titles &amp; Breadcrumbs in Page SEO &rarr;
+          <div className="admin-data-card p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Homepage section editor">
+              {[
+                { key: "locations", label: "Locations Header" },
+                { key: "fleet", label: "Fleet Showcase" },
+                { key: "offers", label: "Offers & Coupons" },
+                { key: "whyUs", label: "Why Us & 4 Steps" },
+                { key: "reviews", label: "Reviews & Travel Desk" },
+                { key: "faqs", label: "FAQs & SEO Strip" },
+              ].map((sp) => (
+                <button
+                  key={sp.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={sectionPanel === sp.key}
+                  onClick={() => setSectionPanel(sp.key as any)}
+                  className={`admin-pill-btn ${sectionPanel === sp.key ? "active" : ""}`}
+                >
+                  {sp.label}
+                </button>
+              ))}
+            </div>
+            <Link href="/admin/cms/seo" className="text-xs font-bold text-[#c59b27] hover:underline shrink-0">
+              Page Titles &amp; Meta SEO &rarr;
             </Link>
           </div>
 
           <div className="row g-4">
             {/* Locations Section */}
-            <div className="col-12 col-lg-6">
-              <div className="card border pastel-card pastel-card-sky h-100">
-                <div className="card-header bg-transparent border-bottom p-3.5">
-                  <h6 className="mb-0 fw-bold text-dark">Section 2: Choose Location Headings &amp; CTA</h6>
+            {sectionPanel === "locations" && (
+            <div className="col-12">
+              <div className="admin-data-card overflow-hidden">
+                <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3">
+                  <h6 className="mb-0 fw-bold text-[#090e1a]">Section 2: Choose Location Headings &amp; CTA</h6>
                 </div>
-                <div className="card-body p-3.5 row g-2.5">
+                <div className="p-4 row g-3">
                   <div className="col-12">
                     <AdminIconPicker
                       label="Eyebrow Icon"
@@ -1361,14 +1384,16 @@ export default function AdminCmsHomepage() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* Most Booked Cars Section */}
-            <div className="col-12 col-lg-6">
-              <div className="card border pastel-card pastel-card-peach h-100">
-                <div className="card-header bg-transparent border-bottom p-3.5">
-                  <h6 className="mb-0 fw-bold text-dark">Section 3: Most Booked Cars Headings &amp; Button</h6>
+            {sectionPanel === "fleet" && (
+            <div className="col-12">
+              <div className="admin-data-card overflow-hidden">
+                <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3">
+                  <h6 className="mb-0 fw-bold text-[#090e1a]">Section 3: Most Booked Cars Headings &amp; Button</h6>
                 </div>
-                <div className="card-body p-3.5 row g-2.5">
+                <div className="p-4 row g-3">
                   <div className="col-12">
                     <AdminIconPicker
                       label="Eyebrow Icon"
@@ -1454,14 +1479,16 @@ export default function AdminCmsHomepage() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* Exclusive Offers Section */}
+            {sectionPanel === "offers" && (
             <div className="col-12">
-              <div className="card border pastel-card pastel-card-rose">
-                <div className="card-header bg-transparent border-bottom p-3.5">
-                  <h6 className="mb-0 fw-bold text-dark">Section 4: Exclusive Offers Headings &amp; Code Label</h6>
+              <div className="admin-data-card overflow-hidden">
+                <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3">
+                  <h6 className="mb-0 fw-bold text-[#090e1a]">Section 4: Exclusive Offers Headings &amp; Code Label</h6>
                 </div>
-                <div className="card-body p-3.5 row g-2.5">
+                <div className="p-4 row g-3">
                   <div className="col-12 col-md-4">
                     <AdminIconPicker
                       label="Eyebrow Icon"
@@ -1709,10 +1736,12 @@ export default function AdminCmsHomepage() {
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Section 5: Why Drivers Prefer PrimeRides & Milestone Counters (Exact Homepage Order) */}
-          <div className="card border rounded-4 p-4 bg-white">
+          {sectionPanel === "whyUs" && (
+          <div className="admin-data-card p-4 sm:p-5 bg-white">
             <h6 className="fw-bold text-dark mb-3">
               Section 5: Why Drivers Prefer PrimeRides &amp; Milestone Counters (Full CRUD)
             </h6>
@@ -2165,15 +2194,17 @@ export default function AdminCmsHomepage() {
               </div>
             </div>
           </div>
+          )}
 
           <div className="row g-4">
             {/* Testimonials & Blog Section */}
-            <div className="col-12 col-lg-6">
-              <div className="card border pastel-card pastel-card-mint h-100">
-                <div className="card-header bg-transparent border-bottom p-3.5">
-                  <h6 className="mb-0 fw-bold text-dark">Sections 7 &amp; 8: Reviews &amp; Travel Desk Headings</h6>
+            {sectionPanel === "reviews" && (
+            <div className="col-12">
+              <div className="admin-data-card overflow-hidden">
+                <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3">
+                  <h6 className="mb-0 fw-bold text-[#090e1a]">Sections 7 &amp; 8: Reviews &amp; Travel Desk Headings</h6>
                 </div>
-                <div className="card-body p-3.5 row g-2.5">
+                <div className="p-4 row g-3">
                   <div className="col-12">
                     <label className="form-label text-[11px] fw-bold mb-1">Testimonials Pill Badge</label>
                     <input
@@ -2315,14 +2346,16 @@ export default function AdminCmsHomepage() {
                 </div>
               </div>
             </div>
+            )}
 
             {/* FAQ & SEO Guide Buttons + /locations Strip */}
-            <div className="col-12 col-lg-6">
-              <div className="card border pastel-card pastel-card-amber h-100">
-                <div className="card-header bg-transparent border-bottom p-3.5">
-                  <h6 className="mb-0 fw-bold text-dark">Sections 9 &amp; 10: FAQ, SEO Guide &amp; Locations Bar</h6>
+            {sectionPanel === "faqs" && (
+            <div className="col-12">
+              <div className="admin-data-card overflow-hidden">
+                <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3">
+                  <h6 className="mb-0 fw-bold text-[#090e1a]">Sections 9 &amp; 10: FAQ, SEO Guide &amp; Locations Bar</h6>
                 </div>
-                <div className="card-body p-3.5 row g-2.5">
+                <div className="p-4 row g-3">
                   <div className="col-12">
                     <AdminIconPicker
                       label="FAQ Eyebrow Icon"
@@ -2460,6 +2493,7 @@ export default function AdminCmsHomepage() {
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}

@@ -231,7 +231,8 @@ export default function AdminLeadsPage() {
           return (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {pagedLeads.map((lead) => {
+                {pagedLeads.map((lead, idx) => {
+                  const serialNo = (safePage - 1) * LEADS_PAGE_SIZE + idx + 1;
                   const cleanPhone = lead.phone.replace(/[^0-9]/g, "");
                   const waText = encodeURIComponent(
                     `Hi ${lead.name}, thank you for reaching out to PrimeRides regarding ${lead.subject || "a self-drive car rental"}. How may we assist you today?`
@@ -241,34 +242,41 @@ export default function AdminLeadsPage() {
                   return (
                     <div
                       key={lead.id}
-                      className="admin-data-card p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                      className="admin-data-card overflow-hidden flex flex-col justify-between"
                     >
-                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                      {/* Header Strip */}
+                      <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#fffdf7] to-slate-50/70 border-b border-slate-100 flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-[#fdf5dd] border border-[#e6cf8b] flex items-center justify-center text-xs font-black text-[#8d6910] shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-[#090e1a] border border-[#c59b27]/60 flex items-center justify-center text-xs font-black text-[#f7d58b] shrink-0">
                             {lead.name.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-extrabold text-sm text-[#090e1a] truncate">
-                              {lead.name}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b] font-mono text-[10px] font-bold">
+                                #{String(serialNo).padStart(2, "0")}
+                              </span>
+                              <span className="font-extrabold text-sm text-[#090e1a] truncate">
+                                {lead.name}
+                              </span>
                             </div>
-                            <div className="text-[11px] text-[#8d6910] font-mono flex items-center gap-1 mt-0.5">
-                              <Phone className="w-3 h-3 shrink-0" />
-                              <a href={`tel:${lead.phone}`} className="hover:underline text-inherit">
-                                {lead.phone}
+                            <div className="text-[11px] text-[#8d6910] font-mono flex items-center gap-2 mt-0.5 flex-wrap">
+                              <a href={`tel:${lead.phone}`} className="inline-flex items-center gap-1 hover:underline text-inherit">
+                                <Phone className="w-3 h-3 shrink-0" />
+                                <span>{lead.phone}</span>
                               </a>
+                              {lead.email && (
+                                <span className="inline-flex items-center gap-1 text-slate-500 truncate max-w-[200px]">
+                                  <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{lead.email}</span>
+                                </span>
+                              )}
                             </div>
-                            {lead.email && (
-                              <div className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
-                                <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="truncate">{lead.email}</span>
-                              </div>
-                            )}
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
-                          <span className="text-[11px] text-slate-500 font-mono block mb-1">
+                          <span className="text-[10.5px] text-slate-500 font-mono flex items-center justify-end gap-1 mb-1">
+                            <Calendar className="w-3 h-3 text-slate-400" />
                             {new Date(lead.created_at).toLocaleDateString("en-IN", {
                               day: "2-digit",
                               month: "short",
@@ -298,55 +306,56 @@ export default function AdminLeadsPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                            Inquiry Subject
-                          </span>
-                          <div className="flex items-center gap-1.5 font-bold text-[#090e1a] mt-0.5">
-                            <InquiryIcon className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
-                            <span>{lead.subject || "General Inquiry"}</span>
+                      {/* Card Body */}
+                      <div className="p-4 sm:p-5 space-y-3 flex-1 flex flex-col justify-between">
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-[#78550d] border border-amber-200/80 font-bold">
+                              <InquiryIcon className="w-3.5 h-3.5 text-[#c59b27] shrink-0" />
+                              <span>{lead.subject || "General Inquiry"}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold capitalize">
+                              <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                              <span>{(lead.source || "website").replace(/_/g, " ")}</span>
+                            </span>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-slate-50 border-l-4 border-[#c59b27] text-xs text-slate-700 leading-relaxed">
+                            {lead.message || "No detailed inquiry note provided."}
                           </div>
                         </div>
 
-                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                            Source / Channel
-                          </span>
-                          <div className="flex items-center gap-1.5 font-semibold text-slate-700 capitalize mt-0.5">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>{(lead.source || "website").replace(/_/g, " ")}</span>
+                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                          <a
+                            href={`tel:${lead.phone}`}
+                            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white hover:bg-slate-50 text-[#090e1a] border border-slate-200 hover:border-[#c59b27] text-xs font-bold text-decoration-none transition-all"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#8d6910]" />
+                            <span>Call</span>
+                          </a>
+
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 transition-colors text-decoration-none"
+                              title="Open WhatsApp chat with customer"
+                            >
+                              <MessageSquareText className="w-3.5 h-3.5" />
+                              <span>WhatsApp</span>
+                            </a>
+                            <button
+                              type="button"
+                              disabled={updatingId === lead.id}
+                              onClick={() => handleDeleteLead(lead.id)}
+                              className="h-8 w-8 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                              title="Delete Lead"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-slate-50/75 border border-slate-100 text-xs text-slate-600">
-                        <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                          Message / Note
-                        </span>
-                        <p className="mb-0 leading-relaxed">{lead.message || "—"}</p>
-                      </div>
-
-                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full bg-[#25D366]/10 text-[#128C7E] border border-[#25D366]/30 hover:bg-[#25D366]/20 transition-colors text-decoration-none"
-                          title="Open WhatsApp chat with customer"
-                        >
-                          <MessageSquareText className="w-3.5 h-3.5" />
-                          <span>WhatsApp</span>
-                        </a>
-                        <button
-                          type="button"
-                          disabled={updatingId === lead.id}
-                          onClick={() => handleDeleteLead(lead.id)}
-                          className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
-                          title="Delete Lead"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
                   );

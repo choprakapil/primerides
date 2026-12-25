@@ -109,12 +109,13 @@ interface FleetManagerProps {
 
 interface FleetCarCardProps {
   car: CarData;
+  serialNumber?: number;
   onEdit: (car: CarData) => void;
   onDelete: (id: number, name: string) => void;
   onPublishToHub: (car: CarData) => void;
 }
 
-function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardProps) {
+function FleetCarCard({ car, serialNumber, onEdit, onDelete, onPublishToHub }: FleetCarCardProps) {
   const [selectedPlanIdx, setSelectedPlanIdx] = useState<number>(0);
 
   const basePrice =
@@ -178,12 +179,19 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
           className="modern-car-img"
         />
 
-        {/* Optional Admin-Assigned Card Tag */}
-        {typeof car.badge === "string" && car.badge.trim() ? (
-          <span className="modern-car-badge position-absolute top-0 start-0 m-2">
-            {car.badge.trim()}
-          </span>
-        ) : null}
+        {/* Serial Number + Optional Admin-Assigned Card Tag on Top Left */}
+        <div className="position-absolute top-0 start-0 m-2 d-flex align-items-center gap-1.5 z-10">
+          {typeof serialNumber === "number" && (
+            <span className="backdrop-blur-md bg-[#090e1a]/90 text-[#f7d58b] border border-[#c59b27]/50 shadow-xs rounded-full px-2.5 py-1 text-[11px] font-mono font-extrabold">
+              #{String(serialNumber).padStart(2, "0")}
+            </span>
+          )}
+          {typeof car.badge === "string" && car.badge.trim() ? (
+            <span className="modern-car-badge">
+              {car.badge.trim()}
+            </span>
+          ) : null}
+        </div>
 
         {/* Hub & Availability Status Pill on Top Right */}
         <div className="position-absolute top-0 end-0 m-2 d-flex align-items-center gap-1.5 z-10">
@@ -285,12 +293,11 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
         </div>
 
         {/* Card Footer Actions */}
-        <div className="pt-2 border-top border-slate-100 d-flex align-items-center gap-2">
+        <div className="pt-3 border-t border-slate-100 d-flex align-items-center gap-1.5">
           <button
             type="button"
             onClick={() => onEdit(car)}
-            className="modern-card-btn flex-grow-1 d-flex align-items-center justify-content-center gap-1.5 text-xs text-decoration-none"
-            style={{ padding: "8px 14px", borderRadius: "12px", fontSize: "12px" }}
+            className="modern-card-btn flex-grow-1 d-flex align-items-center justify-content-center gap-1.5 text-xs text-decoration-none h-9 rounded-xl font-bold border-0 cursor-pointer"
           >
             <Edit2 className="w-3.5 h-3.5 shrink-0" />
             <span>Edit Vehicle</span>
@@ -299,11 +306,11 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
           <button
             type="button"
             onClick={() => onPublishToHub(car)}
-            className="btn btn-outline-secondary py-2 px-2.5 rounded-3 text-xs d-flex align-items-center justify-content-center"
+            className="h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-[#090e1a] hover:border-[#c59b27] hover:bg-[#fffdf7] d-flex align-items-center justify-content-center transition-all cursor-pointer"
             title="Deploy instance to another regional hub"
             aria-label="Deploy to another regional hub"
           >
-            <Layers className="w-3.5 h-3.5" />
+            <Layers className="w-3.5 h-3.5 text-[#8d6910]" />
           </button>
 
           <a
@@ -312,7 +319,7 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
             rel="noopener noreferrer"
             title="Preview on public live website"
             aria-label="Preview on live website"
-            className="btn btn-outline-warning py-2 px-2.5 rounded-3 text-xs d-flex align-items-center justify-content-center text-dark"
+            className="h-9 px-2.5 rounded-xl border border-amber-200 bg-amber-50/70 text-[#8d6910] hover:bg-amber-100 d-flex align-items-center justify-content-center transition-all text-decoration-none"
           >
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
@@ -322,7 +329,7 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
             onClick={() => onDelete(car.id, car.name)}
             aria-label={`Delete ${car.name}`}
             title={`Remove ${car.name}`}
-            className="btn btn-outline-danger py-2 px-2.5 rounded-3 text-xs d-flex align-items-center justify-content-center"
+            className="h-9 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white d-flex align-items-center justify-content-center transition-all cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -1134,10 +1141,11 @@ export default function FleetManager({
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {paginatedCars.map((car) => (
+            {paginatedCars.map((car, cIdx) => (
               <div key={car.id} className="h-full">
                 <FleetCarCard
                   car={car}
+                  serialNumber={(safeFleetPage - 1) * FLEET_PAGE_SIZE + cIdx + 1}
                   onEdit={openEditModal}
                   onDelete={handleDelete}
                   onPublishToHub={(c) => {

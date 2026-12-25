@@ -289,7 +289,8 @@ export default function CustomerDirectory({
           return (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {pagedCustomers.map((cust) => {
+                {pagedCustomers.map((cust, idx) => {
+                  const serial = (safePage - 1) * CUSTOMERS_PAGE_SIZE + idx + 1;
                   const initials = cust.full_name
                     .split(" ")
                     .map((n) => n[0])
@@ -315,9 +316,14 @@ export default function CustomerDirectory({
                             {initials || "PR"}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-extrabold text-[#090e1a] text-sm mb-0 truncate">
-                              {cust.full_name}
-                            </p>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] tabular-nums">
+                                #{String(serial).padStart(2, "0")}
+                              </span>
+                              <p className="font-extrabold text-[#090e1a] text-sm mb-0 truncate">
+                                {cust.full_name}
+                              </p>
+                            </div>
                             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
                               <span className="font-mono font-semibold">PR-CUST-{cust.id}</span>
                               <span>•</span>

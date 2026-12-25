@@ -66,6 +66,7 @@ export default function AdminDocumentsReviewPage() {
   const [docPage, setDocPage] = useState(1);
   const DOCS_PAGE_SIZE = 9;
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   // Reject Modal State
@@ -100,14 +101,19 @@ export default function AdminDocumentsReviewPage() {
   };
 
   const fetchDocuments = async () => {
+    setLoadError(null);
     try {
-      const res = await fetch(`/api/v1/admin/documents?status=${filter}`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
+      const res = await fetch(`/api/v1/admin/documents?status=${filter}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to load KYC documents (HTTP ${res.status})`);
+      }
+      if (Array.isArray(data.data)) {
         setDocuments(data.data);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to fetch admin documents:", err);
+      setLoadError(err?.message || "Failed to load KYC documents.");
     } finally {
       setIsLoading(false);
     }
@@ -219,7 +225,25 @@ export default function AdminDocumentsReviewPage() {
       />
 
       {/* Documents Table / Grid */}
-      {isLoading ? (
+      {loadError ? (
+        <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs font-semibold">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <AdminButton
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
+            onClick={() => {
+              setIsLoading(true);
+              fetchDocuments();
+            }}
+          >
+            Retry
+          </AdminButton>
+        </div>
+      ) : isLoading ? (
         <AdminLoadingState message="Loading identity documents..." />
       ) : documents.length === 0 ? (
         <AdminEmptyState
@@ -245,7 +269,8 @@ export default function AdminDocumentsReviewPage() {
           return (
             <>
               <div className="row g-4">
-                {pagedDocs.map((doc) => {
+                {pagedDocs.map((doc, idx) => {
+            const serial = (safeDocPage - 1) * DOCS_PAGE_SIZE + idx + 1;
             const isProcessing = actionLoadingId === doc.id;
             return (
               <div className="col-12 col-md-6 col-xl-4" key={doc.id}>
@@ -279,9 +304,12 @@ export default function AdminDocumentsReviewPage() {
                   )}
 
                   {/* Top Floating Glass Badges */}
-                  <div className="absolute top-5 left-5 max-w-[65%]">
+                  <div className="absolute top-5 left-5 max-w-[68%] flex items-center gap-1.5">
+                    <span className="px-2 py-1 text-[10px] font-black rounded-full bg-[#fdf5dd] text-[#8d6910] border border-[#e6cf8b] shadow-xs tabular-nums shrink-0">
+                      #{String(serial).padStart(2, "0")}
+                    </span>
                     <span
-                      className="px-3 py-1 text-[10.5px] font-bold bg-[#0f172a]/85 text-[#f7d58b] border border-white/10 backdrop-blur-md shadow-xs flex items-center gap-1 tracking-wide truncate"
+                      className="px-3 py-1 text-[10.5px] font-bold bg-[#0f172a]/85 text-[#f7d58b] border border-white/10 backdrop-blur-md shadow-xs flex items-center gap-1 tracking-wide truncate rounded-full"
                       
                       title={getDocTypeLabel(doc.type)}
                     >
