@@ -221,9 +221,6 @@ export default function Testimonials({ initialTestimonials, sectionConfig }: Tes
                     <span className="badge bg-light text-dark border px-2.5 py-1.5 rounded-2" style={{ fontSize: "11.5px" }}>
                       <i className="fa-solid fa-car me-1 text-gold"></i> {t.car}
                     </span>
-                    <span className="small text-success fw-bold" style={{ fontSize: "11.5px" }}>
-                      <i className="fa-solid fa-circle-check me-1"></i> Verified Rental
-                    </span>
                   </div>
                 </div>
               </div>

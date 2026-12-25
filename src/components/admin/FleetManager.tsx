@@ -177,10 +177,12 @@ function FleetCarCard({ car, onEdit, onDelete, onPublishToHub }: FleetCarCardPro
           className="modern-car-img"
         />
 
-        {/* Floating Modern Badge */}
-        <span className="modern-car-badge position-absolute top-0 start-0 m-2">
-          {car.badge || "Prime Fleet"}
-        </span>
+        {/* Optional Admin-Assigned Card Tag */}
+        {typeof car.badge === "string" && car.badge.trim() ? (
+          <span className="modern-car-badge position-absolute top-0 start-0 m-2">
+            {car.badge.trim()}
+          </span>
+        ) : null}
 
         {/* Hub & Availability Status Pill on Top Right */}
         <div className="position-absolute top-0 end-0 m-2 d-flex align-items-center gap-1.5 z-10">
@@ -1394,12 +1396,12 @@ export default function FleetManager({
                 />
 
                 <AdminInput
-                  label="Promotion / Feature Badge"
+                  label="Optional Vehicle Tag (shown on card)"
                   icon={<Award className="w-3.5 h-3.5 text-[#c59b27]" />}
                   value={formBadge}
                   onChange={(e) => setFormBadge(e.target.value)}
-                  placeholder="e.g. Flagship 4x4, Popular Choice, VIP"
-                  helperText="Optional badge displayed in upper corner on website."
+                  placeholder="Leave empty for no tag on website (e.g. Flagship 4x4)"
+                  helperText="Optional tag displayed in upper corner on website cards only when filled."
                 />
 
                 {/* Status Toggle Card */}

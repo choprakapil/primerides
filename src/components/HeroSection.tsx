@@ -155,9 +155,26 @@ function buildCityGroups(locations?: LocationRow[]): CityGroup[] {
   return Array.from(byKey.values());
 }
 
-function localDateTime(value = new Date()) {
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => {
+  const hh = String(h).padStart(2, "0");
+  const period = h >= 12 ? "PM" : "AM";
+  const displayHour = h % 12 === 0 ? 12 : h % 12;
+  return { value: `${hh}:00`, label: `${displayHour}:00 ${period}` };
+});
+
+function formatLocalDate(value = new Date()) {
   const localValue = new Date(value.getTime() - value.getTimezoneOffset() * 60_000);
-  return localValue.toISOString().slice(0, 16);
+  return localValue.toISOString().slice(0, 10);
+}
+
+function addDaysToDateStr(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dt = new Date(y, m - 1, d + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
 }
 
 export default function HeroSection({ heroData, initialLocations }: HeroSectionProps) {
@@ -173,13 +190,16 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
   const [pickupLoc, setPickupLoc] = useState(activeGroup?.pickup[0]?.value || "");
   const [dropoffLoc, setDropoffLoc] = useState(activeGroup?.drop[0]?.value || "");
   const [rentalMode, setRentalMode] = useState<"daily" | "monthly">("daily");
-  const [pickupDateTime, setPickupDateTime] = useState("");
-  const [returnDateTime, setReturnDateTime] = useState("");
-  const [minimumDateTime, setMinimumDateTime] = useState("");
+  const [pickupDate, setPickupDate] = useState("");
+  const [pickupHour, setPickupHour] = useState("10:00");
+  const [returnDate, setReturnDate] = useState("");
+  const [returnHour, setReturnHour] = useState("10:00");
+  const [monthlyMonths, setMonthlyMonths] = useState("1");
+  const [minimumDate, setMinimumDate] = useState("");
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
-    setMinimumDateTime(localDateTime());
+    setMinimumDate(formatLocalDate());
   }, []);
 
   useEffect(() => {
@@ -206,14 +226,17 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
     e.preventDefault();
     setFormError("");
 
-    if (!pickupDateTime) {
+    if (!pickupDate) {
       setFormError("Please choose your start date and time.");
       return;
     }
 
+    const pickupDateTime = `${pickupDate}T${pickupHour}`;
+    const returnDateTime = returnDate ? `${returnDate}T${returnHour}` : "";
+
     if (rentalMode === "daily") {
-      if (!returnDateTime || new Date(returnDateTime) <= new Date(pickupDateTime)) {
-        setFormError("Return date and time should be after pick-up.");
+      if (!returnDate || new Date(returnDateTime) <= new Date(pickupDateTime)) {
+        setFormError("Return date and hour should be after pick-up.");
         return;
       }
     }
@@ -223,15 +246,13 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
     query.set("plan", rentalMode);
     if (pickupLoc) query.set("pickup", pickupLoc);
     if (dropoffLoc) query.set("dropoff", dropoffLoc);
-    if (pickupDateTime) query.set("startDate", pickupDateTime.split("T")[0]);
+    query.set("startDate", pickupDateTime);
     if (rentalMode === "daily" && returnDateTime) {
-      query.set("endDate", returnDateTime.split("T")[0]);
-    } else if (rentalMode === "monthly" && pickupDateTime) {
-      const mEnd = new Date(pickupDateTime);
-      if (!isNaN(mEnd.getTime())) {
-        mEnd.setDate(mEnd.getDate() + 30);
-        query.set("endDate", mEnd.toISOString().split("T")[0]);
-      }
+      query.set("endDate", returnDateTime);
+    } else if (rentalMode === "monthly") {
+      const mCount = Math.max(1, Number(monthlyMonths) || 1);
+      query.set("months", String(mCount));
+      query.set("endDate", `${addDaysToDateStr(pickupDate, mCount * 30)}T${pickupHour}`);
     }
     router.push(`/cars?${query.toString()}`);
   };
@@ -287,14 +308,9 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                     : null
                   : <span>is yours.</span>}
               </h1>
-              <p className="turbo-hero-subtext mb-4">
+              <p className="turbo-hero-subtext mb-3">
                 {heroData?.subtext || "Premium cars for city days, weekend escapes and the long way around."}
               </p>
-              <div className="turbo-features-pills d-flex flex-wrap align-items-center gap-2">
-                <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp1Icon} fallback="ShieldCheck" size={14} /><span>{heroData?.usp1 || "Clear, simple rentals"}</span></div>
-                <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp2Icon} fallback="PlaneLanding" size={14} /><span>{heroData?.usp2 || "Airport handover"}</span></div>
-                <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp3Icon} fallback="Infinity" size={14} /><span>{heroData?.usp3 || "Monthly plans"}</span></div>
-              </div>
             </div>
           </div>
         </div>
@@ -373,7 +389,7 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
 
               <div className="turbo-field-start">
                 <div className="turbo-input-group">
-                  <label className="turbo-input-label" htmlFor="hero-pickup-datetime">
+                  <label className="turbo-input-label" htmlFor="hero-pickup-date">
                     <SiteIcon icon={heroData?.startDateIcon} fallback="Calendar" size={13} className="text-gold" />
                     <span>
                       {rentalMode === "monthly"
@@ -381,48 +397,88 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                         : (heroData?.startDateLabel || "Pick-up date & time")}
                     </span>
                   </label>
-                  <input
-                    id="hero-pickup-datetime"
-                    type="datetime-local"
-                    className="turbo-input"
-                    value={pickupDateTime}
-                    min={minimumDateTime}
-                    onChange={(e) => {
-                      setPickupDateTime(e.target.value);
-                      setFormError("");
-                      if (returnDateTime && e.target.value && returnDateTime <= e.target.value) setReturnDateTime("");
-                    }}
-                    required
-                  />
+                  <div className="turbo-datetime-split">
+                    <input
+                      id="hero-pickup-date"
+                      type="date"
+                      aria-label="Pick-up date"
+                      className="turbo-input"
+                      value={pickupDate}
+                      min={minimumDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPickupDate(val);
+                        setFormError("");
+                        if (returnDate && val && returnDate < val) setReturnDate("");
+                      }}
+                      required
+                    />
+                    <select
+                      id="hero-pickup-hour"
+                      aria-label="Pick-up hour"
+                      className="turbo-select"
+                      value={pickupHour}
+                      onChange={(e) => { setPickupHour(e.target.value); setFormError(""); }}
+                    >
+                      {HOUR_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
               {rentalMode === "daily" ? (
                 <div className="turbo-field-return">
                   <div className="turbo-input-group">
-                    <label className="turbo-input-label" htmlFor="hero-return-datetime">
+                    <label className="turbo-input-label" htmlFor="hero-return-date">
                       <SiteIcon icon={heroData?.returnDateIcon} fallback="Calendar" size={13} className="text-gold" />
                       <span>{heroData?.returnDateLabel || "Return date & time"}</span>
                     </label>
-                    <input
-                      id="hero-return-datetime"
-                      type="datetime-local"
-                      className="turbo-input"
-                      value={returnDateTime}
-                      min={pickupDateTime || minimumDateTime}
-                      onChange={(e) => { setReturnDateTime(e.target.value); setFormError(""); }}
-                      required
-                    />
+                    <div className="turbo-datetime-split">
+                      <input
+                        id="hero-return-date"
+                        type="date"
+                        aria-label="Return date"
+                        className="turbo-input"
+                        value={returnDate}
+                        min={pickupDate || minimumDate}
+                        onChange={(e) => { setReturnDate(e.target.value); setFormError(""); }}
+                        required
+                      />
+                      <select
+                        id="hero-return-hour"
+                        aria-label="Return hour"
+                        className="turbo-select"
+                        value={returnHour}
+                        onChange={(e) => { setReturnHour(e.target.value); setFormError(""); }}
+                      >
+                        {HOUR_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               ) : (
                 <div className="turbo-field-return">
-                  <div className="turbo-monthly-plan-note">
-                    <span className="turbo-input-label">
-                      <SiteIcon icon={heroData?.monthlyPlanIcon} fallback="CalendarCheck" size={13} className="text-gold" />{" "}
-                      {heroData?.planDurationLabel || "Plan duration"}
-                    </span>
-                    <strong>{heroData?.monthlyPlanValueText || "Monthly rental plan"}</strong>
+                  <div className="turbo-input-group">
+                    <label className="turbo-input-label" htmlFor="hero-monthly-duration">
+                      <SiteIcon icon={heroData?.monthlyPlanIcon} fallback="CalendarCheck" size={13} className="text-gold" />
+                      <span>{heroData?.planDurationLabel || "Plan duration"}</span>
+                    </label>
+                    <select
+                      id="hero-monthly-duration"
+                      className="turbo-select"
+                      value={monthlyMonths}
+                      onChange={(e) => { setMonthlyMonths(e.target.value); setFormError(""); }}
+                    >
+                      <option value="1">1 Month</option>
+                      <option value="2">2 Months</option>
+                      <option value="3">3 Months</option>
+                      <option value="6">6 Months</option>
+                      <option value="12">12 Months</option>
+                    </select>
                   </div>
                 </div>
               )}
@@ -435,6 +491,13 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
             </div>
             {formError && <p className="turbo-form-error" role="alert">{formError}</p>}
           </form>
+        </div>
+
+        {/* 3 USP Points Below Search Form */}
+        <div className="turbo-features-pills d-flex flex-wrap align-items-center justify-content-center gap-2">
+          <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp1Icon} fallback="ShieldCheck" size={14} /><span>{heroData?.usp1 || "Clear, simple rentals"}</span></div>
+          <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp2Icon} fallback="PlaneLanding" size={14} /><span>{heroData?.usp2 || "Airport handover"}</span></div>
+          <div className="turbo-pill-item"><SiteIcon icon={heroData?.usp3Icon} fallback="Infinity" size={14} /><span>{heroData?.usp3 || "Monthly plans"}</span></div>
         </div>
       </div>
     </header>

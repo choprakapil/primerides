@@ -100,10 +100,10 @@ export default function PageHeader({
     );
   }
 
-  // When image is removed (Default Minimal Luxury Breadcrumb matching vehicle detail standard)
+  // When image is removed (Default Minimal Luxury Breadcrumb matching header container)
   return (
     <div className={`site-page-header w-full bg-[#f8fafc] text-slate-900 font-sans ${containerClassName || "pt-20 md:pt-28 pb-3"}`}>
-      <div className={`site-page-header-container ${flush ? "w-full px-0" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"}`}>
+      <div className={`site-page-header-container ${flush ? "w-full px-0" : "container"}`}>
         <div className="site-page-header-row flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
           {/* Breadcrumb Path */}
           <nav aria-label="Breadcrumb" className="w-full sm:w-auto flex flex-wrap items-center justify-start gap-2 text-left text-xs font-medium text-slate-500">

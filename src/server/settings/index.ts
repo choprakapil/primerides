@@ -526,6 +526,15 @@ function normalizeContactConfig(raw: any): ContactConfig {
       offices = DEFAULT_CONTACT_CONFIG.offices;
     }
   }
+  offices = offices.map((o: any, idx: number) => ({
+    id: String(o?.id || `office-${idx + 1}`),
+    title: String(o?.title || ""),
+    address: String(o?.address || ""),
+    phones: Array.isArray(o?.phones)
+      ? o.phones.map((p: any) => String(p).trim()).filter(Boolean)
+      : [],
+    icon: o?.icon || "MapPin",
+  }));
 
   return {
     eyebrowIcon: input.eyebrowIcon ?? DEFAULT_CONTACT_CONFIG.eyebrowIcon,

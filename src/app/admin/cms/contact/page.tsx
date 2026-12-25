@@ -100,6 +100,7 @@ export default function AdminCmsContactPage() {
           id: `office-${Date.now()}`,
           title: "New Office / Hub",
           address: "Enter complete office or terminal valet address...",
+          phones: [""],
           icon: "MapPin",
         },
       ],
@@ -392,6 +393,60 @@ export default function AdminCmsContactPage() {
                           onChange={(e) => updateOffice(idx, { address: e.target.value })}
                           className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         />
+                      </div>
+
+                      {/* Clickable Mobile Numbers CRUD */}
+                      <div className="md:col-span-2 pt-2 border-t border-slate-200/80 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-0">
+                            Clickable Mobile Numbers ({(office.phones || []).length})
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateOffice(idx, { phones: [...(office.phones || []), ""] })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[#9a7514] text-[11px] font-bold hover:bg-amber-100 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add Mobile Number</span>
+                          </button>
+                        </div>
+
+                        {(office.phones || []).length === 0 ? (
+                          <p className="text-[11px] text-slate-500 mb-0">
+                            No separate clickable phone pills added yet. Click &quot;Add Mobile Number&quot; to attach clickable tel: buttons.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(office.phones || []).map((ph, pIdx) => (
+                              <div key={pIdx} className="flex items-center gap-1.5">
+                                <input
+                                  type="tel"
+                                  value={ph}
+                                  placeholder="e.g. +91 88000 03301"
+                                  onChange={(e) => {
+                                    const nextPhones = [...(office.phones || [])];
+                                    nextPhones[pIdx] = e.target.value;
+                                    updateOffice(idx, { phones: nextPhones });
+                                  }}
+                                  className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextPhones = (office.phones || []).filter((_, i) => i !== pIdx);
+                                    updateOffice(idx, { phones: nextPhones });
+                                  }}
+                                  className="p-1.5 rounded bg-white border border-rose-200 text-rose-600 hover:bg-rose-50"
+                                  title="Remove Phone"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

@@ -292,53 +292,6 @@ export default function ContactPageClient({
                   </div>
                 </div>
               </div>
-
-              {/* Dynamic Office Addresses & Operating Hubs Card */}
-              {offices.length > 0 && (
-                <div
-                  className="p-3.5 p-sm-4 rounded-4 overflow-hidden"
-                  style={{
-                    background: "linear-gradient(135deg, #090e1a 0%, #151e32 100%)",
-                    border: "1px solid rgba(197, 155, 39, 0.35)",
-                    color: "#ffffff",
-                    boxShadow: "0 10px 28px rgba(9, 14, 26, 0.12)",
-                  }}
-                >
-                  <div className="d-flex align-items-center gap-2 mb-3">
-                    <span
-                      style={{
-                        width: "30px",
-                        height: "30px",
-                        borderRadius: "8px",
-                        background: "rgba(197, 155, 39, 0.22)",
-                        color: "#f7d58b",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <SiteIcon icon={contactCfg.hubsCardIcon} fallback="Building2" size={14} />
-                    </span>
-                    <h6 className="fw-bold mb-0" style={{ color: "#ffffff", fontSize: "0.95rem" }}>
-                      {contactCfg.hubsHeading || "Our Office Addresses & Valet Hubs"}
-                    </h6>
-                  </div>
-                  <div className="d-flex flex-column gap-2.5" style={{ fontSize: "0.84rem", color: "#cbd5e1" }}>
-                    {offices.map((office, idx) => (
-                      <div key={office.id || idx} className="d-flex align-items-start gap-2.5">
-                        <span className="mt-0.5 flex-shrink-0" style={{ color: "#f7d58b" }}>
-                          <SiteIcon icon={office.icon} fallback="MapPin" size={14} />
-                        </span>
-                        <div className="min-w-0">
-                          <strong style={{ color: "#ffffff" }}>{office.title}:</strong>{" "}
-                          <span>{office.address}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Clean Quick Enquiry Form */}
@@ -544,6 +497,100 @@ export default function ContactPageClient({
                 </form>
               </div>
             </div>
+
+            {/* Full-Width Office Addresses & Valet Hubs Section */}
+            {offices.length > 0 && (
+              <div className="col-12 mt-2 mt-md-3">
+                <div
+                  className="p-4 p-md-5 rounded-4 overflow-hidden"
+                  style={{
+                    background: "linear-gradient(135deg, #090e1a 0%, #151e32 100%)",
+                    border: "1px solid rgba(197, 155, 39, 0.35)",
+                    color: "#ffffff",
+                    boxShadow: "0 14px 36px rgba(9, 14, 26, 0.14)",
+                  }}
+                >
+                  <div className="d-flex align-items-center gap-2.5 mb-4 pb-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                    <span
+                      style={{
+                        width: "36px",
+                        height: "36px",
+                        borderRadius: "10px",
+                        background: "rgba(197, 155, 39, 0.22)",
+                        color: "#f7d58b",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <SiteIcon icon={contactCfg.hubsCardIcon} fallback="Building2" size={18} />
+                    </span>
+                    <h4 className="fw-bold mb-0" style={{ color: "#ffffff", fontSize: "1.15rem" }}>
+                      {contactCfg.hubsHeading || "Our Office Addresses & Valet Hubs"}
+                    </h4>
+                  </div>
+
+                  <div className="row g-3 g-md-4">
+                    {offices.map((office, idx) => {
+                      const phones = Array.isArray(office.phones)
+                        ? office.phones.map((p) => String(p).trim()).filter(Boolean)
+                        : [];
+                      const colClass = offices.length >= 3 ? "col-12 col-md-6 col-lg-4" : offices.length === 1 ? "col-12" : "col-12 col-md-6";
+                      return (
+                        <div key={office.id || idx} className={colClass}>
+                          <div
+                            className="p-3.5 p-md-4 rounded-3 h-100 d-flex flex-column justify-content-between"
+                            style={{
+                              background: "rgba(255, 255, 255, 0.04)",
+                              border: "1px solid rgba(255, 255, 255, 0.1)",
+                            }}
+                          >
+                            <div>
+                              <div className="d-flex align-items-center gap-2 mb-2">
+                                <span style={{ color: "#f7d58b" }}>
+                                  <SiteIcon icon={office.icon} fallback="MapPin" size={16} />
+                                </span>
+                                <h5 className="fw-bold mb-0" style={{ color: "#ffffff", fontSize: "0.95rem" }}>
+                                  {office.title}
+                                </h5>
+                              </div>
+                              <p className="mb-0" style={{ fontSize: "0.86rem", color: "#cbd5e1", lineHeight: 1.6 }}>
+                                {office.address}
+                              </p>
+                            </div>
+
+                            {phones.length > 0 && (
+                              <div className="d-flex flex-wrap gap-2 mt-3 pt-2.5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                                {phones.map((ph, pIdx) => {
+                                  const cleanTel = ph.replace(/[^0-9+]/g, "");
+                                  return (
+                                    <a
+                                      key={pIdx}
+                                      href={`tel:${cleanTel}`}
+                                      className="d-inline-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill text-decoration-none fw-bold"
+                                      style={{
+                                        background: "rgba(197, 155, 39, 0.18)",
+                                        border: "1px solid rgba(247, 213, 139, 0.38)",
+                                        color: "#f7d58b",
+                                        fontSize: "0.8rem",
+                                      }}
+                                    >
+                                      <i className="fa-solid fa-phone" style={{ fontSize: "11px" }} />
+                                      <span>{ph}</span>
+                                    </a>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>

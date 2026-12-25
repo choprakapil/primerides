@@ -33,7 +33,8 @@ export default async function CustomerLoginPage({
   }>;
 }) {
   const params = await searchParams;
-  const callbackUrl = params.callbackUrl || "/account";
+  const rawCallback = (params.callbackUrl || "").trim();
+  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
 
   let pendingPhoneMasked: string | undefined;
   if (params.verifyPhone === "1") {
@@ -139,19 +140,6 @@ export default async function CustomerLoginPage({
               textAlign: "center",
             }}
           >
-            <p style={{ fontSize: "13px", color: "#64748b", margin: "0 0 8px 0" }}>
-              Don&apos;t have an account?{" "}
-              <Link
-                href={
-                  params.callbackUrl
-                    ? `/account/register?callbackUrl=${encodeURIComponent(params.callbackUrl)}`
-                    : "/account/register"
-                }
-                style={{ fontWeight: 700, color: "#8d6910", textDecoration: "none" }}
-              >
-                Create Account
-              </Link>
-            </p>
             <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>
               Need a luxury car?{" "}
               <Link

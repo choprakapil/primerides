@@ -26,7 +26,7 @@ export default function CustomerLoginClient({
   pendingPhoneMasked,
 }: CustomerLoginClientProps) {
   const router = useRouter();
-  const [mode, setMode] = useState<"password" | "otp">("password");
+  const [mode, setMode] = useState<"otp" | "password">("otp");
   const [showPassword, setShowPassword] = useState(false);
 
   // First-time password login OTP verification state
@@ -83,8 +83,7 @@ export default function CustomerLoginClient({
       } else {
         setVerifyMsg({ type: "success", text: "Mobile verified! Signing you in..." });
         const safeTarget = callbackUrl.startsWith("/") ? callbackUrl : "/account";
-        router.push(safeTarget);
-        router.refresh();
+        window.location.assign(safeTarget);
       }
     } catch {
       setVerifyMsg({ type: "error", text: "Network error while verifying OTP." });
@@ -382,6 +381,32 @@ export default function CustomerLoginClient({
         <button
           type="button"
           role="tab"
+          aria-selected={mode === "otp"}
+          onClick={() => setMode("otp")}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "7px",
+            height: "40px",
+            borderRadius: "10px",
+            border: mode === "otp" ? "1px solid #e5d8b7" : "1px solid transparent",
+            backgroundColor: mode === "otp" ? "#ffffff" : "transparent",
+            color: mode === "otp" ? "#090e1a" : "#64748b",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: mode === "otp" ? "0 2px 6px rgba(9, 14, 26, 0.06)" : "none",
+            transition: "all 150ms ease",
+          }}
+        >
+          <Smartphone size={14} color={mode === "otp" ? "#b88d22" : "#64748b"} />
+          <span>Mobile OTP</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={mode === "password"}
           onClick={() => setMode("password")}
           style={{
@@ -403,32 +428,6 @@ export default function CustomerLoginClient({
         >
           <KeyRound size={14} color={mode === "password" ? "#b88d22" : "#64748b"} />
           <span>Password</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "otp"}
-          onClick={() => setMode("otp")}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "7px",
-            height: "40px",
-            borderRadius: "10px",
-            border: mode === "otp" ? "1px solid #e5d8b7" : "1px solid transparent",
-            backgroundColor: mode === "otp" ? "#ffffff" : "transparent",
-            color: mode === "otp" ? "#090e1a" : "#64748b",
-            fontSize: "13px",
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: mode === "otp" ? "0 2px 6px rgba(9, 14, 26, 0.06)" : "none",
-            transition: "all 150ms ease",
-          }}
-        >
-          <Smartphone size={14} color={mode === "otp" ? "#b88d22" : "#64748b"} />
-          <span>Quick OTP</span>
         </button>
       </div>
 
@@ -626,7 +625,7 @@ export default function CustomerLoginClient({
               lineHeight: 1.5,
             }}
           >
-            Enter your registered mobile number to receive a 6-digit verification code via WhatsApp or SMS.
+            Enter your mobile number to receive a 6-digit OTP via WhatsApp or SMS. If you are new, your account is created automatically.
           </p>
           <CustomerOtpAuthBox
             purpose="login"

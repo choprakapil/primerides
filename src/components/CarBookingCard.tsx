@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +16,6 @@ import {
   Tag,
   X,
   FileText,
-  ExternalLink,
   Info,
 } from "lucide-react";
 import { DEFAULT_POLICIES_CONFIG, CommercialTermsConfig } from "@/types/siteSettings";
@@ -100,10 +99,17 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
     return plans.find((p) => p.id === selectedPlanId) || plans[0];
   }, [plans, selectedPlanId]);
 
+  const requestedMonths = useMemo(() => {
+    const m = Number(searchParams?.get?.("months") || 0);
+    return Number.isFinite(m) && m > 0 ? Math.min(24, Math.floor(m)) : 0;
+  }, [searchParams]);
+
   // Read dates from query params if available, else default to tomorrow 10:00 AM
   const defaultStart = useMemo(() => {
-    const qStart = searchParams?.get?.("startDate");
+    const qStart = searchParams?.get?.("startDate")?.trim();
     if (qStart) {
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(qStart)) return qStart.slice(0, 16);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(qStart)) return `${qStart}T10:00`;
       try {
         const d = new Date(qStart);
         if (!isNaN(d.getTime())) return d.toISOString().slice(0, 16);
@@ -112,23 +118,33 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(10, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
+    const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+    return localD.toISOString().slice(0, 16);
   }, [searchParams]);
 
   const defaultEnd = useMemo(() => {
-    const qEnd = searchParams?.get?.("endDate");
+    const qEnd = searchParams?.get?.("endDate")?.trim();
     if (qEnd) {
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(qEnd)) return qEnd.slice(0, 16);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(qEnd)) return `${qEnd}T10:00`;
       try {
         const d = new Date(qEnd);
         if (!isNaN(d.getTime())) return d.toISOString().slice(0, 16);
       } catch {}
     }
+    const addDays = requestedMonths > 0 ? requestedMonths * 30 : selectedPlan?.duration_days || 1;
+    const base = new Date(defaultStart);
+    if (!isNaN(base.getTime())) {
+      base.setDate(base.getDate() + addDays);
+      const localD = new Date(base.getTime() - base.getTimezoneOffset() * 60_000);
+      return localD.toISOString().slice(0, 16);
+    }
     const d = new Date();
-    const addDays = selectedPlan?.duration_days || 1;
     d.setDate(d.getDate() + 1 + addDays);
     d.setHours(10, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
-  }, [selectedPlan, searchParams]);
+    const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+    return localD.toISOString().slice(0, 16);
+  }, [selectedPlan, searchParams, requestedMonths, defaultStart]);
 
   const rentalMode = normalizeRentalMode(car.rentalMode);
   const resolvedChauffeurRate = resolveEffectiveChauffeurRate(car.chauffeurRatePerDay);
@@ -156,37 +172,11 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  // Key Commercial Terms (PDF + hover bullet summary + required agreement checkbox)
+  // Key Commercial Terms (Click-to-Read Points Popup Modal — no checkbox, no PDF)
   const [commercialTerms, setCommercialTerms] = useState<CommercialTermsConfig>(
     DEFAULT_POLICIES_CONFIG.commercialTerms!
   );
-  const [acceptedCommercial, setAcceptedCommercial] = useState(false);
-  const [hoverCommercial, setHoverCommercial] = useState(false);
-  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
-  const hoverCommercialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const openCommercialHover = () => {
-    if (hoverCommercialTimerRef.current) {
-      clearTimeout(hoverCommercialTimerRef.current);
-      hoverCommercialTimerRef.current = null;
-    }
-    setHoverCommercial(true);
-  };
-
-  const closeCommercialHover = () => {
-    if (hoverCommercialTimerRef.current) {
-      clearTimeout(hoverCommercialTimerRef.current);
-    }
-    hoverCommercialTimerRef.current = setTimeout(() => {
-      setHoverCommercial(false);
-    }, 280);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (hoverCommercialTimerRef.current) clearTimeout(hoverCommercialTimerRef.current);
-    };
-  }, []);
+  const [isCommercialModalOpen, setIsCommercialModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -353,16 +343,8 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
   const handleBookingSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!customer) {
-      const callback = `/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`;
+      const callback = `/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}${requestedMonths > 0 ? `&months=${requestedMonths}` : ""}`;
       router.push(`/account/login?callbackUrl=${encodeURIComponent(callback)}`);
-      return;
-    }
-
-    if (commercialTerms.enabled !== false && !acceptedCommercial) {
-      setErrorMessage(
-        `Please read and tick "${commercialTerms.linkLabel || "Key Commercial Terms"}" before completing your booking.`
-      );
-      setIsModalOpen(true);
       return;
     }
 
@@ -653,47 +635,21 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                     />
                   </div>
 
-                  {/* Key Commercial PDF Preview & Hover Points (Visitor Preview) */}
+                  {/* Key Commercial Terms Click-to-Read Row (Visitor Preview) */}
                   {commercialTerms.enabled !== false && (
-                    <div
-                      className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/80 text-xs relative"
-                      onMouseEnter={openCommercialHover}
-                      onMouseLeave={closeCommercialHover}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-amber-700" />
-                          <span>{commercialTerms.linkLabel || "Key Commercial Terms (PDF)"}</span>
-                        </span>
-                        <div className="relative inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setHoverCommercial((v) => !v)}
-                            className="text-[11px] font-bold text-amber-800 hover:underline inline-flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0"
-                          >
-                            <Info className="w-3 h-3" /> {hoverCommercial ? "Hide Key Points" : "View Key Points"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsPdfModalOpen(true)}
-                            className="px-2.5 py-1 rounded-full bg-white border border-amber-300 text-[11px] font-bold text-slate-900 hover:bg-amber-100 cursor-pointer"
-                          >
-                            Read PDF
-                          </button>
-                        </div>
-                      </div>
-                      {hoverCommercial && (commercialTerms.points || []).length > 0 && (
-                        <div className="mt-2 p-2.5 rounded-lg bg-[#090e1a] text-white text-[11px] shadow-lg">
-                          <div className="font-bold text-[#f7d58b] mb-1">
-                            {commercialTerms.hoverTitle || "Key Commercial Terms Summary"}
-                          </div>
-                          <ul className="mb-0 ps-4 space-y-1">
-                            {commercialTerms.points.map((pt, i) => (
-                              <li key={i}>{pt}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                    <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-amber-700" />
+                        <span>{commercialTerms.linkLabel || "Key Commercial Terms"}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCommercialModalOpen(true)}
+                        className="px-3 py-1 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-bold hover:brightness-110 cursor-pointer border-0 inline-flex items-center gap-1"
+                      >
+                        <Info className="w-3 h-3" />
+                        <span>Read Key Commercial Terms</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -708,7 +664,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                     Close &amp; Keep Schedule
                   </button>
                   <Link
-                    href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`)}`}
+                    href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}${requestedMonths > 0 ? `&months=${requestedMonths}` : ""}`)}`}
                     className="pr-modal-btn-primary w-full sm:flex-1"
                   >
                     <span>Sign In to Confirm Reservation</span>
@@ -1245,73 +1201,21 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                   </div>
                 </div>
 
-                {/* Mandatory Key Commercial Terms Checkbox + Hover Points + PDF Reader */}
+                {/* Key Commercial Terms Click-to-Read Row */}
                 {commercialTerms.enabled !== false && (
-                  <div
-                    className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-300/80 space-y-2 relative"
-                    onMouseEnter={openCommercialHover}
-                    onMouseLeave={closeCommercialHover}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <input
-                        id="accept-commercial-terms"
-                        type="checkbox"
-                        checked={acceptedCommercial}
-                        onChange={(e) => {
-                          setAcceptedCommercial(e.target.checked);
-                          if (e.target.checked && errorMessage?.includes("Key Commercial")) {
-                            setErrorMessage(null);
-                          }
-                        }}
-                        className="mt-0.5 w-4 h-4 rounded accent-[#c59b27] cursor-pointer shrink-0"
-                        required
-                      />
-                      <div className="flex-1 min-w-0 text-xs leading-relaxed text-slate-800">
-                        <label htmlFor="accept-commercial-terms" className="font-semibold cursor-pointer">
-                          {commercialTerms.checkboxLabel || "I have read and agree to the"}{" "}
-                        </label>
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-1 font-bold text-[#936e16] underline decoration-dotted cursor-pointer bg-transparent border-0 p-0 text-left"
-                          onClick={() => setIsPdfModalOpen(true)}
-                        >
-                          <FileText className="w-3.5 h-3.5 inline shrink-0" />
-                          <span>{commercialTerms.linkLabel || "Key Commercial Terms (PDF)"}</span>
-                        </button>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setIsPdfModalOpen(true)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-amber-300 text-[11px] font-bold text-slate-900 hover:bg-amber-100 cursor-pointer"
-                          >
-                            <FileText className="w-3 h-3 text-[#c59b27]" />
-                            <span>Read PDF</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setHoverCommercial((v) => !v)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-semibold border-0 cursor-pointer"
-                          >
-                            <Info className="w-3 h-3" />
-                            <span>{hoverCommercial ? "Hide Key Points" : "View Key Commercial Points"}</span>
-                          </button>
-                        </div>
-                      </div>
+                  <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-300/80 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                      <FileText className="w-4 h-4 text-[#c59b27] shrink-0" />
+                      <span>{commercialTerms.linkLabel || "Key Commercial Terms"}</span>
                     </div>
-
-                    {hoverCommercial && (commercialTerms.points || []).length > 0 && (
-                      <div className="p-3 rounded-xl bg-[#090e1a] text-white text-[11.5px] shadow-xl border border-amber-400/40">
-                        <div className="font-bold text-[#f7d58b] mb-1.5 flex items-center gap-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>{commercialTerms.hoverTitle || "Key Commercial Terms Summary"}</span>
-                        </div>
-                        <ul className="mb-0 ps-4 space-y-1 text-slate-200 leading-snug">
-                          {commercialTerms.points.map((pt, i) => (
-                            <li key={i}>{pt}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsCommercialModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-bold border-0 cursor-pointer hover:brightness-110"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                      <span>Read Key Commercial Terms</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -1328,12 +1232,7 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
                 <button
                   type="button"
                   onClick={() => handleBookingSubmit()}
-                  disabled={loading || (commercialTerms.enabled !== false && !acceptedCommercial)}
-                  title={
-                    commercialTerms.enabled !== false && !acceptedCommercial
-                      ? "Please tick Key Commercial Terms checkbox to continue"
-                      : undefined
-                  }
+                  disabled={loading}
                   className="pr-modal-btn-primary w-full sm:flex-1 disabled:opacity-50"
                 >
                   {loading ? (
@@ -1355,68 +1254,45 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
         document.body
       )}
 
-      {/* Key Commercial PDF Reader Overlay Modal */}
-      {isPdfModalOpen && mounted && typeof document !== "undefined" && createPortal(
+      {/* Key Commercial Points Reader Overlay Modal (Click-Only) */}
+      {isCommercialModalOpen && mounted && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[1000000] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs"
-          onClick={() => setIsPdfModalOpen(false)}
+          onClick={() => setIsCommercialModalOpen(false)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+            className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 sm:px-6 py-3.5 bg-[#fcfbf9] border-b border-amber-200/70 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <FileText className="w-5 h-5 text-[#c59b27] shrink-0" />
+                <ShieldCheck className="w-5 h-5 text-[#c59b27] shrink-0" />
                 <div className="min-w-0">
                   <h4 className="font-bold text-sm sm:text-base text-slate-900 mb-0 truncate">
-                    {commercialTerms.linkLabel || "Key Commercial Terms (PDF)"}
+                    {commercialTerms.linkLabel || "Key Commercial Terms"}
                   </h4>
                   <span className="text-[11px] text-slate-500">
-                    Review key commercial clauses before confirming your reservation
+                    Important commercial terms &amp; rental guidelines
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {commercialTerms.pdfUrl && (
-                  <a
-                    href={commercialTerms.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold text-decoration-none"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" /> Open PDF
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIsPdfModalOpen(false)}
-                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsCommercialModalOpen(false)}
+                className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-              {commercialTerms.pdfUrl ? (
-                <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-100" style={{ height: "420px" }}>
-                  <iframe
-                    src={commercialTerms.pdfUrl}
-                    title="Key Commercial Terms PDF"
-                    className="w-full h-100 border-0"
-                    style={{ width: "100%", height: "100%" }}
-                  />
-                </div>
-              ) : null}
-
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               <div className="p-4 rounded-xl bg-amber-50/50 border border-amber-200/80">
-                <h6 className="font-bold text-slate-900 text-sm mb-2">
+                <h6 className="font-bold text-slate-900 text-sm mb-2.5">
                   {commercialTerms.hoverTitle || "Key Commercial Points"}
                 </h6>
-                <ul className="space-y-2 text-xs text-slate-700 ps-4 mb-0">
+                <ul className="space-y-2.5 text-xs text-slate-700 ps-4 mb-0">
                   {(commercialTerms.points || []).map((pt, i) => (
                     <li key={i} className="leading-relaxed">{pt}</li>
                   ))}
@@ -1427,14 +1303,10 @@ export default function CarBookingCard({ car, customer, slug, gstRatePercentage:
             <div className="px-4 sm:px-6 py-3 bg-slate-50 border-t flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setAcceptedCommercial(true);
-                  setErrorMessage(null);
-                  setIsPdfModalOpen(false);
-                }}
+                onClick={() => setIsCommercialModalOpen(false)}
                 className="pr-modal-btn-primary"
               >
-                Agree &amp; Accept Terms
+                Close
               </button>
             </div>
           </div>

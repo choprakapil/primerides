@@ -634,7 +634,7 @@ export default function Navbar() {
               </div>
             ) : headerButtons.authButton.enabled ? (
               <Link
-                href="/account/login"
+                href={pathname.startsWith("/cars") ? `/account/login?callbackUrl=${encodeURIComponent(pathname)}` : "/account/login"}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="btn d-flex align-items-center gap-2 text-decoration-none"
                 style={{
@@ -777,7 +777,7 @@ export default function Navbar() {
             <li>
               <Link
                 className={`nav-drawer-link ${pathname.startsWith("/account") ? "active" : ""}`}
-                href="/account/login"
+                href={pathname.startsWith("/cars") ? `/account/login?callbackUrl=${encodeURIComponent(pathname)}` : "/account/login"}
                 onClick={() => setIsMobileMenuOpen(false)}
                 tabIndex={isMobileMenuOpen ? 0 : -1}
               >
@@ -814,7 +814,7 @@ export default function Navbar() {
         <i className="fa-solid fa-newspaper" aria-hidden="true" />
         <span>Blogs</span>
       </Link>
-      <Link href={customer ? "/account" : "/account/login"} className={`mobile-bottom-item ${pathname.startsWith("/account") ? "active" : ""}`} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
+      <Link href={customer ? "/account" : pathname.startsWith("/cars") ? `/account/login?callbackUrl=${encodeURIComponent(pathname)}` : "/account/login"} className={`mobile-bottom-item ${pathname.startsWith("/account") ? "active" : ""}`} aria-current={pathname.startsWith("/account") ? "page" : undefined}>
         <i className="fa-regular fa-user" aria-hidden="true" />
         <span>{customer?.fullName?.trim().split(/\s+/)[0] || "Account"}</span>
       </Link>

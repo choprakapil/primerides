@@ -62,6 +62,10 @@ export default function FleetSearchResults({
   const initialEndDate = searchParams?.get("endDate") || "";
   const initialPlanMode: "daily" | "monthly" =
     searchParams?.get("plan") === "monthly" ? "monthly" : "daily";
+  const initialMonths = useMemo(() => {
+    const m = Number(searchParams?.get("months") || 0);
+    return Number.isFinite(m) && m > 0 ? String(Math.floor(m)) : undefined;
+  }, [searchParams]);
   const [planMode, setPlanMode] = useState<"daily" | "monthly">(initialPlanMode);
   const rawInitialCategory = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
   const initialCategory = normalizeCategoryParam(rawInitialCategory);
@@ -263,7 +267,7 @@ export default function FleetSearchResults({
       : "All Cities";
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-2.5 pb-12 md:pt-4 md:pb-16">
+    <div className="container pt-2.5 pb-12 md:pt-4 md:pb-16">
       {/* Standalone Filter Trigger Row (No Card Container) */}
       <div className="mb-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -331,7 +335,7 @@ export default function FleetSearchResults({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
             {sortedCars.map((car) => (
               <CarSearchCard
                 key={car.id}
@@ -339,6 +343,7 @@ export default function FleetSearchResults({
                 startDate={filters.startDate}
                 endDate={filters.endDate}
                 planMode={planMode}
+                months={initialMonths}
               />
             ))}
           </div>

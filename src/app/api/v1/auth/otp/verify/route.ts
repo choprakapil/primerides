@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { hashPassword } from "@/server/auth/passwords";
@@ -283,17 +284,30 @@ export async function POST(req: NextRequest) {
     }
 
     const { phoneCandidates } = getPhoneOrEmailCandidates(check.phone10);
-    const customer = await prisma.customerUser.findFirst({
+    let customer = await prisma.customerUser.findFirst({
       where: {
         OR: phoneCandidates.map((p) => ({ phone: p })),
         deleted_at: null,
       },
     });
+    let createdNewAccount = false;
     if (!customer) {
-      return apiError("Account not found.", 404);
-    }
-
-    if (customer.is_verified === false) {
+      const requestedName =
+        typeof body.fullName === "string" && body.fullName.trim().length >= 2
+          ? body.fullName.trim().slice(0, 120)
+          : "PrimeRides Guest";
+      const randomSecret = crypto.randomBytes(16).toString("hex");
+      const hashedSecret = await hashPassword(randomSecret);
+      customer = await prisma.customerUser.create({
+        data: {
+          phone: check.phone10,
+          full_name: requestedName,
+          password: hashedSecret,
+          is_verified: true,
+        },
+      });
+      createdNewAccount = true;
+    } else if (customer.is_verified === false) {
       await prisma.customerUser.update({
         where: { id: customer.id },
         data: { is_verified: true },
@@ -325,6 +339,7 @@ export async function POST(req: NextRequest) {
         refreshToken: session.refreshToken,
         tokenType: "Bearer",
         expiresIn: 900,
+        createdNewAccount,
         customer: {
           id: customer.id,
           fullName: customer.full_name,
@@ -333,7 +348,9 @@ export async function POST(req: NextRequest) {
           avatarUrl: customer.avatar_url,
         },
       },
-      "Signed in via OTP successfully."
+      createdNewAccount
+        ? "Account created and signed in via OTP successfully."
+        : "Signed in via OTP successfully."
     );
     res.cookies.set("primerides_customer_token", accessToken, {
       httpOnly: true,

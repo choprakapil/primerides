@@ -124,12 +124,12 @@ export default function ChooseLocation({ initialLocations, sectionConfig }: Choo
                 {/* City Details */}
                 <div className="location-card-body d-flex flex-column justify-content-between flex-grow-1 w-100">
                   <div>
-                    <div className="d-flex justify-content-between align-items-start mb-1 gap-2">
-                      <h3 className="location-city-name mb-0">{loc.city}</h3>
+                    <div className="mb-2">
                       <span className="location-fleet-count d-inline-flex align-items-center gap-1">
                         <i className="fa-solid fa-car text-gold"></i> {loc.fleetCount}
                       </span>
                     </div>
+                    <h3 className="location-city-name mb-1">{loc.city}</h3>
                     <p className="location-city-desc mb-3">{loc.desc}</p>
                   </div>
 

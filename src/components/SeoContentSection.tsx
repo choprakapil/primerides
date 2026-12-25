@@ -18,7 +18,7 @@ interface SeoGuideProps {
     routesHeading?: string;
     routesSubtext?: string;
     roadTripRoutes?: { id: string; title: string; route: string; recommendedCars: string }[];
-    popularSearches?: string[];
+    popularSearches?: Array<{ label: string; url: string } | string>;
   };
   sectionConfig?: {
     expandButtonText?: string;
@@ -32,7 +32,17 @@ export default function SeoContentSection({ seoGuide, sectionConfig }: SeoGuideP
 
   const hasRichHtml = Boolean(seoGuide?.richHtml && seoGuide.richHtml.trim().length > 0);
   const routes = Array.isArray(seoGuide?.roadTripRoutes) ? seoGuide.roadTripRoutes : [];
-  const searches = Array.isArray(seoGuide?.popularSearches) ? seoGuide.popularSearches : [];
+  const rawSearches = Array.isArray(seoGuide?.popularSearches) ? seoGuide.popularSearches : [];
+  const searches = rawSearches
+    .map((item: any) =>
+      typeof item === "string"
+        ? { label: item.trim(), url: "/cars" }
+        : {
+            label: String(item?.label || "").trim(),
+            url: String(item?.url || "/cars").trim() || "/cars",
+          }
+    )
+    .filter((item) => Boolean(item.label));
   const benefits = Array.isArray(seoGuide?.benefits) ? seoGuide.benefits : [];
 
   return (
@@ -186,26 +196,44 @@ export default function SeoContentSection({ seoGuide, sectionConfig }: SeoGuideP
             </button>
           </div>
 
-          {/* Popular Search Keyword Cloud */}
-          <div className="mt-4 pt-4 border-top">
-            <div className="d-flex align-items-center gap-2 mb-2">
-              <i className="fa-solid fa-tags text-gold" style={{ fontSize: "13px" }}></i>
-              <strong style={{ fontSize: "13px", color: "#111827", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                {sectionConfig?.keywordsLabel || "Popular Searches & Keywords:"}
-              </strong>
+          {/* Popular Search Keyword Cloud — hidden completely when empty */}
+          {searches.length > 0 && (
+            <div className="mt-4 pt-4 border-top">
+              <div className="d-flex align-items-center gap-2 mb-2">
+                <i className="fa-solid fa-tags text-gold" style={{ fontSize: "13px" }}></i>
+                <strong style={{ fontSize: "13px", color: "#111827", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                  {sectionConfig?.keywordsLabel || "Popular Searches & Keywords:"}
+                </strong>
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                {searches.map((keyword, idx) => {
+                  const isExternal = /^https?:\/\//i.test(keyword.url);
+                  if (isExternal) {
+                    return (
+                      <a
+                        key={idx}
+                        href={keyword.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="seo-tag-pill"
+                      >
+                        {keyword.label}
+                      </a>
+                    );
+                  }
+                  return (
+                    <Link
+                      key={idx}
+                      href={keyword.url.startsWith("/") ? keyword.url : `/${keyword.url}`}
+                      className="seo-tag-pill"
+                    >
+                      {keyword.label}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-            <div className="d-flex flex-wrap gap-2">
-              {searches.map((keyword, idx) => (
-                <Link
-                  key={idx}
-                  href="/cars"
-                  className="seo-tag-pill"
-                >
-                  {keyword}
-                </Link>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </section>

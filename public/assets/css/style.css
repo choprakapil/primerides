@@ -2054,7 +2054,7 @@ a:hover {
 }
 
 .turbo-search-card form {
-  padding: 20px 12px 12px;
+  padding: 18px 18px 16px;
   border: 1px solid rgba(255, 255, 255, .76);
   border-radius: 22px;
   background: #ffffff;
@@ -2085,7 +2085,7 @@ a:hover {
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-  padding: 5px 9px;
+  padding: 4px 2px;
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
@@ -2106,19 +2106,38 @@ a:hover {
   margin-bottom: 0;
 }
 
+.turbo-datetime-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: 6px;
+  width: 100%;
+  align-items: center;
+}
+
 .turbo-select,
 .turbo-input {
   width: 100%;
-  height: 42px;
+  height: 44px;
   border-radius: 10px !important;
   border: 1px solid #dce3ec;
   background: #ffffff;
-  padding: 0 10px !important;
-  font-size: 14px;
+  padding: 0 12px !important;
+  font-size: 13.5px;
   font-weight: 600;
   color: #172235;
   outline: none;
+  box-sizing: border-box;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.turbo-datetime-split .turbo-input {
+  padding: 0 8px !important;
+  font-size: 13px;
+}
+
+.turbo-datetime-split .turbo-select {
+  padding: 0 6px !important;
+  font-size: 12.5px;
 }
 
 .turbo-select:focus,
@@ -2130,7 +2149,7 @@ a:hover {
 }
 
 .turbo-search-btn {
-  height: 62px;
+  height: 46px;
   border-radius: 100px !important;
   background: linear-gradient(135deg, #d9ad3d 0%, #b88b1b 100%);
   color: #ffffff;
@@ -2152,32 +2171,41 @@ a:hover {
 
 .turbo-booking-fields {
   display: grid;
-  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(145px, 1.05fr);
-  align-items: center;
-  gap: 0;
+  grid-template-columns: minmax(0, .78fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.42fr) minmax(0, 1.42fr) minmax(136px, .95fr);
+  align-items: end;
+  gap: 8px;
 }
 
-.turbo-booking-fields > div { min-width: 0; padding: 0 7px; border-right: 0; }
-.turbo-booking-fields > .turbo-field-search { padding-right: 0; border-right: 0; }
-.turbo-booking-fields .turbo-input-group { padding-right: 8px; padding-left: 8px; }
-.turbo-booking-fields .turbo-input-group:focus-within { border-color: transparent; }
-.turbo-booking-fields .turbo-input[type="datetime-local"] { color-scheme: light; }
+.turbo-booking-fields.turbo-monthly-fields {
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(138px, .95fr);
+}
 
-@media (max-width: 991.98px) {
-  .turbo-booking-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+.turbo-booking-fields > div { min-width: 0; padding: 0; border-right: 0; }
+.turbo-booking-fields > .turbo-field-search { padding-right: 0; padding-bottom: 4px; border-right: 0; }
+.turbo-booking-fields .turbo-input-group { padding: 4px 2px; }
+.turbo-booking-fields .turbo-input-group:focus-within { border-color: transparent; }
+.turbo-booking-fields .turbo-input[type="date"] { color-scheme: light; }
+
+@media (max-width: 1199.98px) {
+  .turbo-booking-fields,
+  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .turbo-booking-fields > div:nth-child(3) { border-right: 0; }
   .turbo-booking-fields > .turbo-field-start { border-right: 0; }
   .turbo-booking-fields > .turbo-field-return { border-right: 0; }
-  .turbo-booking-fields > .turbo-field-search { padding-left: 7px; }
+  .turbo-booking-fields > .turbo-field-search { padding-left: 0; }
 }
 
 @media (max-width: 767.98px) {
-  .turbo-booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .turbo-booking-fields,
+  .turbo-booking-fields.turbo-monthly-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .turbo-booking-fields > div { border-right: 0; }
   .turbo-booking-fields > .turbo-field-city { grid-column: 1 / -1; }
-  .turbo-booking-fields > .turbo-field-search { grid-column: 1 / -1; padding-left: 0; }
+  .turbo-booking-fields > .turbo-field-start,
+  .turbo-booking-fields > .turbo-field-return { grid-column: 1 / -1; }
+  .turbo-booking-fields > .turbo-field-search { grid-column: 1 / -1; padding-left: 0; padding-top: 4px; }
   .turbo-booking-fields > .turbo-field-pickup,
   .turbo-booking-fields > .turbo-field-start { border-right: 0; }
+  .turbo-datetime-split { grid-template-columns: minmax(0, 1fr) 88px; gap: 6px; }
 }
 
 .turbo-booking-fields .turbo-monthly-plan-note {
@@ -2199,19 +2227,19 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, .91);
-  background: rgba(255, 255, 255, .09);
-  border: 1px solid rgba(255, 255, 255, .17);
+  color: rgba(255, 255, 255, .93);
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .2);
   border-radius: 999px;
-  padding: 7px 9px;
+  padding: 7px 12px;
   backdrop-filter: blur(10px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
   white-space: nowrap;
 }
 
-.turbo-features-pills { gap: 8px !important; justify-content: center; }
+.turbo-features-pills { gap: 10px !important; justify-content: center; margin-top: 18px; }
 
 .badge-star {
   color: #f59e0b;

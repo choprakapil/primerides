@@ -2758,24 +2758,95 @@ export default function AdminCmsHomepage() {
                   minHeight={360}
                 />
 
-                <div>
-                  <label className="form-label fw-bold text-dark text-xs mb-1">
-                    Popular Search Keyword Chips (comma-separated)
-                  </label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    value={(seoGuide.popularSearches || []).join(", ")}
-                    onChange={(e) =>
-                      setSeoGuide({
-                        ...seoGuide,
-                        popularSearches: e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                  />
+                <div className="space-y-3 pt-2 border-top">
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                      <label className="form-label fw-bold text-dark text-xs mb-0">
+                        Popular Search Keywords &amp; Target URLs ({(seoGuide.popularSearches || []).length})
+                      </label>
+                      <div className="text-[11px] text-muted">
+                        Add keyword text and its clickable link URL. Remove all keywords to hide this heading completely on website.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSeoGuide({
+                          ...seoGuide,
+                          popularSearches: [
+                            ...(seoGuide.popularSearches || []),
+                            { label: "Luxury Car Rental Delhi", url: "/cars" },
+                          ],
+                        })
+                      }
+                      className="btn btn-sm btn-outline-primary rounded-pill px-3 text-xs d-flex align-items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Keyword Link</span>
+                    </button>
+                  </div>
+
+                  {(seoGuide.popularSearches || []).length === 0 ? (
+                    <div className="p-3 rounded-3 border border-dashed text-center text-xs text-muted bg-slate-50">
+                      No keywords added — &quot;Popular Searches &amp; Keywords&quot; heading is hidden on website.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {(seoGuide.popularSearches || []).map((item: any, kIdx: number) => {
+                        const kwObj =
+                          typeof item === "string"
+                            ? { label: item, url: "/cars" }
+                            : { label: item?.label || "", url: item?.url || "/cars" };
+                        return (
+                          <div key={kIdx} className="row g-2 align-items-center">
+                            <div className="col-12 col-md-5">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Keyword label (e.g. Self Drive Delhi)"
+                                value={kwObj.label}
+                                onChange={(e) => {
+                                  const next = [...(seoGuide.popularSearches || [])].map((x: any) =>
+                                    typeof x === "string" ? { label: x, url: "/cars" } : { label: x?.label || "", url: x?.url || "/cars" }
+                                  );
+                                  next[kIdx] = { ...kwObj, label: e.target.value };
+                                  setSeoGuide({ ...seoGuide, popularSearches: next });
+                                }}
+                              />
+                            </div>
+                            <div className="col-10 col-md-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm font-monospace"
+                                placeholder="Target URL (e.g. /cars?location=delhi-ncr or https://...)"
+                                value={kwObj.url}
+                                onChange={(e) => {
+                                  const next = [...(seoGuide.popularSearches || [])].map((x: any) =>
+                                    typeof x === "string" ? { label: x, url: "/cars" } : { label: x?.label || "", url: x?.url || "/cars" }
+                                  );
+                                  next[kIdx] = { ...kwObj, url: e.target.value };
+                                  setSeoGuide({ ...seoGuide, popularSearches: next });
+                                }}
+                              />
+                            </div>
+                            <div className="col-2 col-md-1 text-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = (seoGuide.popularSearches || []).filter((_: any, i: number) => i !== kIdx);
+                                  setSeoGuide({ ...seoGuide, popularSearches: next });
+                                }}
+                                className="btn btn-sm btn-outline-danger p-1.5 rounded"
+                                title="Remove Keyword"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="form-label fw-bold text-dark text-xs mb-1">

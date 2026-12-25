@@ -918,16 +918,16 @@ export default function AdminCmsPoliciesPage() {
 
         return (
           <div className="space-y-6">
-            {/* 1. Booking Modal Key Commercial Terms PDF & Hover Summary */}
+            {/* 1. Booking Modal Key Commercial Terms (Click-to-Read Points) */}
             <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <FileText className="w-4 h-4 text-[#c59b27]" />
-                    <span>Booking Modal — Key Commercial Terms (PDF &amp; Hover Summary)</span>
+                    <span>Booking Modal — Key Commercial Terms (Click-to-Read)</span>
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Users must tick this mandatory checkbox inside the Trip Schedule &amp; Reservation Details modal before submitting, and can hover to preview bullet points or click to read the PDF.
+                    Displays a clean Click-to-Read Key Commercial Terms button inside the Trip Schedule &amp; Reservation Details modal (no checkbox or PDF required).
                   </p>
                 </div>
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 bg-amber-50 px-3 py-1.5 rounded-full border border-amber-200">
@@ -937,96 +937,42 @@ export default function AdminCmsPoliciesPage() {
                     onChange={(e) => updateComm({ enabled: e.target.checked })}
                     className="w-4 h-4 accent-[#c59b27]"
                   />
-                  <span>Require Acceptance Before Booking</span>
+                  <span>Show Key Commercial Terms in Modal</span>
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Upload Key Commercial Terms PDF (.pdf, max 15MB)
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1c274c] text-white text-xs font-bold cursor-pointer hover:bg-[#111936] mb-0">
-                      <UploadCloud className="w-3.5 h-3.5 text-[#f7d58b]" />
-                      <span>{isUploadingPdf ? "Uploading PDF..." : "Upload PDF File"}</span>
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        onChange={handleCommercialPdfUpload}
-                        disabled={isUploadingPdf}
-                        className="hidden"
-                      />
-                    </label>
-                    {comm.pdfUrl && (
-                      <a
-                        href={comm.pdfUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#c59b27]/40 bg-amber-50 text-[#8a6814] text-xs font-bold hover:bg-amber-100"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>View Current PDF</span>
-                      </a>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    PDF File URL (auto-filled on upload or paste custom link)
-                  </label>
-                  <input
-                    type="text"
-                    value={comm.pdfUrl || ""}
-                    onChange={(e) => updateComm({ pdfUrl: e.target.value })}
-                    placeholder="/uploads/documents/key-commercial-terms.pdf"
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Checkbox Prefix Text</label>
-                  <input
-                    type="text"
-                    value={comm.checkboxLabel || ""}
-                    onChange={(e) => updateComm({ checkboxLabel: e.target.value })}
-                    placeholder="I have read and agree to the"
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Clickable PDF Link Label</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Terms Trigger Label</label>
                   <input
                     type="text"
                     value={comm.linkLabel || ""}
                     onChange={(e) => updateComm({ linkLabel: e.target.value })}
-                    placeholder="Key Commercial Terms (PDF)"
+                    placeholder="Key Commercial Terms"
                     className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Hover Preview Card Title</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Popup Modal Heading</label>
                   <input
                     type="text"
                     value={comm.hoverTitle || ""}
                     onChange={(e) => updateComm({ hoverTitle: e.target.value })}
-                    placeholder="Key Commercial Highlights"
+                    placeholder="Key Commercial Points"
                     className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
 
-              {/* Hover Bullet Points CRUD */}
+              {/* Bullet Points CRUD */}
               <div className="space-y-2.5 pt-3 border-t border-slate-100">
                 <div className="flex items-center justify-between">
                   <div>
                     <label className="text-xs font-bold text-slate-800 block">
-                      Key Commercial Hover Summary Points ({(comm.points || []).length})
+                      Key Commercial Points ({(comm.points || []).length})
                     </label>
                     <span className="text-[11px] text-slate-500">
-                      Shown immediately in a tooltip card when the traveler hovers over or taps the Key Commercial Terms link.
+                      Shown inside the popup modal when the traveler clicks &quot;Read Key Commercial Terms&quot;.
                     </span>
                   </div>
                   <button

@@ -111,38 +111,6 @@ export default function LocationsPageClient({
         breadcrumb={pageConfig?.breadcrumb || "Airport Hubs & Locations"}
       />
 
-      {/* Quick Action Sub-Strip */}
-      <section className="py-4 md:py-5" style={{ background: "#0b1120", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-        <div className="container">
-          <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
-            <div className="d-flex align-items-start align-items-sm-center gap-2 text-white-50 fs-14">
-              <i className="fa-solid fa-clock text-warning mt-1 mt-sm-0 flex-shrink-0"></i>
-              <span>{resolvedCms.stripText}</span>
-            </div>
-            <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-              <Link
-                href={resolvedCms.primaryButtonHref || "/cars"}
-                className="btn-prime d-inline-flex align-items-center gap-2 rounded-3 text-decoration-none text-nowrap"
-                style={{ padding: "9px 16px", fontSize: "12.5px", lineHeight: 1.2, whiteSpace: "nowrap" }}
-              >
-                <span>{resolvedCms.primaryButtonText || "Browse Live Fleet"}</span>
-                <span aria-hidden="true">&rarr;</span>
-              </Link>
-              <a
-                href={`https://api.whatsapp.com/send?phone=${stripWaDigits}&text=Hi%20PrimeRides,%20I%20need%20a%20car%20rental%20delivery%20inquiry`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-outline-light d-inline-flex align-items-center gap-2 rounded-3 text-decoration-none text-nowrap"
-                style={{ padding: "9px 16px", fontSize: "12.5px", lineHeight: 1.2, whiteSpace: "nowrap" }}
-              >
-                <i className="fa-brands fa-whatsapp text-success flex-shrink-0"></i>
-                <span>{resolvedCms.secondaryButtonText || "WhatsApp Concierge"}</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* Locations Grid — Live Design */}
       <section className="py-10 sm:py-12 lg:py-16" style={{ background: "#f8fafc" }}>
         <div className="container">

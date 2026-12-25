@@ -399,7 +399,7 @@ export default function LocationsManager({
       <PageHeader
         eyebrow="Locations CMS & Dispatch"
         title="/locations Page & Hubs Management"
-        description="Visually mirrors the live /locations page: manage action strip, hub cards, landmark photos, airport points, and bottom assistance FAQs in one place."
+        description="Visually mirrors the live /locations page: manage hub cards, landmark photos, airport points, and bottom assistance FAQs in one place."
         icon={<MapPin className="w-5 h-5 text-emerald-600" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -497,77 +497,6 @@ export default function LocationsManager({
               <div className="text-2xl font-black text-slate-900">{stats.totalReservations}</div>
             </div>
             <CalendarCheck className="w-6 h-6 text-amber-600" />
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 1 MIRROR: Dark Sub-Strip Banner + CTA Buttons (/locations Top Strip) */}
-      <div className="rounded-3xl overflow-hidden border border-slate-800 bg-[#0b1120] p-4 sm:p-5 mb-6 text-white shadow-md">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#f7d58b]">
-            <Clock className="w-4 h-4" />
-            <span>Live Website Action Sub-Strip Editor (Section 1 on /locations)</span>
-          </div>
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => persistCmsConfig(cmsConfig)}
-              disabled={isSavingCms}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#c59b27] text-[#090e1a] text-xs font-bold hover:brightness-110 cursor-pointer border-0"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{isSavingCms ? "Saving..." : "Save Strip & Copy"}</span>
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-5">
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Announcement Strip Copy</label>
-            <input
-              type="text"
-              value={cmsConfig.stripText}
-              onChange={(e) => setCmsConfig({ ...cmsConfig, stripText: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900/90 border border-white/15 text-white focus:border-[#c59b27] outline-none"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Primary CTA Text</label>
-            <input
-              type="text"
-              value={cmsConfig.primaryButtonText}
-              onChange={(e) => setCmsConfig({ ...cmsConfig, primaryButtonText: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900/90 border border-white/15 text-white outline-none"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Primary CTA Route</label>
-            <input
-              type="text"
-              value={cmsConfig.primaryButtonHref}
-              onChange={(e) => setCmsConfig({ ...cmsConfig, primaryButtonHref: e.target.value })}
-              className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-slate-900/90 border border-white/15 text-amber-200 outline-none"
-            />
-          </div>
-          <div className="md:col-span-3 grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">WhatsApp Label</label>
-              <input
-                type="text"
-                value={cmsConfig.secondaryButtonText}
-                onChange={(e) => setCmsConfig({ ...cmsConfig, secondaryButtonText: e.target.value })}
-                className="w-full px-2.5 py-2 text-xs rounded-xl bg-slate-900/90 border border-white/15 text-white outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">WhatsApp No.</label>
-              <input
-                type="text"
-                value={cmsConfig.whatsappNumber || ""}
-                onChange={(e) => setCmsConfig({ ...cmsConfig, whatsappNumber: e.target.value })}
-                placeholder="Global fallback"
-                className="w-full px-2.5 py-2 text-xs font-mono rounded-xl bg-slate-900/90 border border-white/15 text-emerald-300 outline-none"
-              />
-            </div>
           </div>
         </div>
       </div>

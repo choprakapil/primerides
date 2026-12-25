@@ -138,10 +138,6 @@ export async function POST(req: NextRequest) {
       select: { id: true, full_name: true, phone: true },
     });
 
-    if (purpose === "login" && !existingCustomer) {
-      return apiError("No registered customer account found for this mobile number. Please sign up first.", 404);
-    }
-
     if (purpose === "register" && existingCustomer) {
       return apiError("An account with this mobile number already exists. Please sign in.", 409);
     }
@@ -193,13 +189,16 @@ export async function POST(req: NextRequest) {
     return apiSuccess(
       {
         sent: true,
+        accountExists: Boolean(existingCustomer),
         channelUsed: dispatch.channelUsed,
         whatsappMode: dispatch.whatsappResult?.mode || null,
         whatsappSent: Boolean(dispatch.whatsappResult?.sent),
         smsDispatched: dispatch.smsDispatched,
         expiresInSeconds: 600,
       },
-      `6-digit OTP sent via ${dispatch.channelUsed.toUpperCase()}.`
+      existingCustomer
+        ? `6-digit OTP sent via ${dispatch.channelUsed.toUpperCase()}.`
+        : `6-digit OTP sent via ${dispatch.channelUsed.toUpperCase()}. New number — your account will be created automatically upon verification.`
     );
   } catch (err: any) {
     return apiError(err.message || "Failed to send OTP.", 500);

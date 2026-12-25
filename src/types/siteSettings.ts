@@ -444,7 +444,7 @@ export interface HomepageConfig {
       route: string;
       recommendedCars: string;
     }[];
-    popularSearches: string[];
+    popularSearches: Array<{ label: string; url: string } | string>;
   };
   sections?: {
     locationsSection?: {
@@ -810,12 +810,12 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       },
     ],
     popularSearches: [
-      "Self Drive Car Rental Delhi",
-      "Chauffeur Driven Luxury SUV Delhi",
-      "Self Drive Car Rental Lucknow",
-      "Fortuner 4x4 Rental Delhi NCR",
-      "Mahindra Thar ROXX Rental",
-      "IGI Airport Car Rental",
+      { label: "Self Drive Car Rental Delhi", url: "/cars?location=delhi-ncr" },
+      { label: "Chauffeur Driven Luxury SUV Delhi", url: "/cars?location=delhi-ncr" },
+      { label: "Self Drive Car Rental Lucknow", url: "/cars?location=lucknow" },
+      { label: "Fortuner 4x4 Rental Delhi NCR", url: "/cars?location=delhi-ncr" },
+      { label: "Mahindra Thar ROXX Rental", url: "/cars" },
+      { label: "IGI Airport Car Rental", url: "/locations" },
     ],
   },
   sections: {
@@ -991,10 +991,10 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
   description: "Mandatory customer self-drive terms, security deposit refund schedules, insurance liability, and traffic compliance obligations.",
   commercialTerms: {
     enabled: true,
-    checkboxLabel: "I have read and agree to the",
-    linkLabel: "Key Commercial Terms (PDF)",
+    checkboxLabel: "",
+    linkLabel: "Key Commercial Terms",
     pdfUrl: "",
-    hoverTitle: "Key Commercial Terms Summary",
+    hoverTitle: "Key Commercial Points",
     points: [
       "Valid physical original Driving License (min 1 year old) & Govt Photo ID (Aadhaar/Passport) required at handover.",
       "Refundable security deposit is released within 48–72 hours post trip inspection & FASTag toll reconciliation.",
@@ -1262,6 +1262,7 @@ export interface ContactOfficeItem {
   id: string;
   title: string;
   address: string;
+  phones?: string[];
   icon?: string;
 }
 

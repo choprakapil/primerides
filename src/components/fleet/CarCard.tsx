@@ -9,6 +9,7 @@ export interface CarCardProps {
   startDate?: string;
   endDate?: string;
   planMode?: "daily" | "monthly";
+  months?: string;
   variant?: "catalog" | "carousel" | "similar" | "admin";
   onAdminEdit?: (car: any) => void;
   ctaLabel?: string;
@@ -28,6 +29,7 @@ export default function CarCard({
   startDate,
   endDate,
   planMode,
+  months,
   variant = "catalog",
   onAdminEdit,
   ctaLabel,
@@ -38,7 +40,7 @@ export default function CarCard({
   const brand = car.brand || "Prime";
   const categoryName = car.category?.name || car.categoryLabel || "Luxury Class";
   const carImg = car.primary_image || car.img || "/assets/img/car.png";
-  const badge = car.badge || (car.is_featured ? "Top Rated" : "Prime Certified");
+  const badge = typeof car.badge === "string" && car.badge.trim() ? car.badge.trim() : "";
   const city = car.location?.city || (typeof car.location === "string" ? car.location : "Delhi NCR");
   const fuel = car.fuel_type || car.fuel || "Petrol";
   const transmissionText = (car.transmission || "Automatic").toLowerCase().includes("auto") ? "Auto" : "Manual";
@@ -98,6 +100,7 @@ export default function CarCard({
   if (startDate) urlParams.set("startDate", startDate);
   if (endDate) urlParams.set("endDate", endDate);
   if (planMode) urlParams.set("plan", planMode);
+  if (months) urlParams.set("months", months);
   const resolvedLocation = car.location?.name || city || "";
   if (resolvedLocation) urlParams.set("location", resolvedLocation);
   const queryStr = urlParams.toString();
@@ -119,17 +122,10 @@ export default function CarCard({
           loading="lazy"
         />
 
-        {/* Floating Modern Badge */}
+        {/* Optional Admin-Assigned Tag (hidden unless configured in Admin) */}
         {badge && (
           <span className="modern-car-badge position-absolute top-0 start-0 m-2">
             {badge}
-          </span>
-        )}
-
-        {/* Category Pill on Top Right */}
-        {categoryName && (
-          <span className="position-absolute top-0 end-0 m-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-uppercase bg-white/95 text-slate-900 shadow-xs border border-slate-200">
-            {categoryName}
           </span>
         )}
 

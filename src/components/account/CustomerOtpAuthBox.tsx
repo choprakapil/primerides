@@ -20,6 +20,8 @@ export default function CustomerOtpAuthBox({
   const [phone, setPhone] = useState("");
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [otp, setOtp] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [isNewAccount, setIsNewAccount] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [step, setStep] = useState<"request" | "verify">("request");
   const [loading, setLoading] = useState(false);
@@ -41,6 +43,7 @@ export default function CustomerOtpAuthBox({
       if (!res.ok || !json.success) {
         setMsg({ type: "error", text: json.error || "Failed to send OTP." });
       } else {
+        setIsNewAccount(json.data?.accountExists === false);
         setStep("verify");
         setMsg({
           type: "success",
@@ -68,6 +71,7 @@ export default function CustomerOtpAuthBox({
           phone,
           purpose,
           otp,
+          ...(purpose === "login" && isNewAccount && fullName.trim() ? { fullName: fullName.trim() } : {}),
           ...(purpose === "reset_password" ? { newPassword } : {}),
         }),
       });
@@ -75,10 +79,9 @@ export default function CustomerOtpAuthBox({
       if (!res.ok || !json.success) {
         setMsg({ type: "error", text: json.error || "Invalid or expired OTP." });
       } else if (purpose === "login") {
-        setMsg({ type: "success", text: "Verified! Signing you in..." });
-        const safeTarget = callbackUrl.startsWith("/") ? callbackUrl : "/account";
-        router.push(safeTarget);
-        router.refresh();
+        setMsg({ type: "success", text: "Verified! Returning to your booking..." });
+        const safeTarget = callbackUrl && callbackUrl.startsWith("/") ? callbackUrl : "/account";
+        window.location.assign(safeTarget);
       } else {
         setStep("request");
         setOtp("");
@@ -224,7 +227,7 @@ export default function CustomerOtpAuthBox({
       {step === "request" ? (
         <form onSubmit={handleSendOtp}>
           <div style={{ marginBottom: "14px" }}>
-            <label style={labelStyle}>Registered Mobile Number</label>
+            <label style={labelStyle}>Mobile Number</label>
             <input
               type="tel"
               required
