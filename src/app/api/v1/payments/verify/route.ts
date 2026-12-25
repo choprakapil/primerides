@@ -4,7 +4,8 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { verifyPaymentSignature } from "@/server/payments/razorpay";
-import { notifyBookingConfirmed } from "@/server/notifications";
+import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import { paymentRateLimiter } from "@/lib/rateLimit";
 
 /**
@@ -136,14 +137,24 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Transition booking from pending to confirmed if needed
+      const allBookingPayments = await tx.payment.findMany({
+        where: { booking_id: booking.id },
+      });
+      const paymentSummary = computeBookingPaymentSummary(
+        allBookingPayments,
+        Number(booking.total_amount || 0)
+      );
+
+      // Transition booking from pending to confirmed ONLY once 100% of total_amount is settled
       let updatedBooking = booking;
-      if (booking.status === "pending") {
+      let becameConfirmed = false;
+      if (booking.status === "pending" && paymentSummary.isFullyPaid) {
         updatedBooking = await tx.booking.update({
           where: { id: booking.id },
           data: { status: "confirmed" },
           include: { customer: true, car: true },
         });
+        becameConfirmed = true;
       }
 
       // Record in tbl_audit_logs
@@ -163,31 +174,51 @@ export async function POST(req: NextRequest) {
             amount: updatedPayment.amount,
             status: "successful",
             newBookingStatus: updatedBooking.status,
+            isFullyPaid: paymentSummary.isFullyPaid,
+            outstandingBalance: paymentSummary.outstandingBalance,
             razorpayPaymentId: razorpay_payment_id,
           },
         },
       });
 
-      return { payment: updatedPayment, booking: updatedBooking };
+      return { payment: updatedPayment, booking: updatedBooking, paymentSummary, becameConfirmed };
     });
 
-    // 4. Dispatch booking confirmation notification asynchronously
-    notifyBookingConfirmed({
-      customerId: result.booking.customer_id ?? undefined,
-      bookingStatus: result.booking.status,
-      paymentStatus: "captured",
-      customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
-      customerEmail: result.booking.email || result.booking.customer?.email,
-      customerPhone: result.booking.phone || result.booking.customer?.phone || "",
-      bookingCode: result.booking.booking_code,
-      carName: result.booking.car_name || result.booking.car?.name || "Vehicle",
-      startDate: result.booking.start_date,
-      endDate: result.booking.end_date,
-      totalAmount: Number(result.booking.total_amount || 0),
-      pickupLocation: result.booking.pickup_location,
-    }).catch((err) =>
-      console.error("Failed to send booking payment confirmation:", err)
-    );
+    // 4. Dispatch notification: only confirm when 100% settled; otherwise send advance receipt
+    const isNowConfirmed = result.becameConfirmed || result.paymentSummary.isFullyPaid;
+    if (isNowConfirmed) {
+      notifyBookingConfirmed({
+        customerId: result.booking.customer_id ?? undefined,
+        bookingStatus: result.booking.status,
+        paymentStatus: "captured",
+        customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
+        customerEmail: result.booking.email || result.booking.customer?.email,
+        customerPhone: result.booking.phone || result.booking.customer?.phone || "",
+        bookingCode: result.booking.booking_code,
+        carName: result.booking.car_name || result.booking.car?.name || "Vehicle",
+        startDate: result.booking.start_date,
+        endDate: result.booking.end_date,
+        totalAmount: Number(result.booking.total_amount || 0),
+        pickupLocation: result.booking.pickup_location,
+      }).catch((err) =>
+        console.error("Failed to send booking payment confirmation:", err)
+      );
+    } else {
+      notifyPaymentPending({
+        customerId: result.booking.customer_id ?? undefined,
+        customerName: result.booking.full_name || result.booking.customer?.full_name || "Customer",
+        customerEmail: result.booking.email || result.booking.customer?.email,
+        customerPhone: result.booking.phone || result.booking.customer?.phone || "",
+        bookingCode: result.booking.booking_code,
+        carName: result.booking.car_name || result.booking.car?.name || "Vehicle",
+        amount: Number(result.payment.amount),
+        method: result.payment.payment_method || undefined,
+        transactionRef: result.payment.transaction_ref,
+        reason: `Advance payment received; remaining balance ₹${result.paymentSummary.outstandingBalance.toLocaleString("en-IN")} pending confirmation.`,
+      }).catch((err) =>
+        console.error("Failed to send partial payment receipt:", err)
+      );
+    }
 
     return apiSuccess(
       {
@@ -196,9 +227,13 @@ export async function POST(req: NextRequest) {
         bookingId: result.booking.id,
         bookingCode: result.booking.booking_code,
         bookingStatus: result.booking.status,
+        isFullyPaid: result.paymentSummary.isFullyPaid,
+        outstandingBalance: result.paymentSummary.outstandingBalance,
         amount: Number(result.payment.amount),
       },
-      "Payment verified successfully! Your reservation has been confirmed."
+      isNowConfirmed
+        ? "Payment verified successfully! Full payment received and your reservation is confirmed."
+        : `Advance payment of ₹${Number(result.payment.amount).toLocaleString("en-IN")} received! Your booking stays pending confirmation until the remaining ₹${result.paymentSummary.outstandingBalance.toLocaleString("en-IN")} is paid.`
     );
   } catch (err: any) {
     console.error("Error verifying payment signature:", err);

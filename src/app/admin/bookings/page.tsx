@@ -6,6 +6,7 @@ import BookingsManager from "@/components/admin/BookingsManager";
 import { PageContainer } from "@/components/admin/ui";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
 import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -129,18 +130,12 @@ export default async function AdminBookingsPage() {
   }));
 
   const sanitizedBookings = bookings.map((b) => {
-    const settledPayments = (b.payments || []).filter(
-      (p) => p.status === "captured" || p.status === "successful"
-    );
-    const totalPaid = settledPayments
-      .filter((p) => p.payment_method !== "refund")
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const totalRefunded = settledPayments
-      .filter((p) => p.payment_method === "refund")
-      .reduce((sum, p) => sum + Math.abs(Number(p.amount || 0)), 0);
-    const refundableBalance = Math.max(0, totalPaid - totalRefunded);
     const requiredTotal = Number(b.total_amount || 0);
-    const isPaid = totalPaid >= requiredTotal && requiredTotal > 0;
+    const paymentSummary = computeBookingPaymentSummary(b.payments || [], requiredTotal);
+    const totalPaid = paymentSummary.grossCaptured;
+    const totalRefunded = paymentSummary.completedRefunds;
+    const refundableBalance = paymentSummary.remainingRefundableBalance;
+    const isPaid = paymentSummary.isFullyPaid;
 
     return {
       id: b.id,

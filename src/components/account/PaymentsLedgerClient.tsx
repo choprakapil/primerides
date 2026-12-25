@@ -412,7 +412,7 @@ export default function PaymentsLedgerClient({
               throw new Error(verifyJson.error || "Payment signature verification failed.");
             }
 
-            setSuccessMsg("Payment verified successfully! Receipt has been issued.");
+            setSuccessMsg(verifyJson.message || "Payment verified successfully! Receipt has been issued.");
             trackPaymentCompleted({
               bookingId: selectedBooking.id,
               bookingCode: selectedBooking.booking_code || selectedBooking.booking_number,

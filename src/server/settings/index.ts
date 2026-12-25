@@ -10,6 +10,7 @@ import {
   HomepageConfig,
   AboutConfig,
   PoliciesConfig,
+  PolicyPageItem,
   ContactConfig,
   FleetCmsConfig,
   LocationsPageCmsConfig,
@@ -23,6 +24,8 @@ import {
   DEFAULT_CONTACT_CONFIG,
   DEFAULT_FLEET_CMS_CONFIG,
   DEFAULT_LOCATIONS_PAGE_CMS_CONFIG,
+  normalizePolicySlug,
+  policySectionsToHtml,
 } from "@/types/siteSettings";
 
 export * from "@/types/siteSettings";
@@ -486,9 +489,75 @@ export const saveAboutConfigAsync = async (data: Partial<AboutConfig>): Promise<
 // Policies
 function normalizePoliciesConfig(raw: Partial<PoliciesConfig> | null | undefined): PoliciesConfig {
   const input = raw || {};
+  const fallbackPages = DEFAULT_POLICIES_CONFIG.policyPages || [];
+
+  let policyPages: PolicyPageItem[];
+  if (Array.isArray(input.policyPages) && input.policyPages.length > 0) {
+    const seenSlugs = new Set<string>();
+    policyPages = input.policyPages.map((p, idx) => {
+      const baseSlug = normalizePolicySlug(p?.slug || p?.title || `policy-${idx + 1}`, `policy-${idx + 1}`);
+      let uniqueSlug = baseSlug;
+      let suffix = 2;
+      while (seenSlugs.has(uniqueSlug)) {
+        uniqueSlug = `${baseSlug}-${suffix++}`;
+      }
+      seenSlugs.add(uniqueSlug);
+      return {
+        id: String(p?.id || `policy-${uniqueSlug}`).trim(),
+        title: String(p?.title || "Untitled Policy").trim(),
+        slug: uniqueSlug,
+        breadcrumb: String(p?.breadcrumb || p?.title || "Policy").trim(),
+        subtitle: typeof p?.subtitle === "string" ? p.subtitle.trim() : "",
+        htmlContent: String(p?.htmlContent || ""),
+        isActive: p?.isActive !== false,
+        updatedAt: typeof p?.updatedAt === "string" && p.updatedAt ? p.updatedAt : new Date().toISOString().slice(0, 10),
+        sortOrder: Number.isFinite(Number(p?.sortOrder)) ? Number(p?.sortOrder) : idx + 1,
+      };
+    });
+  } else {
+    // Seamless migration from legacy sectioned policies config (preserves live DB terms/privacy content)
+    const migratedTermsHtml =
+      Array.isArray(input.termsSections) && input.termsSections.length > 0
+        ? policySectionsToHtml(input.termsSections, Array.isArray(input.clauses) ? input.clauses : undefined)
+        : fallbackPages[0]?.htmlContent || "";
+    const migratedPrivacyHtml =
+      Array.isArray(input.privacySections) && input.privacySections.length > 0
+        ? policySectionsToHtml(input.privacySections, undefined, {
+            title: input.privacyBannerTitle,
+            body: input.privacyBannerBody,
+          })
+        : fallbackPages[1]?.htmlContent || "";
+
+    policyPages = [
+      {
+        id: "policy-terms",
+        title: input.termsPageTitle || fallbackPages[0]?.title || "Terms & Conditions",
+        slug: "terms",
+        breadcrumb: input.termsBreadcrumb || fallbackPages[0]?.breadcrumb || "Terms & Conditions",
+        subtitle: fallbackPages[0]?.subtitle || "",
+        htmlContent: migratedTermsHtml,
+        isActive: true,
+        sortOrder: 1,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      },
+      {
+        id: "policy-privacy",
+        title: input.privacyPageTitle || fallbackPages[1]?.title || "Privacy Policy",
+        slug: "privacy",
+        breadcrumb: input.privacyBreadcrumb || fallbackPages[1]?.breadcrumb || "Privacy Policy",
+        subtitle: fallbackPages[1]?.subtitle || "",
+        htmlContent: migratedPrivacyHtml,
+        isActive: true,
+        sortOrder: 2,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      },
+    ];
+  }
+
   return {
     ...DEFAULT_POLICIES_CONFIG,
     ...input,
+    policyPages,
     commercialTerms: {
       ...DEFAULT_POLICIES_CONFIG.commercialTerms!,
       ...(input.commercialTerms || {}),

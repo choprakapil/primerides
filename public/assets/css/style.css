@@ -4790,3 +4790,153 @@ svg.lucide {
   border: 1px solid #e2e8f0 !important;
   font-weight: 600 !important;
 }
+
+/* ==========================================================================
+   Hero Date Full-Box Click, 12h + AM/PM Hour Picker & Monthly Stepper
+   ========================================================================== */
+.turbo-date-click-wrap {
+  position: relative;
+  width: 100%;
+  cursor: pointer;
+}
+
+.turbo-date-click-wrap .turbo-date-fullclick {
+  cursor: pointer;
+  width: 100%;
+  padding-right: 36px;
+}
+
+.turbo-date-click-wrap .turbo-date-fullclick::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.turbo-date-click-wrap::after {
+  content: "\f073";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 400;
+  font-size: 13px;
+  color: #64748b;
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.turbo-ampm-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.turbo-ampm-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.turbo-ampm-btn.active {
+  background: #090e1a;
+  color: #f7d58b;
+}
+
+.turbo-picker-hours-12grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.turbo-month-stepper {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.turbo-month-stepper:focus-within {
+  border-color: #c59b27;
+  box-shadow: 0 0 0 3px rgba(197, 155, 39, 0.12);
+}
+
+.turbo-month-step-btn {
+  width: 38px;
+  height: 100%;
+  border: none;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.turbo-month-step-btn:hover:not(:disabled) {
+  background: #090e1a;
+  color: #f7d58b;
+}
+
+.turbo-month-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.turbo-month-input-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.turbo-month-input {
+  width: 38px;
+  border: none;
+  outline: none;
+  background: transparent;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  -moz-appearance: textfield;
+}
+
+.turbo-month-input::-webkit-outer-spin-button,
+.turbo-month-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.turbo-month-unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}

@@ -133,12 +133,21 @@ function buildCityGroups(
   return Array.from(byKey.values());
 }
 
-const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => {
-  const hh = String(h).padStart(2, "0");
-  const period = h >= 12 ? "PM" : "AM";
-  const displayHour = h % 12 === 0 ? 12 : h % 12;
-  return { value: `${hh}:00`, label: `${displayHour}:00 ${period}` };
-});
+const HOUR_12_VALUES = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+function parse24Hour(hhmm: string): { hour12: number; period: "AM" | "PM" } {
+  const h = Number((hhmm || "10:00").split(":")[0]);
+  const safeH = Number.isFinite(h) ? Math.max(0, Math.min(23, Math.floor(h))) : 10;
+  const period: "AM" | "PM" = safeH >= 12 ? "PM" : "AM";
+  const hour12 = safeH % 12 === 0 ? 12 : safeH % 12;
+  return { hour12, period };
+}
+
+function to24Hour(hour12: number, period: "AM" | "PM"): string {
+  const normalized12 = hour12 % 12;
+  const h24 = period === "PM" ? normalized12 + 12 : normalized12;
+  return `${String(h24).padStart(2, "0")}:00`;
+}
 
 function formatLocalDate(value = new Date()) {
   const localValue = new Date(value.getTime() - value.getTimezoneOffset() * 60_000);
@@ -160,9 +169,8 @@ function formatDateHourLabel(dateStr: string, hourVal: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return "";
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const hourOpt = HOUR_OPTIONS.find((h) => h.value === hourVal);
-  const hourText = hourOpt ? hourOpt.label : hourVal;
-  return `${d} ${months[m - 1] || ""} · ${hourText}`;
+  const { hour12, period } = parse24Hour(hourVal);
+  return `${d} ${months[m - 1] || ""} · ${hour12}:00 ${period}`;
 }
 
 export default function HeroSection({ heroData, initialLocations }: HeroSectionProps) {
@@ -203,6 +211,23 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
   const [formError, setFormError] = useState("");
   const [activePopover, setActivePopover] = useState<"pickup" | "return" | null>(null);
   const searchCardRef = useRef<HTMLDivElement | null>(null);
+  const pickupDateInputRef = useRef<HTMLInputElement | null>(null);
+  const returnDateInputRef = useRef<HTMLInputElement | null>(null);
+
+  const openNativeDatePicker = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    input.focus();
+    try {
+      const pickerFn = (input as HTMLInputElement & { showPicker?: () => void }).showPicker;
+      if (typeof pickerFn === "function") pickerFn.call(input);
+    } catch {
+      // Browser does not support programmatic showPicker or requires direct input interaction
+    }
+  };
+
+  const pickupParsed = parse24Hour(pickupHour);
+  const returnParsed = parse24Hour(returnHour);
+  const numericMonths = Math.max(1, Math.min(60, Math.floor(Number(monthlyMonths) || 1)));
 
   useEffect(() => {
     setMinimumDate(formatLocalDate());
@@ -440,42 +465,71 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                         <label htmlFor="hero-pickup-date" className="d-block text-uppercase fw-bold mb-1" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
                           Pick-up Date
                         </label>
-                        <input
-                          id="hero-pickup-date"
-                          type="date"
-                          className="turbo-input"
-                          value={pickupDate}
-                          min={minimumDate}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setPickupDate(val);
-                            setFormError("");
-                            if (returnDate && val && returnDate < val) setReturnDate("");
-                          }}
-                        />
+                        <div
+                          className="turbo-date-click-wrap"
+                          onClick={() => openNativeDatePicker(pickupDateInputRef.current)}
+                        >
+                          <input
+                            ref={pickupDateInputRef}
+                            id="hero-pickup-date"
+                            type="date"
+                            className="turbo-input turbo-date-fullclick"
+                            value={pickupDate}
+                            min={minimumDate}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openNativeDatePicker(e.currentTarget);
+                            }}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPickupDate(val);
+                              setFormError("");
+                              if (returnDate && val && returnDate < val) setReturnDate("");
+                            }}
+                          />
+                        </div>
                       </div>
                       <div className="mb-2">
-                        <span className="d-block text-uppercase fw-bold mb-1.5" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
-                          Pick-up Hour (Hourly Only)
-                        </span>
-                        <div className="turbo-picker-hours-grid">
-                          {HOUR_OPTIONS.map((opt) => (
+                        <div className="d-flex align-items-center justify-content-between mb-1.5 gap-2">
+                          <span className="text-uppercase fw-bold" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                            Pick-up Hour (12–11)
+                          </span>
+                          <div className="turbo-ampm-toggle" role="group" aria-label="Select AM or PM">
+                            {(["AM", "PM"] as const).map((periodOpt) => (
+                              <button
+                                key={periodOpt}
+                                type="button"
+                                onClick={() => {
+                                  setPickupHour(to24Hour(pickupParsed.hour12, periodOpt));
+                                  setFormError("");
+                                }}
+                                className={`turbo-ampm-btn ${pickupParsed.period === periodOpt ? "active" : ""}`}
+                              >
+                                {periodOpt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="turbo-picker-hours-12grid">
+                          {HOUR_12_VALUES.map((h12) => (
                             <button
-                              key={opt.value}
+                              key={h12}
                               type="button"
                               onClick={() => {
-                                setPickupHour(opt.value);
+                                setPickupHour(to24Hour(h12, pickupParsed.period));
                                 setFormError("");
-                                if (pickupDate) setActivePopover(null);
                               }}
-                              className={`turbo-picker-hour-btn ${pickupHour === opt.value ? "active" : ""}`}
+                              className={`turbo-picker-hour-btn ${pickupParsed.hour12 === h12 ? "active" : ""}`}
                             >
-                              {opt.label}
+                              {h12}:00
                             </button>
                           ))}
                         </div>
                       </div>
-                      <div className="d-flex justify-content-end pt-1">
+                      <div className="d-flex justify-content-between align-items-center pt-1.5 border-top">
+                        <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>
+                          {pickupParsed.hour12}:00 {pickupParsed.period}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setActivePopover(null)}
@@ -516,40 +570,69 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                           <label htmlFor="hero-return-date" className="d-block text-uppercase fw-bold mb-1" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
                             Return Date
                           </label>
-                          <input
-                            id="hero-return-date"
-                            type="date"
-                            className="turbo-input"
-                            value={returnDate}
-                            min={pickupDate || minimumDate}
-                            onChange={(e) => {
-                              setReturnDate(e.target.value);
-                              setFormError("");
-                            }}
-                          />
+                          <div
+                            className="turbo-date-click-wrap"
+                            onClick={() => openNativeDatePicker(returnDateInputRef.current)}
+                          >
+                            <input
+                              ref={returnDateInputRef}
+                              id="hero-return-date"
+                              type="date"
+                              className="turbo-input turbo-date-fullclick"
+                              value={returnDate}
+                              min={pickupDate || minimumDate}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openNativeDatePicker(e.currentTarget);
+                              }}
+                              onChange={(e) => {
+                                setReturnDate(e.target.value);
+                                setFormError("");
+                              }}
+                            />
+                          </div>
                         </div>
                         <div className="mb-2">
-                          <span className="d-block text-uppercase fw-bold mb-1.5" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
-                            Return Hour (Hourly Only)
-                          </span>
-                          <div className="turbo-picker-hours-grid">
-                            {HOUR_OPTIONS.map((opt) => (
+                          <div className="d-flex align-items-center justify-content-between mb-1.5 gap-2">
+                            <span className="text-uppercase fw-bold" style={{ fontSize: "10px", color: "#64748b", letterSpacing: "0.06em" }}>
+                              Return Hour (12–11)
+                            </span>
+                            <div className="turbo-ampm-toggle" role="group" aria-label="Select AM or PM">
+                              {(["AM", "PM"] as const).map((periodOpt) => (
+                                <button
+                                  key={periodOpt}
+                                  type="button"
+                                  onClick={() => {
+                                    setReturnHour(to24Hour(returnParsed.hour12, periodOpt));
+                                    setFormError("");
+                                  }}
+                                  className={`turbo-ampm-btn ${returnParsed.period === periodOpt ? "active" : ""}`}
+                                >
+                                  {periodOpt}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="turbo-picker-hours-12grid">
+                            {HOUR_12_VALUES.map((h12) => (
                               <button
-                                key={opt.value}
+                                key={h12}
                                 type="button"
                                 onClick={() => {
-                                  setReturnHour(opt.value);
+                                  setReturnHour(to24Hour(h12, returnParsed.period));
                                   setFormError("");
-                                  if (returnDate) setActivePopover(null);
                                 }}
-                                className={`turbo-picker-hour-btn ${returnHour === opt.value ? "active" : ""}`}
+                                className={`turbo-picker-hour-btn ${returnParsed.hour12 === h12 ? "active" : ""}`}
                               >
-                                {opt.label}
+                                {h12}:00
                               </button>
                             ))}
                           </div>
                         </div>
-                        <div className="d-flex justify-content-end pt-1">
+                        <div className="d-flex justify-content-between align-items-center pt-1.5 border-top">
+                          <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>
+                            {returnParsed.hour12}:00 {returnParsed.period}
+                          </span>
                           <button
                             type="button"
                             onClick={() => setActivePopover(null)}
@@ -568,20 +651,68 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                   <div className="turbo-input-group">
                     <label className="turbo-input-label" htmlFor="hero-monthly-duration">
                       <SiteIcon icon={heroData?.monthlyPlanIcon} fallback="CalendarCheck" size={13} className="text-gold" />
-                      <span>{heroData?.planDurationLabel || "Plan duration"}</span>
+                      <span>{heroData?.planDurationLabel || "Plan duration (months)"}</span>
                     </label>
-                    <select
-                      id="hero-monthly-duration"
-                      className="turbo-select"
-                      value={monthlyMonths}
-                      onChange={(e) => { setMonthlyMonths(e.target.value); setFormError(""); }}
-                    >
-                      {monthlyDurationOptions.map((opt) => (
-                        <option key={opt.months} value={String(opt.months)}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="turbo-month-stepper">
+                      <button
+                        type="button"
+                        aria-label="Decrease months"
+                        disabled={numericMonths <= 1}
+                        onClick={() => {
+                          const next = Math.max(1, numericMonths - 1);
+                          setMonthlyMonths(String(next));
+                          setFormError("");
+                        }}
+                        className="turbo-month-step-btn"
+                      >
+                        −
+                      </button>
+                      <div className="turbo-month-input-wrap">
+                        <input
+                          id="hero-monthly-duration"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={60}
+                          value={monthlyMonths}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === "") {
+                              setMonthlyMonths("");
+                              return;
+                            }
+                            const digitsOnly = raw.replace(/\D+/g, "");
+                            const parsed = Number(digitsOnly);
+                            if (Number.isFinite(parsed)) {
+                              setMonthlyMonths(String(Math.min(60, parsed)));
+                            }
+                            setFormError("");
+                          }}
+                          onBlur={() => {
+                            const safe = Math.max(1, Math.min(60, Math.floor(Number(monthlyMonths) || 1)));
+                            setMonthlyMonths(String(safe));
+                          }}
+                          className="turbo-month-input"
+                          aria-label="Number of months"
+                        />
+                        <span className="turbo-month-unit">
+                          {numericMonths === 1 ? "Month" : "Months"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Increase months"
+                        disabled={numericMonths >= 60}
+                        onClick={() => {
+                          const next = Math.min(60, numericMonths + 1);
+                          setMonthlyMonths(String(next));
+                          setFormError("");
+                        }}
+                        className="turbo-month-step-btn"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

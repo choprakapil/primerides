@@ -613,6 +613,80 @@ export interface PolicyDocumentSection {
   content: string[];
 }
 
+export interface PolicyPageItem {
+  id: string;
+  title: string;
+  slug: string;
+  breadcrumb?: string;
+  subtitle?: string;
+  htmlContent: string;
+  isActive: boolean;
+  updatedAt?: string;
+  sortOrder?: number;
+}
+
+export function normalizePolicySlug(rawSlug: string, fallback = "policy"): string {
+  const cleaned = String(rawSlug || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/^policy\//, "")
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return cleaned || fallback;
+}
+
+export function getPolicyPageHref(slug: string): string {
+  const clean = normalizePolicySlug(slug, "terms");
+  if (clean === "terms") return "/terms";
+  if (clean === "privacy") return "/privacy";
+  return `/policy/${clean}`;
+}
+
+export function policySectionsToHtml(
+  sections?: PolicyDocumentSection[],
+  clauses?: PolicyClause[],
+  introBanner?: { badge?: string; title?: string; body?: string }
+): string {
+  const escape = (s: string) =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const parts: string[] = [];
+
+  if (introBanner?.body || introBanner?.title) {
+    parts.push(
+      `<blockquote><p><strong>${escape(introBanner.title || "")}</strong>${
+        introBanner.body ? ` — ${escape(introBanner.body)}` : ""
+      }</p></blockquote>`
+    );
+  }
+
+  if (Array.isArray(clauses) && clauses.some((c) => c.isActive)) {
+    for (const c of clauses.filter((item) => item.isActive)) {
+      parts.push(`<h3>${escape(c.title)}</h3>`);
+      if (c.content) parts.push(`<p>${escape(c.content)}</p>`);
+      if (Array.isArray(c.points) && c.points.length > 0) {
+        parts.push(`<ul>${c.points.map((pt) => `<li>${escape(pt)}</li>`).join("")}</ul>`);
+      }
+    }
+  }
+
+  if (Array.isArray(sections)) {
+    for (const sec of sections) {
+      parts.push(`<h2>${escape(sec.title)}</h2>`);
+      if (Array.isArray(sec.content) && sec.content.length > 0) {
+        parts.push(`<ul>${sec.content.map((pt) => `<li>${escape(pt)}</li>`).join("")}</ul>`);
+      }
+    }
+  }
+
+  return parts.join("\n");
+}
+
 export interface CommercialTermsConfig {
   enabled: boolean;
   checkboxLabel: string;
@@ -635,6 +709,7 @@ export interface PoliciesConfig {
   title: string;
   description: string;
   clauses: PolicyClause[];
+  policyPages?: PolicyPageItem[];
   commercialTerms?: CommercialTermsConfig;
   bookingPayment?: BookingPaymentConfig;
   termsPageTitle?: string;
@@ -1347,6 +1422,78 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
         "Consent Withdrawal: You may opt out of promotional communications with a single tap or email request.",
         "Our compliance grievance desk responds to all formal privacy inquiries within 48 business hours.",
       ],
+    },
+  ],
+  policyPages: [
+    {
+      id: "policy-terms",
+      title: "Terms & Conditions",
+      slug: "terms",
+      breadcrumb: "Terms & Conditions",
+      subtitle:
+        "Clear self-drive rental terms including eligibility, cancellation refunds, security deposit, fuel policy, and interstate permits.",
+      htmlContent: `<h2>1. Eligibility &amp; Documentation</h2>
+<ul>
+  <li>Renters must be at least 21 years of age and hold a valid Indian driving licence (minimum 1 year old) or valid International Driving Permit (IDP).</li>
+  <li>A government-issued photo ID (Aadhaar / Passport) must be presented at the time of vehicle handover for instant verification.</li>
+  <li>PrimeRides reserves the right to refuse rental at its sole discretion if documentation is incomplete or if the renter is deemed unfit to drive.</li>
+</ul>
+<h2>2. Bookings &amp; Reservations</h2>
+<ul>
+  <li>All bookings are confirmed once full payment is settled and confirmed with your unique reservation code.</li>
+  <li>Prices are quoted inclusive of the selected KM package. Additional kilometres are billed at the rate specified in your rental plan.</li>
+  <li>Booking modifications (date/vehicle changes) are subject to fleet availability and may result in price adjustments.</li>
+</ul>
+<h2>3. Cancellation &amp; Refund Policy</h2>
+<ul>
+  <li>Cancellations made more than 24 hours before the pickup time are eligible for a full refund (excluding payment gateway charges).</li>
+  <li>Cancellations made 12–24 hours before pickup attract a 50% cancellation fee.</li>
+  <li>Cancellations made less than 12 hours before pickup, or no-shows, are non-refundable.</li>
+  <li>Security deposits are refunded in full within 5–7 business days after vehicle inspection and FASTag toll reconciliation.</li>
+</ul>
+<h2>4. Security Deposit &amp; Vehicle Care</h2>
+<ul>
+  <li>A refundable security deposit is collected prior to dispatch and returned after post-trip inspection and FASTag reconciliation.</li>
+  <li>All vehicles carry comprehensive commercial self-drive insurance and All-India Tourist Permits.</li>
+  <li>Smoking inside the vehicle, racing, sub-letting, or unauthorized commercial use is strictly prohibited.</li>
+</ul>
+<h2>5. Fuel, Interstate Travel &amp; Support</h2>
+<ul>
+  <li>All vehicles are delivered on a like-to-like fuel policy.</li>
+  <li>Interstate travel must be declared at reservation; state border taxes and FASTag tolls apply as per actual usage.</li>
+  <li>For 24/7 operational or legal assistance, contact <strong>info@primerides.in</strong> or call <strong>+91 90453 01702</strong>.</li>
+</ul>`,
+      isActive: true,
+      sortOrder: 1,
+      updatedAt: "2026-09-01",
+    },
+    {
+      id: "policy-privacy",
+      title: "Privacy Policy",
+      slug: "privacy",
+      breadcrumb: "Privacy Policy",
+      subtitle:
+        "PrimeRides never sells your personal data. Learn how we protect your KYC documents, contact details, and payment safety.",
+      htmlContent: `<h2>1. Data We Collect</h2>
+<ul>
+  <li><strong>Account Information:</strong> Full name, email address, mobile number, and encrypted session credentials.</li>
+  <li><strong>Identity Documents:</strong> Driving licence (front &amp; back), Aadhaar card, or passport collected strictly for KYC verification prior to dispatch.</li>
+  <li><strong>Booking &amp; Payment Safety:</strong> Rental schedules, hub preferences, and payment references via RBI-licensed gateways. PrimeRides never stores card numbers or CVV codes.</li>
+</ul>
+<h2>2. How We Use Your Data</h2>
+<ul>
+  <li>To process and verify your self-drive or chauffeur-driven vehicle reservation.</li>
+  <li>To dispatch real-time booking confirmations, invoice receipts, and concierge alerts via SMS and WhatsApp.</li>
+  <li>We maintain a zero-spam policy and never sell or broker personal data to third-party advertisers.</li>
+</ul>
+<h2>3. Data Security &amp; Your Rights</h2>
+<ul>
+  <li>All sessions use TLS cryptographic encryption and strict role-based internal access controls.</li>
+  <li>You may inspect, update, or request deletion of discretionary account data anytime via <strong>privacy@primerides.in</strong>.</li>
+</ul>`,
+      isActive: true,
+      sortOrder: 2,
+      updatedAt: "2026-09-01",
     },
   ],
 };

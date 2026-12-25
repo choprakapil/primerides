@@ -396,36 +396,107 @@ export default function BookingsManager({
   const [refundReasonInput, setRefundReasonInput] = useState<string>("");
   const [refundCancelBooking, setRefundCancelBooking] = useState<boolean>(true);
   const [refundPenaltyInput, setRefundPenaltyInput] = useState<string>("0");
+  const [refundChannel, setRefundChannel] = useState<"auto" | "offline">("auto");
   const [refundIsSubmitting, setRefundIsSubmitting] = useState<boolean>(false);
   const [refundError, setRefundError] = useState<string | null>(null);
+  const [actionToast, setActionToast] = useState<string | null>(null);
+
+  // Quick Collect Remaining Balance Modal State
+  const [collectingBooking, setCollectingBooking] = useState<BookingRow | null>(null);
+  const [collectAmountInput, setCollectAmountInput] = useState<string>("");
+  const [collectMethodInput, setCollectMethodInput] = useState<string>("cash");
+  const [collectRefInput, setCollectRefInput] = useState<string>("");
+  const [collectNotesInput, setCollectNotesInput] = useState<string>("");
+  const [collectIsSubmitting, setCollectIsSubmitting] = useState<boolean>(false);
+  const [collectError, setCollectError] = useState<string | null>(null);
+
+  const openCollectModal = (b: BookingRow) => {
+    const netPaid = Math.max(0, (b.totalPaid || 0) - (b.totalRefunded || 0));
+    const due = Math.max(0, Math.round((Number(b.total_amount || 0) - netPaid) * 100) / 100);
+    setCollectingBooking(b);
+    setCollectAmountInput(String(due > 0 ? due : Number(b.total_amount || 0)));
+    setCollectMethodInput("cash");
+    setCollectRefInput("");
+    setCollectNotesInput("Remaining balance settled at handover / concierge desk.");
+    setCollectError(null);
+  };
+
+  const handleCollectPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collectingBooking || collectIsSubmitting) return;
+    setCollectError(null);
+
+    const amt = Math.round((parseFloat(collectAmountInput) || 0) * 100) / 100;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setCollectError("Please enter a valid positive payment amount.");
+      return;
+    }
+
+    setCollectIsSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/admin/payments/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingCode: collectingBooking.booking_code,
+          amount: amt,
+          paymentMethod: collectMethodInput,
+          transactionRef: collectRefInput.trim(),
+          notes: collectNotesInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to register payment.");
+      }
+
+      setActionToast(data.message || `Payment of ₹${amt.toLocaleString("en-IN")} registered!`);
+      setTimeout(() => setActionToast(null), 6000);
+      setCollectingBooking(null);
+      await refreshBookings();
+    } catch (err: any) {
+      setCollectError(err?.message || "Failed to register payment.");
+    } finally {
+      setCollectIsSubmitting(false);
+    }
+  };
 
   const openRefundModal = (b: BookingRow) => {
     setRefundingBooking(b);
-    const balance = b.refundableBalance !== undefined ? b.refundableBalance : (b.totalPaid || 0);
+    const rawBalance = b.refundableBalance !== undefined ? b.refundableBalance : (b.totalPaid || 0);
+    const balance = Math.max(0, Math.round(Number(rawBalance) * 100) / 100);
     setRefundAmountInput(String(balance));
     setRefundReasonInput("");
     setRefundCancelBooking(b.status !== "cancelled");
     setRefundPenaltyInput("0");
+    setRefundChannel("auto");
     setRefundError(null);
   };
 
   const handleProcessRefund = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!refundingBooking) return;
+    if (!refundingBooking || refundIsSubmitting) return;
     setRefundError(null);
 
-    const amt = parseFloat(refundAmountInput);
-    if (isNaN(amt) || amt <= 0) {
+    const amt = Math.round((parseFloat(refundAmountInput) || 0) * 100) / 100;
+    if (!Number.isFinite(amt) || amt <= 0) {
       setRefundError("Please enter a valid positive refund amount.");
       return;
     }
 
-    const maxBal = refundingBooking.refundableBalance !== undefined
+    const rawMaxBal = refundingBooking.refundableBalance !== undefined
       ? refundingBooking.refundableBalance
       : (refundingBooking.totalPaid || 0);
+    const maxBal = Math.round(Number(rawMaxBal) * 100) / 100;
 
-    if (amt > maxBal) {
+    if (amt > maxBal + 0.01) {
       setRefundError(`Refund amount cannot exceed available balance of ₹${maxBal.toLocaleString("en-IN")}.`);
+      return;
+    }
+
+    const cleanReason = refundReasonInput.trim();
+    if (!cleanReason) {
+      setRefundError("Please enter a refund note / justification or click a quick reason chip above.");
       return;
     }
 
@@ -435,23 +506,26 @@ export default function BookingsManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          refundAmount: amt,
-          reason: refundReasonInput || "Admin initiated refund",
+          refundAmount: Math.min(amt, maxBal),
+          reason: cleanReason,
           cancelBooking: refundCancelBooking,
           penaltyAmount: parseFloat(refundPenaltyInput) || 0,
+          refundChannel,
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to process gateway refund.");
+      const json = await res.json().catch(() => ({}));
+      const msg = json?.data?.message || json?.message;
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to process refund.");
       }
 
-      alert(data.message || `Successfully refunded ₹${amt.toLocaleString("en-IN")}`);
+      setActionToast(msg || `Successfully refunded ₹${Math.min(amt, maxBal).toLocaleString("en-IN")}`);
+      setTimeout(() => setActionToast(null), 6000);
       setRefundingBooking(null);
       await refreshBookings();
     } catch (err: any) {
-      setRefundError(err.message || "Failed to process gateway refund.");
+      setRefundError(err?.message || "Failed to process refund.");
     } finally {
       setRefundIsSubmitting(false);
     }
@@ -1092,6 +1166,23 @@ export default function BookingsManager({
         }
       />
 
+      {/* Action Success Feedback Banner */}
+      {actionToast && (
+        <div className="mb-3 p-3.5 rounded-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span className="font-semibold">{actionToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            className="text-emerald-600 hover:text-emerald-900 p-1 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Handover Blocked Alert Modal */}
       {handoverBlockedMessage && (
         <div className="p-4 rounded-3 bg-red-50 border border-red-200 text-red-800 text-xs flex items-start justify-between gap-3 animate-in fade-in duration-200">
@@ -1594,6 +1685,19 @@ export default function BookingsManager({
                             <span>Invoice</span>
                           </a>
 
+                          {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
+                            <AdminButton
+                              variant="primary"
+                              size="sm"
+                              className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm !bg-emerald-600 hover:!bg-emerald-700"
+                              icon={<Banknote className="w-3 h-3" />}
+                              onClick={() => openCollectModal(b)}
+                              title="Record balance or cash payment"
+                            >
+                              Collect ₹
+                            </AdminButton>
+                          )}
+
                           {canManagePayments && canRefund && (
                             <AdminButton
                               variant="secondary"
@@ -1601,7 +1705,7 @@ export default function BookingsManager({
                               className="!h-7 !px-2.5 !text-[11px] justify-center shadow-sm !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
                               icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
                               onClick={() => openRefundModal(b)}
-                              title={`Issue gateway refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
+                              title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
                             >
                               Refund
                             </AdminButton>
@@ -1926,7 +2030,21 @@ export default function BookingsManager({
                                 <span>Invoice</span>
                               </a>
 
-                              {/* Gateway Refund Action (for bookings with captured payments) */}
+                              {/* Collect Remaining Balance Payment */}
+                              {canManagePayments && !b.isPaid && b.status !== "cancelled" && (
+                                <AdminButton
+                                  variant="primary"
+                                  size="sm"
+                                  className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm !bg-emerald-600 hover:!bg-emerald-700"
+                                  icon={<Banknote className="w-3 h-3" />}
+                                  onClick={() => openCollectModal(b)}
+                                  title="Register payment / settle remaining balance"
+                                >
+                                  Collect ₹
+                                </AdminButton>
+                              )}
+
+                              {/* Refund Action (for bookings with captured payments) */}
                               {canManagePayments && ((b.refundableBalance !== undefined ? b.refundableBalance > 0 : (b.totalPaid && b.totalPaid > 0))) && (
                                 <AdminButton
                                   variant="secondary"
@@ -1934,7 +2052,7 @@ export default function BookingsManager({
                                   className="w-[108px] !h-7 !px-2.5 !text-[11px] justify-center shadow-sm !text-amber-800 hover:!text-amber-900 !border-amber-300 hover:!bg-amber-50"
                                   icon={<RotateCcw className="w-3 h-3 text-amber-700" />}
                                   onClick={() => openRefundModal(b)}
-                                  title={`Issue gateway refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
+                                  title={`Issue refund (Available: ₹${(b.refundableBalance ?? b.totalPaid ?? 0).toLocaleString("en-IN")})`}
                                 >
                                   Refund
                                 </AdminButton>
@@ -2285,14 +2403,7 @@ export default function BookingsManager({
         size="md"
       >
         {refundingBooking && (
-          <form onSubmit={handleProcessRefund} className="space-y-4">
-            {refundError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{refundError}</span>
-              </div>
-            )}
-
+          <form onSubmit={handleProcessRefund} noValidate className="space-y-4">
             {/* Financial Breakdown Card */}
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs">
               <div className="flex justify-between items-center text-slate-600">
@@ -2312,7 +2423,7 @@ export default function BookingsManager({
               <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-emerald-900 font-extrabold text-sm">
                 <span>Available Refundable Balance:</span>
                 <span className="text-emerald-700">
-                  ₹{(refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0).toLocaleString("en-IN")}
+                  ₹{Math.round(Number(refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0) * 100) / 100}
                 </span>
               </div>
             </div>
@@ -2352,20 +2463,17 @@ export default function BookingsManager({
                 <button
                   type="button"
                   onClick={() => {
-                    const bal = refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0;
+                    const bal = Math.round(Number(refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0) * 100) / 100;
                     setRefundAmountInput(String(bal));
                   }}
                   className="text-[11px] font-bold text-amber-700 hover:text-amber-800 underline cursor-pointer"
                 >
-                  Set Maximum (₹{(refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0).toLocaleString("en-IN")})
+                  Set Maximum (₹{(Math.round(Number(refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0) * 100) / 100).toLocaleString("en-IN")})
                 </button>
               </div>
               <input
                 type="number"
                 step="any"
-                min="1"
-                max={refundingBooking.refundableBalance ?? refundingBooking.totalPaid ?? 0}
-                required
                 value={refundAmountInput}
                 onChange={(e) => setRefundAmountInput(e.target.value)}
                 placeholder="Enter amount to refund"
@@ -2373,14 +2481,28 @@ export default function BookingsManager({
               />
             </div>
 
+            {/* Refund Mode */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Refund Channel
+              </label>
+              <select
+                value={refundChannel}
+                onChange={(e) => setRefundChannel(e.target.value as "auto" | "offline")}
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 font-medium focus:outline-none focus:border-amber-500"
+              >
+                <option value="auto">Auto (Razorpay API for pay_* / Ledger for Cash &amp; UPI)</option>
+                <option value="offline">Manual / Offline Refund (Bank Transfer / Cash / UPI Returned Directly)</option>
+              </select>
+            </div>
+
             {/* Reason Textarea */}
             <AdminTextarea
               label="Refund Note / Internal Justification *"
               rows={2}
-              required
               value={refundReasonInput}
               onChange={(e) => setRefundReasonInput(e.target.value)}
-              placeholder="e.g. Cancelled at customer request; processed via Razorpay."
+              placeholder="e.g. Cancelled at customer request; refunded to source."
               helperText="Recorded in the customer payment ledger and audit log."
             />
 
@@ -2395,6 +2517,13 @@ export default function BookingsManager({
                 />
                 <span>Also transition booking status to <strong>Cancelled</strong> and release fleet dates</span>
               </label>
+            )}
+
+            {refundError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{refundError}</span>
+              </div>
             )}
 
             {/* Actions */}
@@ -2415,7 +2544,117 @@ export default function BookingsManager({
                 isLoading={refundIsSubmitting}
                 className="!bg-[#c59b27] hover:!bg-[#b0871e]"
               >
-                Execute Gateway Refund
+                {refundIsSubmitting ? "Processing..." : "Execute Refund"}
+              </AdminButton>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* Collect Remaining Balance Payment Modal */}
+      <AdminModal
+        isOpen={Boolean(collectingBooking)}
+        onClose={() => {
+          if (!collectIsSubmitting) setCollectingBooking(null);
+        }}
+        title="Register Balance / Offline Payment"
+        subtitle={
+          collectingBooking
+            ? `Booking: ${collectingBooking.booking_code} • ${collectingBooking.full_name}`
+            : undefined
+        }
+        size="md"
+      >
+        {collectingBooking && (
+          <form onSubmit={handleCollectPayment} noValidate className="space-y-3.5">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-600">Total Booking Value:</span>
+                <span className="font-bold text-slate-900">₹{Number(collectingBooking.total_amount || 0).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-600">Net Settled So Far:</span>
+                <span className="font-bold text-emerald-700">₹{Math.max(0, (collectingBooking.totalPaid || 0) - (collectingBooking.totalRefunded || 0)).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-1.5">
+                <span className="font-bold text-slate-800">Remaining Balance:</span>
+                <span className="font-extrabold text-amber-700">
+                  ₹{Math.max(0, Math.round((Number(collectingBooking.total_amount || 0) - Math.max(0, (collectingBooking.totalPaid || 0) - (collectingBooking.totalRefunded || 0))) * 100) / 100).toLocaleString("en-IN")}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Amount Collected (₹) *</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={collectAmountInput}
+                  onChange={(e) => setCollectAmountInput(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-semibold focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Payment Mode *</label>
+                <select
+                  value={collectMethodInput}
+                  onChange={(e) => setCollectMethodInput(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 font-medium focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI / QR Code</option>
+                  <option value="card_pos">POS Card Terminal</option>
+                  <option value="bank_transfer">Bank Transfer (NEFT / IMPS)</option>
+                  <option value="cheque">Cheque</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Reference / UTR / Slip No. (Optional)</label>
+              <input
+                type="text"
+                value={collectRefInput}
+                onChange={(e) => setCollectRefInput(e.target.value)}
+                placeholder="e.g. UTR-63519081 or POS slip #"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <AdminTextarea
+              label="Notes"
+              rows={2}
+              value={collectNotesInput}
+              onChange={(e) => setCollectNotesInput(e.target.value)}
+              placeholder="Collected at handover..."
+            />
+
+            {collectError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{collectError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setCollectingBooking(null)}
+              >
+                Cancel
+              </AdminButton>
+              <AdminButton
+                type="submit"
+                variant="primary"
+                size="sm"
+                icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                isLoading={collectIsSubmitting}
+                className="!bg-emerald-600 hover:!bg-emerald-700"
+              >
+                {collectIsSubmitting ? "Recording..." : "Register Payment"}
               </AdminButton>
             </div>
           </form>

@@ -3,6 +3,7 @@ import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized, apiCreated } from "@/server/utils/api-response";
 import { createBookingSafe } from "@/server/booking";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 /**
  * GET /api/v1/admin/bookings
@@ -111,15 +112,12 @@ export async function GET(req: NextRequest) {
     const verifiedCustomerIds = new Set(verifiedDocs.map((d) => d.customer_id));
 
     const sanitizedBookings = bookings.map((b) => {
-      const capturedAmount = (b.payments || [])
-        .filter((p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
-        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-      const refundedAmount = (b.payments || [])
-        .filter((p) => p.status === "refunded" || p.payment_method === "refund")
-        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-      const refundableBalance = Math.max(0, capturedAmount - refundedAmount);
       const requiredTotal = Number(b.total_amount || 0);
-      const isPaid = capturedAmount >= requiredTotal && requiredTotal > 0;
+      const paymentSummary = computeBookingPaymentSummary(b.payments || [], requiredTotal);
+      const capturedAmount = paymentSummary.grossCaptured;
+      const refundedAmount = paymentSummary.completedRefunds;
+      const refundableBalance = paymentSummary.remainingRefundableBalance;
+      const isPaid = paymentSummary.isFullyPaid;
 
       return {
         id: b.id,

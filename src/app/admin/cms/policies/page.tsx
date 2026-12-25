@@ -1,86 +1,172 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Shield,
   Save,
   CheckCircle2,
-  ExternalLink,
   Plus,
   Trash2,
   ChevronDown,
   ChevronUp,
-  Scale,
-  Lock,
+  ExternalLink,
   FileText,
-  UploadCloud,
   Percent,
+  Upload,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
 } from "lucide-react";
 import {
-  AdminCard,
-  AdminButton,
-  AdminBadge,
   PageContainer,
   PageHeader,
+  AdminButton,
+  AdminCard,
+  AdminBadge,
+  RichHtmlEditor,
 } from "@/components/admin/ui";
 import {
-  PoliciesConfig,
-  PolicyClause,
-  PolicyDocumentSection,
   DEFAULT_POLICIES_CONFIG,
+  getPolicyPageHref,
+  normalizePolicySlug,
+  type PoliciesConfig,
+  type PolicyPageItem,
 } from "@/types/siteSettings";
 
-export default function AdminCmsPoliciesPage() {
+export default function AdminPoliciesCmsPage() {
+  const searchParams = useSearchParams();
   const [policies, setPolicies] = useState<PoliciesConfig>(DEFAULT_POLICIES_CONFIG);
+  const [activeTab, setActiveTab] = useState<"pages" | "commercial">(
+    searchParams?.get("tab") === "commercial" ? "commercial" : "pages"
+  );
+  const [expandedPageId, setExpandedPageId] = useState<string | null>("policy-terms");
+  const [customSlugIds, setCustomSlugIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"terms" | "privacy" | "clauses" | "commercial">("terms");
-  const [expandedId, setExpandedId] = useState<string | null>("rental-terms");
-  const [expandedDocSec, setExpandedDocSec] = useState<string | null>("eligibility");
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const tabParam = params.get("tab");
-    if (tabParam === "commercial" || tabParam === "terms" || tabParam === "privacy" || tabParam === "clauses") {
-      setActiveTab(tabParam);
+    if (searchParams?.get("tab") === "commercial") {
+      setActiveTab("commercial");
     }
+  }, [searchParams]);
 
-    fetch("/api/v1/admin/cms/policies")
+  useEffect(() => {
+    fetch("/api/v1/admin/cms/policies", { cache: "no-store" })
       .then((res) => res.json())
       .then((json) => {
-        if (json.data) {
-          setPolicies({
-            ...DEFAULT_POLICIES_CONFIG,
-            ...json.data,
-            commercialTerms: {
-              ...DEFAULT_POLICIES_CONFIG.commercialTerms!,
-              ...(json.data.commercialTerms || {}),
-              points:
-                Array.isArray(json.data.commercialTerms?.points) &&
-                json.data.commercialTerms.points.length > 0
-                  ? json.data.commercialTerms.points
-                  : DEFAULT_POLICIES_CONFIG.commercialTerms!.points,
-            },
-            bookingPayment: {
-              ...DEFAULT_POLICIES_CONFIG.bookingPayment!,
-              ...(json.data.bookingPayment || {}),
-            },
-            termsSections: json.data.termsSections?.length
-              ? json.data.termsSections
-              : DEFAULT_POLICIES_CONFIG.termsSections,
-            privacySections: json.data.privacySections?.length
-              ? json.data.privacySections
-              : DEFAULT_POLICIES_CONFIG.privacySections,
-          });
+        if (json?.success && json.data) {
+          setPolicies(json.data);
+          const firstId = json.data?.policyPages?.[0]?.id;
+          if (firstId) setExpandedPageId(firstId);
         }
       })
-      .catch((err) => console.error("Failed to load policies:", err))
+      .catch(console.error)
       .finally(() => setIsLoading(false));
   }, []);
+
+  const policyPages: PolicyPageItem[] =
+    Array.isArray(policies.policyPages) && policies.policyPages.length > 0
+      ? policies.policyPages
+      : DEFAULT_POLICIES_CONFIG.policyPages || [];
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setIsSaved(false);
+    setErrorMsg(null);
+    try {
+      const payload: PoliciesConfig = {
+        ...policies,
+        policyPages: policyPages.map((p, idx) => ({
+          ...p,
+          title: p.title.trim() || "Untitled Policy",
+          slug: normalizePolicySlug(p.slug || p.title, `policy-${idx + 1}`),
+          breadcrumb: (p.breadcrumb || p.title || "Policy").trim(),
+          updatedAt: p.updatedAt || new Date().toISOString().slice(0, 10),
+          sortOrder: idx + 1,
+        })),
+      };
+
+      const res = await fetch("/api/v1/admin/cms/policies", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to save policies");
+      if (json.data) {
+        setPolicies(json.data);
+      }
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3500);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to save policies");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const updatePolicyPage = (id: string, updates: Partial<PolicyPageItem>) => {
+    setPolicies((prev) => ({
+      ...prev,
+      policyPages: (prev.policyPages || DEFAULT_POLICIES_CONFIG.policyPages || []).map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              ...updates,
+              updatedAt: new Date().toISOString().slice(0, 10),
+            }
+          : item
+      ),
+    }));
+  };
+
+  const addPolicyPage = () => {
+    const uniqueNum = Date.now().toString().slice(-4);
+    const id = `policy-${Date.now()}`;
+    const newPage: PolicyPageItem = {
+      id,
+      title: `New Policy Page`,
+      slug: `new-policy-${uniqueNum}`,
+      breadcrumb: `New Policy Page`,
+      subtitle: "",
+      htmlContent: `<h2>Overview</h2><p>Enter your policy details here using headings, lists, links, and formatting.</p>`,
+      isActive: true,
+      updatedAt: new Date().toISOString().slice(0, 10),
+      sortOrder: policyPages.length + 1,
+    };
+    setPolicies((prev) => ({
+      ...prev,
+      policyPages: [...(prev.policyPages || DEFAULT_POLICIES_CONFIG.policyPages || []), newPage],
+    }));
+    setExpandedPageId(id);
+  };
+
+  const deletePolicyPage = (page: PolicyPageItem) => {
+    if (!confirm(`Delete "${page.title}" (${getPolicyPageHref(page.slug)})? Click Save Changes to persist.`)) {
+      return;
+    }
+    setPolicies((prev) => ({
+      ...prev,
+      policyPages: (prev.policyPages || DEFAULT_POLICIES_CONFIG.policyPages || []).filter(
+        (item) => item.id !== page.id
+      ),
+    }));
+    if (expandedPageId === page.id) setExpandedPageId(null);
+  };
+
+  const handleCopyPath = (id: string, pathStr: string) => {
+    navigator.clipboard?.writeText(pathStr);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
 
   const handleCommercialPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -112,322 +198,54 @@ export default function AdminCmsPoliciesPage() {
     }
   };
 
-  const handleSave = async () => {
-    setIsSaving(true);
-    setIsSaved(false);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/v1/admin/cms/policies", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(policies),
-      });
+  const comm = policies.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!;
+  const pay = policies.bookingPayment || DEFAULT_POLICIES_CONFIG.bookingPayment!;
 
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to save policies");
-
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 3000);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to save policies");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Helper for Terms & Privacy Document Sections CRUD
-  const updateDocSections = (
-    field: "termsSections" | "privacySections",
-    updater: (prev: PolicyDocumentSection[]) => PolicyDocumentSection[]
-  ) => {
-    setPolicies((prev) => {
-      const base =
-        prev[field] && prev[field]!.length > 0
-          ? prev[field]!
-          : DEFAULT_POLICIES_CONFIG[field] || [];
-      return { ...prev, [field]: updater(base) };
-    });
-  };
-
-  const addDocSection = (field: "termsSections" | "privacySections") => {
-    const id = `sec-${Date.now()}`;
-    updateDocSections(field, (prev) => [
+  const updateComm = (patch: Partial<typeof comm>) =>
+    setPolicies((prev) => ({
       ...prev,
-      {
-        id,
-        title: `${prev.length + 1}. New Legal Section`,
-        content: ["Describe the policy requirement or disclosure rule here."],
+      commercialTerms: {
+        ...(prev.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!),
+        ...patch,
       },
-    ]);
-    setExpandedDocSec(id);
-  };
+    }));
 
-  // Clauses CRUD
-  const updateClause = (id: string, updates: Partial<PolicyClause>) => {
+  const updatePay = (patch: Partial<typeof pay>) =>
     setPolicies((prev) => ({
       ...prev,
-      clauses: prev.clauses.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+      bookingPayment: {
+        ...(prev.bookingPayment || DEFAULT_POLICIES_CONFIG.bookingPayment!),
+        ...patch,
+      },
     }));
-  };
-
-  const addPointToClause = (clauseId: string) => {
-    setPolicies((prev) => ({
-      ...prev,
-      clauses: prev.clauses.map((c) =>
-        c.id === clauseId
-          ? { ...c, points: [...c.points, "New policy clause specification point..."] }
-          : c
-      ),
-    }));
-  };
-
-  const updatePoint = (clauseId: string, pointIndex: number, text: string) => {
-    setPolicies((prev) => ({
-      ...prev,
-      clauses: prev.clauses.map((c) => {
-        if (c.id !== clauseId) return c;
-        const next = [...c.points];
-        next[pointIndex] = text;
-        return { ...c, points: next };
-      }),
-    }));
-  };
-
-  const removePoint = (clauseId: string, pointIndex: number) => {
-    setPolicies((prev) => ({
-      ...prev,
-      clauses: prev.clauses.map((c) =>
-        c.id === clauseId
-          ? { ...c, points: c.points.filter((_, i) => i !== pointIndex) }
-          : c
-      ),
-    }));
-  };
-
-  const addClause = () => {
-    const newId = `clause-${Date.now()}`;
-    const newClause: PolicyClause = {
-      id: newId,
-      title: "New Rental Policy Clause",
-      revision: "Rev 1.0",
-      category: "Compliance",
-      content: "Describe the customer compliance or rental rule summary here.",
-      points: ["Enter specification rule 1..."],
-      lastUpdated: new Date().toISOString().slice(0, 10),
-      isActive: true,
-    };
-    setPolicies((prev) => ({ ...prev, clauses: [...prev.clauses, newClause] }));
-    setExpandedId(newId);
-  };
-
-  const deleteClause = (clauseId: string) => {
-    if (!confirm("Remove this policy clause? Click Save Policies to persist removal.")) return;
-    setPolicies((prev) => ({
-      ...prev,
-      clauses: prev.clauses.filter((c) => c.id !== clauseId),
-    }));
-    if (expandedId === clauseId) setExpandedId(null);
-  };
-
-  const renderDocSectionsEditor = (
-    field: "termsSections" | "privacySections",
-    label: string
-  ) => {
-    const list =
-      policies[field] && policies[field]!.length > 0
-        ? policies[field]!
-        : DEFAULT_POLICIES_CONFIG[field] || [];
-
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              {label} Sections ({list.length})
-            </h3>
-            <p className="text-xs text-slate-500">
-              Add, edit, or delete sections and bullet points displayed on the public page.
-            </p>
-          </div>
-          <AdminButton type="button" variant="secondary" size="sm" onClick={() => addDocSection(field)}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Section</span>
-          </AdminButton>
-        </div>
-
-        {list.map((sec, idx) => {
-          const isOpen = expandedDocSec === sec.id;
-          return (
-            <AdminCard
-              key={sec.id}
-              className={`border rounded-3 overflow-hidden bg-white shadow-xs ${
-                isOpen ? "border-[#c59b27]" : "border-[#e8edf2]"
-              }`}
-            >
-              <div
-                onClick={() => setExpandedDocSec(isOpen ? null : sec.id)}
-                className="p-4 flex items-center justify-between cursor-pointer bg-slate-50/50 hover:bg-slate-50"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-amber-50 text-[#c59b27] border border-amber-200 flex items-center justify-center font-bold text-xs shrink-0">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 truncate">{sec.title}</div>
-                    <div className="text-[11px] text-slate-500">{sec.content.length} bullet points</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {isOpen ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                </div>
-              </div>
-
-              {isOpen && (
-                <div className="p-4 border-t border-slate-100 space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="md:col-span-2">
-                      <label className="text-xs font-bold text-slate-700">Section Heading</label>
-                      <input
-                        type="text"
-                        value={sec.title}
-                        onChange={(e) =>
-                          updateDocSections(field, (prev) =>
-                            prev.map((item) =>
-                              item.id === sec.id ? { ...item, title: e.target.value } : item
-                            )
-                          )
-                        }
-                        className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-700">Anchor ID</label>
-                      <input
-                        type="text"
-                        value={sec.id}
-                        onChange={(e) =>
-                          updateDocSections(field, (prev) =>
-                            prev.map((item) =>
-                              item.id === sec.id ? { ...item, id: e.target.value } : item
-                            )
-                          )
-                        }
-                        className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg font-mono mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-700">Section Bullet Points</label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateDocSections(field, (prev) =>
-                            prev.map((item) =>
-                              item.id === sec.id
-                                ? { ...item, content: [...item.content, "New policy statement..."] }
-                                : item
-                            )
-                          )
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#c59b27]"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Bullet</span>
-                      </button>
-                    </div>
-                    {sec.content.map((line, lineIdx) => (
-                      <div key={lineIdx} className="flex items-center gap-2">
-                        <span className="text-xs font-mono text-slate-400 w-5 text-right">{lineIdx + 1}.</span>
-                        <input
-                          type="text"
-                          value={line}
-                          onChange={(e) =>
-                            updateDocSections(field, (prev) =>
-                              prev.map((item) => {
-                                if (item.id !== sec.id) return item;
-                                const next = [...item.content];
-                                next[lineIdx] = e.target.value;
-                                return { ...item, content: next };
-                              })
-                            )
-                          }
-                          className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDocSections(field, (prev) =>
-                              prev.map((item) =>
-                                item.id === sec.id
-                                  ? { ...item, content: item.content.filter((_, i) => i !== lineIdx) }
-                                  : item
-                              )
-                            )
-                          }
-                          className="p-1.5 text-slate-400 hover:text-red-600 rounded"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!confirm(`Delete "${sec.title}"?`)) return;
-                        updateDocSections(field, (prev) => prev.filter((item) => item.id !== sec.id));
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Section</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </AdminCard>
-          );
-        })}
-      </div>
-    );
-  };
 
   return (
     <PageContainer>
       <PageHeader
         eyebrow="Compliance & Legal"
-        title="Terms, Privacy & Rental Policies"
-        description="Full CRUD management for /terms, /privacy, sidebar navigation labels, legal CTA buttons, and active policy addendums."
+        title="Policy Pages & Booking Rules"
+        description="Create unlimited policy pages with a single Main Heading and Rich Editor (CKEditor), plus manage booking commercial rules."
         icon={<Shield className="w-5 h-5 text-[#c59b27]" />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/terms"
-              target="_blank"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-[#e8edf2] text-slate-700 bg-white hover:bg-slate-50"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>/terms</span>
-            </Link>
-            <Link
-              href="/privacy"
-              target="_blank"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-[#e8edf2] text-slate-700 bg-white hover:bg-slate-50"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>/privacy</span>
-            </Link>
+            {activeTab === "pages" && (
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={addPolicyPage}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create New Policy Page</span>
+              </AdminButton>
+            )}
             <AdminButton
               onClick={handleSave}
               disabled={isSaving || isLoading}
               className="inline-flex items-center gap-2 bg-[#c59b27] hover:bg-[#b0871e] text-white px-4 py-2 text-xs font-bold rounded-lg shadow-sm"
             >
               <Save className="w-4 h-4" />
-              <span>{isSaving ? "Saving..." : "Save All Policies"}</span>
+              <span>{isSaving ? "Saving..." : "Save Changes"}</span>
             </AdminButton>
           </div>
         }
@@ -442,7 +260,9 @@ export default function AdminCmsPoliciesPage() {
       {isSaved && (
         <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-sm">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span><strong>Policies Published!</strong> /terms and /privacy have been updated.</span>
+          <span>
+            <strong>Saved &amp; Published!</strong> All policy pages and booking payment rules are now live.
+          </span>
         </div>
       )}
 
@@ -451,31 +271,11 @@ export default function AdminCmsPoliciesPage() {
           <li className="nav-item">
             <button
               type="button"
-              onClick={() => setActiveTab("terms")}
-              className={`nav-link ${activeTab === "terms" ? "active" : ""}`}
+              onClick={() => setActiveTab("pages")}
+              className={`nav-link ${activeTab === "pages" ? "active" : ""}`}
             >
-              <Scale className="w-3.5 h-3.5" />
-              <span>Terms &amp; Conditions (/terms)</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("privacy")}
-              className={`nav-link ${activeTab === "privacy" ? "active" : ""}`}
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Privacy Policy (/privacy)</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("clauses")}
-              className={`nav-link ${activeTab === "clauses" ? "active" : ""}`}
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Policy Addendum Clauses ({policies.clauses.length})</span>
+              <FileText className="w-3.5 h-3.5" />
+              <span>Policy Pages ({policyPages.length})</span>
             </button>
           </li>
           <li className="nav-item">
@@ -484,626 +284,451 @@ export default function AdminCmsPoliciesPage() {
               onClick={() => setActiveTab("commercial")}
               className={`nav-link ${activeTab === "commercial" ? "active" : ""}`}
             >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Key Commercial PDF &amp; Payment Rules</span>
+              <Percent className="w-3.5 h-3.5" />
+              <span>Booking Commercial Terms &amp; Advance %</span>
             </button>
           </li>
         </ul>
       </div>
 
-      {activeTab === "terms" && (
-        <div className="space-y-6">
-          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
-              Terms Page Header, Sidebar &amp; Bottom CTA Buttons
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Page Title</label>
-                <input
-                  type="text"
-                  value={policies.termsPageTitle || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsPageTitle: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Breadcrumb Label</label>
-                <input
-                  type="text"
-                  value={policies.termsBreadcrumb || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsBreadcrumb: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Sidebar Heading</label>
-                <input
-                  type="text"
-                  value={policies.termsSidebarHeading || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsSidebarHeading: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Addendum Badge</label>
-                <input
-                  type="text"
-                  value={policies.termsAddendumBadge || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsAddendumBadge: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Effective Label</label>
-                <input
-                  type="text"
-                  value={policies.termsEffectiveDate || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsEffectiveDate: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Bottom CTA Heading</label>
-                <input
-                  type="text"
-                  value={policies.termsCtaHeading || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsCtaHeading: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div className="md:col-span-3">
-                <label className="text-xs font-bold text-slate-700">Bottom CTA Subtitle</label>
-                <input
-                  type="text"
-                  value={policies.termsCtaSubtitle || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsCtaSubtitle: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Primary Button Text</label>
-                <input
-                  type="text"
-                  value={policies.termsCtaPrimaryText || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsCtaPrimaryText: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Primary Button Route</label>
-                <input
-                  type="text"
-                  value={policies.termsCtaPrimaryHref || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsCtaPrimaryHref: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg font-mono mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Secondary Button Text</label>
-                <input
-                  type="text"
-                  value={policies.termsCtaSecondaryText || ""}
-                  onChange={(e) => setPolicies({ ...policies, termsCtaSecondaryText: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
+      {activeTab === "pages" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong className="text-slate-900">Simple Policy Builder:</strong> Give each page a{" "}
+              <strong>Main Heading</strong>, a <strong>URL Slug</strong> (e.g. <code>terms</code> &rarr;{" "}
+              <code>/terms</code>, <code>privacy</code> &rarr; <code>/privacy</code>, or any custom slug &rarr;{" "}
+              <code>/policy/your-slug</code>), and edit the complete body directly inside CKEditor.
             </div>
-          </AdminCard>
+            <button
+              type="button"
+              onClick={addPolicyPage}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090e1a] text-[#f7d58b] font-bold text-xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>+ New Policy Page</span>
+            </button>
+          </div>
 
-          {renderDocSectionsEditor("termsSections", "Terms & Conditions")}
-        </div>
-      )}
-
-      {activeTab === "privacy" && (
-        <div className="space-y-6">
-          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
-              Privacy Page Header, Commitment Banner &amp; Bottom CTA Buttons
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Page Title</label>
-                <input
-                  type="text"
-                  value={policies.privacyPageTitle || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyPageTitle: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Breadcrumb Label</label>
-                <input
-                  type="text"
-                  value={policies.privacyBreadcrumb || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyBreadcrumb: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Sidebar Heading</label>
-                <input
-                  type="text"
-                  value={policies.privacySidebarHeading || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacySidebarHeading: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Updated Label</label>
-                <input
-                  type="text"
-                  value={policies.privacyUpdatedLabel || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyUpdatedLabel: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="text-xs font-bold text-slate-700">Commitment Banner Title</label>
-                <input
-                  type="text"
-                  value={policies.privacyBannerTitle || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyBannerTitle: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div className="md:col-span-3">
-                <label className="text-xs font-bold text-slate-700">Commitment Banner Body</label>
-                <textarea
-                  rows={2}
-                  value={policies.privacyBannerBody || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyBannerBody: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Bottom CTA Heading</label>
-                <input
-                  type="text"
-                  value={policies.privacyCtaHeading || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyCtaHeading: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="text-xs font-bold text-slate-700">Bottom CTA Subtitle</label>
-                <input
-                  type="text"
-                  value={policies.privacyCtaSubtitle || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyCtaSubtitle: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Primary Button Text</label>
-                <input
-                  type="text"
-                  value={policies.privacyCtaPrimaryText || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyCtaPrimaryText: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Primary Button Route</label>
-                <input
-                  type="text"
-                  value={policies.privacyCtaPrimaryHref || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyCtaPrimaryHref: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg font-mono mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700">Secondary Button Text</label>
-                <input
-                  type="text"
-                  value={policies.privacyCtaSecondaryText || ""}
-                  onChange={(e) => setPolicies({ ...policies, privacyCtaSecondaryText: e.target.value })}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg mt-1"
-                />
-              </div>
-            </div>
-          </AdminCard>
-
-          {renderDocSectionsEditor("privacySections", "Privacy Policy")}
-        </div>
-      )}
-
-      {activeTab === "clauses" && (
-        <div className="space-y-6">
-          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-            <div className="border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-900">Active Policy Addendum Header &amp; Preamble</h2>
-              <p className="text-xs text-slate-500">Seen in the Active Policy Addendum block on /terms.</p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Eyebrow</label>
-                <input
-                  type="text"
-                  value={policies.eyebrow}
-                  onChange={(e) => setPolicies({ ...policies, eyebrow: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Addendum Title</label>
-                <input
-                  type="text"
-                  value={policies.title}
-                  onChange={(e) => setPolicies({ ...policies, title: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-xs font-bold text-slate-700">General Disclosure Description</label>
-                <textarea
-                  rows={2}
-                  value={policies.description}
-                  onChange={(e) => setPolicies({ ...policies, description: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                />
-              </div>
-            </div>
-          </AdminCard>
-
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Registered Policy Clauses ({policies.clauses.length})</h3>
-                <p className="text-xs text-slate-500">Edit clause text, revisions, active status, and itemized binding points.</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <AdminButton type="button" variant="secondary" size="sm" onClick={addClause}>
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Policy Clause</span>
-                </AdminButton>
-                <AdminBadge variant="success">Legal Sync Active</AdminBadge>
-              </div>
-            </div>
-
-            {policies.clauses.map((clause, cIdx) => {
-              const isExpanded = expandedId === clause.id;
+          {policyPages.length === 0 ? (
+            <AdminCard className="p-8 text-center bg-white border border-[#e8edf2] rounded-3">
+              <p className="text-sm text-slate-500 mb-3">No policy pages added yet.</p>
+              <AdminButton type="button" variant="primary" size="sm" onClick={addPolicyPage}>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create First Policy Page</span>
+              </AdminButton>
+            </AdminCard>
+          ) : (
+            policyPages.map((page, idx) => {
+              const isOpen = expandedPageId === page.id;
+              const liveRoute = getPolicyPageHref(page.slug);
               return (
                 <AdminCard
-                  key={clause.id}
-                  className={`border transition-all rounded-3 overflow-hidden bg-white shadow-xs ${
-                    isExpanded ? "border-[#c59b27] ring-1 ring-[#c59b27]/20" : "border-[#e8edf2] hover:border-slate-300"
+                  key={page.id}
+                  className={`border rounded-3 overflow-hidden bg-white shadow-xs transition-all ${
+                    isOpen ? "border-[#c59b27] ring-1 ring-[#c59b27]/20" : "border-[#e8edf2]"
                   }`}
                 >
                   <div
-                    onClick={() => setExpandedId(isExpanded ? null : clause.id)}
-                    className="p-4 sm:p-5 flex items-center justify-between cursor-pointer select-none bg-slate-50/40 hover:bg-slate-50 transition-colors"
+                    onClick={() => setExpandedPageId(isOpen ? null : page.id)}
+                    className="p-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer bg-slate-50/50 hover:bg-slate-50"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-amber-50 text-[#c59b27] border border-amber-200/80 flex items-center justify-center font-bold text-xs shrink-0">
-                        {cIdx + 1}
-                      </div>
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-[#c59b27] border border-amber-200 flex items-center justify-center font-bold text-xs shrink-0">
+                        {idx + 1}
+                      </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-slate-900 truncate">{clause.title}</h4>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-[#e8edf2]">
-                            {clause.revision}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900 truncate">
+                            {page.title || "Untitled Policy"}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                            {clause.category}
-                          </span>
+                          <code className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-[#e8edf2]">
+                            {liveRoute}
+                          </code>
+                          <AdminBadge variant={page.isActive !== false ? "success" : "neutral"}>
+                            {page.isActive !== false ? "Published" : "Draft"}
+                          </AdminBadge>
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{clause.content}</p>
+                        {page.subtitle && (
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">{page.subtitle}</div>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-                        {clause.points.length} specifications
-                      </span>
-                      <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
-                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                      </div>
+
+                    <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPath(page.id, liveRoute)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer"
+                        title="Copy page path for Header/Footer links"
+                      >
+                        {copiedId === page.id ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedId === page.id ? "Copied" : "Copy URL"}</span>
+                      </button>
+
+                      {page.isActive !== false && (
+                        <Link
+                          href={liveRoute}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Open</span>
+                        </Link>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedPageId(isOpen ? null : page.id)}
+                        className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-900 cursor-pointer"
+                        aria-label={isOpen ? "Collapse editor" : "Expand editor"}
+                      >
+                        {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
 
-                  {isExpanded && (
-                    <div className="p-5 border-t border-slate-100 space-y-5">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <label className="text-xs font-bold text-slate-700">Clause Heading</label>
-                          <input
-                            type="text"
-                            value={clause.title}
-                            onChange={(e) => updateClause(clause.id, { title: e.target.value })}
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-bold text-slate-700">Revision Identifier</label>
-                          <input
-                            type="text"
-                            value={clause.revision}
-                            onChange={(e) => updateClause(clause.id, { revision: e.target.value })}
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                        </div>
-                        <div className="space-y-1.5 sm:col-span-3">
-                          <label className="text-xs font-bold text-slate-700">Summary Preamble</label>
-                          <textarea
-                            rows={2}
-                            value={clause.content}
-                            onChange={(e) => updateClause(clause.id, { content: e.target.value })}
-                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-slate-700">Binding Specifications &amp; Rules</label>
-                          <button
-                            type="button"
-                            onClick={() => addPointToClause(clause.id)}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#c59b27] hover:text-[#b0871e]"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add Specification Point</span>
-                          </button>
-                        </div>
-
-                        <div className="space-y-2">
-                          {clause.points.map((point, pIdx) => (
-                            <div key={pIdx} className="flex items-center gap-2">
-                              <span className="text-xs font-mono font-bold text-slate-400 w-6 text-right shrink-0">
-                                {pIdx + 1}.
-                              </span>
-                              <input
-                                type="text"
-                                value={point}
-                                onChange={(e) => updatePoint(clause.id, pIdx, e.target.value)}
-                                className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => removePoint(clause.id, pIdx)}
-                                className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50"
-                                title="Remove Point"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-                        <span>Last audited: {clause.lastUpdated}</span>
-                        <div className="flex items-center gap-4">
-                          <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
-                            <input
-                              type="checkbox"
-                              checked={clause.isActive}
-                              onChange={(e) => updateClause(clause.id, { isActive: e.target.checked })}
-                              className="w-4 h-4 text-[#c59b27] rounded accent-[#c59b27]"
-                            />
-                            <span>Active in Customer Disclosures</span>
+                  {isOpen && (
+                    <div className="p-5 border-t border-slate-100 space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-5">
+                          <label className="text-xs font-bold text-slate-700 block mb-1">
+                            Main Heading (Page Title) *
                           </label>
-                          <button
-                            type="button"
-                            onClick={() => deleteClause(clause.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete Clause</span>
-                          </button>
+                          <input
+                            type="text"
+                            value={page.title}
+                            onChange={(e) => {
+                              const nextTitle = e.target.value;
+                              const updates: Partial<PolicyPageItem> = {
+                                title: nextTitle,
+                                breadcrumb: nextTitle,
+                              };
+                              if (
+                                !customSlugIds[page.id] &&
+                                page.slug !== "terms" &&
+                                page.slug !== "privacy"
+                              ) {
+                                updates.slug = normalizePolicySlug(nextTitle, page.slug);
+                              }
+                              updatePolicyPage(page.id, updates);
+                            }}
+                            placeholder="e.g. Refund & Cancellation Policy"
+                            className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg"
+                          />
                         </div>
+
+                        <div className="md:col-span-4">
+                          <label className="text-xs font-bold text-slate-700 block mb-1">
+                            Page Slug *
+                          </label>
+                          <input
+                            type="text"
+                            value={page.slug}
+                            onChange={(e) => {
+                              setCustomSlugIds((prev) => ({ ...prev, [page.id]: true }));
+                              updatePolicyPage(page.id, { slug: normalizePolicySlug(e.target.value, "policy") });
+                            }}
+                            placeholder="e.g. refund-policy"
+                            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                          />
+                          <span className="text-[11px] text-slate-500 block mt-1">
+                            Live URL: <code>{liveRoute}</code>
+                          </span>
+                        </div>
+
+                        <div className="md:col-span-3 flex flex-col justify-between">
+                          <label className="text-xs font-bold text-slate-700 block mb-1">
+                            Visibility Status
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updatePolicyPage(page.id, { isActive: page.isActive === false })}
+                              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer ${
+                                page.isActive !== false
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                  : "bg-slate-100 border-slate-200 text-slate-600"
+                              }`}
+                            >
+                              {page.isActive !== false ? (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Published</span>
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <span>Draft</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deletePolicyPage(page)}
+                              className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                              title="Delete Policy Page"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="md:col-span-12">
+                          <label className="text-xs font-bold text-slate-700 block mb-1">
+                            Short Intro / Subtitle (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={page.subtitle || ""}
+                            onChange={(e) => updatePolicyPage(page.id, { subtitle: e.target.value })}
+                            placeholder="Optional short summary shown at the top of the policy document..."
+                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                          Policy Content (Rich Text Editor / CKEditor)
+                        </label>
+                        <RichHtmlEditor
+                          value={page.htmlContent}
+                          onChange={(html) => updatePolicyPage(page.id, { htmlContent: html })}
+                          placeholder="Write your complete policy headings, paragraphs, bullet lists, tables, and links here..."
+                          minHeight={380}
+                        />
                       </div>
                     </div>
                   )}
                 </AdminCard>
               );
-            })}
-          </div>
+            })
+          )}
         </div>
       )}
 
-      {activeTab === "commercial" && (() => {
-        const comm = policies.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!;
-        const pay = policies.bookingPayment || DEFAULT_POLICIES_CONFIG.bookingPayment!;
-        const updateComm = (updates: Partial<typeof comm>) =>
-          setPolicies((prev) => ({
-            ...prev,
-            commercialTerms: { ...(prev.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!), ...updates },
-          }));
-        const updatePay = (updates: Partial<typeof pay>) =>
-          setPolicies((prev) => ({
-            ...prev,
-            bookingPayment: { ...(prev.bookingPayment || DEFAULT_POLICIES_CONFIG.bookingPayment!), ...updates },
-          }));
-
-        return (
-          <div className="space-y-6">
-            {/* 1. Booking Modal Key Commercial Terms (Click-to-Read Points) */}
-            <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#c59b27]" />
-                    <span>Booking Modal — Key Commercial Terms (Click-to-Read)</span>
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Displays a clean Click-to-Read Key Commercial Terms button inside the Trip Schedule &amp; Reservation Details modal (no checkbox or PDF required).
-                  </p>
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 bg-amber-50 px-3 py-1.5 rounded-full border border-amber-200">
-                  <input
-                    type="checkbox"
-                    checked={comm.enabled !== false}
-                    onChange={(e) => updateComm({ enabled: e.target.checked })}
-                    className="w-4 h-4 accent-[#c59b27]"
-                  />
-                  <span>Show Key Commercial Terms in Modal</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Terms Trigger Label</label>
-                  <input
-                    type="text"
-                    value={comm.linkLabel || ""}
-                    onChange={(e) => updateComm({ linkLabel: e.target.value })}
-                    placeholder="Key Commercial Terms"
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Popup Modal Heading</label>
-                  <input
-                    type="text"
-                    value={comm.hoverTitle || ""}
-                    onChange={(e) => updateComm({ hoverTitle: e.target.value })}
-                    placeholder="Key Commercial Points"
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              {/* Bullet Points CRUD */}
-              <div className="space-y-2.5 pt-3 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label className="text-xs font-bold text-slate-800 block">
-                      Key Commercial Points ({(comm.points || []).length})
-                    </label>
-                    <span className="text-[11px] text-slate-500">
-                      Shown inside the popup modal when the traveler clicks &quot;Read Key Commercial Terms&quot;.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateComm({ points: [...(comm.points || []), "New commercial policy point..."] })
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[#9a7514] text-xs font-bold hover:bg-amber-100 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Point</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {(comm.points || []).map((pt, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <span className="text-xs font-mono text-slate-400 w-6 text-right shrink-0">
-                        {idx + 1}.
-                      </span>
-                      <input
-                        type="text"
-                        value={pt}
-                        onChange={(e) => {
-                          const next = [...(comm.points || [])];
-                          next[idx] = e.target.value;
-                          updateComm({ points: next });
-                        }}
-                        className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateComm({
-                            points: (comm.points || []).filter((_, i) => i !== idx),
-                          })
-                        }
-                        className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 cursor-pointer"
-                        title="Remove Point"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </AdminCard>
-
-            {/* 2. Payment Checkout Split Rules (2 Options Only) */}
-            <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Percent className="w-4 h-4 text-[#c59b27]" />
-                  <span>Customer Checkout — 2-Option Payment Rules</span>
+      {activeTab === "commercial" && (
+        <div className="space-y-6">
+          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Booking Modal — Key Commercial Terms Popup
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Immediately after confirming the booking modal, customers are taken to their dashboard payments checkout with exactly two options: Minimum Advance (%) or Full Payment (100%).
+                <p className="text-xs text-slate-500">
+                  Travelers open the Key Commercial Terms popup inside &quot;Trip Schedule &amp; Reservation Details&quot; and can click Read before proceeding directly to payment.
                 </p>
               </div>
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={comm.enabled !== false}
+                  onChange={(e) => updateComm({ enabled: e.target.checked })}
+                  className="rounded border-slate-300 text-[#c59b27]"
+                />
+                <span>Enable Notice in Booking Modal</span>
+              </label>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Minimum Advance Percentage (%) *
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Lead Label</label>
+                <input
+                  type="text"
+                  value={comm.checkboxLabel || ""}
+                  onChange={(e) => updateComm({ checkboxLabel: e.target.value })}
+                  placeholder="Read"
+                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Clickable Terms Link Text</label>
+                <input
+                  type="text"
+                  value={comm.linkLabel || ""}
+                  onChange={(e) => updateComm({ linkLabel: e.target.value })}
+                  placeholder="Key Commercial Terms"
+                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Popup Modal Heading</label>
+                <input
+                  type="text"
+                  value={comm.hoverTitle || ""}
+                  onChange={(e) => updateComm({ hoverTitle: e.target.value })}
+                  placeholder="Key Commercial Points"
+                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Optional Policy Document URL (PDF Upload / Link)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={comm.pdfUrl || ""}
+                    onChange={(e) => updateComm({ pdfUrl: e.target.value })}
+                    placeholder="Optional document URL"
+                    className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-[#c59b27]" />
+                    <span>{isUploadingPdf ? "Uploading..." : "Upload"}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="hidden"
+                      onChange={handleCommercialPdfUpload}
+                    />
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={pay.minAdvancePercentage ?? 20}
-                    onChange={(e) => {
-                      const val = Math.min(99, Math.max(1, Number(e.target.value) || 20));
-                      updatePay({ minAdvancePercentage: val });
-                    }}
-                    className="w-full px-3 py-2 text-sm font-bold text-[#1c274c] border border-slate-300 rounded-lg"
-                  />
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    Default: 20%. Enforced automatically on both checkout UI and payment APIs.
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-bold text-slate-800 block">
+                    Key Commercial Points ({(comm.points || []).length})
+                  </label>
+                  <span className="text-[11px] text-slate-500">
+                    Shown inside the popup modal when the traveler clicks &quot;Read Key Commercial Terms&quot;.
                   </span>
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Option 1 Title Template</label>
-                  <input
-                    type="text"
-                    value={pay.advanceLabel || ""}
-                    onChange={(e) => updatePay({ advanceLabel: e.target.value })}
-                    placeholder="Minimum {pct}% Advance"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    Use <code>{"{pct}"}</code> to insert the live percentage dynamically.
-                  </span>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Option 2 Title</label>
-                  <input
-                    type="text"
-                    value={pay.fullLabel || ""}
-                    onChange={(e) => updatePay({ fullLabel: e.target.value })}
-                    placeholder="Full Booking Payment (100%)"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateComm({ points: [...(comm.points || []), "New commercial policy point..."] })
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[#9a7514] text-xs font-bold hover:bg-amber-100 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Point</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Option 1 Helper Text</label>
-                  <input
-                    type="text"
-                    value={pay.advanceSubtext || ""}
-                    onChange={(e) => updatePay({ advanceSubtext: e.target.value })}
-                    placeholder="Lock your vehicle reservation now and settle the remaining balance upon handover."
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Option 2 Helper Text</label>
-                  <input
-                    type="text"
-                    value={pay.fullSubtext || ""}
-                    onChange={(e) => updatePay({ fullSubtext: e.target.value })}
-                    placeholder="Complete 100% rental settlement upfront for zero-balance express vehicle dispatch."
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
+              <div className="space-y-2">
+                {(comm.points || []).map((pt, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-slate-400 w-6 text-right shrink-0">
+                      {idx + 1}.
+                    </span>
+                    <input
+                      type="text"
+                      value={pt}
+                      onChange={(e) => {
+                        const next = [...(comm.points || [])];
+                        next[idx] = e.target.value;
+                        updateComm({ points: next });
+                      }}
+                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateComm({
+                          points: (comm.points || []).filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 cursor-pointer"
+                      title="Remove Point"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
-            </AdminCard>
-          </div>
-        );
-      })()}
+            </div>
+          </AdminCard>
+
+          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Percent className="w-4 h-4 text-[#c59b27]" />
+                <span>Customer Checkout — 2-Option Payment Rules</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Customers can pay the Minimum Advance (%) or Full Payment (100%). Partial payments stay pending until 100% balance is registered.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Minimum Advance Percentage (%) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={pay.minAdvancePercentage ?? 20}
+                  onChange={(e) => {
+                    const val = Math.min(99, Math.max(1, Number(e.target.value) || 20));
+                    updatePay({ minAdvancePercentage: val });
+                  }}
+                  className="w-full px-3 py-2 text-sm font-bold text-[#1c274c] border border-slate-300 rounded-lg"
+                />
+                <span className="text-[11px] text-slate-500 block mt-1">
+                  Default: 20%. Enforced automatically on checkout &amp; payment APIs.
+                </span>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Option 1 Title Template</label>
+                <input
+                  type="text"
+                  value={pay.advanceLabel || ""}
+                  onChange={(e) => updatePay({ advanceLabel: e.target.value })}
+                  placeholder="Minimum {pct}% Advance"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                <span className="text-[11px] text-slate-500 block mt-1">
+                  Use <code>{"{pct}"}</code> to insert the live percentage dynamically.
+                </span>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Option 2 Title</label>
+                <input
+                  type="text"
+                  value={pay.fullLabel || ""}
+                  onChange={(e) => updatePay({ fullLabel: e.target.value })}
+                  placeholder="Full Booking Payment (100%)"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Option 1 Helper Text</label>
+                <input
+                  type="text"
+                  value={pay.advanceSubtext || ""}
+                  onChange={(e) => updatePay({ advanceSubtext: e.target.value })}
+                  placeholder="Lock your vehicle reservation now and settle the remaining balance upon handover."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Option 2 Helper Text</label>
+                <input
+                  type="text"
+                  value={pay.fullSubtext || ""}
+                  onChange={(e) => updatePay({ fullSubtext: e.target.value })}
+                  placeholder="Complete 100% rental settlement upfront for zero-balance express vehicle dispatch."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+          </AdminCard>
+        </div>
+      )}
     </PageContainer>
   );
 }

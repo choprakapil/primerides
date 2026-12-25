@@ -108,7 +108,7 @@ export default function CarBookingCard({
 
   const requestedMonths = useMemo(() => {
     const m = Number(searchParams?.get?.("months") || 0);
-    return Number.isFinite(m) && m > 0 ? Math.min(24, Math.floor(m)) : 0;
+    return Number.isFinite(m) && m > 0 ? Math.min(60, Math.floor(m)) : 0;
   }, [searchParams]);
 
   // Read dates from query params if available, else default to tomorrow 10:00 AM

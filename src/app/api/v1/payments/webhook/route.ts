@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
 import { verifyWebhookSignature } from "@/server/payments/razorpay";
-import { notifyBookingConfirmed } from "@/server/notifications";
+import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
 /**
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (payment && payment.status !== "successful") {
-          await prisma.$transaction(async (tx) => {
+          const txResult = await prisma.$transaction(async (tx) => {
             await tx.payment.update({
               where: { id: payment.id },
               data: {
@@ -77,11 +78,23 @@ export async function POST(req: NextRequest) {
               },
             });
 
-            if (payment.booking && payment.booking.status === "pending") {
+            const allBookingPayments = await tx.payment.findMany({
+              where: { booking_id: payment.booking_id },
+            });
+            const paymentSummary = computeBookingPaymentSummary(
+              allBookingPayments,
+              Number(payment.booking?.total_amount || 0)
+            );
+
+            let finalBookingStatus = payment.booking?.status || "pending";
+            let becameConfirmed = false;
+            if (payment.booking && payment.booking.status === "pending" && paymentSummary.isFullyPaid) {
               await tx.booking.update({
                 where: { id: payment.booking_id },
                 data: { status: "confirmed" },
               });
+              finalBookingStatus = "confirmed";
+              becameConfirmed = true;
             }
 
             await tx.auditLog.create({
@@ -92,29 +105,53 @@ export async function POST(req: NextRequest) {
                 entity: "Payment",
                 entity_id: payment.id,
                 before_state: { status: payment.status },
-                after_state: { status: "successful", event },
+                after_state: {
+                  status: "successful",
+                  event,
+                  isFullyPaid: paymentSummary.isFullyPaid,
+                  newBookingStatus: finalBookingStatus,
+                },
               },
             });
+
+            return { paymentSummary, becameConfirmed, finalBookingStatus };
           });
 
-          // Trigger notification
+          // Trigger notification only confirming when 100% settled
           if (payment.booking) {
-            notifyBookingConfirmed({
-              customerId: payment.booking.customer_id ?? undefined,
-              bookingStatus: payment.booking.status,
-              paymentStatus: "captured",
-              customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
-              customerEmail: payment.booking.email || payment.booking.customer?.email,
-              customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
-              bookingCode: payment.booking.booking_code,
-              carName: payment.booking.car_name || payment.booking.car?.name || "Vehicle",
-              startDate: payment.booking.start_date,
-              endDate: payment.booking.end_date,
-              totalAmount: Number(payment.booking.total_amount || 0),
-              pickupLocation: payment.booking.pickup_location,
-            }).catch((err) =>
-              console.error("Webhook notification error:", err)
-            );
+            if (txResult.becameConfirmed || txResult.paymentSummary.isFullyPaid) {
+              notifyBookingConfirmed({
+                customerId: payment.booking.customer_id ?? undefined,
+                bookingStatus: txResult.finalBookingStatus,
+                paymentStatus: "captured",
+                customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
+                customerEmail: payment.booking.email || payment.booking.customer?.email,
+                customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
+                bookingCode: payment.booking.booking_code,
+                carName: payment.booking.car_name || payment.booking.car?.name || "Vehicle",
+                startDate: payment.booking.start_date,
+                endDate: payment.booking.end_date,
+                totalAmount: Number(payment.booking.total_amount || 0),
+                pickupLocation: payment.booking.pickup_location,
+              }).catch((err) =>
+                console.error("Webhook notification error:", err)
+              );
+            } else {
+              notifyPaymentPending({
+                customerId: payment.booking.customer_id ?? undefined,
+                customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
+                customerEmail: payment.booking.email || payment.booking.customer?.email,
+                customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
+                bookingCode: payment.booking.booking_code,
+                carName: payment.booking.car_name || payment.booking.car?.name || "Vehicle",
+                amount: Number(payment.amount || 0),
+                method: paymentEntity?.method || "razorpay_webhook",
+                transactionRef: paymentId || payment.transaction_ref,
+                reason: `Advance payment received; remaining balance ₹${txResult.paymentSummary.outstandingBalance.toLocaleString("en-IN")} pending confirmation.`,
+              }).catch((err) =>
+                console.error("Webhook partial payment notification error:", err)
+              );
+            }
           }
         }
       }

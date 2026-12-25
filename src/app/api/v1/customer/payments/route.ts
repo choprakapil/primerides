@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
       return apiError("This transaction reference has already been settled.", 409);
     }
 
-    const payment = await prisma.$transaction(async (tx) => {
+    const paymentOutcome = await prisma.$transaction(async (tx) => {
       const paymentMetadata = {
         ...((existingRef?.metadata && typeof existingRef.metadata === "object"
           ? existingRef.metadata
@@ -219,8 +219,18 @@ export async function POST(req: NextRequest) {
             },
           });
 
-      // Only auto-confirm booking when payment is genuinely captured (never on unverified UPI UTR submission)
-      if (resolvedStatus === "captured" && booking.status === "pending") {
+      const allBookingPayments = await tx.payment.findMany({
+        where: { booking_id: booking.id },
+      });
+      const postSummary = computeBookingPaymentSummary(allBookingPayments, requiredTotal);
+
+      // Auto-confirm booking ONLY when 100% of total_amount is settled & payment is captured
+      const shouldConfirm =
+        resolvedStatus === "captured" &&
+        booking.status === "pending" &&
+        postSummary.isFullyPaid;
+
+      if (shouldConfirm) {
         await tx.booking.update({
           where: { id: booking.id },
           data: {
@@ -235,15 +245,18 @@ export async function POST(req: NextRequest) {
             to_status: "confirmed",
             changed_by_user_id: customer.id,
             changed_by_role: "customer",
-            reason: `Payment of ₹${payableAmount} captured via ${paymentMethod.toUpperCase()}`,
+            reason: `Full payment completed (₹${payableAmount} captured via ${paymentMethod.toUpperCase()})`,
           },
         });
       }
 
-      return createdPayment;
+      return { createdPayment, postSummary, becameConfirmed: shouldConfirm };
     });
 
-    dispatchNotificationSafe(payment.status === "captured" ? "notifyBookingConfirmed" : "notifyPaymentPending", {
+    const { createdPayment: payment, postSummary, becameConfirmed } = paymentOutcome;
+    const isNowConfirmed = becameConfirmed || (resolvedStatus === "captured" && postSummary.isFullyPaid);
+
+    dispatchNotificationSafe(isNowConfirmed ? "notifyBookingConfirmed" : "notifyPaymentPending", {
       customerId: customer.id,
       customerName: booking.full_name || customer.fullName || "Customer",
       customerEmail: booking.email || customer.email,
@@ -255,7 +268,7 @@ export async function POST(req: NextRequest) {
       totalAmount: Number(payment.amount),
       amount: Number(payment.amount),
       pickupLocation: booking.pickup_location,
-      bookingStatus: resolvedStatus === "captured" && booking.status === "pending" ? "confirmed" : booking.status,
+      bookingStatus: becameConfirmed ? "confirmed" : booking.status,
       paymentStatus: payment.status,
       method: payment.payment_method,
       transactionRef: payment.transaction_ref,
@@ -268,10 +281,15 @@ export async function POST(req: NextRequest) {
         amount: Number(payment.amount),
         status: payment.status,
         bookingCode: booking.booking_code,
+        bookingStatus: becameConfirmed ? "confirmed" : booking.status,
+        isFullyPaid: postSummary.isFullyPaid,
+        outstandingBalance: postSummary.outstandingBalance,
       },
       isUpiManual
-        ? "UPI UTR reference submitted! Our team will verify and confirm your reservation shortly."
-        : "Payment processed successfully! Your reservation is confirmed."
+        ? "UPI UTR reference submitted! Our team will verify your payment before confirming."
+        : isNowConfirmed
+          ? "Full payment processed successfully! Your reservation is confirmed."
+          : `Advance payment of ₹${payableAmount.toLocaleString("en-IN")} received! Booking remains pending confirmation until the remaining ₹${postSummary.outstandingBalance.toLocaleString("en-IN")} is paid.`
     );
   } catch (err: any) {
     return apiError(err.message || "Failed to process customer payment", 500);
