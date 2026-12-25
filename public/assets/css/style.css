@@ -1934,7 +1934,7 @@ a:hover {
   background: #09111e;
   display: flex;
   align-items: center;
-  isolation: isolate;
+  z-index: 50;
 }
 
 .turbo-hero-wrapper > .container {
@@ -4394,6 +4394,8 @@ a:hover {
    UNIFIED 55PX TOP/BOTTOM SECTION SPACING ACROSS ALL SECTIONS
    =================================================================== */
 .trustbar-section {
+  position: relative;
+  z-index: 1;
   padding-top: 55px !important;
   padding-bottom: 55px !important;
   border-top: none !important;
@@ -4425,8 +4427,6 @@ i.fa-brands,
 svg.lucide {
   display: inline-block;
   vertical-align: middle;
-  /* animation: iconAutoGentleFloat 3.8s ease-in-out infinite alternate; */
-  will-change: transform;
 }
 
 @keyframes iconAutoGentleFloat {
@@ -4658,6 +4658,8 @@ svg.lucide {
 
 @media (max-width: 767.98px) {
   .container { max-width: 100%; }
+  .site-page-header .container,
+  .public-main .container,
   #categoriesSection .container,
   #testimonialsSection .container,
   #blogSection .container,

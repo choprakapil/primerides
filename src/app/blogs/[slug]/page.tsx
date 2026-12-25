@@ -78,7 +78,7 @@ export default async function BlogPostPage({
 
   return (
     <div className="pr-blog-detail min-h-screen bg-[#fafbfc] text-slate-900 pt-20 sm:pt-28 pb-16 font-sans">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
+      <div className="container space-y-5 sm:space-y-6">
         {/* Breadcrumb Bar */}
         <PageHeader
           title={post.title}

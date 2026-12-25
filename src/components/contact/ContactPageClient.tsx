@@ -7,6 +7,12 @@ import SiteIcon from "@/components/SiteIcon";
 import { SITE_CONFIG } from "@/data/siteConfig";
 import { DEFAULT_CONTACT_CONFIG, ContactConfig } from "@/types/siteSettings";
 
+interface HubLocationOption {
+  name: string;
+  city: string;
+  address?: string | null;
+}
+
 interface ContactPageClientProps {
   initialContact: ContactConfig;
   initialSite?: {
@@ -16,6 +22,8 @@ interface ContactPageClientProps {
     whatsappRaw?: string;
     email?: string;
   };
+  initialVehicles?: string[];
+  initialHubLocations?: HubLocationOption[];
   pageTitle?: string;
   breadcrumb?: string;
 }
@@ -23,6 +31,8 @@ interface ContactPageClientProps {
 export default function ContactPageClient({
   initialContact,
   initialSite,
+  initialVehicles = [],
+  initialHubLocations = [],
   pageTitle = "Contact PrimeRides",
   breadcrumb = "Contact Concierge",
 }: ContactPageClientProps) {
@@ -37,6 +47,9 @@ export default function ContactPageClient({
     ...DEFAULT_CONTACT_CONFIG,
     ...initialContact,
   });
+
+  const [vehicleOptions, setVehicleOptions] = useState<string[]>(initialVehicles);
+  const [hubLocations, setHubLocations] = useState<HubLocationOption[]>(initialHubLocations);
 
   useEffect(() => {
     fetch("/api/v1/cms/settings")
@@ -56,22 +69,87 @@ export default function ContactPageClient({
         }
       })
       .catch(() => {});
-  }, []);
+
+    if (initialVehicles.length === 0) {
+      fetch("/api/v1/cars?limit=100")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          const list = json?.data?.cars || json?.data || [];
+          const names = Array.from(
+            new Set(
+              (Array.isArray(list) ? list : [])
+                .map((c: any) => String(c?.name || "").replace(/\s+/g, " ").trim())
+                .filter(Boolean)
+            )
+          );
+          if (names.length > 0) setVehicleOptions(names);
+        })
+        .catch(() => {});
+    }
+
+    if (initialHubLocations.length === 0) {
+      fetch("/api/v1/locations")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          const list = json?.data?.locations || json?.data || [];
+          if (Array.isArray(list) && list.length > 0) {
+            setHubLocations(
+              list.map((l: any) => ({ name: String(l?.name || ""), city: String(l?.city || ""), address: l?.address }))
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialVehicles.length, initialHubLocations.length]);
+
+  const offices = Array.isArray(contactCfg.offices) ? contactCfg.offices : [];
+
+  const pickupStationOptions = React.useMemo(() => {
+    const items: string[] = [];
+    for (const loc of hubLocations) {
+      const label = loc.address
+        ? `${loc.name} — ${loc.address}`
+        : loc.name;
+      if (label.trim()) items.push(label.trim());
+    }
+    for (const off of offices) {
+      if (off.title?.trim()) items.push(off.title.trim());
+    }
+    items.push(
+      "Delhi - IGI Airport Terminal 3",
+      "Delhi - IGI Airport Terminal 1 & 2",
+      "Gurugram - Cyber City Hub",
+      "Noida - Sector 18",
+      "Lucknow - CCS Airport",
+      "Lucknow - Gomti Nagar Hub"
+    );
+    return Array.from(new Set(items));
+  }, [hubLocations, offices]);
+
+  const resolvedVehicleOptions = React.useMemo(() => {
+    const base = vehicleOptions.length > 0 ? vehicleOptions : [
+      "Toyota Innova Hycross",
+      "Mahindra Scorpio-N",
+      "Hyundai Creta",
+      "Grand Vitara",
+      "Maruti Suzuki Fronx",
+      "Maruti Suzuki Baleno",
+    ];
+    return Array.from(new Set([...base, "Any Available Car / Need Recommendation"]));
+  }, [vehicleOptions]);
 
   const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">("hub");
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
-    carType: "Toyota Innova Crysta / Fortuner 4x4",
-    pickupCity: initialContact.offices?.[0]?.title || "Delhi - IGI Airport T3",
+    carType: initialVehicles[0] || "Any Available Car / Need Recommendation",
+    pickupCity: pickupStationOptions[0] || "Delhi - IGI Airport Terminal 3",
     deliveryAddress: "",
     message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
-  const offices = Array.isArray(contactCfg.offices) ? contactCfg.offices : [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,8 +195,8 @@ export default function ContactPageClient({
       setFormData({
         name: "",
         phone: "",
-        carType: "Toyota Innova Crysta / Fortuner 4x4",
-        pickupCity: offices[0]?.title || "Delhi - IGI Airport T3",
+        carType: resolvedVehicleOptions[0] || "Any Available Car / Need Recommendation",
+        pickupCity: pickupStationOptions[0] || "Delhi - IGI Airport T3 Valet",
         deliveryAddress: "",
         message: "",
       });
@@ -406,12 +484,11 @@ export default function ContactPageClient({
                         onChange={(e) => setFormData({ ...formData, carType: e.target.value })}
                         style={{ padding: "10px 12px", borderRadius: "10px", borderColor: "#cbd5e1", fontSize: "0.875rem" }}
                       >
-                        <option value="Toyota Innova Crysta / Fortuner 4x4">Toyota Innova Crysta / Fortuner 4x4</option>
-                        <option value="Toyota Fortuner 4x4 Luxury Edition">Toyota Fortuner 4x4 Luxury Edition</option>
-                        <option value="Mahindra Thar 4x4 Convertible">Mahindra Thar 4x4 Convertible</option>
-                        <option value="Hyundai Creta / Kia Seltos">Hyundai Creta / Kia Seltos</option>
-                        <option value="Maruti Suzuki Baleno / Glanza">Maruti Suzuki Baleno / Glanza</option>
-                        <option value="Honda City / Hyundai Verna Sedan">Honda City / Hyundai Verna Sedan</option>
+                        {resolvedVehicleOptions.map((carName) => (
+                          <option key={carName} value={carName}>
+                            {carName}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -438,19 +515,11 @@ export default function ContactPageClient({
                           onChange={(e) => setFormData({ ...formData, pickupCity: e.target.value })}
                           style={{ padding: "10px 12px", borderRadius: "10px", borderColor: "#cbd5e1", fontSize: "0.875rem" }}
                         >
-                          {offices.length > 0 ? (
-                            offices.map((o) => (
-                              <option key={o.id} value={o.title}>
-                                {o.title}
-                              </option>
-                            ))
-                          ) : (
-                            <>
-                              <option value="Delhi - IGI Airport T3 Valet">Delhi - IGI Airport T3 Valet</option>
-                              <option value="Gurugram - DLF Cyber City Hub">Gurugram - DLF Cyber City Hub</option>
-                              <option value="Lucknow - Gomti Nagar Hub Station">Lucknow - Gomti Nagar Hub Station</option>
-                            </>
-                          )}
+                          {pickupStationOptions.map((station) => (
+                            <option key={station} value={station}>
+                              {station}
+                            </option>
+                          ))}
                         </select>
                       )}
                     </div>

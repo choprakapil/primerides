@@ -4,6 +4,8 @@ import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { getContactConfigAsync, getSiteSettingsAsync } from "@/server/settings";
+import { getFleetCars } from "@/server/fleet";
+import { prisma } from "@/server/db/client";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +18,27 @@ export async function generateMetadata() {
 }
 
 export default async function ContactPage() {
-  const [contactCfg, siteSettings, seoMeta] = await Promise.all([
+  const [contactCfg, siteSettings, seoMeta, fleetCars, dbLocations] = await Promise.all([
     getContactConfigAsync(),
     getSiteSettingsAsync(),
     getPageMeta("/contact"),
+    getFleetCars().catch(() => []),
+    prisma.location
+      .findMany({
+        where: { deleted_at: null, is_active: true },
+        orderBy: { id: "asc" },
+        select: { name: true, city: true, address: true },
+      })
+      .catch(() => []),
   ]);
+
+  const initialVehicles = Array.from(
+    new Set(
+      (fleetCars || [])
+        .map((c: any) => String(c?.name || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+    )
+  );
 
   return (
     <>
@@ -34,6 +52,8 @@ export default async function ContactPage() {
           whatsappRaw: siteSettings.whatsappRaw,
           email: siteSettings.email,
         }}
+        initialVehicles={initialVehicles}
+        initialHubLocations={dbLocations}
         pageTitle={seoMeta?.page_title?.trim() || "Contact PrimeRides"}
         breadcrumb={seoMeta?.breadcrumb_label?.trim() || "Contact Concierge"}
       />

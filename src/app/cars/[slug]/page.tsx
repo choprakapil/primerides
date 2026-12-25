@@ -121,7 +121,7 @@ export default async function CarDetailPage({
         }}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-4 md:space-y-6">
+      <div className="container relative z-10 space-y-4 md:space-y-6">
         {/* BREADCRUMB HEADER */}
         <PageHeader
           title={car.name}
