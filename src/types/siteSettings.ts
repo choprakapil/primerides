@@ -1719,7 +1719,7 @@ export const DEFAULT_FAQ_CHATBOT_CONFIG: FaqChatbotConfig = {
   welcomeMessage:
     "Hi! Welcome to PrimeRides. Tap any question below for an instant answer, or connect with us directly on WhatsApp.",
   whatsappCtaLabel: "Chat on WhatsApp",
-  whatsappNumber: "+919045301702",
+  whatsappNumber: "",
   whatsappPrefillPrefix: "Hi PrimeRides, I checked the FAQ and need help with:",
   askAnotherLabel: "Ask another question",
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_FAQ_CHATBOT_CONFIG, type FaqChatbotConfig } from "@/types/siteSettings";
 
 interface PublicFaqItem {
@@ -27,68 +27,71 @@ function normalizeWhatsappDigits(raw?: string): string {
 export default function FaqChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [config, setConfig] = useState<FaqChatbotConfig>(DEFAULT_FAQ_CHATBOT_CONFIG);
-  const [siteWhatsappRaw, setSiteWhatsappRaw] = useState<string>("919045301702");
+  const [siteWhatsappRaw, setSiteWhatsappRaw] = useState<string>("");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [faqs, setFaqs] = useState<PublicFaqItem[]>([]);
-  const [faqsLoading, setFaqsLoading] = useState(false);
-  const [faqsLoaded, setFaqsLoaded] = useState(false);
+  const [faqsLoading, setFaqsLoading] = useState(true);
+  const [faqsError, setFaqsError] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [showQuestions, setShowQuestions] = useState(true);
-  const [isTyping, setIsTyping] = useState(false);
 
   const bodyEndRef = useRef<HTMLDivElement | null>(null);
   const questionsBoxRef = useRef<HTMLDivElement | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
-  // Load CMS settings so enable/disable & labels reflect live Admin configuration
+  const fetchFaqs = useCallback(async () => {
+    setFaqsLoading(true);
+    setFaqsError(false);
+    try {
+      const res = await fetch("/api/v1/cms/faqs", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!mountedRef.current) return;
+      if (json?.success && Array.isArray(json.data)) {
+        setFaqs(json.data);
+      } else {
+        setFaqs([]);
+      }
+    } catch {
+      if (mountedRef.current) setFaqsError(true);
+    } finally {
+      if (mountedRef.current) setFaqsLoading(false);
+    }
+  }, []);
+
+  // Load CMS settings + FAQs cleanly on mount (empty deps avoids premature effect cleanup)
   useEffect(() => {
-    let active = true;
+    mountedRef.current = true;
+
     fetch("/api/v1/cms/settings", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (!active || !json?.success) return;
+        if (!mountedRef.current || !json?.success) return;
         const d = json.data || {};
         if (d.faqChatbot) {
           setConfig({ ...DEFAULT_FAQ_CHATBOT_CONFIG, ...d.faqChatbot });
         }
-        if (d.site?.whatsappRaw) {
-          setSiteWhatsappRaw(d.site.whatsappRaw);
+        if (d.site?.whatsappRaw || d.site?.whatsapp) {
+          setSiteWhatsappRaw(d.site.whatsappRaw || d.site.whatsapp || "");
         }
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setSettingsLoaded(true);
+        if (mountedRef.current) setSettingsLoaded(true);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
 
-  // Load active FAQs lazily on first widget open (or refresh when re-opened if empty)
-  useEffect(() => {
-    if (!isOpen || faqsLoaded || faqsLoading) return;
-    let active = true;
-    setFaqsLoading(true);
-    fetch("/api/v1/cms/faqs", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active) return;
-        if (json?.success && Array.isArray(json.data)) {
-          setFaqs(json.data);
-          setFaqsLoaded(true);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setFaqsLoading(false);
-      });
+    fetchFaqs();
+
     return () => {
-      active = false;
+      mountedRef.current = false;
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
-  }, [isOpen, faqsLoaded, faqsLoading]);
+  }, [fetchFaqs]);
 
   // Escape key closes panel cleanly
   useEffect(() => {
@@ -99,13 +102,6 @@ export default function FaqChatbotWidget() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen]);
-
-  // Clean up pending simulated typing timer on unmount
-  useEffect(() => {
-    return () => {
-      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    };
-  }, []);
 
   // Scroll smoothly whenever a new answer arrives or question list opens
   useEffect(() => {
@@ -118,7 +114,7 @@ export default function FaqChatbotWidget() {
       }
     });
     return () => cancelAnimationFrame(id);
-  }, [isOpen, turns, isTyping, showQuestions]);
+  }, [isOpen, turns, pendingQuestion, showQuestions]);
 
   const filteredFaqs = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
@@ -135,7 +131,7 @@ export default function FaqChatbotWidget() {
     return null;
   }
 
-  const waDigits = normalizeWhatsappDigits(config.whatsappNumber || siteWhatsappRaw);
+  const waDigits = normalizeWhatsappDigits(config.whatsappNumber?.trim() || siteWhatsappRaw);
 
   const buildWhatsappHref = (questionText?: string) => {
     const prefix =
@@ -143,16 +139,17 @@ export default function FaqChatbotWidget() {
       DEFAULT_FAQ_CHATBOT_CONFIG.whatsappPrefillPrefix;
     const text = questionText
       ? `${prefix} "${questionText}"`
-      : `Hi PrimeRides Concierge, I need help with a car rental.`;
+      : "Hi PrimeRides Concierge, I need help with a self-drive car rental.";
     return `https://api.whatsapp.com/send?phone=${waDigits}&text=${encodeURIComponent(text)}`;
   };
 
   const handleSelectFaq = (faq: PublicFaqItem) => {
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     setShowQuestions(false);
-    setIsTyping(true);
+    setPendingQuestion(faq.question);
 
     typingTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
       setTurns((prev) => [
         ...prev,
         {
@@ -162,17 +159,19 @@ export default function FaqChatbotWidget() {
           answer: faq.answer,
         },
       ]);
-      setIsTyping(false);
-    }, 220);
+      setPendingQuestion(null);
+    }, 180);
   };
 
   const handleReset = () => {
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    setIsTyping(false);
+    setPendingQuestion(null);
     setTurns([]);
     setSearchFilter("");
     setShowQuestions(true);
   };
+
+  const lastQuestion = pendingQuestion || turns[turns.length - 1]?.question;
 
   return (
     <div className="pr-faq-chatbot-root" data-open={isOpen ? "true" : "false"}>
@@ -233,7 +232,7 @@ export default function FaqChatbotWidget() {
               </p>
             </div>
 
-            {/* Selected Questions & Answers */}
+            {/* Completed Q&A Turns */}
             {turns.map((turn) => (
               <React.Fragment key={turn.uid}>
                 <div className="pr-faq-msg-user">
@@ -273,17 +272,22 @@ export default function FaqChatbotWidget() {
               </React.Fragment>
             ))}
 
-            {/* Simulated Typing Indicator */}
-            {isTyping && (
-              <div className="pr-faq-msg-bot pr-faq-typing" aria-live="polite">
-                <span />
-                <span />
-                <span />
-              </div>
+            {/* Immediate Question Echo + Brief Typing Indicator */}
+            {pendingQuestion && (
+              <>
+                <div className="pr-faq-msg-user">
+                  <span>{pendingQuestion}</span>
+                </div>
+                <div className="pr-faq-msg-bot pr-faq-typing" aria-live="polite">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </>
             )}
 
             {/* Interactive FAQ Question Selector */}
-            {showQuestions && (
+            {showQuestions && !pendingQuestion && (
               <div ref={questionsBoxRef} className="pr-faq-picker-card">
                 <div className="pr-faq-picker-head">
                   <span>
@@ -316,6 +320,18 @@ export default function FaqChatbotWidget() {
 
                 {faqsLoading ? (
                   <div className="pr-faq-empty">Loading questions...</div>
+                ) : faqsError ? (
+                  <div className="pr-faq-empty">
+                    Unable to load questions right now.{" "}
+                    <button
+                      type="button"
+                      onClick={fetchFaqs}
+                      className="pr-faq-picker-hide"
+                      style={{ color: "#9a7514", textDecoration: "underline", marginLeft: "4px" }}
+                    >
+                      Retry
+                    </button>
+                  </div>
                 ) : filteredFaqs.length === 0 ? (
                   <div className="pr-faq-empty">
                     {faqs.length === 0
@@ -347,7 +363,7 @@ export default function FaqChatbotWidget() {
           <div className="pr-faq-chatbot-footer">
             <span className="pr-faq-footer-hint">Need quick personal help?</span>
             <a
-              href={buildWhatsappHref(turns[turns.length - 1]?.question)}
+              href={buildWhatsappHref(lastQuestion)}
               target="_blank"
               rel="noopener noreferrer"
               className="pr-faq-footer-wa-link"

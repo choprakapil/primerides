@@ -742,7 +742,7 @@ export const saveFaqChatbotConfigAsync = async (
     ...(typeof data.subtitle === "string" ? { subtitle: data.subtitle.trim() } : {}),
     ...(typeof data.welcomeMessage === "string" ? { welcomeMessage: data.welcomeMessage.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.welcomeMessage } : {}),
     ...(typeof data.whatsappCtaLabel === "string" ? { whatsappCtaLabel: data.whatsappCtaLabel.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.whatsappCtaLabel } : {}),
-    ...(typeof data.whatsappNumber === "string" ? { whatsappNumber: data.whatsappNumber.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.whatsappNumber } : {}),
+    ...(typeof data.whatsappNumber === "string" ? { whatsappNumber: data.whatsappNumber.trim() } : {}),
     ...(typeof data.whatsappPrefillPrefix === "string" ? { whatsappPrefillPrefix: data.whatsappPrefillPrefix.trim() } : {}),
     ...(typeof data.askAnotherLabel === "string" ? { askAnotherLabel: data.askAnotherLabel.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.askAnotherLabel } : {}),
   };

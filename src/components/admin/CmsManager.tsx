@@ -884,12 +884,12 @@ export default function CmsManager({
                     placeholder="Instant FAQ Answers & WhatsApp Desk"
                   />
                   <AdminInput
-                    label="WhatsApp Number (with country code)"
+                    label="WhatsApp Number (optional — defaults to Site Concierge WhatsApp)"
                     value={chatbotCfg.whatsappNumber}
                     onChange={(e) =>
                       setChatbotCfg((prev) => ({ ...prev, whatsappNumber: e.target.value }))
                     }
-                    placeholder="+919045301702"
+                    placeholder="Leave blank to inherit Site Settings WhatsApp"
                   />
                   <AdminInput
                     label="WhatsApp Button Label"
