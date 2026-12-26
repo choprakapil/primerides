@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { getNotificationSettingsAsync, saveNotificationSettingsAsync } from "@/server/settings";
+import { getRegisteredDeviceStats } from "@/server/notifications/push";
 
 function getVeblikaRuntimeStatus() {
   return {
@@ -41,10 +42,14 @@ export async function GET(req: NextRequest) {
       return apiError("Forbidden: You lack permission to view notification configuration.", 403);
     }
 
-    const notifications = await getNotificationSettingsAsync();
+    const [notifications, deviceStats] = await Promise.all([
+      getNotificationSettingsAsync(),
+      getRegisteredDeviceStats(),
+    ]);
     return apiSuccess({
       ...notifications,
       veblikaStatus: getVeblikaRuntimeStatus(),
+      deviceStats,
     });
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch notification settings", 500);

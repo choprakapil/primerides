@@ -132,6 +132,15 @@ export async function GET(_req: NextRequest) {
           linkText: notificationSettings.announcementBar?.linkText || "",
           linkUrl: notificationSettings.announcementBar?.linkUrl || "/cars",
         },
+        mobileApp: notificationSettings.mobileApp || {
+          androidStoreUrl: "",
+          iosStoreUrl: "",
+          minSupportedVersion: "1.0.0",
+          latestVersion: "1.0.0",
+          forceUpdate: false,
+          maintenanceMode: false,
+          maintenanceMessage: "",
+        },
       },
       "Site settings retrieved successfully."
     );

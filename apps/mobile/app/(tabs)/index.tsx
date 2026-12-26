@@ -38,6 +38,7 @@ import {
   Crown,
   Menu,
   CircleUserRound,
+  Bell,
 } from "lucide-react-native";
 
 export default function FleetBrowseScreen() {
@@ -73,8 +74,25 @@ export default function FleetBrowseScreen() {
     whatsappDigits,
     promotions,
     weddingChauffeur,
+    unreadNotifCount,
+    setUnreadNotifCount,
     loadCms,
   } = useCmsStore();
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadNotifCount(0);
+      return;
+    }
+    api.customer
+      .getNotifications()
+      .then((res) => {
+        if (res.success && res.data) {
+          setUnreadNotifCount(res.data.unreadCount || 0);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, setUnreadNotifCount]);
 
   const loadMetadata = useCallback(async () => {
     try {
@@ -318,6 +336,16 @@ export default function FleetBrowseScreen() {
         </View>
 
         <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.bellIconBtn}
+            onPress={() => router.push("/account/notifications" as any)}
+            activeOpacity={0.85}
+            accessibilityLabel="Notifications"
+          >
+            <Bell size={18} color="#090e1a" />
+            {unreadNotifCount > 0 ? <View style={styles.bellUnreadDot} /> : null}
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.headerWaPill}
             onPress={() => openWhatsApp()}
@@ -734,6 +762,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+  },
+  bellIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  bellUnreadDot: {
+    position: "absolute",
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#c59b27",
   },
   headerWaPill: {
     flexDirection: "row",

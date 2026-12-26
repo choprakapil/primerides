@@ -32,6 +32,7 @@ import {
   Calendar,
   Pencil,
   UserRound,
+  Bell,
 } from "lucide-react-native";
 
 const DRAWER_WIDTH = Math.min(315, Math.round(Dimensions.get("window").width * 0.82));
@@ -154,6 +155,14 @@ export default function LuxuryDrawer({
       color: "#16a34a",
       bg: "#f0fdf4",
       onPress: () => navigateTo(isAuthenticated ? "/account/documents" : "/account/login"),
+    },
+    {
+      label: "Notifications & Offers",
+      sub: "Booking alerts, receipts & promo announcements",
+      icon: Bell,
+      color: "#c59b27",
+      bg: "#fffbeb",
+      onPress: () => navigateTo("/account/notifications"),
     },
     {
       label: "Hubs, FAQs & Policies",

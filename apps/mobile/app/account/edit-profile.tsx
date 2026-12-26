@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -27,6 +27,8 @@ import {
   Phone,
   Lock,
   CheckCircle2,
+  MapPin,
+  Plus,
 } from "lucide-react-native";
 
 export default function EditProfileScreen() {
@@ -44,6 +46,47 @@ export default function EditProfileScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
+
+  // Saved Delivery Addresses
+  const [savedAddresses, setSavedAddresses] = useState<{ id: string; label: string; address: string }[]>([]);
+  const [newAddrLabel, setNewAddrLabel] = useState("Home");
+  const [newAddrText, setNewAddrText] = useState("");
+  const [savingAddr, setSavingAddr] = useState(false);
+
+  useEffect(() => {
+    api.customer
+      .getPreferences()
+      .then((res) => {
+        if (res.success && Array.isArray(res.data?.savedAddresses)) {
+          setSavedAddresses(res.data.savedAddresses);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAddSavedAddress = async () => {
+    if (newAddrText.trim().length < 5) {
+      Alert.alert("Address Required", "Please enter a complete delivery address.");
+      return;
+    }
+    setSavingAddr(true);
+    const next = [
+      ...savedAddresses,
+      { id: `addr_${Date.now()}`, label: newAddrLabel.trim() || "Home", address: newAddrText.trim() },
+    ];
+    const res = await api.customer.saveAddresses(next);
+    setSavingAddr(false);
+    if (res.success && res.data?.savedAddresses) {
+      setSavedAddresses(res.data.savedAddresses);
+      setNewAddrText("");
+    }
+  };
+
+  const handleRemoveSavedAddress = async (id: string) => {
+    const next = savedAddresses.filter((a) => a.id !== id);
+    setSavedAddresses(next);
+    await api.customer.saveAddresses(next);
+  };
 
   const resolveAvatarUrl = (url?: string | null) => {
     if (!url) return null;
@@ -367,6 +410,65 @@ export default function EditProfileScreen() {
             )}
           </TouchableOpacity>
         </View>
+
+        {/* Saved Delivery Addresses */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Saved Delivery Addresses</Text>
+          <Text style={styles.cardSub}>
+            Save your Home, Office, or Airport terminal for 1-tap Doorstep Delivery during booking.
+          </Text>
+
+          {savedAddresses.map((addr) => (
+            <View key={addr.id} style={styles.addrRow}>
+              <MapPin size={15} color="#9a7514" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.addrLabel}>{addr.label}</Text>
+                <Text style={styles.addrText}>{addr.address}</Text>
+              </View>
+              <TouchableOpacity onPress={() => handleRemoveSavedAddress(addr.id)}>
+                <Trash2 size={14} color="#dc2626" />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {(["Home", "Office", "Airport"] as const).map((lbl) => (
+              <TouchableOpacity
+                key={lbl}
+                onPress={() => setNewAddrLabel(lbl)}
+                style={[styles.addrTagChip, newAddrLabel === lbl && styles.addrTagChipActive]}
+              >
+                <Text
+                  style={[styles.addrTagTxt, newAddrLabel === lbl && { color: "#090e1a" }]}
+                >
+                  {lbl}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.inputWrap}>
+            <MapPin size={16} color="#9a7514" />
+            <TextInput
+              style={styles.input}
+              value={newAddrText}
+              onChangeText={setNewAddrText}
+              placeholder="Enter complete doorstep delivery address"
+              placeholderTextColor="#94a3b8"
+            />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.primaryBtn, savingAddr && { opacity: 0.7 }]}
+            onPress={handleAddSavedAddress}
+            disabled={savingAddr}
+          >
+            <Plus size={15} color="#090e1a" />
+            <Text style={styles.primaryBtnText}>
+              {savingAddr ? "Saving..." : "Save Delivery Address"}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -483,4 +585,26 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   secondaryBtnText: { color: "#ffffff", fontSize: 13.5, fontWeight: "800" },
+  addrRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 11,
+  },
+  addrLabel: { color: "#9a7514", fontSize: 11, fontWeight: "800" },
+  addrText: { color: "#090e1a", fontSize: 12.5, fontWeight: "600", marginTop: 1 },
+  addrTagChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  addrTagChipActive: { backgroundColor: "#e2b444", borderColor: "#c59b27" },
+  addrTagTxt: { color: "#64748b", fontSize: 11.5, fontWeight: "700" },
 });

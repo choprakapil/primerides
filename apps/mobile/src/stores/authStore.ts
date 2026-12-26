@@ -8,6 +8,25 @@ async function syncDevicePushToken() {
     const Notifications = await import("expo-notifications").catch(() => null);
     if (!Notifications) return;
 
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("default", {
+        name: "PrimeRides Alerts",
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: "#c59b27",
+      }).catch(() => {});
+    }
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== "granted") {
@@ -16,7 +35,15 @@ async function syncDevicePushToken() {
     }
     if (finalStatus !== "granted") return;
 
-    const tokenData = await Notifications.getExpoPushTokenAsync().catch(() => null);
+    const ConstantsMod = await import("expo-constants").catch(() => null);
+    const projectId =
+      ConstantsMod?.default?.expoConfig?.extra?.eas?.projectId ??
+      ConstantsMod?.default?.easConfig?.projectId;
+
+    const tokenData = await Notifications.getExpoPushTokenAsync(
+      projectId ? { projectId } : undefined
+    ).catch(() => null);
+
     if (tokenData?.data) {
       await api.devices.registerDeviceToken({
         deviceType: Platform.OS,
@@ -24,7 +51,7 @@ async function syncDevicePushToken() {
       });
     }
   } catch (err) {
-    // Non-blocking in simulator or unsupported environments
+    // Non-blocking in Expo Go SDK 53+ or simulator environments
     console.log("Device token sync skipped:", err);
   }
 }

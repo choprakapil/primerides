@@ -32,6 +32,7 @@ import {
 import { getCustomerNotificationChannel } from "@/server/auth/preferences";
 import { getPublicSiteUrl } from "@/lib/public-url";
 import { formatIstDateTime } from "@/lib/dates";
+import { sendCustomerPush } from "@/server/notifications/push";
 export { formatIstDateTime };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -895,6 +896,20 @@ export async function notifyBookingConfirmed(ctx: BookingNotificationContext): P
     );
   }
 
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "booking",
+      title: isPendingPayment
+        ? `Reservation Created (${ctx.bookingCode})`
+        : `Booking Confirmed! (${ctx.bookingCode})`,
+      body: isPendingPayment
+        ? `${ctx.carName} reserved for ${startFormatted}. Pay advance to confirm.`
+        : `${ctx.carName} confirmed for ${startFormatted} at ${ctx.pickupLocation || "PrimeRides Hub"}.`,
+      route: "/(tabs)/bookings",
+    })
+  );
+
   await Promise.allSettled(promises);
 }
 
@@ -993,6 +1008,18 @@ export async function notifyKycStatusChange(ctx: KycNotificationContext): Promis
       })
     );
   }
+
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "kyc",
+      title: isApproved ? "KYC Verified" : "KYC Re-upload Needed",
+      body: isApproved
+        ? `Your ${ctx.documentType} is verified. You are cleared for handover!`
+        : `Please re-upload your ${ctx.documentType}.${ctx.rejectionReason ? ` Reason: ${ctx.rejectionReason}` : ""}`,
+      route: "/account/documents",
+    })
+  );
 
   await Promise.allSettled(promises);
 }
@@ -1303,6 +1330,16 @@ export async function notifyPaymentPending(ctx: PaymentEventNotificationContext)
     })
   );
 
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "payment",
+      title: `Payment Under Verification (${ctx.bookingCode})`,
+      body: `${amountText} payment recorded via ${methodLabel}. Finance verification is underway.`,
+      route: "/account/payments",
+    })
+  );
+
   await Promise.allSettled(promises);
 }
 
@@ -1355,6 +1392,16 @@ export async function notifyPaymentFailed(ctx: PaymentEventNotificationContext):
         timeLabel: formatIstDateTime(new Date()),
         amountLabel: amountText,
       },
+    })
+  );
+
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "payment",
+      title: `Payment Unsuccessful — ${ctx.bookingCode}`,
+      body: `${amountText} for ${ctx.carName} failed (${reasonText}). Tap to retry.`,
+      route: "/account/payments",
     })
   );
 
@@ -1413,6 +1460,16 @@ export async function notifyBookingStatusUpdate(
     })
   );
 
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "status",
+      title: `Booking ${label} — ${ctx.bookingCode}`,
+      body: `Your ${ctx.carName} reservation is now ${label}.${ctx.reason ? ` (${ctx.reason})` : ""}`,
+      route: "/(tabs)/bookings",
+    })
+  );
+
   await Promise.allSettled(promises);
 }
 
@@ -1464,6 +1521,16 @@ export async function notifyRefundUpdate(ctx: RefundNotificationContext): Promis
         timeLabel: formatIstDateTime(new Date()),
         amountLabel: amountText,
       },
+    })
+  );
+
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "refund",
+      title: `Refund ${statusLabel} — ${ctx.bookingCode}`,
+      body: `Refund of ${amountText} is ${statusLabel}.${ctx.refundRef ? ` Ref: ${ctx.refundRef}` : ""}`,
+      route: "/account/payments",
     })
   );
 
@@ -1601,6 +1668,16 @@ export async function notifyPaymentPendingReminder(
       })
     );
   }
+
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "payment",
+      title: `Payment Reminder — ${ctx.bookingCode}`,
+      body: `Complete ${amountText}${expiryHint} to lock your ${ctx.carName} reservation.`,
+      route: "/account/payments",
+    })
+  );
 
   await Promise.allSettled(promises);
 }

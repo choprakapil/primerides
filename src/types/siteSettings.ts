@@ -117,6 +117,25 @@ export interface CustomerEventChannelRule {
   sendEmail: boolean;
 }
 
+export interface MobilePushConfig {
+  enabled: boolean;
+  sendOnBooking: boolean;
+  sendOnPayment: boolean;
+  sendOnKyc: boolean;
+  sendOnStatusUpdate: boolean;
+  sendOnRefund: boolean;
+}
+
+export interface MobileAppConfig {
+  androidStoreUrl: string;
+  iosStoreUrl: string;
+  minSupportedVersion: string;
+  latestVersion: string;
+  forceUpdate: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+}
+
 export interface NotificationSettings {
   announcementBar: {
     enabled: boolean;
@@ -168,6 +187,8 @@ export interface NotificationSettings {
     otpName?: string;
     paymentReminderName?: string;
   };
+  mobilePush?: MobilePushConfig;
+  mobileApp?: MobileAppConfig;
 }
 
 export const DEFAULT_SITE_SETTINGS: ExtendedSiteSettings = {
@@ -349,6 +370,24 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     adminAlertName: "primerides_admin_alert",
     otpName: "primerides_otp_verify",
     paymentReminderName: "",
+  },
+  mobilePush: {
+    enabled: true,
+    sendOnBooking: true,
+    sendOnPayment: true,
+    sendOnKyc: true,
+    sendOnStatusUpdate: true,
+    sendOnRefund: true,
+  },
+  mobileApp: {
+    androidStoreUrl: "",
+    iosStoreUrl: "",
+    minSupportedVersion: "1.0.0",
+    latestVersion: "1.0.0",
+    forceUpdate: false,
+    maintenanceMode: false,
+    maintenanceMessage:
+      "We are upgrading the PrimeRides mobile experience. Please try again in a few minutes.",
   },
 };
 

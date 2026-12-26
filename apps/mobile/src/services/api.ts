@@ -379,6 +379,7 @@ export const api = {
         notificationChannel: "whatsapp" | "sms" | "both";
         allowCustomerChannelChoice: boolean;
         defaultChannel: "whatsapp" | "sms" | "both";
+        savedAddresses?: { id: string; label: string; address: string; city?: string }[];
       }>("/api/v1/customer/preferences");
     },
 
@@ -387,9 +388,40 @@ export const api = {
         "/api/v1/customer/preferences",
         {
           method: "PUT",
-          body: JSON.stringify({ channel }),
+          body: JSON.stringify({ notificationChannel: channel }),
         }
       );
+    },
+
+    async saveAddresses(savedAddresses: { id?: string; label: string; address: string; city?: string }[]) {
+      return await apiRequest<{ savedAddresses: { id: string; label: string; address: string; city?: string }[] }>(
+        "/api/v1/customer/preferences",
+        {
+          method: "PUT",
+          body: JSON.stringify({ savedAddresses }),
+        }
+      );
+    },
+
+    async getNotifications() {
+      return await apiRequest<{
+        items: {
+          id: string;
+          title: string;
+          body: string;
+          category: string;
+          route?: string;
+          createdAt: string;
+          read?: boolean;
+        }[];
+        unreadCount: number;
+      }>("/api/v1/customer/notifications");
+    },
+
+    async markNotificationsRead() {
+      return await apiRequest<{ readAll: boolean }>("/api/v1/customer/notifications", {
+        method: "PATCH",
+      });
     },
 
     async uploadAvatar(data: { fileBase64: string; fileName?: string; mimeType?: string }): Promise<ApiResponse<{ avatarUrl: string }>> {

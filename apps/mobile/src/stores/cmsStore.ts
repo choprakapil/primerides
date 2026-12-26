@@ -41,6 +41,23 @@ export interface BlogSummary {
   publishedAt?: string;
 }
 
+export interface MobileAppStatusConfig {
+  androidStoreUrl: string;
+  iosStoreUrl: string;
+  minSupportedVersion: string;
+  latestVersion: string;
+  forceUpdate: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+}
+
+export interface SavedAddressItem {
+  id: string;
+  label: string;
+  address: string;
+  city?: string;
+}
+
 function cleanWaDigits(raw?: string | null, fallback = "918800003301"): string {
   const digits = String(raw || "").replace(/[^0-9]/g, "");
   if (!digits) return fallback;
@@ -86,6 +103,9 @@ interface CmsState {
   promotions: PromoOffer[];
   reviews: ReviewItem[];
   blogs: BlogSummary[];
+  mobileApp: MobileAppStatusConfig | null;
+  unreadNotifCount: number;
+  setUnreadNotifCount: (count: number) => void;
   loadCms: () => Promise<void>;
 }
 
@@ -116,6 +136,9 @@ export const useCmsStore = create<CmsState>((set) => ({
   promotions: [],
   reviews: [],
   blogs: [],
+  mobileApp: null,
+  unreadNotifCount: 0,
+  setUnreadNotifCount: (count: number) => set({ unreadNotifCount: count }),
 
   async loadCms() {
     try {
@@ -165,6 +188,7 @@ export const useCmsStore = create<CmsState>((set) => ({
         if (d.hubMetaBySlug) updates.hubMetaBySlug = d.hubMetaBySlug;
         if (Array.isArray(d.policies)) updates.policies = d.policies;
         if (Array.isArray(d.promotions)) updates.promotions = d.promotions;
+        if (d.mobileApp) updates.mobileApp = d.mobileApp;
       }
 
       if (blogsRes.success && Array.isArray(blogsRes.data)) {

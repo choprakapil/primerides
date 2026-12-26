@@ -91,6 +91,19 @@ export default function CarDetailScreen() {
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropLocation, setDropLocation] = useState("");
   const [isDoorstepDelivery, setIsDoorstepDelivery] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<{ id: string; label: string; address: string }[]>([]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    api.customer
+      .getPreferences()
+      .then((res) => {
+        if (res.success && Array.isArray(res.data?.savedAddresses)) {
+          setSavedAddresses(res.data.savedAddresses);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (cmsChauffeur && !car?.chauffeur_rate_per_day) {
@@ -747,6 +760,37 @@ export default function CarDetailScreen() {
                   thumbColor={isDoorstepDelivery ? "#090e1a" : "#ffffff"}
                 />
               </View>
+
+              {isDoorstepDelivery && savedAddresses.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6, marginBottom: 10 }}
+                >
+                  {savedAddresses.map((addr) => (
+                    <TouchableOpacity
+                      key={addr.id}
+                      onPress={() => {
+                        setPickupLocation(addr.address);
+                        setDropLocation(addr.address);
+                      }}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: "#fffbeb",
+                        borderWidth: 1,
+                        borderColor: "rgba(197, 155, 39, 0.45)",
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: "800", color: "#856404" }}>
+                        {addr.label}: {addr.address.slice(0, 24)}
+                        {addr.address.length > 24 ? "..." : ""}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
 
               {/* Pickup & Drop */}
               <View style={styles.inputGroup}>

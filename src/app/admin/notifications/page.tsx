@@ -10,6 +10,8 @@ import {
   MessageSquare,
   ShieldCheck,
   Send,
+  Smartphone,
+  BellRing,
 } from "lucide-react";
 import {
   AdminCard,
@@ -88,6 +90,18 @@ export default function AdminNotificationsPage() {
 
   // Live Test Dispatch state
   const [testPhone, setTestPhone] = useState("7015312155");
+  const [deviceStats, setDeviceStats] = useState<{
+    totalActive: number;
+    ios: number;
+    android: number;
+    expoReady: number;
+  }>({ totalActive: 0, ios: 0, android: 0, expoReady: 0 });
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushRoute, setPushRoute] = useState("/(tabs)");
+  const [pushTestTarget, setPushTestTarget] = useState("");
+  const [isSendingPush, setIsSendingPush] = useState(false);
+  const [pushResultMsg, setPushResultMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [testMode, setTestMode] = useState<"template" | "text">("text");
   const [testTemplateName, setTestTemplateName] = useState("");
   const [testParamsCsv, setTestParamsCsv] = useState(
@@ -110,7 +124,8 @@ export default function AdminNotificationsPage() {
       .then((res) => res.json())
       .then((json) => {
         if (json.data) {
-          const { veblikaStatus: statusObj, ...settingsObj } = json.data;
+          const { veblikaStatus: statusObj, deviceStats: devStatsObj, ...settingsObj } = json.data;
+          if (devStatsObj) setDeviceStats(devStatsObj);
           setData({
             ...DEFAULT_NOTIFICATION_SETTINGS,
             ...settingsObj,
@@ -133,6 +148,14 @@ export default function AdminNotificationsPage() {
             veblikaTemplates: {
               ...DEFAULT_VEBLIKA_TEMPLATES,
               ...(settingsObj.veblikaTemplates || {}),
+            },
+            mobilePush: {
+              ...DEFAULT_NOTIFICATION_SETTINGS.mobilePush!,
+              ...(settingsObj.mobilePush || {}),
+            },
+            mobileApp: {
+              ...DEFAULT_NOTIFICATION_SETTINGS.mobileApp!,
+              ...(settingsObj.mobileApp || {}),
             },
           });
           if (settingsObj.adminAlerts?.alertWhatsappPhone || settingsObj.adminAlerts?.alertPhone) {
@@ -200,6 +223,43 @@ export default function AdminNotificationsPage() {
       setErrorMsg(err.message || "An unexpected error occurred while saving.");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSendPushBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSendingPush(true);
+    setPushResultMsg(null);
+    try {
+      const res = await fetch("/api/v1/admin/notifications/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: pushTitle.trim(),
+          body: pushBody.trim(),
+          route: pushRoute,
+          testPhoneOrCustomerId: pushTestTarget.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || json.message || "Failed to send push notification.");
+      }
+      setPushResultMsg({
+        ok: true,
+        text: json.message || "Push dispatched cleanly.",
+      });
+      if (!pushTestTarget.trim()) {
+        setPushTitle("");
+        setPushBody("");
+      }
+    } catch (err: any) {
+      setPushResultMsg({
+        ok: false,
+        text: err.message || "Error sending push notification.",
+      });
+    } finally {
+      setIsSendingPush(false);
     }
   };
 
@@ -864,6 +924,195 @@ export default function AdminNotificationsPage() {
             </div>
           </div>
         </AdminCard>
+
+        {/* Mobile App Push Notification & Store Version Controls */}
+        <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-5 mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-[#c59b27]" />
+              <h3 className="font-bold text-sm text-slate-900">
+                Android &amp; iOS Mobile Push &amp; App Controls
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <AdminBadge variant="neutral">Devices: {deviceStats.totalActive}</AdminBadge>
+              <AdminBadge variant="neutral">Android: {deviceStats.android}</AdminBadge>
+              <AdminBadge variant="neutral">iOS: {deviceStats.ios}</AdminBadge>
+              <AdminBadge variant={deviceStats.expoReady > 0 ? "success" : "warning"}>
+                Push Tokens: {deviceStats.expoReady}
+              </AdminBadge>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            {(
+              [
+                { key: "enabled", label: "Master Mobile Push Enabled" },
+                { key: "sendOnBooking", label: "Booking Created / Confirmed / Cancelled" },
+                { key: "sendOnPayment", label: "Payment Alerts & Reminders" },
+                { key: "sendOnKyc", label: "KYC Approved / Rejected" },
+                { key: "sendOnStatusUpdate", label: "Trip Status Updates" },
+                { key: "sendOnRefund", label: "Refund Initiated / Settled" },
+              ] as const
+            ).map((opt) => {
+              const mp = data.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!;
+              return (
+                <label
+                  key={opt.key}
+                  className="p-3 rounded-xl border border-[#e8edf2] bg-slate-50/70 flex items-center gap-2.5 cursor-pointer font-semibold text-slate-800"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(mp[opt.key])}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobilePush: { ...mp, [opt.key]: e.target.checked },
+                      })
+                    }
+                    className="w-4 h-4 accent-[#c59b27]"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
+            <h4 className="font-bold text-slate-900">Mobile App Version, Store URLs &amp; Maintenance</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Google Play Store URL</label>
+                <input
+                  type="text"
+                  value={data.mobileApp?.androidStoreUrl || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        androidStoreUrl: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Apple App Store URL</label>
+                <input
+                  type="text"
+                  value={data.mobileApp?.iosStoreUrl || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        iosStoreUrl: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="https://apps.apple.com/app/primerides/id..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Minimum Supported Version</label>
+                <input
+                  type="text"
+                  value={data.mobileApp?.minSupportedVersion || "1.0.0"}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        minSupportedVersion: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="1.0.0"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Latest Published Version</label>
+                <input
+                  type="text"
+                  value={data.mobileApp?.latestVersion || "1.0.0"}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        latestVersion: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="1.0.0"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(data.mobileApp?.forceUpdate)}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        forceUpdate: e.target.checked,
+                      },
+                    })
+                  }
+                  className="w-4 h-4 accent-[#c59b27]"
+                />
+                <span>Prompt Users to Update Below Latest Version</span>
+              </label>
+              <label className="inline-flex items-center gap-2 font-semibold text-rose-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(data.mobileApp?.maintenanceMode)}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        maintenanceMode: e.target.checked,
+                      },
+                    })
+                  }
+                  className="w-4 h-4 accent-rose-600"
+                />
+                <span>Enable Mobile App Maintenance Notice</span>
+              </label>
+            </div>
+
+            {data.mobileApp?.maintenanceMode && (
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Maintenance Notice Message</label>
+                <input
+                  type="text"
+                  value={data.mobileApp?.maintenanceMessage || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      mobileApp: {
+                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                        maintenanceMessage: e.target.value,
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+            )}
+          </div>
+        </AdminCard>
       </form>
 
       {/* Live Veblika Test Dispatch Panel (separate form so Enter doesn't overwrite settings) */}
@@ -957,6 +1206,99 @@ export default function AdminNotificationsPage() {
                 {testResult.sent
                   ? `Sent (${testResult.mode})${testResult.providerMessageId ? ` — ID: ${testResult.providerMessageId}` : ""}`
                   : `Failed (${testResult.errorType || testResult.mode}): ${testResult.error}`}
+              </div>
+            )}
+          </div>
+        </AdminCard>
+      </form>
+
+      {/* Send Mobile Push Broadcast / Test Push Form */}
+      <form onSubmit={handleSendPushBroadcast} className="mt-6">
+        <AdminCard className="p-5 bg-white border border-[#e6d7ad] rounded-3 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <BellRing className="w-4 h-4 text-[#c59b27]" />
+              <h3 className="font-bold text-sm text-slate-900">
+                Send Mobile Push Broadcast / Test Alert
+              </h3>
+            </div>
+            <span className="text-xs text-slate-500">
+              Delivers to registered Android/iOS Expo Push tokens &amp; in-app Notifications Inbox
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">Push Title *</label>
+              <input
+                type="text"
+                required
+                value={pushTitle}
+                onChange={(e) => setPushTitle(e.target.value)}
+                placeholder="e.g. Weekend 20% OFF on SUVs"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">Tap Destination Screen</label>
+              <select
+                value={pushRoute}
+                onChange={(e) => setPushRoute(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="/(tabs)">Explore Fleet &amp; Promos</option>
+                <option value="/(tabs)/bookings">My Rides &amp; Bookings</option>
+                <option value="/account/payments">Payments &amp; Ledger</option>
+                <option value="/account/documents">KYC Verification</option>
+                <option value="/(tabs)/concierge">Hubs &amp; FAQs</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">
+                Test Target Phone / ID (blank = All Devices)
+              </label>
+              <input
+                type="text"
+                value={pushTestTarget}
+                onChange={(e) => setPushTestTarget(e.target.value)}
+                placeholder="Leave blank to broadcast all users"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="text-xs">
+            <label className="block font-bold text-slate-800 mb-1">Notification Message Body *</label>
+            <textarea
+              rows={2}
+              required
+              value={pushBody}
+              onChange={(e) => setPushBody(e.target.value)}
+              placeholder="Book Fortuner 4x4 or Thar with code WELCOME10 before Sunday midnight!"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AdminButton
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isSendingPush}
+              icon={<BellRing className="w-3.5 h-3.5" />}
+            >
+              {pushTestTarget.trim() ? "Send Test Push to Customer" : "Broadcast Push to All Devices"}
+            </AdminButton>
+
+            {pushResultMsg && (
+              <div
+                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${
+                  pushResultMsg.ok
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : "bg-rose-50 text-rose-800 border-rose-200"
+                }`}
+              >
+                {pushResultMsg.text}
               </div>
             )}
           </div>

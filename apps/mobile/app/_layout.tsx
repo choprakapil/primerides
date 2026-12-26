@@ -1,12 +1,23 @@
 import { DefaultTheme, ThemeProvider } from "@react-navigation/native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import Constants from "expo-constants";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Image, StyleSheet, Text, View } from "react-native";
+import { Animated, Image, Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/stores/authStore";
 import { useCmsStore } from "../src/stores/cmsStore";
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 export { ErrorBoundary } from "expo-router";
 
@@ -25,9 +36,12 @@ const luxuryLightTheme = {
 };
 
 export default function RootLayout() {
+  const router = useRouter();
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const loadCms = useCmsStore((state) => state.loadCms);
+  const mobileApp = useCmsStore((state) => state.mobileApp);
   const [showBrandSplash, setShowBrandSplash] = useState(true);
+  const [dismissedUpdatePrompt, setDismissedUpdatePrompt] = useState(false);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -45,6 +59,39 @@ export default function RootLayout() {
       }, delay);
     });
   }, [restoreSession, loadCms, fadeAnim]);
+
+  // Tap-to-navigate listener for incoming OS push notifications
+  useEffect(() => {
+    let sub: { remove: () => void } | null = null;
+    import("expo-notifications")
+      .then((Notifications) => {
+        sub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const route = response?.notification?.request?.content?.data?.route;
+          if (typeof route === "string" && route.startsWith("/")) {
+            router.push(route as any);
+          }
+        });
+      })
+      .catch(() => {});
+    return () => {
+      sub?.remove?.();
+    };
+  }, [router]);
+
+  const currentVersion = Constants.expoConfig?.version || "1.0.0";
+  const needsForceUpdate = Boolean(
+    mobileApp?.minSupportedVersion && compareSemver(currentVersion, mobileApp.minSupportedVersion) < 0
+  );
+  const hasOptionalUpdate = Boolean(
+    mobileApp?.forceUpdate &&
+      mobileApp?.latestVersion &&
+      compareSemver(currentVersion, mobileApp.latestVersion) < 0
+  );
+  const showMaintenance = Boolean(mobileApp?.maintenanceMode);
+  const storeUrl =
+    Platform.OS === "ios"
+      ? mobileApp?.iosStoreUrl || ""
+      : mobileApp?.androidStoreUrl || "";
 
   return (
     <SafeAreaProvider>
@@ -76,7 +123,47 @@ export default function RootLayout() {
           <Stack.Screen name="account/documents" options={{ headerShown: false }} />
           <Stack.Screen name="account/payments" options={{ headerShown: false }} />
           <Stack.Screen name="account/edit-profile" options={{ headerShown: false }} />
+          <Stack.Screen name="account/notifications" options={{ headerShown: false }} />
         </Stack>
+
+        {(showMaintenance || needsForceUpdate || (hasOptionalUpdate && !dismissedUpdatePrompt)) && (
+          <Modal visible transparent animationType="fade">
+            <View style={styles.gateOverlay}>
+              <View style={styles.gateCard}>
+                <Image
+                  source={require("../assets/images/pr-logo.png")}
+                  style={{ width: 54, height: 54, marginBottom: 12 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.gateTitle}>
+                  {showMaintenance ? "Scheduled Maintenance" : "Update Available"}
+                </Text>
+                <Text style={styles.gateSub}>
+                  {showMaintenance
+                    ? mobileApp?.maintenanceMessage ||
+                      "We are upgrading PrimeRides servers. Please check back shortly."
+                    : `A newer version (${mobileApp?.latestVersion || "latest"}) of PrimeRides is available for the best booking experience.`}
+                </Text>
+                {!showMaintenance && storeUrl ? (
+                  <TouchableOpacity
+                    style={styles.gateBtn}
+                    onPress={() => Linking.openURL(storeUrl).catch(() => {})}
+                  >
+                    <Text style={styles.gateBtnText}>Update App Now</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {!showMaintenance && !needsForceUpdate && (
+                  <TouchableOpacity
+                    style={styles.gateSkip}
+                    onPress={() => setDismissedUpdatePrompt(true)}
+                  >
+                    <Text style={styles.gateSkipText}>Later</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          </Modal>
+        )}
 
         {showBrandSplash && (
           <Animated.View style={[styles.brandSplash, { opacity: fadeAnim }]} pointerEvents="none">
@@ -151,4 +238,31 @@ const styles = StyleSheet.create({
     backgroundColor: "#c59b27",
     marginTop: 18,
   },
+  gateOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  gateCard: {
+    width: "100%",
+    backgroundColor: "#ffffff",
+    borderRadius: 22,
+    padding: 22,
+    alignItems: "center",
+  },
+  gateTitle: { color: "#090e1a", fontSize: 18, fontWeight: "800" },
+  gateSub: { color: "#64748b", fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 },
+  gateBtn: {
+    marginTop: 16,
+    width: "100%",
+    backgroundColor: "#e2b444",
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  gateBtnText: { color: "#090e1a", fontSize: 13.5, fontWeight: "800" },
+  gateSkip: { marginTop: 10, paddingVertical: 6 },
+  gateSkipText: { color: "#64748b", fontSize: 12.5, fontWeight: "700" },
 });
