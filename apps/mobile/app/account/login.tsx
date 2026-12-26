@@ -10,13 +10,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
-import { Lock, Phone, ArrowRight, Smartphone, KeyRound } from "lucide-react-native";
+import { safeBack } from "../../src/utils/navigation";
+import { Lock, Phone, ArrowRight, Smartphone, KeyRound, ChevronLeft } from "lucide-react-native";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { login, sendLoginOtp, verifyLoginOtp, isLoading, error } = useAuthStore();
 
   const [mode, setMode] = useState<"otp" | "password">("otp");
@@ -48,100 +52,102 @@ export default function LoginScreen() {
     }
     const success = await verifyLoginOtp(phone.trim(), otp.trim());
     if (success) {
-      router.back();
+      safeBack(router);
     }
   };
 
   const handleLogin = async () => {
     if (!identifier.trim() || !password) {
-      Alert.alert("Required", "Please provide your phone number/email and password.");
+      Alert.alert("Required", "Please provide your mobile/email and password.");
       return;
     }
-
     const success = await login(identifier.trim(), password);
     if (success) {
-      router.back();
+      safeBack(router);
     }
   };
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      {/* Top Bar with Reliable Back */}
+      <View style={styles.topBar}>
+        <TouchableOpacity onPress={() => safeBack(router)} style={styles.backBtn}>
+          <ChevronLeft size={20} color="#090e1a" />
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.topBarTitle}>Member Sign In</Text>
+        <View style={{ width: 64 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
-          <Text style={styles.brandSubtitle}>PRIMERIDES LUXURY</Text>
-          <Text style={styles.title}>Member Sign In</Text>
+          <View style={styles.logoBadge}>
+            <Image
+              source={require("../../assets/images/pr-logo.png")}
+              style={styles.logoImg}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.brandSubtitle}>PRIMERIDES SELF-DRIVE</Text>
+          <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>
-            Sign in with your mobile number — if you don&apos;t have an account yet, it is created automatically.
+            Enter your mobile number for instant 6-digit OTP sign in. New accounts are created automatically.
           </Text>
         </View>
 
         {/* Auth Method Switcher */}
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: 18, backgroundColor: "#141414", padding: 4, borderRadius: 12, borderWidth: 1, borderColor: "#262626" }}>
+        <View style={styles.modeBox}>
           <TouchableOpacity
             onPress={() => setMode("otp")}
-            style={{
-              flex: 1,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-              paddingVertical: 10,
-              borderRadius: 9,
-              backgroundColor: mode === "otp" ? "#f59e0b" : "transparent",
-            }}
+            style={[styles.modeBtn, mode === "otp" && styles.modeBtnActive]}
           >
-            <Smartphone size={14} color={mode === "otp" ? "#000" : "#a3a3a3"} />
-            <Text style={{ fontSize: 12.5, fontWeight: "700", color: mode === "otp" ? "#000" : "#a3a3a3" }}>
+            <Smartphone size={14} color={mode === "otp" ? "#090e1a" : "#64748b"} />
+            <Text style={[styles.modeBtnText, mode === "otp" && styles.modeBtnTextActive]}>
               Mobile OTP
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setMode("password")}
-            style={{
-              flex: 1,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-              paddingVertical: 10,
-              borderRadius: 9,
-              backgroundColor: mode === "password" ? "#f59e0b" : "transparent",
-            }}
+            style={[styles.modeBtn, mode === "password" && styles.modeBtnActive]}
           >
-            <KeyRound size={14} color={mode === "password" ? "#000" : "#a3a3a3"} />
-            <Text style={{ fontSize: 12.5, fontWeight: "700", color: mode === "password" ? "#000" : "#a3a3a3" }}>
+            <KeyRound size={14} color={mode === "password" ? "#090e1a" : "#64748b"} />
+            <Text style={[styles.modeBtnText, mode === "password" && styles.modeBtnTextActive]}>
               Password
             </Text>
           </TouchableOpacity>
         </View>
 
-        {error && (
+        {error ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{error}</Text>
           </View>
-        )}
+        ) : null}
 
-        {otpNotice && mode === "otp" && (
-          <View style={{ backgroundColor: "rgba(16, 185, 129, 0.15)", borderWidth: 1, borderColor: "rgba(16, 185, 129, 0.35)", padding: 12, borderRadius: 12, marginBottom: 14 }}>
-            <Text style={{ color: "#6ee7b7", fontSize: 12, fontWeight: "600" }}>{otpNotice}</Text>
+        {otpNotice && mode === "otp" ? (
+          <View style={styles.noticeBox}>
+            <Text style={styles.noticeText}>{otpNotice}</Text>
           </View>
-        )}
+        ) : null}
 
         {mode === "otp" ? (
-          <View style={styles.form}>
+          <View style={styles.formCard}>
             {otpStep === "request" ? (
               <>
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>Mobile Number</Text>
                   <View style={styles.inputWrapper}>
-                    <Phone size={16} color="#737373" style={styles.inputIcon} />
+                    <Phone size={16} color="#9a7514" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
                       placeholder="+91 98112 23344"
-                      placeholderTextColor="#666"
+                      placeholderTextColor="#94a3b8"
                       value={phone}
                       onChangeText={setPhone}
                       keyboardType="phone-pad"
@@ -149,22 +155,19 @@ export default function LoginScreen() {
                   </View>
                 </View>
 
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={styles.channelRow}>
                   {(["whatsapp", "sms"] as const).map((ch) => (
                     <TouchableOpacity
                       key={ch}
                       onPress={() => setChannel(ch)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                        alignItems: "center",
-                        borderWidth: 1,
-                        borderColor: channel === ch ? "#f59e0b" : "#262626",
-                        backgroundColor: channel === ch ? "rgba(245,158,11,0.14)" : "#141414",
-                      }}
+                      style={[styles.channelChip, channel === ch && styles.channelChipActive]}
                     >
-                      <Text style={{ color: channel === ch ? "#f59e0b" : "#a3a3a3", fontSize: 12, fontWeight: "700" }}>
+                      <Text
+                        style={[
+                          styles.channelChipText,
+                          channel === ch && styles.channelChipTextActive,
+                        ]}
+                      >
                         {ch === "whatsapp" ? "WhatsApp OTP" : "SMS OTP"}
                       </Text>
                     </TouchableOpacity>
@@ -177,11 +180,11 @@ export default function LoginScreen() {
                   disabled={isLoading}
                 >
                   {isLoading ? (
-                    <ActivityIndicator color="#000" />
+                    <ActivityIndicator color="#090e1a" />
                   ) : (
                     <View style={styles.btnContent}>
                       <Text style={styles.submitBtnText}>Send 6-Digit OTP</Text>
-                      <ArrowRight size={16} color="#000" />
+                      <ArrowRight size={16} color="#090e1a" />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -191,11 +194,11 @@ export default function LoginScreen() {
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>Enter 6-Digit OTP ({phone})</Text>
                   <View style={styles.inputWrapper}>
-                    <Lock size={16} color="#737373" style={styles.inputIcon} />
+                    <Lock size={16} color="#9a7514" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
                       placeholder="123456"
-                      placeholderTextColor="#666"
+                      placeholderTextColor="#94a3b8"
                       value={otp}
                       onChangeText={setOtp}
                       keyboardType="number-pad"
@@ -210,11 +213,11 @@ export default function LoginScreen() {
                   disabled={isLoading}
                 >
                   {isLoading ? (
-                    <ActivityIndicator color="#000" />
+                    <ActivityIndicator color="#090e1a" />
                   ) : (
                     <View style={styles.btnContent}>
-                      <Text style={styles.submitBtnText}>Verify &amp; Continue</Text>
-                      <ArrowRight size={16} color="#000" />
+                      <Text style={styles.submitBtnText}>Verify &amp; Sign In</Text>
+                      <ArrowRight size={16} color="#090e1a" />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -227,39 +230,36 @@ export default function LoginScreen() {
                   }}
                   style={{ alignItems: "center", paddingVertical: 8 }}
                 >
-                  <Text style={{ color: "#a3a3a3", fontSize: 12, textDecorationLine: "underline" }}>
-                    Change number or resend OTP
-                  </Text>
+                  <Text style={styles.resendText}>Change number or resend OTP</Text>
                 </TouchableOpacity>
               </>
             )}
           </View>
         ) : (
-          <View style={styles.form}>
+          <View style={styles.formCard}>
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Phone Number or Email</Text>
               <View style={styles.inputWrapper}>
-                <Phone size={16} color="#737373" style={styles.inputIcon} />
+                <Phone size={16} color="#9a7514" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="+91 98112 23344 or email"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#94a3b8"
                   value={identifier}
                   onChangeText={setIdentifier}
                   autoCapitalize="none"
-                  keyboardType="default"
                 />
               </View>
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Account Password</Text>
+              <Text style={styles.label}>Password</Text>
               <View style={styles.inputWrapper}>
-                <Lock size={16} color="#737373" style={styles.inputIcon} />
+                <Lock size={16} color="#9a7514" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#94a3b8"
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
@@ -273,11 +273,11 @@ export default function LoginScreen() {
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator color="#000" />
+                <ActivityIndicator color="#090e1a" />
               ) : (
                 <View style={styles.btnContent}>
                   <Text style={styles.submitBtnText}>Sign In</Text>
-                  <ArrowRight size={16} color="#000" />
+                  <ArrowRight size={16} color="#090e1a" />
                 </View>
               )}
             </TouchableOpacity>
@@ -289,108 +289,123 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
+  container: { flex: 1, backgroundColor: "#f8fafc" },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
   },
-  scrollContent: {
-    flexGrow: 1,
-    padding: 24,
+  backBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  topBarTitle: { color: "#090e1a", fontSize: 15, fontWeight: "800" },
+  scrollContent: { padding: 20, paddingBottom: 40 },
+  header: { alignItems: "center", marginBottom: 22, marginTop: 8 },
+  logoBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: "#090e1a",
+    borderWidth: 2,
+    borderColor: "#c59b27",
+    alignItems: "center",
     justifyContent: "center",
+    marginBottom: 12,
   },
-  header: {
-    marginBottom: 24,
-  },
-  brandSubtitle: {
-    color: "#f59e0b",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-  title: {
-    color: "#fff",
-    fontSize: 26,
-    fontWeight: "800",
-    marginBottom: 6,
-  },
-  subtitle: {
-    color: "#888",
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  errorBox: {
-    backgroundColor: "rgba(239, 68, 68, 0.15)",
-    borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.4)",
-    padding: 12,
-    borderRadius: 12,
+  logoImg: { width: 46, height: 46 },
+  brandSubtitle: { color: "#9a7514", fontSize: 10.5, fontWeight: "800", letterSpacing: 1.4 },
+  title: { color: "#090e1a", fontSize: 24, fontWeight: "800", marginTop: 4 },
+  subtitle: { color: "#64748b", fontSize: 12.5, textAlign: "center", marginTop: 6, lineHeight: 18 },
+  modeBox: {
+    flexDirection: "row",
+    gap: 6,
+    backgroundColor: "#e2e8f0",
+    padding: 4,
+    borderRadius: 13,
     marginBottom: 16,
   },
-  errorText: {
-    color: "#fca5a5",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  form: {
-    gap: 16,
-  },
-  inputGroup: {
+  modeBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
-  label: {
-    color: "#a3a3a3",
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
+  modeBtnActive: { backgroundColor: "#ffffff" },
+  modeBtnText: { color: "#64748b", fontSize: 12.5, fontWeight: "700" },
+  modeBtnTextActive: { color: "#090e1a", fontWeight: "800" },
+  errorBox: {
+    backgroundColor: "#fef2f2",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 14,
   },
+  errorText: { color: "#dc2626", fontSize: 12.5, fontWeight: "600" },
+  noticeBox: {
+    backgroundColor: "#f0fdf4",
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  noticeText: { color: "#15803d", fontSize: 12.5, fontWeight: "600" },
+  formCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    gap: 14,
+  },
+  inputGroup: { gap: 6 },
+  label: { color: "#334155", fontSize: 12, fontWeight: "700" },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#141414",
+    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#262626",
+    borderColor: "#e2e8f0",
     borderRadius: 12,
     paddingHorizontal: 12,
   },
-  inputIcon: {
-    marginRight: 8,
-  },
-  input: {
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, color: "#090e1a", fontSize: 14, paddingVertical: 12 },
+  channelRow: { flexDirection: "row", gap: 8 },
+  channelChip: {
     flex: 1,
-    color: "#fff",
-    paddingVertical: 12,
-    fontSize: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
   },
+  channelChipActive: { backgroundColor: "#090e1a", borderColor: "#090e1a" },
+  channelChipText: { color: "#475569", fontSize: 12, fontWeight: "700" },
+  channelChipTextActive: { color: "#ffffff" },
   submitBtn: {
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#e2b444",
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
-    marginTop: 8,
   },
-  btnContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  submitBtnText: {
-    color: "#000",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 12,
-  },
-  footerText: {
-    color: "#737373",
-    fontSize: 12,
-  },
-  registerLink: {
-    color: "#f59e0b",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  btnContent: { flexDirection: "row", alignItems: "center", gap: 8 },
+  submitBtnText: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
+  resendText: { color: "#64748b", fontSize: 12, textDecorationLine: "underline", fontWeight: "600" },
 });

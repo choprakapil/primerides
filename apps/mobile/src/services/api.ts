@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import { ApiResponse, AuthTokens, Booking, Car, CustomerUser, IdentityDocument, Location, PaymentLedgerData } from "../types";
+import { ApiResponse, AuthTokens, Booking, Car, Category, CustomerUser, FaqItem, IdentityDocument, Location, PaymentLedgerData } from "../types";
 
 // Auto-detect local backend IP depending on platform, with live production fallback
 const PROD_FALLBACK_URL = "https://new.primerides.in";
@@ -239,6 +239,20 @@ export const api = {
     async getSettings() {
       return await apiRequest<any>("/api/v1/cms/settings");
     },
+    async getFaqs(): Promise<ApiResponse<FaqItem[]>> {
+      return await apiRequest<FaqItem[]>("/api/v1/cms/faqs");
+    },
+  },
+
+  categories: {
+    async getCategories(): Promise<ApiResponse<Category[]>> {
+      const res = await apiRequest<any>("/api/v1/categories");
+      if (res.success && res.data) {
+        const list = Array.isArray(res.data) ? res.data : res.data.categories || [];
+        return { ...res, data: list };
+      }
+      return res;
+    },
   },
 
   coupons: {
@@ -303,6 +317,33 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       });
+    },
+
+    async extendBooking(bookingId: number, newEndDate: string, reason?: string) {
+      return await apiRequest<Booking>(`/api/v1/bookings/${bookingId}/extend`, {
+        method: "POST",
+        body: JSON.stringify({ newEndDate, reason }),
+      });
+    },
+  },
+
+  customer: {
+    async getPreferences() {
+      return await apiRequest<{
+        notificationChannel: "whatsapp" | "sms" | "both";
+        allowCustomerChannelChoice: boolean;
+        defaultChannel: "whatsapp" | "sms" | "both";
+      }>("/api/v1/customer/preferences");
+    },
+
+    async updatePreferences(channel: "whatsapp" | "sms" | "both") {
+      return await apiRequest<{ notificationChannel: "whatsapp" | "sms" | "both" }>(
+        "/api/v1/customer/preferences",
+        {
+          method: "PUT",
+          body: JSON.stringify({ channel }),
+        }
+      );
     },
   },
 

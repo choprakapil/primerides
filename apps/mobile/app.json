@@ -6,11 +6,11 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "primerides",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#090e1a"
+      "backgroundColor": "#f8fafc"
     },
     "ios": {
       "supportsTablet": true,
@@ -49,7 +49,7 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#090e1a"
+          "backgroundColor": "#f8fafc"
         }
       ],
       "expo-secure-store",
@@ -59,7 +59,10 @@
           "photosPermission": "PrimeRides requires access to your photo library to upload existing identity and licence documents.",
           "cameraPermission": "PrimeRides requires access to your camera to photograph your Driving Licence and identity documents for fast KYC verification."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

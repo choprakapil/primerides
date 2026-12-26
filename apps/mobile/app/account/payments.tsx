@@ -11,24 +11,22 @@ import {
   TextInput,
   RefreshControl,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
-import { PaymentRecord, UnpaidBookingRecord, PaymentLedgerData } from "../../src/types";
+import { UnpaidBookingRecord, PaymentLedgerData } from "../../src/types";
+import { safeBack } from "../../src/utils/navigation";
 import {
   CreditCard,
   Receipt,
   ShieldCheck,
   Clock,
-  CheckCircle2,
   AlertTriangle,
   ChevronLeft,
-  ChevronRight,
   QrCode,
   Banknote,
-  Sparkles,
-  RefreshCw,
   X,
   Lock,
 } from "lucide-react-native";
@@ -36,13 +34,13 @@ import { formatIstDate } from "../../src/utils/dates";
 
 export default function MobilePaymentsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ bookingId?: string; autoPay?: string }>();
   const { isAuthenticated } = useAuthStore();
   const [data, setData] = useState<PaymentLedgerData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Payment Modal State
   const [selectedBooking, setSelectedBooking] = useState<UnpaidBookingRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"gateway" | "upi" | "handover_cod">("gateway");
   const [paymentOption, setPaymentOption] = useState<"advance" | "full">("advance");
@@ -63,8 +61,8 @@ export default function MobilePaymentsScreen() {
       if (typeof pct === "number" && pct > 0 && pct < 100) {
         setMinAdvancePct(pct);
       }
-    } catch (err) {
-      console.error("Failed to load payment ledger:", err);
+    } catch {
+      // Ignore transient errors
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -79,15 +77,13 @@ export default function MobilePaymentsScreen() {
     fetchPayments();
   }, [isAuthenticated]);
 
-  // Auto-open payment modal when directed from instant Pay Now flow
   useEffect(() => {
     const bookings = data?.unpaidBookings;
     if (bookings && bookings.length > 0) {
       if (params.bookingId) {
         const found = bookings.find(
           (b: UnpaidBookingRecord) =>
-            String(b.id) === String(params.bookingId) ||
-            b.booking_code === params.bookingId
+            String(b.id) === String(params.bookingId) || b.booking_code === params.bookingId
         );
         if (found) {
           setSelectedBooking(found);
@@ -100,32 +96,32 @@ export default function MobilePaymentsScreen() {
     }
   }, [data, params.bookingId, params.autoPay]);
 
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    fetchPayments();
-  };
-
-  const handleExecutePayment = async () => {
-    if (!selectedBooking) return;
-
-    if (paymentMethod === "upi" && utrNumber.trim().length < 8) {
-      Alert.alert("UTR Number Required", "Please enter a valid UPI bank UTR / transaction reference (min 8 chars).");
-      return;
-    }
-
-    const totalAmt = Number(selectedBooking.total_amount || 0);
-    const paidAmt = Number(selectedBooking.totalPaid || 0);
+  const computePayable = (booking: UnpaidBookingRecord | null) => {
+    if (!booking) return { remainingAmt: 0, advanceAmt: 0, payableNow: 0, hasPartial: false };
+    const totalAmt = Number(booking.total_amount || 0);
+    const paidAmt = Number(booking.totalPaid || 0);
     const remainingAmt = Math.max(0, totalAmt - paidAmt);
     const advanceAmt = Math.max(1, Math.min(remainingAmt, Math.round((totalAmt * minAdvancePct) / 100)));
     const effectiveOption = paidAmt > 0 ? "full" : paymentOption;
     const payableNow = effectiveOption === "advance" ? advanceAmt : remainingAmt;
+    return { remainingAmt, advanceAmt, payableNow, hasPartial: paidAmt > 0, effectiveOption };
+  };
+
+  const handleExecutePayment = async () => {
+    if (!selectedBooking) return;
+    if (paymentMethod === "upi" && utrNumber.trim().length < 8) {
+      Alert.alert("UTR Required", "Please enter a valid UPI transaction reference (min 8 chars).");
+      return;
+    }
+
+    const { payableNow, effectiveOption } = computePayable(selectedBooking);
 
     setIsSubmitting(true);
     try {
       if (paymentMethod === "gateway") {
         const orderRes = await api.payments.createRazorpayOrder({
           bookingId: selectedBooking.id,
-          paymentOption: effectiveOption,
+          paymentOption: effectiveOption || "advance",
         });
         if (!orderRes.success || !orderRes.data) {
           Alert.alert("Payment Error", orderRes.error || "Unable to initialize Razorpay order.");
@@ -143,13 +139,13 @@ export default function MobilePaymentsScreen() {
         const simRes = await api.payments.submitPayment({
           bookingId: selectedBooking.id,
           paymentMethod: "gateway",
-          paymentOption: effectiveOption,
+          paymentOption: effectiveOption || "advance",
           transactionRef: orderRes.data.orderId,
           amount: payableNow,
           notes: `Mobile Sandbox Payment (${effectiveOption})`,
         });
         if (simRes.success) {
-          Alert.alert("Payment Captured", "Sandbox payment captured and reservation confirmed!", [
+          Alert.alert("Payment Captured", "Sandbox payment captured successfully!", [
             { text: "OK", onPress: () => setSelectedBooking(null) },
           ]);
           fetchPayments();
@@ -162,7 +158,7 @@ export default function MobilePaymentsScreen() {
       const res = await api.payments.submitPayment({
         bookingId: selectedBooking.id,
         paymentMethod,
-        paymentOption: effectiveOption,
+        paymentOption: effectiveOption || "advance",
         transactionRef: paymentMethod === "upi" ? utrNumber.trim() : undefined,
         amount: payableNow,
         notes: `Mobile App Payment via ${paymentMethod.toUpperCase()}`,
@@ -171,10 +167,7 @@ export default function MobilePaymentsScreen() {
       if (res.success) {
         Alert.alert(
           paymentMethod === "upi" ? "UTR Submitted" : "Handover Payment Scheduled",
-          res.message ||
-            (paymentMethod === "handover_cod"
-              ? "Curbside collection scheduled! Please have cash or card ready at vehicle delivery."
-              : "UPI UTR submitted! Admin will verify and confirm your reservation shortly."),
+          res.message || "Payment recorded. Our concierge team will verify and confirm shortly.",
           [{ text: "OK", onPress: () => setSelectedBooking(null) }]
         );
         fetchPayments();
@@ -188,15 +181,6 @@ export default function MobilePaymentsScreen() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#f59e0b" />
-        <Text style={styles.loadingText}>Loading Transaction Ledger...</Text>
-      </View>
-    );
-  }
-
   const payments = data?.payments || [];
   const unpaidBookings = data?.unpaidBookings || [];
   const stats = data?.stats || {
@@ -205,150 +189,156 @@ export default function MobilePaymentsScreen() {
     totalRefunded: 0,
     totalTransactions: 0,
   };
+  const modalAmounts = computePayable(selectedBooking);
 
   return (
     <View style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <ChevronLeft size={20} color="#fff" />
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => safeBack(router, "/(tabs)/bookings")}
+        >
+          <ChevronLeft size={20} color="#090e1a" />
+          <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
-        <View style={styles.headerTitles}>
-          <Text style={styles.headerTitle}>Payments &amp; Ledger</Text>
-          <Text style={styles.headerSubtitle}>Verified Rental Transactions &amp; Deposits</Text>
-        </View>
+        <Text style={styles.headerTitle}>Payments &amp; Ledger</Text>
+        <View style={{ width: 64 }} />
       </View>
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor="#f59e0b" />}
-      >
-        {/* Metric Cards */}
-        <View style={styles.statsRow}>
-          <View style={styles.statCard}>
-            <View style={styles.statHeader}>
-              <Text style={styles.statLabel}>Settled</Text>
-              <CreditCard size={14} color="#10b981" />
-            </View>
-            <Text style={styles.statValue}>₹{stats.totalCaptured.toLocaleString("en-IN")}</Text>
-            <Text style={styles.statSub}>Captured Rentals</Text>
-          </View>
-
-          <View style={styles.statCard}>
-            <View style={styles.statHeader}>
-              <Text style={styles.statLabel}>Holds</Text>
-              <Clock size={14} color="#3b82f6" />
-            </View>
-            <Text style={styles.statValue}>₹{stats.totalAuthorized.toLocaleString("en-IN")}</Text>
-            <Text style={styles.statSub}>Security Deposits</Text>
-          </View>
-
-          <View style={styles.statCard}>
-            <View style={styles.statHeader}>
-              <Text style={styles.statLabel}>Refunds</Text>
-              <ShieldCheck size={14} color="#a855f7" />
-            </View>
-            <Text style={styles.statValue}>₹{stats.totalRefunded.toLocaleString("en-IN")}</Text>
-            <Text style={styles.statSub}>Released to Source</Text>
-          </View>
+      {isLoading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#c59b27" />
+          <Text style={styles.loadingText}>Loading payment ledger...</Text>
         </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 24) + 20 },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                setIsRefreshing(true);
+                fetchPayments();
+              }}
+              tintColor="#c59b27"
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Stats */}
+          <View style={styles.statsRow}>
+            <View style={styles.statCard}>
+              <View style={styles.statHeader}>
+                <Text style={styles.statLabel}>Settled</Text>
+                <CreditCard size={13} color="#16a34a" />
+              </View>
+              <Text style={styles.statValue}>₹{stats.totalCaptured.toLocaleString("en-IN")}</Text>
+            </View>
+            <View style={styles.statCard}>
+              <View style={styles.statHeader}>
+                <Text style={styles.statLabel}>Deposits</Text>
+                <Clock size={13} color="#2563eb" />
+              </View>
+              <Text style={styles.statValue}>₹{stats.totalAuthorized.toLocaleString("en-IN")}</Text>
+            </View>
+            <View style={styles.statCard}>
+              <View style={styles.statHeader}>
+                <Text style={styles.statLabel}>Refunded</Text>
+                <ShieldCheck size={13} color="#9333ea" />
+              </View>
+              <Text style={styles.statValue}>₹{stats.totalRefunded.toLocaleString("en-IN")}</Text>
+            </View>
+          </View>
 
-        {/* Actionable Unpaid Reservations */}
-        {unpaidBookings.length > 0 && (
+          {/* Pending Bookings */}
+          {unpaidBookings.length > 0 && (
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <AlertTriangle size={16} color="#9a7514" />
+                <Text style={styles.sectionTitle}>Pending Payment ({unpaidBookings.length})</Text>
+              </View>
+
+              {unpaidBookings.map((b) => (
+                <View key={b.id} style={styles.unpaidCard}>
+                  <View style={styles.unpaidTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.carName}>{b.car_name || b.car?.name || "Luxury Vehicle"}</Text>
+                      <Text style={styles.bookingCode}>Ref: #{b.booking_code}</Text>
+                    </View>
+                    <View style={styles.amountBadge}>
+                      <Text style={styles.amountText}>
+                        ₹{Number(b.total_amount).toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.dateRow}>
+                    <Text style={styles.dateText}>
+                      {formatIstDate(b.start_date, { month: "short", day: "numeric" })} →{" "}
+                      {formatIstDate(b.end_date, { month: "short", day: "numeric" })}
+                    </Text>
+                    <Text style={styles.planName}>{b.rental_plan?.name || "Rental Plan"}</Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.payNowBtn}
+                    onPress={() => {
+                      setSelectedBooking(b);
+                      setUtrNumber("");
+                    }}
+                  >
+                    <CreditCard size={15} color="#090e1a" />
+                    <Text style={styles.payNowBtnText}>Choose Payment Option →</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Transaction History */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <AlertTriangle size={16} color="#f59e0b" />
-              <Text style={styles.sectionTitle}>Pending Clearance ({unpaidBookings.length})</Text>
+              <Receipt size={16} color="#9a7514" />
+              <Text style={styles.sectionTitle}>Transaction History ({payments.length})</Text>
             </View>
-            <Text style={styles.sectionDesc}>
-              Complete advance rental payment or confirm curbside collection before vehicle handover.
-            </Text>
 
-            {unpaidBookings.map((b) => (
-              <View key={b.id} style={styles.unpaidCard}>
-                <View style={styles.unpaidTop}>
-                  <View>
-                    <Text style={styles.carName}>{b.car_name || b.car?.name || "Luxury Vehicle"}</Text>
-                    <Text style={styles.bookingCode}>Ref: #{b.booking_code}</Text>
-                  </View>
-                  <View style={styles.amountBadge}>
-                    <Text style={styles.amountText}>₹{Number(b.total_amount).toLocaleString("en-IN")}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.dateRow}>
-                  <Text style={styles.dateText}>
-                    {formatIstDate(b.start_date, { month: "short", day: "numeric" })} —{" "}
-                    {formatIstDate(b.end_date, { month: "short", day: "numeric" })}
-                  </Text>
-                  <Text style={styles.planName}>{b.rental_plan?.name || "KM Plan"}</Text>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.payNowBtn}
-                  onPress={() => {
-                    setSelectedBooking(b);
-                    setUtrNumber("");
-                  }}
-                >
-                  <CreditCard size={15} color="#000" />
-                  <Text style={styles.payNowBtnText}>Select Payment Method</Text>
-                </TouchableOpacity>
+            {payments.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Receipt size={34} color="#cbd5e1" style={{ marginBottom: 8 }} />
+                <Text style={styles.emptyTitle}>No Transactions Yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Your Razorpay payments, UPI settlements, and deposit refunds appear here.
+                </Text>
               </View>
-            ))}
-          </View>
-        )}
-
-        {/* Transaction History Ledger */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Receipt size={16} color="#f59e0b" />
-            <Text style={styles.sectionTitle}>Transaction History ({payments.length})</Text>
-          </View>
-
-          {payments.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Receipt size={36} color="#444" style={{ marginBottom: 10 }} />
-              <Text style={styles.emptyTitle}>No Transactions Recorded</Text>
-              <Text style={styles.emptySubtitle}>
-                Your payment confirmations and security deposit refunds will be chronologically logged here.
-              </Text>
-            </View>
-          ) : (
-            payments.map((p) => {
-              const isCaptured = p.status === "captured";
-              const isRefunded = p.status === "refunded";
-
-              return (
-                <View key={p.id} style={styles.paymentCard}>
-                  <View style={styles.paymentRow}>
+            ) : (
+              payments.map((p) => {
+                const isCaptured = p.status === "captured";
+                const isRefunded = p.status === "refunded";
+                return (
+                  <View key={p.id} style={styles.paymentCard}>
                     <View style={styles.paymentIconWrap}>
                       {p.payment_method === "upi" ? (
-                        <QrCode size={16} color="#f59e0b" />
+                        <QrCode size={16} color="#9a7514" />
                       ) : p.payment_method === "handover_cod" ? (
-                        <Banknote size={16} color="#10b981" />
+                        <Banknote size={16} color="#16a34a" />
                       ) : (
-                        <CreditCard size={16} color="#3b82f6" />
+                        <CreditCard size={16} color="#2563eb" />
                       )}
                     </View>
-
-                    <View style={styles.paymentDetails}>
+                    <View style={{ flex: 1 }}>
                       <Text style={styles.paymentCar}>
                         {p.booking?.car?.name || p.booking?.car_name || "Rental Package"}
                       </Text>
                       <Text style={styles.paymentMeta}>
-                        Ref: #{p.transaction_ref || p.gateway_payment_id || `PAY_${p.id}`} •{" "}
-                        {formatIstDate(p.created_at, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
+                        #{p.transaction_ref || p.gateway_payment_id || `PAY_${p.id}`} •{" "}
+                        {formatIstDate(p.created_at, { month: "short", day: "numeric", year: "numeric" })}
                       </Text>
                     </View>
-
-                    <View style={styles.paymentAmountCol}>
-                      <Text style={[styles.paymentAmount, isRefunded && { color: "#a855f7" }]}>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={[styles.paymentAmount, isRefunded && { color: "#7e22ce" }]}>
                         {isRefunded ? "+" : ""}₹{Number(p.amount).toLocaleString("en-IN")}
                       </Text>
                       <View
@@ -361,8 +351,8 @@ export default function MobilePaymentsScreen() {
                         <Text
                           style={[
                             styles.statusBadgeText,
-                            isCaptured && styles.badgeSuccessText,
-                            isRefunded && styles.badgePurpleText,
+                            isCaptured && { color: "#15803d" },
+                            isRefunded && { color: "#7e22ce" },
                           ]}
                         >
                           {p.status.toUpperCase()}
@@ -370,62 +360,57 @@ export default function MobilePaymentsScreen() {
                       </View>
                     </View>
                   </View>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        {/* Security & Refund Assurance Footer */}
-        <View style={styles.securityBox}>
-          <ShieldCheck size={18} color="#10b981" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.securityTitle}>100% Refundable Security Deposits</Text>
-            <Text style={styles.securityText}>
-              Security deposits are automatically returned to your original payment method within 48 hours of vehicle check-in.
-            </Text>
+                );
+              })
+            )}
           </View>
-        </View>
-      </ScrollView>
 
-      {/* Payment Checkout Modal Sheet */}
+          <View style={styles.securityBox}>
+            <ShieldCheck size={18} color="#16a34a" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.securityTitle}>100% Refundable Security Deposits</Text>
+              <Text style={styles.securityText}>
+                Deposits are refunded back to your original payment method within 48 hours of return check-in.
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+      )}
+
+      {/* Checkout Modal */}
       <Modal visible={!!selectedBooking} transparent animationType="slide">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>Settle Vehicle Rental</Text>
+                <Text style={styles.modalTitle}>Complete Payment</Text>
                 <Text style={styles.modalSub}>
-                  Booking #{selectedBooking?.booking_code} • ₹
-                  {Number(selectedBooking?.total_amount || 0).toLocaleString("en-IN")}
+                  Booking #{selectedBooking?.booking_code} • Balance ₹
+                  {modalAmounts.remainingAmt.toLocaleString("en-IN")}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setSelectedBooking(null)}>
-                <X size={20} color="#888" />
+                <X size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
-            {/* Advance % vs Full Payment Selector */}
-            {Number(selectedBooking?.totalPaid || 0) <= 0 && (
+            {!modalAmounts.hasPartial && (
               <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
                 {([
-                  { key: "advance" as const, label: `${minAdvancePct}% Advance` },
-                  { key: "full" as const, label: "100% Full Payment" },
+                  { key: "advance" as const, label: `${minAdvancePct}% Advance (₹${modalAmounts.advanceAmt.toLocaleString("en-IN")})` },
+                  { key: "full" as const, label: `100% Full (₹${modalAmounts.remainingAmt.toLocaleString("en-IN")})` },
                 ]).map((opt) => (
                   <TouchableOpacity
                     key={opt.key}
                     onPress={() => setPaymentOption(opt.key)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 9,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: paymentOption === opt.key ? "#f59e0b" : "#333",
-                      backgroundColor: paymentOption === opt.key ? "rgba(245,158,11,0.16)" : "#141414",
-                    }}
+                    style={[styles.optChip, paymentOption === opt.key && styles.optChipActive]}
                   >
-                    <Text style={{ color: paymentOption === opt.key ? "#f59e0b" : "#a3a3a3", fontSize: 12, fontWeight: "700" }}>
+                    <Text
+                      style={[
+                        styles.optChipText,
+                        paymentOption === opt.key && styles.optChipTextActive,
+                      ]}
+                    >
                       {opt.label}
                     </Text>
                   </TouchableOpacity>
@@ -433,50 +418,52 @@ export default function MobilePaymentsScreen() {
               </View>
             )}
 
-            {/* Payment Method Selector */}
-            <View style={styles.methodsContainer}>
-              <TouchableOpacity
-                style={[styles.methodOption, paymentMethod === "gateway" && styles.methodOptionActive]}
-                onPress={() => setPaymentMethod("gateway")}
-              >
-                <CreditCard size={18} color={paymentMethod === "gateway" ? "#f59e0b" : "#888"} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodLabel}>Online Gateway (Card / Netbanking)</Text>
-                  <Text style={styles.methodHint}>Instant capture &amp; booking confirmation</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.methodOption, paymentMethod === "upi" && styles.methodOptionActive]}
-                onPress={() => setPaymentMethod("upi")}
-              >
-                <QrCode size={18} color={paymentMethod === "upi" ? "#f59e0b" : "#888"} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodLabel}>UPI Transfer / QR Code</Text>
-                  <Text style={styles.methodHint}>Verified by PrimeRides accounts team after UTR submission</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.methodOption, paymentMethod === "handover_cod" && styles.methodOptionActive]}
-                onPress={() => setPaymentMethod("handover_cod")}
-              >
-                <Banknote size={18} color={paymentMethod === "handover_cod" ? "#f59e0b" : "#888"} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.methodLabel}>Curbside Handover (COD / POS)</Text>
-                  <Text style={styles.methodHint}>Pay concierge at car key delivery</Text>
-                </View>
-              </TouchableOpacity>
+            <View style={{ gap: 8, marginBottom: 14 }}>
+              {[
+                {
+                  id: "gateway" as const,
+                  label: "Razorpay (UPI, Cards, NetBanking)",
+                  hint: "256-bit SSL Checkout in secure browser",
+                  icon: CreditCard,
+                },
+                {
+                  id: "upi" as const,
+                  label: "Direct UPI / UTR Reference",
+                  hint: "Verified by PrimeRides accounts team",
+                  icon: QrCode,
+                },
+                {
+                  id: "handover_cod" as const,
+                  label: "Pay at Handover (Cash / POS)",
+                  hint: "Pay executive at car key delivery",
+                  icon: Banknote,
+                },
+              ].map((m) => {
+                const IconComp = m.icon;
+                const active = paymentMethod === m.id;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    style={[styles.methodOption, active && styles.methodOptionActive]}
+                    onPress={() => setPaymentMethod(m.id)}
+                  >
+                    <IconComp size={18} color={active ? "#9a7514" : "#64748b"} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.methodLabel}>{m.label}</Text>
+                      <Text style={styles.methodHint}>{m.hint}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {/* UPI UTR Input */}
             {paymentMethod === "upi" && (
-              <View style={styles.upiInputWrap}>
-                <Text style={styles.inputLabel}>Enter 12-Digit Bank UTR / Reference No. *</Text>
+              <View style={{ marginBottom: 14 }}>
+                <Text style={styles.inputLabel}>Enter 12-Digit UPI UTR Reference *</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. 405912839201"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#94a3b8"
                   value={utrNumber}
                   onChangeText={setUtrNumber}
                   keyboardType="numeric"
@@ -484,21 +471,20 @@ export default function MobilePaymentsScreen() {
               </View>
             )}
 
-            {/* Submit Button */}
             <TouchableOpacity
               style={[styles.confirmBtn, isSubmitting && { opacity: 0.6 }]}
               onPress={handleExecutePayment}
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#000" />
+                <ActivityIndicator size="small" color="#090e1a" />
               ) : (
                 <>
-                  <Lock size={16} color="#000" />
+                  <Lock size={15} color="#090e1a" />
                   <Text style={styles.confirmBtnText}>
                     {paymentMethod === "handover_cod"
-                      ? "Confirm Curbside Collection"
-                      : `Pay ₹${Number(selectedBooking?.total_amount || 0).toLocaleString("en-IN")}`}
+                      ? "Schedule Handover Collection"
+                      : `Pay ₹${modalAmounts.payableNow.toLocaleString("en-IN")}`}
                   </Text>
                 </>
               )}
@@ -511,382 +497,198 @@ export default function MobilePaymentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
-  },
-  centerContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#080808",
-    padding: 24,
-  },
-  loadingText: {
-    color: "#a3a3a3",
-    fontSize: 13,
-    marginTop: 12,
-  },
+  container: { flex: 1, backgroundColor: "#f8fafc" },
+  centerContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { color: "#64748b", fontSize: 13, marginTop: 10 },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: 56,
-    paddingHorizontal: 18,
-    paddingBottom: 16,
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    backgroundColor: "#ffffff",
     borderBottomWidth: 1,
-    borderBottomColor: "#171717",
-    backgroundColor: "#080808",
+    borderBottomColor: "#e2e8f0",
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#171717",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  headerTitles: {
-    flex: 1,
-  },
-  headerTitle: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  headerSubtitle: {
-    color: "#737373",
-    fontSize: 11,
-    marginTop: 2,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  statsRow: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 20,
+    alignItems: "center",
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
+  backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  headerTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800" },
+  scrollContent: { padding: 16 },
+  statsRow: { flexDirection: "row", gap: 8, marginBottom: 18 },
   statCard: {
     flex: 1,
-    backgroundColor: "#121212",
+    backgroundColor: "#ffffff",
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#1f1f1f",
+    borderColor: "#e2e8f0",
   },
-  statHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
-  statLabel: {
-    color: "#737373",
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-  statValue: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  statSub: {
-    color: "#525252",
-    fontSize: 9,
-    marginTop: 2,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  sectionTitle: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  sectionDesc: {
-    color: "#737373",
-    fontSize: 11,
-    marginBottom: 12,
-  },
+  statHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  statLabel: { color: "#64748b", fontSize: 10.5, fontWeight: "700", textTransform: "uppercase" },
+  statValue: { color: "#090e1a", fontSize: 15, fontWeight: "800", marginTop: 6 },
+  section: { marginBottom: 18 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 10 },
+  sectionTitle: { color: "#090e1a", fontSize: 15, fontWeight: "800" },
   unpaidCard: {
-    backgroundColor: "#161616",
-    borderRadius: 16,
-    padding: 14,
+    backgroundColor: "#ffffff",
+    borderRadius: 18,
+    padding: 15,
     borderWidth: 1,
-    borderColor: "#262626",
+    borderColor: "rgba(197, 155, 39, 0.45)",
     marginBottom: 10,
   },
-  unpaidTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  carName: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  bookingCode: {
-    color: "#737373",
-    fontSize: 11,
-    marginTop: 2,
-    fontFamily: "monospace",
-  },
+  unpaidTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  carName: { color: "#090e1a", fontSize: 15.5, fontWeight: "800" },
+  bookingCode: { color: "#9a7514", fontSize: 11.5, fontWeight: "700", marginTop: 2 },
   amountBadge: {
-    backgroundColor: "#221c08",
+    backgroundColor: "#fffbeb",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#f59e0b55",
+    borderRadius: 999,
   },
-  amountText: {
-    color: "#f59e0b",
-    fontSize: 13,
-    fontWeight: "800",
-  },
+  amountText: { color: "#090e1a", fontSize: 14, fontWeight: "800" },
   dateRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    marginVertical: 10,
+    paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: "#222",
-    paddingTop: 8,
-    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderColor: "#f1f5f9",
   },
-  dateText: {
-    color: "#a3a3a3",
-    fontSize: 11,
-  },
-  planName: {
-    color: "#737373",
-    fontSize: 11,
-  },
+  dateText: { color: "#475569", fontSize: 12, fontWeight: "600" },
+  planName: { color: "#64748b", fontSize: 12, fontWeight: "700" },
   payNowBtn: {
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#e2b444",
+    paddingVertical: 11,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    borderRadius: 10,
+    gap: 6,
   },
-  payNowBtnText: {
-    color: "#000",
-    fontSize: 12,
-    fontWeight: "800",
-  },
+  payNowBtnText: { color: "#090e1a", fontSize: 13, fontWeight: "800" },
   emptyCard: {
-    backgroundColor: "#121212",
+    backgroundColor: "#ffffff",
     borderRadius: 16,
-    padding: 30,
+    padding: 24,
     alignItems: "center",
-    justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#1c1c1c",
+    borderColor: "#e2e8f0",
   },
-  emptyTitle: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  emptySubtitle: {
-    color: "#737373",
-    fontSize: 12,
-    textAlign: "center",
-    marginTop: 6,
-    maxWidth: 240,
-  },
+  emptyTitle: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
+  emptySubtitle: { color: "#64748b", fontSize: 12, textAlign: "center", marginTop: 4 },
   paymentCard: {
-    backgroundColor: "#121212",
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#1a1a1a",
-    marginBottom: 8,
-  },
-  paymentRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    marginBottom: 8,
   },
   paymentIconWrap: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 10,
-    backgroundColor: "#1c1c1c",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
     alignItems: "center",
     justifyContent: "center",
   },
-  paymentDetails: {
-    flex: 1,
-  },
-  paymentCar: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  paymentMeta: {
-    color: "#666",
-    fontSize: 10,
-    marginTop: 2,
-  },
-  paymentAmountCol: {
-    alignItems: "flex-end",
-  },
-  paymentAmount: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "800",
-  },
+  paymentCar: { color: "#090e1a", fontSize: 13.5, fontWeight: "800" },
+  paymentMeta: { color: "#64748b", fontSize: 11, marginTop: 2 },
+  paymentAmount: { color: "#090e1a", fontSize: 14, fontWeight: "800" },
   statusBadge: {
-    backgroundColor: "#222",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
     marginTop: 3,
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
   },
-  statusBadgeText: {
-    color: "#888",
-    fontSize: 9,
-    fontWeight: "800",
-  },
-  badgeSuccess: {
-    backgroundColor: "#064e3b",
-  },
-  badgeSuccessText: {
-    color: "#34d399",
-  },
-  badgePurple: {
-    backgroundColor: "#3b0764",
-  },
-  badgePurpleText: {
-    color: "#c084fc",
-  },
+  badgeSuccess: { backgroundColor: "#f0fdf4" },
+  badgePurple: { backgroundColor: "#f5f3ff" },
+  statusBadgeText: { color: "#475569", fontSize: 9.5, fontWeight: "800" },
   securityBox: {
     flexDirection: "row",
-    gap: 12,
-    backgroundColor: "#0d1f14",
+    gap: 10,
+    backgroundColor: "#f0fdf4",
     borderWidth: 1,
-    borderColor: "#14532d",
+    borderColor: "#bbf7d0",
     borderRadius: 14,
     padding: 14,
-    alignItems: "center",
-    marginTop: 8,
   },
-  securityTitle: {
-    color: "#34d399",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  securityText: {
-    color: "#a7f3d0",
-    fontSize: 10,
-    marginTop: 2,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
-    justifyContent: "flex-end",
-  },
+  securityTitle: { color: "#15803d", fontSize: 13, fontWeight: "800" },
+  securityText: { color: "#166534", fontSize: 11.5, marginTop: 2, lineHeight: 16 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(9, 14, 26, 0.55)", justifyContent: "flex-end" },
   modalSheet: {
-    backgroundColor: "#141414",
+    backgroundColor: "#ffffff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    borderWidth: 1,
-    borderColor: "#262626",
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 18,
-  },
-  modalTitle: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  modalSub: {
-    color: "#f59e0b",
-    fontSize: 12,
-    fontWeight: "700",
-    marginTop: 2,
-  },
-  methodsContainer: {
-    gap: 10,
+    alignItems: "center",
     marginBottom: 16,
   },
+  modalTitle: { color: "#090e1a", fontSize: 17, fontWeight: "800" },
+  modalSub: { color: "#64748b", fontSize: 12.5, marginTop: 2 },
+  optChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  optChipActive: { backgroundColor: "#fffbeb", borderColor: "#c59b27" },
+  optChipText: { color: "#475569", fontSize: 11.5, fontWeight: "700" },
+  optChipTextActive: { color: "#856404", fontWeight: "800" },
   methodOption: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#1c1c1c",
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#2a2a2a",
+    borderColor: "#e2e8f0",
+    padding: 13,
+    borderRadius: 13,
   },
-  methodOptionActive: {
-    borderColor: "#f59e0b",
-    backgroundColor: "#241e12",
-  },
-  methodLabel: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  methodHint: {
-    color: "#737373",
-    fontSize: 10,
-    marginTop: 1,
-  },
-  upiInputWrap: {
-    marginBottom: 16,
-  },
-  inputLabel: {
-    color: "#a3a3a3",
-    fontSize: 11,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
+  methodOptionActive: { backgroundColor: "#fffbeb", borderColor: "#c59b27" },
+  methodLabel: { color: "#090e1a", fontSize: 13.5, fontWeight: "800" },
+  methodHint: { color: "#64748b", fontSize: 11, marginTop: 2 },
+  inputLabel: { color: "#334155", fontSize: 12, fontWeight: "700", marginBottom: 6 },
   textInput: {
-    backgroundColor: "#1c1c1c",
-    borderRadius: 10,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 11,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#fff",
-    fontSize: 13,
-    borderWidth: 1,
-    borderColor: "#333",
+    color: "#090e1a",
+    fontSize: 13.5,
   },
   confirmBtn: {
-    backgroundColor: "#f59e0b",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+    backgroundColor: "#e2b444",
     paddingVertical: 14,
-    borderRadius: 12,
-    marginTop: 6,
+    borderRadius: 13,
   },
-  confirmBtnText: {
-    color: "#000",
-    fontSize: 13,
-    fontWeight: "800",
-  },
+  confirmBtnText: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
 });

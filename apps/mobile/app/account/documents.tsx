@@ -8,11 +8,13 @@ import {
   StyleSheet,
   Alert,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { api } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { IdentityDocument } from "../../src/types";
+import { safeBack } from "../../src/utils/navigation";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -26,7 +28,7 @@ const SLOTS = [
   {
     type: "driving_license_front",
     title: "Driving License (Front)",
-    desc: "Photo with license number, name, and validity",
+    desc: "Clear photo showing license number, name, and validity",
   },
   {
     type: "driving_license_back",
@@ -36,12 +38,13 @@ const SLOTS = [
   {
     type: "aadhaar",
     title: "Aadhaar Card / Passport",
-    desc: "Secondary government identity proof",
+    desc: "Government photo identity proof",
   },
 ];
 
 export default function MobileDocumentsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuthStore();
   const [documents, setDocuments] = useState<IdentityDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -53,8 +56,8 @@ export default function MobileDocumentsScreen() {
       if (res.success && res.data) {
         setDocuments(res.data);
       }
-    } catch (err) {
-      console.error("Failed to load documents:", err);
+    } catch {
+      // Ignore transient error
     } finally {
       setIsLoading(false);
     }
@@ -75,10 +78,7 @@ export default function MobileDocumentsScreen() {
       if (source === "camera") {
         const { status } = await ImagePicker.requestCameraPermissionsAsync();
         if (status !== "granted") {
-          Alert.alert(
-            "Permission Required",
-            "Camera permission is required to capture your document photo."
-          );
+          Alert.alert("Permission Required", "Camera access is needed to capture your document.");
           return;
         }
         result = await ImagePicker.launchCameraAsync({
@@ -90,10 +90,7 @@ export default function MobileDocumentsScreen() {
       } else {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== "granted") {
-          Alert.alert(
-            "Permission Required",
-            "Photo library permission is required to select your document photo."
-          );
+          Alert.alert("Permission Required", "Photo library access is needed to select your document.");
           return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
@@ -104,18 +101,14 @@ export default function MobileDocumentsScreen() {
         });
       }
 
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return;
-      }
-
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
       const asset = result.assets[0];
       if (!asset.base64) {
-        Alert.alert("Error", "Could not process image data. Please try again.");
+        Alert.alert("Error", "Could not read image data. Please try again.");
         return;
       }
 
       setUploadingSlot(slotType);
-
       const mimeType = asset.mimeType || "image/jpeg";
       const fileName = asset.fileName || `${slotType}.jpg`;
       const fileBase64 = `data:${mimeType};base64,${asset.base64}`;
@@ -128,13 +121,12 @@ export default function MobileDocumentsScreen() {
       });
 
       if (uploadRes.success) {
-        Alert.alert("Success", "Document uploaded successfully and submitted for review.");
+        Alert.alert("Uploaded", "Document submitted successfully for KYC verification.");
         await fetchDocs();
       } else {
         Alert.alert("Upload Failed", uploadRes.message || "Failed to upload document.");
       }
     } catch (err: any) {
-      console.error("Upload error:", err);
       Alert.alert("Upload Failed", err.message || "An unexpected error occurred.");
     } finally {
       setUploadingSlot(null);
@@ -144,20 +136,11 @@ export default function MobileDocumentsScreen() {
   const promptUploadOptions = (slotType: string, slotTitle: string) => {
     Alert.alert(
       `Upload ${slotTitle}`,
-      "Choose a source to upload your identity document photo:",
+      "Choose how you would like to add your document:",
       [
-        {
-          text: "Take Photo",
-          onPress: () => handlePickAndUpload(slotType, "camera"),
-        },
-        {
-          text: "Choose from Library",
-          onPress: () => handlePickAndUpload(slotType, "library"),
-        },
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
+        { text: "Take Photo", onPress: () => handlePickAndUpload(slotType, "camera") },
+        { text: "Choose from Library", onPress: () => handlePickAndUpload(slotType, "library") },
+        { text: "Cancel", style: "cancel" },
       ]
     );
   };
@@ -165,173 +148,151 @@ export default function MobileDocumentsScreen() {
   const getDoc = (type: string) => documents.find((d) => d.type === type);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ChevronLeft size={20} color="#fff" />
+    <View style={styles.container}>
+      <View style={[styles.headerRow, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity
+          onPress={() => safeBack(router, "/(tabs)/profile")}
+          style={styles.backBtn}
+        >
+          <ChevronLeft size={20} color="#090e1a" />
+          <Text style={styles.backText}>Account</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>KYC & Identity Verification</Text>
+        <Text style={styles.headerTitle}>KYC Verification</Text>
+        <View style={{ width: 72 }} />
       </View>
 
-      {/* Info Card */}
-      <View style={styles.infoCard}>
-        <View style={styles.infoTitleRow}>
-          <ShieldCheck size={18} color="#f59e0b" />
-          <Text style={styles.infoTitle}>Vehicle Handover Policy</Text>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 16 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.infoCard}>
+          <View style={styles.infoTitleRow}>
+            <ShieldCheck size={18} color="#9a7514" />
+            <Text style={styles.infoTitle}>Quick Curbside Handover Policy</Text>
+          </View>
+          <Text style={styles.infoText}>
+            Upload your valid Driving License and identity proof once. Verified members enjoy instant 15-minute curbside key handover.
+          </Text>
         </View>
-        <Text style={styles.infoText}>
-          A verified Driving License is required before vehicle handover. Bookings can be created immediately, but trip activation requires verified documents.
-        </Text>
-      </View>
 
-      {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#f59e0b" />
-          <Text style={styles.loadingText}>Loading verification status...</Text>
-        </View>
-      ) : (
-        <View style={styles.slotsContainer}>
-          {SLOTS.map((slot) => {
-            const doc = getDoc(slot.type);
-            const isUploadingThis = uploadingSlot === slot.type;
-            return (
-              <View key={slot.type} style={styles.slotCard}>
-                <View style={styles.slotHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.slotTitle}>{slot.title}</Text>
-                    <Text style={styles.slotDesc}>{slot.desc}</Text>
+        {isLoading ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color="#c59b27" />
+            <Text style={styles.loadingText}>Loading KYC status...</Text>
+          </View>
+        ) : (
+          <View style={styles.slotsContainer}>
+            {SLOTS.map((slot) => {
+              const doc = getDoc(slot.type);
+              const isUploadingThis = uploadingSlot === slot.type;
+              return (
+                <View key={slot.type} style={styles.slotCard}>
+                  <View style={styles.slotHeader}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={styles.slotTitle}>{slot.title}</Text>
+                      <Text style={styles.slotDesc}>{slot.desc}</Text>
+                    </View>
+                    {doc?.status === "verified" ? (
+                      <View style={styles.badgeVerified}>
+                        <CheckCircle2 size={12} color="#15803d" style={{ marginRight: 4 }} />
+                        <Text style={styles.badgeVerifiedText}>Verified</Text>
+                      </View>
+                    ) : doc?.status === "pending" ? (
+                      <View style={styles.badgePending}>
+                        <Clock size={12} color="#b45309" style={{ marginRight: 4 }} />
+                        <Text style={styles.badgePendingText}>Under Review</Text>
+                      </View>
+                    ) : doc?.status === "rejected" ? (
+                      <View style={styles.badgeRejected}>
+                        <AlertTriangle size={12} color="#b91c1c" style={{ marginRight: 4 }} />
+                        <Text style={styles.badgeRejectedText}>Rejected</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.badgeUnset}>
+                        <Text style={styles.badgeUnsetText}>Required</Text>
+                      </View>
+                    )}
                   </View>
-                  {doc?.status === "verified" && (
-                    <View style={styles.badgeVerified}>
-                      <CheckCircle2 size={12} color="#10b981" style={{ marginRight: 4 }} />
-                      <Text style={styles.badgeVerifiedText}>Verified</Text>
+
+                  {doc?.status === "rejected" && doc.rejection_reason ? (
+                    <View style={styles.rejectionBox}>
+                      <Text style={styles.rejectionTitle}>Rejection Reason:</Text>
+                      <Text style={styles.rejectionText}>{doc.rejection_reason}</Text>
                     </View>
-                  )}
-                  {doc?.status === "pending" && (
-                    <View style={styles.badgePending}>
-                      <Clock size={12} color="#f59e0b" style={{ marginRight: 4 }} />
-                      <Text style={styles.badgePendingText}>Under Review</Text>
-                    </View>
-                  )}
-                  {doc?.status === "rejected" && (
-                    <View style={styles.badgeRejected}>
-                      <AlertTriangle size={12} color="#ef4444" style={{ marginRight: 4 }} />
-                      <Text style={styles.badgeRejectedText}>Rejected</Text>
-                    </View>
-                  )}
-                  {!doc && (
-                    <View style={styles.badgeUnset}>
-                      <Text style={styles.badgeUnsetText}>Pending Upload</Text>
-                    </View>
-                  )}
+                  ) : null}
+
+                  <TouchableOpacity
+                    style={[styles.uploadBtn, isUploadingThis && { opacity: 0.7 }]}
+                    disabled={uploadingSlot !== null}
+                    onPress={() => promptUploadOptions(slot.type, slot.title)}
+                  >
+                    {isUploadingThis ? (
+                      <>
+                        <ActivityIndicator size="small" color="#090e1a" style={{ marginRight: 6 }} />
+                        <Text style={styles.uploadBtnText}>Uploading...</Text>
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={14} color="#090e1a" style={{ marginRight: 6 }} />
+                        <Text style={styles.uploadBtnText}>
+                          {doc ? "Replace Document Photo" : "Upload Document Photo"}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
                 </View>
-
-                {doc?.status === "rejected" && doc.rejection_reason && (
-                  <View style={styles.rejectionBox}>
-                    <Text style={styles.rejectionTitle}>Rejection Reason:</Text>
-                    <Text style={styles.rejectionText}>{doc.rejection_reason}</Text>
-                  </View>
-                )}
-
-                <TouchableOpacity
-                  style={[
-                    styles.uploadBtn,
-                    isUploadingThis && { opacity: 0.7 },
-                  ]}
-                  disabled={uploadingSlot !== null}
-                  onPress={() => promptUploadOptions(slot.type, slot.title)}
-                >
-                  {isUploadingThis ? (
-                    <>
-                      <ActivityIndicator size="small" color="#000" style={{ marginRight: 6 }} />
-                      <Text style={styles.uploadBtnText}>Uploading & Verifying...</Text>
-                    </>
-                  ) : (
-                    <>
-                      <Upload size={14} color="#000" style={{ marginRight: 6 }} />
-                      <Text style={styles.uploadBtnText}>
-                        {doc ? "Replace Document Photo" : "Upload Document Photo"}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            );
-          })}
-        </View>
-      )}
-    </ScrollView>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 40,
-  },
+  container: { flex: 1, backgroundColor: "#f8fafc" },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 16,
-    marginTop: 8,
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
   },
   backBtn: {
-    padding: 6,
-    backgroundColor: "#161616",
-    borderRadius: 10,
-    marginRight: 10,
-  },
-  headerTitle: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "700",
-  },
-  infoCard: {
-    backgroundColor: "#121216",
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#222",
-    marginBottom: 20,
-  },
-  infoTitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 6,
-    gap: 6,
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
-  infoTitle: {
-    color: "#f59e0b",
-    fontSize: 13,
-    fontWeight: "700",
+  backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  headerTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800" },
+  content: { padding: 16 },
+  infoCard: {
+    backgroundColor: "#fffbeb",
+    padding: 15,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.35)",
+    marginBottom: 16,
   },
-  infoText: {
-    color: "#a3a3a3",
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  center: {
-    paddingVertical: 50,
-    alignItems: "center",
-  },
-  loadingText: {
-    color: "#737373",
-    fontSize: 12,
-    marginTop: 10,
-  },
-  slotsContainer: {
-    gap: 12,
-  },
+  infoTitleRow: { flexDirection: "row", alignItems: "center", marginBottom: 6, gap: 6 },
+  infoTitle: { color: "#856404", fontSize: 13.5, fontWeight: "800" },
+  infoText: { color: "#475569", fontSize: 12, lineHeight: 17 },
+  center: { paddingVertical: 50, alignItems: "center" },
+  loadingText: { color: "#64748b", fontSize: 12.5, marginTop: 10 },
+  slotsContainer: { gap: 12 },
   slotCard: {
-    backgroundColor: "#121212",
+    backgroundColor: "#ffffff",
     padding: 16,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#1e1e1e",
+    borderColor: "#e2e8f0",
   },
   slotHeader: {
     flexDirection: "row",
@@ -339,96 +300,59 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 12,
   },
-  slotTitle: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  slotDesc: {
-    color: "#737373",
-    fontSize: 11,
-    marginTop: 2,
-    maxWidth: 220,
-  },
+  slotTitle: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
+  slotDesc: { color: "#64748b", fontSize: 11.5, marginTop: 3 },
   badgeVerified: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
-    paddingHorizontal: 8,
+    backgroundColor: "#f0fdf4",
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 999,
   },
-  badgeVerifiedText: {
-    color: "#10b981",
-    fontSize: 10,
-    fontWeight: "700",
-  },
+  badgeVerifiedText: { color: "#15803d", fontSize: 10.5, fontWeight: "800" },
   badgePending: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 8,
+    backgroundColor: "#fffbeb",
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 999,
   },
-  badgePendingText: {
-    color: "#f59e0b",
-    fontSize: 10,
-    fontWeight: "700",
-  },
+  badgePendingText: { color: "#b45309", fontSize: 10.5, fontWeight: "800" },
   badgeRejected: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(239, 68, 68, 0.15)",
-    paddingHorizontal: 8,
+    backgroundColor: "#fef2f2",
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 999,
   },
-  badgeRejectedText: {
-    color: "#ef4444",
-    fontSize: 10,
-    fontWeight: "700",
-  },
+  badgeRejectedText: { color: "#b91c1c", fontSize: 10.5, fontWeight: "800" },
   badgeUnset: {
-    backgroundColor: "#1a1a1a",
-    paddingHorizontal: 8,
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 999,
   },
-  badgeUnsetText: {
-    color: "#737373",
-    fontSize: 10,
-    fontWeight: "500",
-  },
+  badgeUnsetText: { color: "#64748b", fontSize: 10.5, fontWeight: "700" },
   rejectionBox: {
-    backgroundColor: "rgba(239, 68, 68, 0.1)",
+    backgroundColor: "#fef2f2",
     borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.3)",
+    borderColor: "#fecaca",
     padding: 10,
     borderRadius: 10,
     marginBottom: 12,
   },
-  rejectionTitle: {
-    color: "#ef4444",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  rejectionText: {
-    color: "#fca5a5",
-    fontSize: 11,
-    marginTop: 2,
-  },
+  rejectionTitle: { color: "#b91c1c", fontSize: 11, fontWeight: "800" },
+  rejectionText: { color: "#dc2626", fontSize: 11.5, marginTop: 2 },
   uploadBtn: {
-    backgroundColor: "#f59e0b",
-    paddingVertical: 10,
+    backgroundColor: "#e2b444",
+    paddingVertical: 11,
     borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
   },
-  uploadBtnText: {
-    color: "#000",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  uploadBtnText: { color: "#090e1a", fontSize: 12.5, fontWeight: "800" },
 });

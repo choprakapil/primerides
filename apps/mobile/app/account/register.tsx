@@ -10,13 +10,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
-import { Lock, Phone, User, Mail, ArrowRight } from "lucide-react-native";
+import { safeBack } from "../../src/utils/navigation";
+import { Lock, Phone, User, Mail, ArrowRight, ChevronLeft } from "lucide-react-native";
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { register, isLoading, error } = useAuthStore();
 
   const [fullName, setFullName] = useState("");
@@ -38,37 +42,59 @@ export default function RegisterScreen() {
     );
 
     if (success) {
-      router.back();
+      safeBack(router);
     }
   };
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <View style={styles.topBar}>
+        <TouchableOpacity onPress={() => safeBack(router)} style={styles.backBtn}>
+          <ChevronLeft size={20} color="#090e1a" />
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.topBarTitle}>Create Account</Text>
+        <View style={{ width: 64 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
-          <Text style={styles.brandSubtitle}>PRIMERIDES LUXURY</Text>
-          <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Register to reserve exotic self-drive & chauffeur driven vehicles.</Text>
+          <View style={styles.logoBadge}>
+            <Image
+              source={require("../../assets/images/pr-logo.png")}
+              style={styles.logoImg}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.brandSubtitle}>PRIMERIDES SELF-DRIVE</Text>
+          <Text style={styles.title}>Join PrimeRides</Text>
+          <Text style={styles.subtitle}>
+            Create your account to book luxury self-drive and chauffeur cars.
+          </Text>
         </View>
 
-        {error && (
+        {error ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{error}</Text>
           </View>
-        )}
+        ) : null}
 
-        <View style={styles.form}>
+        <View style={styles.formCard}>
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Full Name</Text>
             <View style={styles.inputWrapper}>
-              <User size={16} color="#737373" style={styles.inputIcon} />
+              <User size={16} color="#9a7514" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Kapil Chopra"
-                placeholderTextColor="#666"
+                placeholder="Your full name"
+                placeholderTextColor="#94a3b8"
                 value={fullName}
                 onChangeText={setFullName}
               />
@@ -76,13 +102,13 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Mobile Phone Number</Text>
+            <Text style={styles.label}>Mobile Number</Text>
             <View style={styles.inputWrapper}>
-              <Phone size={16} color="#737373" style={styles.inputIcon} />
+              <Phone size={16} color="#9a7514" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="+91 98112 23344"
-                placeholderTextColor="#666"
+                placeholderTextColor="#94a3b8"
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
@@ -91,13 +117,13 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address (Optional)</Text>
+            <Text style={styles.label}>Email (Optional)</Text>
             <View style={styles.inputWrapper}>
-              <Mail size={16} color="#737373" style={styles.inputIcon} />
+              <Mail size={16} color="#9a7514" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="client@primerides.in"
-                placeholderTextColor="#666"
+                placeholder="you@example.com"
+                placeholderTextColor="#94a3b8"
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
@@ -107,13 +133,13 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Create Password</Text>
+            <Text style={styles.label}>Password</Text>
             <View style={styles.inputWrapper}>
-              <Lock size={16} color="#737373" style={styles.inputIcon} />
+              <Lock size={16} color="#9a7514" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 placeholder="At least 6 characters"
-                placeholderTextColor="#666"
+                placeholderTextColor="#94a3b8"
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -127,21 +153,14 @@ export default function RegisterScreen() {
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#000" />
+              <ActivityIndicator color="#090e1a" />
             ) : (
               <View style={styles.btnContent}>
                 <Text style={styles.submitBtnText}>Create Account</Text>
-                <ArrowRight size={16} color="#000" />
+                <ArrowRight size={16} color="#090e1a" />
               </View>
             )}
           </TouchableOpacity>
-
-          <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.replace("/account/login" as any)}>
-              <Text style={styles.loginLink}>Sign In</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -149,108 +168,81 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
+  container: { flex: 1, backgroundColor: "#f8fafc" },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
   },
-  scrollContent: {
-    flexGrow: 1,
-    padding: 24,
+  backBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  topBarTitle: { color: "#090e1a", fontSize: 15, fontWeight: "800" },
+  scrollContent: { padding: 20, paddingBottom: 40 },
+  header: { alignItems: "center", marginBottom: 20, marginTop: 6 },
+  logoBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#090e1a",
+    borderWidth: 2,
+    borderColor: "#c59b27",
+    alignItems: "center",
     justifyContent: "center",
+    marginBottom: 10,
   },
-  header: {
-    marginBottom: 20,
-  },
-  brandSubtitle: {
-    color: "#f59e0b",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-  title: {
-    color: "#fff",
-    fontSize: 26,
-    fontWeight: "800",
-    marginBottom: 6,
-  },
-  subtitle: {
-    color: "#888",
-    fontSize: 13,
-    lineHeight: 18,
-  },
+  logoImg: { width: 42, height: 42 },
+  brandSubtitle: { color: "#9a7514", fontSize: 10.5, fontWeight: "800", letterSpacing: 1.4 },
+  title: { color: "#090e1a", fontSize: 22, fontWeight: "800", marginTop: 4 },
+  subtitle: { color: "#64748b", fontSize: 12.5, textAlign: "center", marginTop: 6 },
   errorBox: {
-    backgroundColor: "rgba(239, 68, 68, 0.15)",
+    backgroundColor: "#fef2f2",
     borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.4)",
+    borderColor: "#fecaca",
     padding: 12,
     borderRadius: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  errorText: {
-    color: "#fca5a5",
-    fontSize: 12,
-    fontWeight: "600",
+  errorText: { color: "#dc2626", fontSize: 12.5, fontWeight: "600" },
+  formCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    gap: 13,
   },
-  form: {
-    gap: 14,
-  },
-  inputGroup: {
-    gap: 5,
-  },
-  label: {
-    color: "#a3a3a3",
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
-  },
+  inputGroup: { gap: 5 },
+  label: { color: "#334155", fontSize: 12, fontWeight: "700" },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#141414",
+    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#262626",
+    borderColor: "#e2e8f0",
     borderRadius: 12,
     paddingHorizontal: 12,
   },
-  inputIcon: {
-    marginRight: 8,
-  },
-  input: {
-    flex: 1,
-    color: "#fff",
-    paddingVertical: 12,
-    fontSize: 13,
-  },
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, color: "#090e1a", fontSize: 14, paddingVertical: 11 },
   submitBtn: {
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#e2b444",
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
-    marginTop: 10,
+    marginTop: 4,
   },
-  btnContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  submitBtnText: {
-    color: "#000",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 12,
-  },
-  footerText: {
-    color: "#737373",
-    fontSize: 12,
-  },
-  loginLink: {
-    color: "#f59e0b",
-    fontSize: 12,
-    fontWeight: "700",
-  },
+  btnContent: { flexDirection: "row", alignItems: "center", gap: 8 },
+  submitBtnText: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
 });

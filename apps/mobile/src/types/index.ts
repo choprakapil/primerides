@@ -144,6 +144,20 @@ export interface PaymentRecord {
   } | null;
 }
 
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export interface FaqItem {
+  id: number | string;
+  category?: string;
+  question: string;
+  answer: string;
+  sort_order?: number;
+}
+
 export interface UnpaidBookingRecord {
   id: number;
   booking_code: string;

@@ -10,11 +10,15 @@ import {
   Alert,
   TextInput,
   Switch,
+  Modal,
+  Linking,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { Car, RentalPlan } from "../../src/types";
+import { safeBack } from "../../src/utils/navigation";
 import {
   Users,
   Fuel,
@@ -27,16 +31,29 @@ import {
   Sparkles,
   Zap,
   CreditCard,
-  ArrowRight,
+  ChevronLeft,
+  MessageCircle,
+  FileText,
+  X,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
+
+const HOURS_24 = Array.from({ length: 24 }, (_, h) => h);
+
+function formatHour12(hour24: number) {
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const h12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${h12}:00 ${period}`;
+}
 
 export default function CarDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuthStore();
 
   const [car, setCar] = useState<Car | null>(null);
+  const [activeImage, setActiveImage] = useState<string>("");
   const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,7 +62,18 @@ export default function CarDetailScreen() {
   const [bookingSuccessAmount, setBookingSuccessAmount] = useState<number | null>(null);
   const [conflictError, setConflictError] = useState<string | null>(null);
 
-  // Dynamic Booking Form State
+  // Commercial Terms Modal from CMS
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [termsTitle, setTermsTitle] = useState("Key Commercial Terms");
+  const [termsPoints, setTermsPoints] = useState<string[]>([
+    "Original valid Driving License & Aadhaar/Passport required prior to vehicle handover.",
+    "Refundable security deposit is returned to original payment mode after return inspection.",
+    "Fuel is like-to-like; extra KM beyond selected plan are billed per extra KM rate.",
+    "All-India commercial permit & FASTag active across all hubs.",
+  ]);
+  const [whatsappDigits, setWhatsappDigits] = useState("9198800003301");
+
+  // Booking Form State
   const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(1500);
   const [gstRatePct, setGstRatePct] = useState(18);
   const [withChauffeur, setWithChauffeur] = useState(false);
@@ -60,16 +88,28 @@ export default function CarDetailScreen() {
   const [dropLocation, setDropLocation] = useState("");
 
   useEffect(() => {
-    api.cms.getSettings().then((res) => {
-      if (res.success && res.data?.site) {
-        if (typeof res.data.site.defaultChauffeurRatePerDay === "number") {
-          setChauffeurRatePerDay(res.data.site.defaultChauffeurRatePerDay);
+    api.cms
+      .getSettings()
+      .then((res) => {
+        if (!res.success || !res.data) return;
+        const s = res.data.site;
+        if (s?.defaultChauffeurRatePerDay != null) {
+          setChauffeurRatePerDay(Number(s.defaultChauffeurRatePerDay));
         }
-        if (typeof res.data.site.gstRatePercentage === "number") {
-          setGstRatePct(res.data.site.gstRatePercentage);
+        if (s?.gstRatePercentage != null) {
+          setGstRatePct(Number(s.gstRatePercentage));
         }
-      }
-    }).catch(() => {});
+        if (s?.whatsappRaw || s?.whatsapp) {
+          const d = String(s.whatsappRaw || s.whatsapp).replace(/[^0-9]/g, "");
+          setWhatsappDigits(d.length === 10 ? `91${d}` : d);
+        }
+        const ct = res.data.commercialTerms;
+        if (ct?.title) setTermsTitle(ct.title);
+        if (Array.isArray(ct?.points) && ct.points.length > 0) {
+          setTermsPoints(ct.points);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -78,6 +118,7 @@ export default function CarDetailScreen() {
     api.fleet.getCarBySlug(slug).then((res) => {
       if (res.success && res.data) {
         setCar(res.data);
+        setActiveImage(res.data.primary_image || "");
         if (res.data.chauffeur_rate_per_day != null) {
           setChauffeurRatePerDay(Number(res.data.chauffeur_rate_per_day));
         }
@@ -88,13 +129,21 @@ export default function CarDetailScreen() {
           setSelectedPlanId(res.data.rental_plans[0].id);
         }
         if (res.data.location) {
-          setPickupLocation(`${res.data.location.name} Pickup Point`);
-          setDropLocation(`${res.data.location.name} Drop Point`);
+          setPickupLocation(`${res.data.location.name} Hub`);
+          setDropLocation(`${res.data.location.name} Hub`);
         }
       }
       setIsLoading(false);
     });
   }, [slug]);
+
+  const galleryList = useMemo(() => {
+    if (!car) return [];
+    const list = [car.primary_image, ...(Array.isArray(car.gallery_images) ? car.gallery_images : [])].filter(
+      Boolean
+    );
+    return Array.from(new Set(list));
+  }, [car]);
 
   const selectedPlan: RentalPlan | undefined = useMemo(() => {
     if (!car || !car.rental_plans) return undefined;
@@ -117,7 +166,6 @@ export default function CarDetailScreen() {
     return minPlanDays;
   }, [selectedPlan, isSelectedMonthly, monthlyCount, customDurationDays]);
 
-  // Dynamic Date calculation using selected Pickup Day, Hourly Slot & Duration
   const { startDate, endDate, startFormatted, endFormatted } = useMemo(() => {
     const start = new Date();
     start.setDate(start.getDate() + pickupDayOffset);
@@ -126,12 +174,11 @@ export default function CarDetailScreen() {
     return {
       startDate: start.toISOString(),
       endDate: end.toISOString(),
-      startFormatted: `${formatIstDate(start, { month: "short", day: "numeric" })} • ${pickupHour % 12 === 0 ? 12 : pickupHour % 12}:00 ${pickupHour >= 12 ? "PM" : "AM"}`,
-      endFormatted: `${formatIstDate(end, { month: "short", day: "numeric" })} • ${pickupHour % 12 === 0 ? 12 : pickupHour % 12}:00 ${pickupHour >= 12 ? "PM" : "AM"}`,
+      startFormatted: `${formatIstDate(start, { month: "short", day: "numeric" })} • ${formatHour12(pickupHour)}`,
+      endFormatted: `${formatIstDate(end, { month: "short", day: "numeric" })} • ${formatHour12(pickupHour)}`,
     };
   }, [effectiveDurationDays, pickupDayOffset, pickupHour]);
 
-  // Live Display-Only Price Estimate (Mirrors server createBookingSafe billing parity)
   const priceEstimate = useMemo(() => {
     if (!selectedPlan) return { base: 0, chauffeur: 0, gst: 0, deposit: 0, discount: 0, total: 0, freeKm: 0 };
     const units = isSelectedMonthly ? Math.max(1, monthlyCount) : 1;
@@ -143,7 +190,16 @@ export default function CarDetailScreen() {
     const total = taxable + gst + deposit;
     const freeKm = Number(selectedPlan.free_km || 0) * units;
     return { base, chauffeur, gst, deposit, discount: couponDiscount, total, freeKm };
-  }, [selectedPlan, isSelectedMonthly, monthlyCount, effectiveDurationDays, withChauffeur, chauffeurRatePerDay, couponDiscount, gstRatePct]);
+  }, [
+    selectedPlan,
+    isSelectedMonthly,
+    monthlyCount,
+    effectiveDurationDays,
+    withChauffeur,
+    chauffeurRatePerDay,
+    couponDiscount,
+    gstRatePct,
+  ]);
 
   const handleApplyCoupon = async () => {
     const clean = couponCode.trim().toUpperCase();
@@ -166,11 +222,10 @@ export default function CarDetailScreen() {
   const handleBookingSubmit = async () => {
     setConflictError(null);
 
-    // 1. Auth Guard
     if (!isAuthenticated) {
       Alert.alert(
-        "Authentication Required",
-        "Please sign in or create an account to reserve this vehicle.",
+        "Sign In Required",
+        "Sign in with Mobile OTP in seconds to reserve this vehicle.",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Sign In", onPress: () => router.push("/account/login" as any) },
@@ -189,8 +244,8 @@ export default function CarDetailScreen() {
         locationId: car.location_id || undefined,
         startDate,
         endDate,
-        pickupLocation: pickupLocation || car.location?.name || "Pickup Location",
-        dropLocation: dropLocation || car.location?.name || "Pickup Location",
+        pickupLocation: pickupLocation || car.location?.name || "Pickup Hub",
+        dropLocation: dropLocation || car.location?.name || "Pickup Hub",
         withChauffeur,
         couponCode: appliedCouponCode || undefined,
       });
@@ -222,820 +277,823 @@ export default function CarDetailScreen() {
 
   if (isLoading || !car) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#f59e0b" />
-        <Text style={styles.loadingText}>Loading vehicle specifications...</Text>
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.navBar}>
+          <TouchableOpacity onPress={() => safeBack(router)} style={styles.navBackBtn}>
+            <ChevronLeft size={20} color="#090e1a" />
+            <Text style={styles.navBackText}>Fleet</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#c59b27" />
+          <Text style={styles.loadingText}>Loading vehicle details...</Text>
+        </View>
       </View>
     );
   }
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Vehicle Hero Image */}
-      <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: resolveImageUrl(car.primary_image) }}
-          style={styles.heroImage}
-          resizeMode="cover"
-        />
-        {car.badge && (
-          <View style={styles.badge}>
-            <Sparkles size={11} color="#000" style={{ marginRight: 4 }} />
-            <Text style={styles.badgeText}>{car.badge}</Text>
-          </View>
-        )}
-        {car.location && (
-          <View style={styles.locationTag}>
-            <MapPin size={11} color="#f59e0b" style={{ marginRight: 4 }} />
-            <Text style={styles.locationTagText}>{car.location.name}</Text>
-          </View>
-        )}
+    <View style={styles.container}>
+      {/* Sticky Top Back & Concierge Header */}
+      <View style={[styles.navBar, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity onPress={() => safeBack(router)} style={styles.navBackBtn}>
+          <ChevronLeft size={20} color="#090e1a" />
+          <Text style={styles.navBackText}>Fleet</Text>
+        </TouchableOpacity>
+        <Text style={styles.navTitle} numberOfLines={1}>
+          {car.brand} {car.name}
+        </Text>
+        <TouchableOpacity
+          style={styles.navWaBtn}
+          onPress={() =>
+            Linking.openURL(
+              `https://api.whatsapp.com/send?phone=${whatsappDigits}&text=${encodeURIComponent(
+                `Hi PrimeRides, I want to book ${car.brand} ${car.name}.`
+              )}`
+            ).catch(() => {})
+          }
+        >
+          <MessageCircle size={15} color="#ffffff" />
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.content}>
-        {/* Title & Brand */}
-        <View style={styles.header}>
-          <Text style={styles.brandText}>{car.brand.toUpperCase()}</Text>
-          <Text style={styles.titleText}>{car.name}</Text>
-          {car.location && (
-            <View style={styles.cityLocationRow}>
-              <MapPin size={12} color="#a3a3a3" />
-              <Text style={styles.cityLocationText}>
-                Location: {car.location.name} ({car.location.city})
-              </Text>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 20 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Vehicle Image */}
+        <View style={styles.imageContainer}>
+          <Image
+            source={{ uri: resolveImageUrl(activeImage || car.primary_image) }}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          {car.badge ? (
+            <View style={styles.badge}>
+              <Sparkles size={11} color="#090e1a" style={{ marginRight: 4 }} />
+              <Text style={styles.badgeText}>{car.badge}</Text>
             </View>
-          )}
+          ) : null}
+          {car.location ? (
+            <View style={styles.locationTag}>
+              <MapPin size={11} color="#e2b444" style={{ marginRight: 4 }} />
+              <Text style={styles.locationTagText}>{car.location.name}</Text>
+            </View>
+          ) : null}
         </View>
 
-        {/* Specs Grid */}
-        <View style={styles.specsGrid}>
-          <View style={styles.specBox}>
-            <Users size={16} color="#f59e0b" />
-            <Text style={styles.specValue}>{car.seats} Pax</Text>
-            <Text style={styles.specLabel}>Seating</Text>
-          </View>
-          <View style={styles.specBox}>
-            <Gauge size={16} color="#f59e0b" />
-            <Text style={styles.specValue}>{car.transmission}</Text>
-            <Text style={styles.specLabel}>Gearbox</Text>
-          </View>
-          <View style={styles.specBox}>
-            <Fuel size={16} color="#f59e0b" />
-            <Text style={styles.specValue}>{car.fuel_type}</Text>
-            <Text style={styles.specLabel}>Fuel</Text>
-          </View>
-          <View style={styles.specBox}>
-            <ShieldCheck size={16} color="#f59e0b" />
-            <Text style={styles.specValue}>
-              ₹{Number(selectedPlan?.security_deposit || 5000).toLocaleString("en-IN")}
-            </Text>
-            <Text style={styles.specLabel}>Deposit</Text>
-          </View>
-        </View>
+        {/* Multi-image Strip if gallery exists */}
+        {galleryList.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.thumbRow}
+          >
+            {galleryList.map((imgPath, idx) => {
+              const selected = (activeImage || car.primary_image) === imgPath;
+              return (
+                <TouchableOpacity
+                  key={`${imgPath}-${idx}`}
+                  onPress={() => setActiveImage(imgPath)}
+                  style={[styles.thumbWrap, selected && styles.thumbWrapActive]}
+                >
+                  <Image
+                    source={{ uri: resolveImageUrl(imgPath) }}
+                    style={styles.thumbImg}
+                    resizeMode="cover"
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
-        {/* Confirmation / Pending Payment Card */}
-        {bookingSuccessCode ? (
-          <View style={styles.successCard}>
-            <CheckCircle size={40} color="#f59e0b" style={{ marginBottom: 8 }} />
-            <Text style={styles.successTitle}>Reservation Created!</Text>
-            <Text style={styles.successSub}>
-              Pending payment — complete your 20% advance or full payment to confirm booking{" "}
-              <Text style={styles.codeHighlight}>{bookingSuccessCode}</Text>.
-            </Text>
-
-            {bookingSuccessAmount ? (
-              <View style={styles.payableSummaryBox}>
-                <Text style={styles.payableSummaryLabel}>Rental Payable Total</Text>
-                <Text style={styles.payableSummaryVal}>₹{bookingSuccessAmount.toLocaleString("en-IN")}</Text>
+        <View style={styles.content}>
+          {/* Title & Location */}
+          <View style={styles.header}>
+            <Text style={styles.brandText}>{car.brand.toUpperCase()}</Text>
+            <Text style={styles.titleText}>{car.name}</Text>
+            {car.location ? (
+              <View style={styles.cityLocationRow}>
+                <MapPin size={13} color="#9a7514" />
+                <Text style={styles.cityLocationText}>
+                  {car.location.name} ({car.location.city})
+                </Text>
               </View>
             ) : null}
-
-            {/* Prominent Gold Pay Now CTA */}
-            <TouchableOpacity
-              style={styles.instantPayBtn}
-              onPress={() => {
-                router.push({
-                  pathname: "/account/payments",
-                  params: {
-                    bookingId: bookingSuccessId ? String(bookingSuccessId) : bookingSuccessCode,
-                    autoPay: "true",
-                  },
-                } as any);
-              }}
-            >
-              <CreditCard size={18} color="#000" style={{ marginRight: 8 }} />
-              <Text style={styles.instantPayBtnText}>Proceed to Payment (Razorpay / UPI) →</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.viewBookingsSecondaryBtn}
-              onPress={() => router.replace("/(tabs)/bookings" as any)}
-            >
-              <Text style={styles.viewBookingsSecondaryText}>Or View in My Rides</Text>
-            </TouchableOpacity>
           </View>
-        ) : (
-          /* Interactive Booking Form */
-          <View style={styles.bookingCard}>
-            <Text style={styles.bookingCardTitle}>Choose Kilometer / Rental Plan</Text>
 
-            {/* Conflict Banner */}
-            {conflictError && (
-              <View style={styles.conflictBanner}>
-                <AlertTriangle size={16} color="#ef4444" style={{ marginRight: 6 }} />
-                <Text style={styles.conflictText}>{conflictError}</Text>
-              </View>
-            )}
+          {/* Specs Grid */}
+          <View style={styles.specsGrid}>
+            <View style={styles.specBox}>
+              <Users size={16} color="#9a7514" />
+              <Text style={styles.specValue}>{car.seats} Pax</Text>
+              <Text style={styles.specLabel}>Seats</Text>
+            </View>
+            <View style={styles.specBox}>
+              <Gauge size={16} color="#9a7514" />
+              <Text style={styles.specValue}>{car.transmission}</Text>
+              <Text style={styles.specLabel}>Gearbox</Text>
+            </View>
+            <View style={styles.specBox}>
+              <Fuel size={16} color="#9a7514" />
+              <Text style={styles.specValue}>{car.fuel_type}</Text>
+              <Text style={styles.specLabel}>Fuel</Text>
+            </View>
+            <View style={styles.specBox}>
+              <ShieldCheck size={16} color="#16a34a" />
+              <Text style={styles.specValue}>
+                ₹{Number(selectedPlan?.security_deposit || 5000).toLocaleString("en-IN")}
+              </Text>
+              <Text style={styles.specLabel}>Deposit</Text>
+            </View>
+          </View>
 
-            {/* Rental Plan Selection Cards */}
-            <View style={styles.plansContainer}>
-              {car.rental_plans?.map((plan) => {
-                const isSelected = selectedPlan?.id === plan.id;
-                return (
-                  <TouchableOpacity
-                    key={plan.id}
-                    style={[
-                      styles.planOptionCard,
-                      isSelected && styles.planOptionCardActive,
-                    ]}
-                    onPress={() => setSelectedPlanId(plan.id)}
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.planHeaderRow}>
-                      <View style={styles.planNameBox}>
-                        <Zap
-                          size={13}
-                          color={isSelected ? "#000" : "#f59e0b"}
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text
-                          style={[
-                            styles.planNameText,
-                            isSelected && styles.planNameTextActive,
-                          ]}
-                        >
-                          {plan.name}
+          {bookingSuccessCode ? (
+            <View style={styles.successCard}>
+              <CheckCircle size={40} color="#16a34a" style={{ marginBottom: 8 }} />
+              <Text style={styles.successTitle}>Reservation Created!</Text>
+              <Text style={styles.successSub}>
+                Pending payment — complete your advance or full payment to confirm{" "}
+                <Text style={styles.codeHighlight}>{bookingSuccessCode}</Text>.
+              </Text>
+
+              {bookingSuccessAmount ? (
+                <View style={styles.payableSummaryBox}>
+                  <Text style={styles.payableSummaryLabel}>Rental Payable Total</Text>
+                  <Text style={styles.payableSummaryVal}>
+                    ₹{bookingSuccessAmount.toLocaleString("en-IN")}
+                  </Text>
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.instantPayBtn}
+                onPress={() =>
+                  router.push({
+                    pathname: "/account/payments",
+                    params: {
+                      bookingId: bookingSuccessId ? String(bookingSuccessId) : bookingSuccessCode,
+                      autoPay: "true",
+                    },
+                  } as any)
+                }
+              >
+                <CreditCard size={18} color="#090e1a" style={{ marginRight: 8 }} />
+                <Text style={styles.instantPayBtnText}>Proceed to Payment (Razorpay / UPI) →</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.viewBookingsSecondaryBtn}
+                onPress={() => router.replace("/(tabs)/bookings" as any)}
+              >
+                <Text style={styles.viewBookingsSecondaryText}>View in My Rides</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.bookingCard}>
+              <Text style={styles.bookingCardTitle}>Choose Rental Plan</Text>
+
+              {conflictError ? (
+                <View style={styles.conflictBanner}>
+                  <AlertTriangle size={16} color="#dc2626" style={{ marginRight: 6 }} />
+                  <Text style={styles.conflictText}>{conflictError}</Text>
+                </View>
+              ) : null}
+
+              {/* Rental Plans */}
+              <View style={styles.plansContainer}>
+                {car.rental_plans?.map((plan) => {
+                  const isSelected = selectedPlan?.id === plan.id;
+                  return (
+                    <TouchableOpacity
+                      key={plan.id}
+                      style={[styles.planOptionCard, isSelected && styles.planOptionCardActive]}
+                      onPress={() => setSelectedPlanId(plan.id)}
+                      activeOpacity={0.85}
+                    >
+                      <View style={styles.planHeaderRow}>
+                        <View style={styles.planNameBox}>
+                          <Zap
+                            size={13}
+                            color={isSelected ? "#090e1a" : "#9a7514"}
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text style={[styles.planNameText, isSelected && styles.planNameTextActive]}>
+                            {plan.name}
+                          </Text>
+                        </View>
+                        <Text style={[styles.planPriceText, isSelected && styles.planPriceTextActive]}>
+                          ₹{Number(plan.price).toLocaleString("en-IN")}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.planPriceText,
-                          isSelected && styles.planPriceTextActive,
-                        ]}
-                      >
-                        ₹{Number(plan.price).toLocaleString("en-IN")}
-                      </Text>
-                    </View>
-                    <View style={styles.planMetaRow}>
-                      <Text
-                        style={[
-                          styles.planMetaText,
-                          isSelected && styles.planMetaTextActive,
-                        ]}
-                      >
-                        {plan.free_km.toLocaleString("en-IN")} Free KM • ₹{Number(plan.extra_km_rate)}/extra km
-                      </Text>
-                      <Text
-                        style={[
-                          styles.planDurationText,
-                          isSelected && styles.planDurationTextActive,
-                        ]}
-                      >
-                        {plan.duration_days} {plan.duration_days === 1 ? "day" : "days"}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Interactive Pickup Day, Hour & Duration Picker */}
-            <View style={{ marginBottom: 14, gap: 10 }}>
-              <Text style={styles.inputLabel}>Select Pickup Day &amp; Hour (Hourly Only)</Text>
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                {[
-                  { label: "Tomorrow", offset: 1 },
-                  { label: "+2 Days", offset: 2 },
-                  { label: "+3 Days", offset: 3 },
-                  { label: "+7 Days", offset: 7 },
-                ].map((dOpt) => (
-                  <TouchableOpacity
-                    key={dOpt.offset}
-                    onPress={() => setPickupDayOffset(dOpt.offset)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 8,
-                      borderRadius: 8,
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: pickupDayOffset === dOpt.offset ? "#f59e0b" : "#262626",
-                      backgroundColor: pickupDayOffset === dOpt.offset ? "rgba(245,158,11,0.16)" : "#141414",
-                    }}
-                  >
-                    <Text style={{ color: pickupDayOffset === dOpt.offset ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
-                      {dOpt.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <View style={styles.planMetaRow}>
+                        <Text style={styles.planMetaText}>
+                          {plan.free_km.toLocaleString("en-IN")} Free KM • ₹{Number(plan.extra_km_rate)}/extra km
+                        </Text>
+                        <Text style={styles.planDurationText}>
+                          {plan.duration_days} {plan.duration_days === 1 ? "day" : "days"}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                {[8, 10, 12, 16, 20].map((hr) => (
-                  <TouchableOpacity
-                    key={hr}
-                    onPress={() => setPickupHour(hr)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 7,
-                      borderRadius: 8,
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: pickupHour === hr ? "#f59e0b" : "#262626",
-                      backgroundColor: pickupHour === hr ? "#f59e0b" : "#141414",
-                    }}
-                  >
-                    <Text style={{ color: pickupHour === hr ? "#000" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
-                      {hr % 12 === 0 ? 12 : hr % 12}{hr >= 12 ? "PM" : "AM"}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {isSelectedMonthly ? (
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#141414", borderWidth: 1, borderColor: "rgba(245,158,11,0.35)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
-                  <View>
-                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>Subscription Duration</Text>
-                    <Text style={{ color: "#a3a3a3", fontSize: 11 }}>{priceEstimate.freeKm.toLocaleString("en-IN")} KM included • {monthlyCount * 30} days</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <TouchableOpacity
-                      onPress={() => setMonthlyCount((m) => Math.max(1, m - 1))}
-                      disabled={monthlyCount <= 1}
-                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "#262626", alignItems: "center", justifyContent: "center", opacity: monthlyCount <= 1 ? 0.4 : 1 }}
-                    >
-                      <Text style={{ color: "#f59e0b", fontSize: 16, fontWeight: "800" }}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={{ color: "#f59e0b", fontSize: 13, fontWeight: "800", minWidth: 66, textAlign: "center" }}>
-                      {monthlyCount} {monthlyCount === 1 ? "Month" : "Months"}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={() => setMonthlyCount((m) => Math.min(60, m + 1))}
-                      disabled={monthlyCount >= 60}
-                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "#262626", alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Text style={{ color: "#f59e0b", fontSize: 16, fontWeight: "800" }}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
+              {/* Pickup Day, 12h Hour & Duration */}
+              <View style={{ marginBottom: 14, gap: 10 }}>
+                <Text style={styles.inputLabel}>Pickup Date</Text>
                 <View style={{ flexDirection: "row", gap: 6 }}>
-                  {[1, 2, 3, 5, 7].map((days) => (
+                  {[
+                    { label: "Tomorrow", offset: 1 },
+                    { label: "+2 Days", offset: 2 },
+                    { label: "+3 Days", offset: 3 },
+                    { label: "+7 Days", offset: 7 },
+                  ].map((dOpt) => (
                     <TouchableOpacity
-                      key={days}
-                      onPress={() => setCustomDurationDays(days)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 7,
-                        borderRadius: 8,
-                        alignItems: "center",
-                        borderWidth: 1,
-                        borderColor: effectiveDurationDays === days ? "#f59e0b" : "#262626",
-                        backgroundColor: effectiveDurationDays === days ? "rgba(245,158,11,0.16)" : "#141414",
-                      }}
+                      key={dOpt.offset}
+                      onPress={() => setPickupDayOffset(dOpt.offset)}
+                      style={[styles.chipBtn, pickupDayOffset === dOpt.offset && styles.chipBtnActive]}
                     >
-                      <Text style={{ color: effectiveDurationDays === days ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
-                        {days} {days === 1 ? "Day" : "Days"}
+                      <Text
+                        style={[
+                          styles.chipBtnText,
+                          pickupDayOffset === dOpt.offset && styles.chipBtnTextActive,
+                        ]}
+                      >
+                        {dOpt.label}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                <Text style={styles.inputLabel}>Pickup Hour (12h AM/PM)</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6 }}
+                >
+                  {HOURS_24.map((hr) => (
+                    <TouchableOpacity
+                      key={hr}
+                      onPress={() => setPickupHour(hr)}
+                      style={[styles.hourChip, pickupHour === hr && styles.hourChipActive]}
+                    >
+                      <Text style={[styles.hourChipText, pickupHour === hr && styles.hourChipTextActive]}>
+                        {formatHour12(hr)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {isSelectedMonthly ? (
+                  <View style={styles.monthlyBox}>
+                    <View>
+                      <Text style={styles.monthlyTitle}>Monthly Duration</Text>
+                      <Text style={styles.monthlySub}>
+                        {priceEstimate.freeKm.toLocaleString("en-IN")} KM included • {monthlyCount * 30} days
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => setMonthlyCount((m) => Math.max(1, m - 1))}
+                        disabled={monthlyCount <= 1}
+                        style={[styles.stepperBtn, monthlyCount <= 1 && { opacity: 0.4 }]}
+                      >
+                        <Text style={styles.stepperBtnText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.stepperVal}>
+                        {monthlyCount} {monthlyCount === 1 ? "Mo" : "Mos"}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setMonthlyCount((m) => Math.min(60, m + 1))}
+                        disabled={monthlyCount >= 60}
+                        style={styles.stepperBtn}
+                      >
+                        <Text style={styles.stepperBtnText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.inputLabel}>Trip Duration (Days)</Text>
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      {[1, 2, 3, 5, 7].map((days) => (
+                        <TouchableOpacity
+                          key={days}
+                          onPress={() => setCustomDurationDays(days)}
+                          style={[
+                            styles.chipBtn,
+                            effectiveDurationDays === days && styles.chipBtnActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipBtnText,
+                              effectiveDurationDays === days && styles.chipBtnTextActive,
+                            ]}
+                          >
+                            {days} {days === 1 ? "Day" : "Days"}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+              </View>
+
+              {/* Selected Trip Window */}
+              <View style={styles.datesSummaryCard}>
+                <Calendar size={14} color="#9a7514" style={{ marginRight: 8 }} />
+                <Text style={styles.datesSummaryText}>
+                  <Text style={{ fontWeight: "800", color: "#090e1a" }}>
+                    {startFormatted} → {endFormatted}
+                  </Text>
+                </Text>
+              </View>
+
+              {/* Chauffeur Option */}
+              {car.rental_mode !== "self_drive" && (
+                <View style={styles.chauffeurRow}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.formLabel}>Professional Chauffeur</Text>
+                    <Text style={styles.formSub}>
+                      Uniformed driver (+₹{chauffeurRatePerDay.toLocaleString("en-IN")}/day)
+                    </Text>
+                  </View>
+                  <Switch
+                    value={car.rental_mode === "chauffeur" ? true : withChauffeur}
+                    disabled={car.rental_mode === "chauffeur"}
+                    onValueChange={setWithChauffeur}
+                    trackColor={{ false: "#cbd5e1", true: "#e2b444" }}
+                    thumbColor={withChauffeur ? "#090e1a" : "#ffffff"}
+                  />
+                </View>
               )}
-            </View>
 
-            {/* Selected Plan Dates Summary */}
-            <View style={styles.datesSummaryCard}>
-              <Calendar size={14} color="#f59e0b" style={{ marginRight: 8 }} />
-              <Text style={styles.datesSummaryText}>
-                Trip: <Text style={{ color: "#fff", fontWeight: "700" }}>{startFormatted} – {endFormatted}</Text>
-              </Text>
-            </View>
+              {/* Promo Code */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Promo Code (Optional)</Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TextInput
+                    style={[styles.textInput, { flex: 1 }]}
+                    value={couponCode}
+                    onChangeText={(t) => setCouponCode(t.toUpperCase())}
+                    placeholder="e.g. WELCOME10"
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="characters"
+                  />
+                  <TouchableOpacity onPress={handleApplyCoupon} style={styles.applyCouponBtn}>
+                    <Text style={styles.applyCouponText}>Apply</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-            {/* Chauffeur Toggle (hidden when fixed self_drive) */}
-            {car.rental_mode !== "self_drive" && (
-              <View style={[styles.formRow, { borderBottomWidth: 0, paddingBottom: 4 }]}>
-                <View>
-                  <Text style={styles.formLabel}>Professional Chauffeur</Text>
-                  <Text style={styles.formSub}>
-                    Uniformed driver (+₹{chauffeurRatePerDay.toLocaleString("en-IN")}/day = ₹{(chauffeurRatePerDay * effectiveDurationDays).toLocaleString("en-IN")})
+              {/* Pickup & Drop */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Pickup Location / Delivery Point</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={pickupLocation}
+                  onChangeText={setPickupLocation}
+                  placeholder="Enter hub or doorstep address"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Drop Location</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={dropLocation}
+                  onChangeText={setDropLocation}
+                  placeholder="Enter return hub or address"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              {/* Price Breakdown */}
+              <View style={styles.breakdownCard}>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownText}>
+                    {selectedPlan?.name || "Rental Plan"} ({priceEstimate.freeKm.toLocaleString("en-IN")} KM)
+                  </Text>
+                  <Text style={styles.breakdownVal}>₹{priceEstimate.base.toLocaleString("en-IN")}</Text>
+                </View>
+                {withChauffeur ? (
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownText}>
+                      Chauffeur ({effectiveDurationDays} days)
+                    </Text>
+                    <Text style={styles.breakdownVal}>
+                      ₹{priceEstimate.chauffeur.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                ) : null}
+                {priceEstimate.discount > 0 ? (
+                  <View style={styles.breakdownRow}>
+                    <Text style={[styles.breakdownText, { color: "#16a34a" }]}>
+                      Discount ({appliedCouponCode})
+                    </Text>
+                    <Text style={[styles.breakdownVal, { color: "#16a34a" }]}>
+                      -₹{priceEstimate.discount.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownText}>GST ({gstRatePct}%)</Text>
+                  <Text style={styles.breakdownVal}>+₹{priceEstimate.gst.toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownText}>Refundable Deposit</Text>
+                  <Text style={styles.breakdownVal}>
+                    ₹{priceEstimate.deposit.toLocaleString("en-IN")}
                   </Text>
                 </View>
-                <Switch
-                  value={car.rental_mode === "chauffeur" ? true : withChauffeur}
-                  disabled={car.rental_mode === "chauffeur"}
-                  onValueChange={setWithChauffeur}
-                  trackColor={{ false: "#333", true: "#f59e0b" }}
-                  thumbColor={withChauffeur ? "#000" : "#888"}
-                />
-              </View>
-            )}
-
-            {/* Promo Coupon Code */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Promo Code (Optional)</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <TextInput
-                  style={[styles.textInput, { flex: 1 }]}
-                  value={couponCode}
-                  onChangeText={(t) => setCouponCode(t.toUpperCase())}
-                  placeholder="Enter code (e.g. WELCOME10)"
-                  placeholderTextColor="#737373"
-                  autoCapitalize="characters"
-                />
-                <TouchableOpacity
-                  onPress={handleApplyCoupon}
-                  style={{ backgroundColor: "#262626", paddingHorizontal: 14, justifyContent: "center", borderRadius: 10 }}
-                >
-                  <Text style={{ color: "#f59e0b", fontSize: 12, fontWeight: "700" }}>Apply</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Pickup & Drop inputs */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Pickup Location</Text>
-              <TextInput
-                style={styles.textInput}
-                value={pickupLocation}
-                onChangeText={setPickupLocation}
-                placeholder="Enter pickup address or hub"
-                placeholderTextColor="#737373"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Drop Location</Text>
-              <TextInput
-                style={styles.textInput}
-                value={dropLocation}
-                onChangeText={setDropLocation}
-                placeholder="Enter drop address or hub"
-                placeholderTextColor="#737373"
-              />
-            </View>
-
-            {/* Live Price Breakdown */}
-            <View style={styles.breakdownCard}>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownText}>
-                  {selectedPlan?.name || "Rental Plan"} ({selectedPlan?.free_km} KM)
-                </Text>
-                <Text style={styles.breakdownVal}>₹{priceEstimate.base.toLocaleString("en-IN")}</Text>
-              </View>
-              {withChauffeur && (
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownText}>Chauffeur Fee ({effectiveDurationDays} days)</Text>
-                  <Text style={styles.breakdownVal}>₹{priceEstimate.chauffeur.toLocaleString("en-IN")}</Text>
+                <View style={[styles.breakdownRow, styles.totalRow]}>
+                  <Text style={styles.totalLabel}>Payable Total</Text>
+                  <Text style={styles.totalVal}>₹{priceEstimate.total.toLocaleString("en-IN")}</Text>
                 </View>
-              )}
-              {priceEstimate.discount > 0 && (
-                <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownText, { color: "#10b981" }]}>Promo Discount ({appliedCouponCode})</Text>
-                  <Text style={[styles.breakdownVal, { color: "#10b981" }]}>-₹{priceEstimate.discount.toLocaleString("en-IN")}</Text>
-                </View>
-              )}
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownText}>GST ({gstRatePct}%)</Text>
-                <Text style={styles.breakdownVal}>+₹{priceEstimate.gst.toLocaleString("en-IN")}</Text>
               </View>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownText}>Refundable Security Deposit</Text>
-                <Text style={styles.breakdownVal}>₹{priceEstimate.deposit.toLocaleString("en-IN")}</Text>
-              </View>
-              <View style={[styles.breakdownRow, styles.totalRow]}>
-                <Text style={styles.totalLabel}>Payable Total</Text>
-                <Text style={styles.totalVal}>₹{priceEstimate.total.toLocaleString("en-IN")}</Text>
-              </View>
-            </View>
 
-            {/* Submit Reservation */}
+              {/* Key Commercial Terms Link */}
+              <TouchableOpacity
+                style={styles.termsTriggerBtn}
+                onPress={() => setShowTermsModal(true)}
+              >
+                <FileText size={14} color="#9a7514" />
+                <Text style={styles.termsTriggerText}>Read {termsTitle}</Text>
+              </TouchableOpacity>
+
+              {/* Submit Button */}
+              <TouchableOpacity
+                style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
+                onPress={handleBookingSubmit}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color="#090e1a" />
+                ) : (
+                  <Text style={styles.submitButtonText}>
+                    {isAuthenticated ? "Confirm & Reserve Vehicle →" : "Sign In to Book →"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Key Commercial Terms Modal */}
+      <Modal visible={showTermsModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalBox}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>{termsTitle}</Text>
+              <TouchableOpacity onPress={() => setShowTermsModal(false)}>
+                <X size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 300 }}>
+              {termsPoints.map((pt, i) => (
+                <View key={i} style={styles.termBulletRow}>
+                  <Text style={styles.termBulletDot}>•</Text>
+                  <Text style={styles.termBulletText}>{pt}</Text>
+                </View>
+              ))}
+            </ScrollView>
             <TouchableOpacity
-              style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
-              onPress={handleBookingSubmit}
-              disabled={isSubmitting}
+              style={styles.modalCloseBtn}
+              onPress={() => setShowTermsModal(false)}
             >
-              {isSubmitting ? (
-                <ActivityIndicator color="#000" />
-              ) : (
-                <Text style={styles.submitButtonText}>
-                  {isAuthenticated ? "Confirm & Reserve Vehicle" : "Sign In to Book"}
-                </Text>
-              )}
+              <Text style={styles.modalCloseBtnText}>Got It</Text>
             </TouchableOpacity>
           </View>
-        )}
-      </View>
-    </ScrollView>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
+  container: { flex: 1, backgroundColor: "#f8fafc" },
+  centerContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { color: "#64748b", fontSize: 13, marginTop: 10, fontWeight: "600" },
+  navBar: {
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  centerContainer: {
-    flex: 1,
+  navBackBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  navBackText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  navTitle: { flex: 1, textAlign: "center", color: "#090e1a", fontSize: 15, fontWeight: "800" },
+  navWaBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#16a34a",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#080808",
-    padding: 20,
   },
-  loadingText: {
-    color: "#a3a3a3",
-    fontSize: 12,
-    marginTop: 12,
-  },
-  imageContainer: {
-    height: 240,
-    width: "100%",
-    backgroundColor: "#121212",
-    position: "relative",
-  },
-  heroImage: {
-    width: "100%",
-    height: "100%",
-  },
+  imageContainer: { height: 235, width: "100%", backgroundColor: "#e2e8f0", position: "relative" },
+  heroImage: { width: "100%", height: "100%" },
   badge: {
     position: "absolute",
-    top: 16,
-    left: 16,
-    backgroundColor: "#f59e0b",
-    paddingHorizontal: 12,
+    top: 12,
+    left: 12,
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 12,
+    borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
   },
-  badgeText: {
-    color: "#000",
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
+  badgeText: { color: "#090e1a", fontSize: 10.5, fontWeight: "800" },
   locationTag: {
     position: "absolute",
-    top: 16,
-    right: 16,
-    backgroundColor: "rgba(0,0,0,0.75)",
-    paddingHorizontal: 12,
+    bottom: 12,
+    left: 12,
+    backgroundColor: "rgba(9, 14, 26, 0.88)",
+    paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.4)",
+    borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
   },
-  locationTagText: {
-    color: "#f59e0b",
-    fontSize: 11,
-    fontWeight: "700",
+  locationTagText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+  thumbRow: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+  thumbWrap: {
+    width: 64,
+    height: 46,
+    borderRadius: 10,
+    overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "transparent",
   },
-  content: {
-    padding: 18,
-  },
-  header: {
-    marginBottom: 16,
-  },
-  brandText: {
-    color: "#f59e0b",
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-  },
-  titleText: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "800",
-    marginTop: 2,
-  },
-  cityLocationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 4,
-  },
-  cityLocationText: {
-    color: "#a3a3a3",
-    fontSize: 12,
-  },
-  specsGrid: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 20,
-  },
+  thumbWrapActive: { borderColor: "#c59b27" },
+  thumbImg: { width: "100%", height: "100%" },
+  content: { padding: 16 },
+  header: { marginBottom: 14 },
+  brandText: { color: "#9a7514", fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+  titleText: { color: "#090e1a", fontSize: 22, fontWeight: "800", marginTop: 2 },
+  cityLocationRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 },
+  cityLocationText: { color: "#64748b", fontSize: 12.5, fontWeight: "600" },
+  specsGrid: { flexDirection: "row", gap: 8, marginBottom: 18 },
   specBox: {
     flex: 1,
-    backgroundColor: "#121212",
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+    backgroundColor: "#ffffff",
     borderRadius: 14,
+    paddingVertical: 11,
     alignItems: "center",
-    marginHorizontal: 3,
     borderWidth: 1,
-    borderColor: "#1f1f1f",
+    borderColor: "#e2e8f0",
   },
-  specValue: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 5,
-  },
-  specLabel: {
-    color: "#737373",
-    fontSize: 9,
-    marginTop: 2,
-  },
+  specValue: { color: "#090e1a", fontSize: 12, fontWeight: "800", marginTop: 5 },
+  specLabel: { color: "#64748b", fontSize: 10, fontWeight: "600", marginTop: 1 },
   bookingCard: {
-    backgroundColor: "#121212",
-    padding: 18,
+    backgroundColor: "#ffffff",
     borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
-    borderColor: "#222",
-    marginBottom: 40,
+    borderColor: "#e2e8f0",
+    shadowColor: "#0f172a",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  bookingCardTitle: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "700",
-    marginBottom: 14,
+  bookingCardTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800", marginBottom: 12 },
+  conflictBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fef2f2",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
   },
-  plansContainer: {
-    gap: 8,
-    marginBottom: 14,
-  },
+  conflictText: { color: "#b91c1c", fontSize: 12, flex: 1, fontWeight: "600" },
+  plansContainer: { gap: 8, marginBottom: 16 },
   planOptionCard: {
-    backgroundColor: "#181818",
-    padding: 12,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
     borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: "#282828",
+    padding: 13,
   },
   planOptionCardActive: {
-    backgroundColor: "#f59e0b",
-    borderColor: "#f59e0b",
+    backgroundColor: "#fffbeb",
+    borderColor: "#c59b27",
+    borderWidth: 1.5,
   },
-  planHeaderRow: {
+  planHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  planNameBox: { flexDirection: "row", alignItems: "center" },
+  planNameText: { color: "#090e1a", fontSize: 14, fontWeight: "800" },
+  planNameTextActive: { color: "#090e1a" },
+  planPriceText: { color: "#090e1a", fontSize: 15.5, fontWeight: "800" },
+  planPriceTextActive: { color: "#9a7514" },
+  planMetaRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
+  planMetaText: { color: "#64748b", fontSize: 11.5, fontWeight: "600" },
+  planDurationText: { color: "#64748b", fontSize: 11.5, fontWeight: "700" },
+  inputLabel: { color: "#334155", fontSize: 12, fontWeight: "700", marginBottom: 4 },
+  chipBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  chipBtnActive: { backgroundColor: "#090e1a", borderColor: "#090e1a" },
+  chipBtnText: { color: "#475569", fontSize: 11.5, fontWeight: "700" },
+  chipBtnTextActive: { color: "#ffffff" },
+  hourChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  hourChipActive: { backgroundColor: "#e2b444", borderColor: "#c59b27" },
+  hourChipText: { color: "#475569", fontSize: 11.5, fontWeight: "700" },
+  hourChipTextActive: { color: "#090e1a", fontWeight: "800" },
+  monthlyBox: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  monthlyTitle: { color: "#090e1a", fontSize: 12.5, fontWeight: "800" },
+  monthlySub: { color: "#64748b", fontSize: 11 },
+  stepperBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#090e1a",
     alignItems: "center",
-    marginBottom: 4,
+    justifyContent: "center",
   },
-  planNameBox: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  planNameText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  planNameTextActive: {
-    color: "#000",
-  },
-  planPriceText: {
-    color: "#f59e0b",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  planPriceTextActive: {
-    color: "#000",
-  },
-  planMetaRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  planMetaText: {
-    color: "#a3a3a3",
-    fontSize: 11,
-  },
-  planMetaTextActive: {
-    color: "#1a1a1a",
-    fontWeight: "600",
-  },
-  planDurationText: {
-    color: "#737373",
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  planDurationTextActive: {
-    color: "#222",
-  },
+  stepperBtnText: { color: "#e2b444", fontSize: 16, fontWeight: "800" },
+  stepperVal: { color: "#090e1a", fontSize: 13, fontWeight: "800", minWidth: 52, textAlign: "center" },
   datesSummaryCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#171717",
-    padding: 10,
-    borderRadius: 10,
+    backgroundColor: "#fffbeb",
     borderWidth: 1,
-    borderColor: "#282828",
-    marginBottom: 12,
-  },
-  datesSummaryText: {
-    color: "#a3a3a3",
-    fontSize: 11,
-  },
-  conflictBanner: {
-    backgroundColor: "rgba(239, 68, 68, 0.15)",
-    borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.4)",
-    padding: 12,
-    borderRadius: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  conflictText: {
-    color: "#fca5a5",
-    fontSize: 12,
-    flex: 1,
-    fontWeight: "600",
-  },
-  formRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#1f1f1f",
-    marginBottom: 10,
-  },
-  formLabel: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  formSub: {
-    color: "#737373",
-    fontSize: 10,
-    marginTop: 2,
-  },
-  inputGroup: {
-    marginTop: 10,
-  },
-  inputLabel: {
-    color: "#a3a3a3",
-    fontSize: 11,
-    marginBottom: 4,
-  },
-  textInput: {
-    backgroundColor: "#181818",
-    color: "#fff",
+    borderColor: "rgba(197, 155, 39, 0.35)",
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
-    fontSize: 12,
-    borderWidth: 1,
-    borderColor: "#262626",
+    borderRadius: 12,
+    marginBottom: 14,
   },
-  breakdownCard: {
-    backgroundColor: "#161616",
-    padding: 14,
-    borderRadius: 14,
-    marginTop: 16,
-    marginBottom: 16,
-  },
-  breakdownRow: {
+  datesSummaryText: { color: "#334155", fontSize: 12 },
+  chauffeurRow: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 6,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
   },
-  breakdownText: {
-    color: "#888",
-    fontSize: 11,
-  },
-  breakdownVal: {
-    color: "#ccc",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  totalRow: {
-    borderTopWidth: 1,
-    borderTopColor: "#262626",
-    paddingTop: 8,
-    marginTop: 4,
-    marginBottom: 0,
-  },
-  totalLabel: {
-    color: "#fff",
+  formLabel: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
+  formSub: { color: "#64748b", fontSize: 11, marginTop: 1 },
+  inputGroup: { marginBottom: 12 },
+  textInput: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: "#090e1a",
     fontSize: 13,
-    fontWeight: "700",
   },
-  totalVal: {
-    color: "#f59e0b",
-    fontSize: 16,
-    fontWeight: "800",
+  applyCouponBtn: {
+    backgroundColor: "#090e1a",
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    borderRadius: 11,
   },
+  applyCouponText: { color: "#e2b444", fontSize: 12.5, fontWeight: "800" },
+  breakdownCard: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 14,
+    padding: 13,
+    gap: 7,
+    marginBottom: 12,
+  },
+  breakdownRow: { flexDirection: "row", justifyContent: "space-between" },
+  breakdownText: { color: "#475569", fontSize: 12.5, fontWeight: "500" },
+  breakdownVal: { color: "#090e1a", fontSize: 12.5, fontWeight: "700" },
+  totalRow: { borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 8, marginTop: 3 },
+  totalLabel: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
+  totalVal: { color: "#9a7514", fontSize: 16, fontWeight: "800" },
+  termsTriggerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  termsTriggerText: { color: "#9a7514", fontSize: 12.5, fontWeight: "700", textDecorationLine: "underline" },
   submitButton: {
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#e2b444",
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
   },
-  submitButtonText: {
-    color: "#000",
-    fontSize: 14,
-    fontWeight: "800",
-  },
+  submitButtonText: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
   successCard: {
-    backgroundColor: "rgba(16, 185, 129, 0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.3)",
-    padding: 24,
+    backgroundColor: "#ffffff",
     borderRadius: 20,
+    padding: 22,
     alignItems: "center",
-    marginBottom: 40,
-  },
-  successTitle: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "800",
-    marginBottom: 4,
-  },
-  successSub: {
-    color: "#a3a3a3",
-    fontSize: 13,
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  codeHighlight: {
-    color: "#f59e0b",
-    fontWeight: "800",
-    fontFamily: "monospace",
-  },
-  viewBookingsBtn: {
-    backgroundColor: "#10b981",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  viewBookingsBtnText: {
-    color: "#000",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  payableSummaryBox: {
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
     borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.2)",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    borderColor: "#bbf7d0",
+  },
+  successTitle: { color: "#090e1a", fontSize: 19, fontWeight: "800" },
+  successSub: { color: "#475569", fontSize: 13, textAlign: "center", marginTop: 6, lineHeight: 19 },
+  codeHighlight: { color: "#9a7514", fontWeight: "800" },
+  payableSummaryBox: {
     width: "100%",
-    marginBottom: 16,
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.35)",
+    borderRadius: 12,
+    padding: 12,
+    alignItems: "center",
+    marginTop: 14,
   },
-  payableSummaryLabel: {
-    color: "#a3a3a3",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  payableSummaryVal: {
-    color: "#f59e0b",
-    fontSize: 16,
-    fontWeight: "800",
-  },
+  payableSummaryLabel: { color: "#64748b", fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  payableSummaryVal: { color: "#090e1a", fontSize: 20, fontWeight: "800", marginTop: 2 },
   instantPayBtn: {
-    backgroundColor: "#f59e0b",
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderRadius: 14,
+    width: "100%",
+    marginTop: 14,
+    backgroundColor: "#e2b444",
+    paddingVertical: 13,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    width: "100%",
-    marginBottom: 10,
-    shadowColor: "#f59e0b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 4,
   },
-  instantPayBtnText: {
-    color: "#000",
-    fontSize: 14,
-    fontWeight: "800",
+  instantPayBtnText: { color: "#090e1a", fontSize: 13.5, fontWeight: "800" },
+  viewBookingsSecondaryBtn: { marginTop: 12, paddingVertical: 8 },
+  viewBookingsSecondaryText: { color: "#475569", fontSize: 12.5, fontWeight: "700" },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.55)",
+    justifyContent: "center",
+    padding: 20,
   },
-  viewBookingsSecondaryBtn: {
-    paddingVertical: 8,
+  modalBox: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 18,
+  },
+  modalHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  modalTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800" },
+  termBulletRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  termBulletDot: { color: "#c59b27", fontSize: 14, fontWeight: "800" },
+  termBulletText: { color: "#334155", fontSize: 13, lineHeight: 19, flex: 1 },
+  modalCloseBtn: {
+    marginTop: 12,
+    backgroundColor: "#090e1a",
+    paddingVertical: 11,
+    borderRadius: 12,
     alignItems: "center",
   },
-  viewBookingsSecondaryText: {
-    color: "#a3a3a3",
-    fontSize: 12,
-    fontWeight: "600",
-    textDecorationLine: "underline",
-  },
+  modalCloseBtnText: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
 });
