@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car, RentalPlan } from "../../src/types";
 import { safeBack } from "../../src/utils/navigation";
 import {
@@ -62,20 +63,22 @@ export default function CarDetailScreen() {
   const [bookingSuccessAmount, setBookingSuccessAmount] = useState<number | null>(null);
   const [conflictError, setConflictError] = useState<string | null>(null);
 
-  // Commercial Terms Modal from CMS
+  // Commercial Terms & Live Site Config from CMS Store
+  const {
+    whatsappDigits,
+    gstRatePercentage: cmsGst,
+    defaultChauffeurRatePerDay: cmsChauffeur,
+    commercialTerms,
+    promotions,
+  } = useCmsStore();
+
   const [showTermsModal, setShowTermsModal] = useState(false);
-  const [termsTitle, setTermsTitle] = useState("Key Commercial Terms");
-  const [termsPoints, setTermsPoints] = useState<string[]>([
-    "Original valid Driving License & Aadhaar/Passport required prior to vehicle handover.",
-    "Refundable security deposit is returned to original payment mode after return inspection.",
-    "Fuel is like-to-like; extra KM beyond selected plan are billed per extra KM rate.",
-    "All-India commercial permit & FASTag active across all hubs.",
-  ]);
-  const [whatsappDigits, setWhatsappDigits] = useState("9198800003301");
+  const termsTitle = commercialTerms.title || "Key Commercial Terms";
+  const termsPoints = commercialTerms.points;
 
   // Booking Form State
-  const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(1500);
-  const [gstRatePct, setGstRatePct] = useState(18);
+  const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(cmsChauffeur || 1500);
+  const gstRatePct = cmsGst || 18;
   const [withChauffeur, setWithChauffeur] = useState(false);
   const [pickupDayOffset, setPickupDayOffset] = useState(1);
   const [pickupHour, setPickupHour] = useState(10);
@@ -89,29 +92,10 @@ export default function CarDetailScreen() {
   const [isDoorstepDelivery, setIsDoorstepDelivery] = useState(false);
 
   useEffect(() => {
-    api.cms
-      .getSettings()
-      .then((res) => {
-        if (!res.success || !res.data) return;
-        const s = res.data.site;
-        if (s?.defaultChauffeurRatePerDay != null) {
-          setChauffeurRatePerDay(Number(s.defaultChauffeurRatePerDay));
-        }
-        if (s?.gstRatePercentage != null) {
-          setGstRatePct(Number(s.gstRatePercentage));
-        }
-        if (s?.whatsappRaw || s?.whatsapp) {
-          const d = String(s.whatsappRaw || s.whatsapp).replace(/[^0-9]/g, "");
-          setWhatsappDigits(d.length === 10 ? `91${d}` : d);
-        }
-        const ct = res.data.commercialTerms;
-        if (ct?.title) setTermsTitle(ct.title);
-        if (Array.isArray(ct?.points) && ct.points.length > 0) {
-          setTermsPoints(ct.points);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    if (cmsChauffeur && !car?.chauffeur_rate_per_day) {
+      setChauffeurRatePerDay(cmsChauffeur);
+    }
+  }, [cmsChauffeur, car?.chauffeur_rate_per_day]);
 
   useEffect(() => {
     if (!slug) return;
@@ -311,11 +295,10 @@ export default function CarDetailScreen() {
         <TouchableOpacity
           style={styles.navWaBtn}
           onPress={() =>
-            Linking.openURL(
-              `https://api.whatsapp.com/send?phone=${whatsappDigits}&text=${encodeURIComponent(
-                `Hi PrimeRides, I want to book ${car.brand} ${car.name}.`
-              )}`
-            ).catch(() => {})
+            openWhatsappChat(
+              whatsappDigits,
+              `Hi PrimeRides, I want to book ${car.brand} ${car.name}.`
+            )
           }
         >
           <MessageCircle size={15} color="#ffffff" />
@@ -685,6 +668,35 @@ export default function CarDetailScreen() {
               {/* Promo Code */}
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Promo Code (Optional)</Text>
+                {promotions.length > 0 && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6, marginBottom: 8 }}
+                  >
+                    {promotions.map((p) => (
+                      <TouchableOpacity
+                        key={p.id}
+                        onPress={() => setCouponCode(p.code)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 999,
+                          backgroundColor: "#fffbeb",
+                          borderWidth: 1,
+                          borderColor: "rgba(197, 155, 39, 0.45)",
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#856404" }}>
+                          {p.code} •{" "}
+                          {p.discountType === "percentage"
+                            ? `${p.discountValue}% OFF`
+                            : `₹${p.discountValue} OFF`}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <TextInput
                     style={[styles.textInput, { flex: 1 }]}

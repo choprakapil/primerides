@@ -13,7 +13,8 @@ import {
   Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "../../src/services/api";
+import { api, API_BASE_URL } from "../../src/services/api";
+import { useCmsStore, openWhatsappChat, type BlogSummary } from "../../src/stores/cmsStore";
 import { FaqItem, Location } from "../../src/types";
 import {
   Search,
@@ -27,16 +28,28 @@ import {
   FileText,
   Send,
   X,
+  Star,
+  BookOpen,
 } from "lucide-react-native";
 
 export default function ConciergeAndFaqsScreen() {
   const insets = useSafeAreaInsets();
+  const {
+    whatsappDigits,
+    phoneRaw,
+    policies,
+    faqChatbot,
+    hubMetaBySlug,
+    destinationsItems,
+    reviews,
+    blogs,
+    loadCms,
+  } = useCmsStore();
+
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [policies, setPolicies] = useState<{ id: string; slug: string; title: string; description?: string; contentHtml: string }[]>([]);
   const [activePolicy, setActivePolicy] = useState<{ title: string; bodyText: string } | null>(null);
-  const [phoneRaw, setPhoneRaw] = useState("+9198800003301");
-  const [whatsappDigits, setWhatsappDigits] = useState("9198800003301");
+  const [activeBlog, setActiveBlog] = useState<BlogSummary | null>(null);
   const [selectedFaq, setSelectedFaq] = useState<FaqItem | null>(null);
   const [faqQuery, setFaqQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -50,27 +63,16 @@ export default function ConciergeAndFaqsScreen() {
 
   const loadData = async () => {
     try {
-      const [faqRes, locRes, setRes] = await Promise.all([
+      const [faqRes, locRes] = await Promise.all([
         api.cms.getFaqs(),
         api.locations.getLocations(),
-        api.cms.getSettings(),
+        loadCms(),
       ]);
       if (faqRes.success && Array.isArray(faqRes.data)) {
         setFaqs(faqRes.data);
       }
       if (locRes.success && Array.isArray(locRes.data)) {
         setLocations(locRes.data);
-      }
-      if (setRes.success && setRes.data?.site) {
-        const waRaw = setRes.data.faqChatbot?.whatsappNumber || setRes.data.site.whatsappRaw || setRes.data.site.whatsapp || "9198800003301";
-        const digits = String(waRaw).replace(/[^0-9]/g, "");
-        setWhatsappDigits(digits.length === 10 ? `91${digits}` : digits);
-        if (setRes.data.site.phoneRaw) {
-          setPhoneRaw(setRes.data.site.phoneRaw);
-        }
-      }
-      if (setRes.success && Array.isArray(setRes.data?.policies)) {
-        setPolicies(setRes.data.policies);
       }
     } catch {
       // Ignore transient errors
@@ -92,11 +94,21 @@ export default function ConciergeAndFaqsScreen() {
     );
   }, [faqs, faqQuery]);
 
-  const openWhatsApp = (message?: string) => {
+  const openWhatsApp = (message?: string, customNumber?: string) => {
     const text = message || "Hi PrimeRides Concierge, I need quick help with a self-drive rental.";
-    Linking.openURL(
-      `https://api.whatsapp.com/send?phone=${whatsappDigits}&text=${encodeURIComponent(text)}`
-    ).catch(() => {});
+    openWhatsappChat(customNumber || faqChatbot.whatsappNumber || whatsappDigits, text, whatsappDigits);
+  };
+
+  const getHubWhatsapp = (loc: Location) => {
+    const bySlug = hubMetaBySlug[loc.slug]?.whatsappNumber;
+    if (bySlug) return bySlug;
+    const byDest = destinationsItems.find(
+      (d) =>
+        d.city &&
+        (loc.city.toLowerCase().includes(d.city.toLowerCase()) ||
+          loc.name.toLowerCase().includes(d.city.toLowerCase()))
+    )?.whatsappNumber;
+    return byDest || whatsappDigits;
   };
 
   const openCall = () => {
@@ -140,12 +152,52 @@ export default function ConciergeAndFaqsScreen() {
         <View>
           <Text style={styles.headerEyebrow}>24/7 CONCIERGE DESK</Text>
           <Text style={styles.headerTitle}>Hubs &amp; Quick FAQs</Text>
+          <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+      </Modal>
+    </View>
         <TouchableOpacity style={styles.callChip} onPress={openCall}>
           <PhoneCall size={14} color="#090e1a" />
           <Text style={styles.callChipText}>Call Us</Text>
         </TouchableOpacity>
-      </View>
+        <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -166,13 +218,53 @@ export default function ConciergeAndFaqsScreen() {
           <View style={styles.assistantHeader}>
             <View style={styles.assistantIcon}>
               <HelpCircle size={18} color="#e2b444" />
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.assistantTitle}>PrimeRides Quick Help</Text>
               <Text style={styles.assistantSub}>
                 Tap any question below for an instant answer &amp; WhatsApp support
               </Text>
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
             {selectedFaq && (
               <TouchableOpacity
                 onPress={() => setSelectedFaq(null)}
@@ -181,16 +273,76 @@ export default function ConciergeAndFaqsScreen() {
                 <RotateCcw size={14} color="#cbd5e1" />
               </TouchableOpacity>
             )}
+            <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
           </View>
+        </View>
+      </Modal>
+    </View>
 
           {selectedFaq ? (
             <View style={styles.answerBody}>
               <View style={styles.userQuestionBubble}>
                 <Text style={styles.userQuestionText}>{selectedFaq.question}</Text>
-              </View>
+                <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
               <View style={styles.botAnswerBubble}>
                 <Text style={styles.botAnswerText}>{selectedFaq.answer}</Text>
-              </View>
+                <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
               <View style={styles.answerCtaRow}>
                 <TouchableOpacity
                   style={styles.waCtaBtn}
@@ -210,8 +362,48 @@ export default function ConciergeAndFaqsScreen() {
                 >
                   <Text style={styles.askAnotherText}>All Questions</Text>
                 </TouchableOpacity>
-              </View>
+                <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
           ) : (
             <View style={styles.faqPickerBody}>
               {faqs.length > 4 && (
@@ -224,7 +416,27 @@ export default function ConciergeAndFaqsScreen() {
                     value={faqQuery}
                     onChangeText={setFaqQuery}
                   />
-                </View>
+                  <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
               )}
 
               {loading ? (
@@ -243,11 +455,71 @@ export default function ConciergeAndFaqsScreen() {
                       <ChevronRight size={16} color="#c59b27" />
                     </TouchableOpacity>
                   ))}
-                </View>
-              )}
+                  <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
-          )}
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+      </Modal>
+    </View>
+              )}
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+          )}
+          <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
 
         {/* Operating Hubs */}
         <Text style={styles.sectionTitle}>Operating Cities &amp; Valet Hubs</Text>
@@ -255,22 +527,85 @@ export default function ConciergeAndFaqsScreen() {
           <View key={loc.id} style={styles.hubCard}>
             <View style={styles.hubIcon}>
               <MapPin size={18} color="#9a7514" />
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.hubName}>{loc.name}</Text>
               <Text style={styles.hubCity}>{loc.city}</Text>
               {loc.address ? <Text style={styles.hubAddr}>{loc.address}</Text> : null}
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
             <TouchableOpacity
               style={styles.hubWaBtn}
               onPress={() =>
-                openWhatsApp(`Hi PrimeRides ${loc.name} desk, I need help booking a car.`)
+                openWhatsApp(
+                  `Hi PrimeRides ${loc.name} desk, I need help booking a car.`,
+                  getHubWhatsapp(loc)
+                )
               }
             >
               <MessageCircle size={15} color="#ffffff" />
               <Text style={styles.hubWaText}>Chat</Text>
             </TouchableOpacity>
+            <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
           </View>
+        </View>
+      </Modal>
+    </View>
         ))}
 
         {/* Direct WhatsApp Banner */}
@@ -281,7 +616,27 @@ export default function ConciergeAndFaqsScreen() {
             <Text style={styles.waBannerSub}>
               Connect directly with our 24/7 WhatsApp booking desk in seconds.
             </Text>
+            <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
           </View>
+        </View>
+      </Modal>
+    </View>
           <ChevronRight size={18} color="#ffffff" />
         </TouchableOpacity>
 
@@ -324,7 +679,73 @@ export default function ConciergeAndFaqsScreen() {
               {inqSending ? "Sending..." : "Submit Callback Inquiry"}
             </Text>
           </TouchableOpacity>
+          <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+      </Modal>
+    </View>
+
+        {/* Customer Reviews */}
+        {reviews.length > 0 && (
+          <View style={{ marginTop: 18 }}>
+            <Text style={styles.sectionTitle}>Verified Explorer Reviews</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {reviews.map((rev) => (
+                <View key={String(rev.id)} style={styles.reviewCard}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, marginBottom: 6 }}>
+                    {Array.from({ length: Math.min(5, Math.max(1, rev.rating)) }).map((_, i) => (
+                      <Star key={i} size={12} color="#e2b444" fill="#e2b444" />
+                    ))}
+                  </View>
+                  <Text style={styles.reviewBody} numberOfLines={4}>
+                    &ldquo;{rev.text}&rdquo;
+                  </Text>
+                  <Text style={styles.reviewAuthor}>{rev.name}</Text>
+                  <Text style={styles.reviewTrip}>{rev.trip}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Travel Journal & Guides */}
+        {blogs.length > 0 && (
+          <View style={{ marginTop: 18 }}>
+            <Text style={styles.sectionTitle}>Travel Journal &amp; Guides</Text>
+            {blogs.slice(0, 4).map((b) => (
+              <TouchableOpacity
+                key={String(b.id)}
+                style={styles.policyRow}
+                onPress={() => setActiveBlog(b)}
+              >
+                <BookOpen size={16} color="#9a7514" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.policyTitle} numberOfLines={1}>{b.title}</Text>
+                  <Text style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                    {b.categoryName} {b.readTime ? `• ${b.readTime}` : ""}
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#94a3b8" />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* Dynamic Rental Policies */}
         {policies.length > 0 && (
@@ -346,7 +767,27 @@ export default function ConciergeAndFaqsScreen() {
                 <ChevronRight size={16} color="#94a3b8" />
               </TouchableOpacity>
             ))}
+            <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
           </View>
+        </View>
+      </Modal>
+    </View>
         )}
       </ScrollView>
 
@@ -358,12 +799,92 @@ export default function ConciergeAndFaqsScreen() {
               <TouchableOpacity onPress={() => setActivePolicy(null)}>
                 <X size={20} color="#090e1a" />
               </TouchableOpacity>
+              <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
             </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
             <ScrollView style={{ maxHeight: 380 }}>
               <Text style={styles.modalBody}>{activePolicy?.bodyText}</Text>
             </ScrollView>
             <TouchableOpacity style={styles.modalBtn} onPress={() => setActivePolicy(null)}>
               <Text style={styles.modalBtnText}>Close Policy</Text>
+            </TouchableOpacity>
+            <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+          <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+      </Modal>
+      <Modal visible={!!activeBlog} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activeBlog?.title}</Text>
+              <TouchableOpacity onPress={() => setActiveBlog(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>
+                {stripHtml(activeBlog?.content || activeBlog?.summary || "")}
+              </Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActiveBlog(null)}>
+              <Text style={styles.modalBtnText}>Close Article</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -695,4 +1216,15 @@ const styles = StyleSheet.create({
   modalBody: { fontSize: 13, lineHeight: 20, color: "#334155" },
   modalBtn: { marginTop: 14, backgroundColor: "#090e1a", paddingVertical: 12, borderRadius: 12, alignItems: "center" },
   modalBtnText: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
+  reviewCard: {
+    width: 245,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 16,
+    padding: 14,
+  },
+  reviewBody: { color: "#334155", fontSize: 12.5, lineHeight: 18, marginBottom: 8 },
+  reviewAuthor: { color: "#090e1a", fontSize: 13, fontWeight: "800" },
+  reviewTrip: { color: "#9a7514", fontSize: 11, fontWeight: "700" },
 });

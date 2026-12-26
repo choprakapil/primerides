@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { prisma } from "@/server/db/client";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { getSiteSettingsAsync, getContactConfigAsync } from "@/server/settings";
 import CustomerDashboardOverview from "@/components/account/CustomerDashboardOverview";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +14,8 @@ export default async function AccountDashboardPage() {
     redirect("/account/login");
   }
 
-  // Fetch real customer stats and bookings
-  const [bookings, verifiedDLCount, settledPaymentRows] = await Promise.all([
+  // Fetch real customer stats, bookings & live CMS concierge contacts
+  const [bookings, verifiedDLCount, settledPaymentRows, siteSettings, contactCfg] = await Promise.all([
     prisma.booking.findMany({
       where: { customer_id: customer.id },
       include: {
@@ -54,6 +55,8 @@ export default async function AccountDashboardPage() {
         created_at: true,
       },
     }),
+    getSiteSettingsAsync(),
+    getContactConfigAsync(),
   ]);
 
   const totalSpent = computeBookingPaymentSummary(settledPaymentRows, 0).netPaid;
@@ -119,6 +122,16 @@ export default async function AccountDashboardPage() {
           activeTrips,
           totalSpent,
           hasVerifiedDL: verifiedDLCount > 0,
+        }}
+        concierge={{
+          phone: contactCfg.phone || siteSettings.phone || "+91 8800003301",
+          whatsappRaw: contactCfg.whatsapp || siteSettings.whatsappRaw || siteSettings.phoneRaw || "918800003301",
+          emergencyPhone: siteSettings.emergencyPhone || siteSettings.phone || "+91 8800003301",
+          offices: (contactCfg.offices || []).map((o) => ({
+            title: o.title,
+            phones: o.phones || [],
+            address: o.address,
+          })),
         }}
       />
     </div>

@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { api, API_BASE_URL } from "../../src/services/api";
 import {
   Phone,
@@ -33,6 +34,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated, logout, deleteAccount } = useAuthStore();
+  const whatsappDigits = useCmsStore((s) => s.whatsappDigits);
   const [isDeleting, setIsDeleting] = useState(false);
   const [notifChannel, setNotifChannel] = useState<"whatsapp" | "sms" | "both">("both");
   const [savingChannel, setSavingChannel] = useState(false);
@@ -100,11 +102,7 @@ export default function ProfileScreen() {
       </View>
       <TouchableOpacity
         style={styles.waPill}
-        onPress={() =>
-          Linking.openURL(
-            "https://api.whatsapp.com/send?phone=9198800003301&text=Hi%20PrimeRides%20Support"
-          ).catch(() => {})
-        }
+        onPress={() => openWhatsappChat(whatsappDigits, "Hi PrimeRides Support")}
       >
         <MessageCircle size={14} color="#ffffff" />
         <Text style={styles.waPillText}>Support</Text>

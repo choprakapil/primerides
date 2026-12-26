@@ -11,9 +11,12 @@ interface CustomerVipTierCardProps {
     activeTrips: number;
     hasVerifiedDL: boolean;
   };
+  conciergePhone?: string;
 }
 
-export default function CustomerVipTierCard({ stats }: CustomerVipTierCardProps) {
+export default function CustomerVipTierCard({ stats, conciergePhone }: CustomerVipTierCardProps) {
+  const displayPhone = conciergePhone || "+91 88000 03301";
+  const hrefPhone = displayPhone.replace(/[^0-9+]/g, "");
   const totalSpent = stats?.totalSpent || 0;
   // 1 Tier Point for every ₹10 spent
   const tierPoints = Math.floor(totalSpent / 10);
@@ -106,7 +109,7 @@ export default function CustomerVipTierCard({ stats }: CustomerVipTierCardProps)
               <span className="w-4 h-4 rounded-circle bg-amber-100 text-amber-800 d-flex align-items-center justify-content-center shrink-0">
                 <Check className="w-2.5 h-2.5 text-amber-700" />
               </span>
-              <span>Instant WhatsApp Concierge Desk Priority (+91 90453 01702)</span>
+              <span>Instant WhatsApp Concierge Desk Priority ({displayPhone})</span>
             </div>
           </div>
         </div>
@@ -115,7 +118,7 @@ export default function CustomerVipTierCard({ stats }: CustomerVipTierCardProps)
         <div className="mt-3 pt-3 border-top border-amber-100/80 d-flex align-items-center justify-content-between">
           <span className="text-xs text-muted font-medium">Dedicated Concierge:</span>
           <a
-            href="tel:+919045301702"
+            href={`tel:${hrefPhone}`}
             className="btn btn-sm btn-white border shadow-2xs text-amber-800 rounded-pill d-inline-flex align-items-center gap-1.5 px-3 py-1 font-bold text-xs hover:bg-amber-50"
           >
             <PhoneCall className="w-3 h-3 text-amber-600" />

@@ -4,6 +4,7 @@ import BlogsCatalog from "@/components/blog/BlogsCatalog";
 import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { getBlogs } from "@/server/cms";
+import { getSiteSettingsAsync } from "@/server/settings";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,11 @@ export async function generateMetadata() {
 }
 
 export default async function BlogsPage() {
-  const [blogs, seoMeta] = await Promise.all([getBlogs(100), getPageMeta("/blogs")]);
+  const [blogs, seoMeta, siteSettings] = await Promise.all([
+    getBlogs(100),
+    getPageMeta("/blogs"),
+    getSiteSettingsAsync(),
+  ]);
 
   return (
     <>
@@ -27,7 +32,10 @@ export default async function BlogsPage() {
         title={seoMeta?.page_title?.trim() || "Road Trip Journal & Travel Guides"}
         breadcrumb={seoMeta?.breadcrumb_label?.trim() || "Travel Guides"}
       />
-      <BlogsCatalog initialBlogs={blogs} />
+      <BlogsCatalog
+        initialBlogs={blogs}
+        whatsappRaw={siteSettings.whatsappRaw || siteSettings.phoneRaw || "918800003301"}
+      />
       <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>
   );

@@ -6,6 +6,7 @@ import { Animated, Image, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useAuthStore } from "../src/stores/authStore";
+import { useCmsStore } from "../src/stores/cmsStore";
 
 export { ErrorBoundary } from "expo-router";
 
@@ -25,12 +26,13 @@ const luxuryLightTheme = {
 
 export default function RootLayout() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
+  const loadCms = useCmsStore((state) => state.loadCms);
   const [showBrandSplash, setShowBrandSplash] = useState(true);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const startTime = Date.now();
-    restoreSession().finally(() => {
+    Promise.all([restoreSession(), loadCms()]).finally(() => {
       SplashScreen.hideAsync().catch(() => {});
       const elapsed = Date.now() - startTime;
       const delay = Math.max(0, 650 - elapsed);
@@ -42,7 +44,7 @@ export default function RootLayout() {
         }).start(() => setShowBrandSplash(false));
       }, delay);
     });
-  }, [restoreSession, fadeAnim]);
+  }, [restoreSession, loadCms, fadeAnim]);
 
   return (
     <SafeAreaProvider>

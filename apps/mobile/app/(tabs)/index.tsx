@@ -10,12 +10,13 @@ import {
   StyleSheet,
   TextInput,
   ScrollView,
-  Linking,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car as CarType, Category, Location as LocationType } from "../../src/types";
 import {
   Users,
@@ -30,6 +31,9 @@ import {
   Clock,
   Calendar,
   X,
+  SlidersHorizontal,
+  Tag,
+  Crown,
 } from "lucide-react-native";
 
 export default function FleetBrowseScreen() {
@@ -43,27 +47,33 @@ export default function FleetBrowseScreen() {
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [planFilter, setPlanFilter] = useState<"all" | "daily" | "monthly">("all");
+  const [transFilter, setTransFilter] = useState<"all" | "Automatic" | "Manual">("all");
+  const [fuelFilter, setFuelFilter] = useState<"all" | "Petrol" | "Diesel" | "Hybrid" | "CNG">("all");
+  const [sortBy, setSortBy] = useState<"default" | "price_asc" | "price_desc">("default");
   const [searchQuery, setSearchQuery] = useState("");
-  const [whatsappNumber, setWhatsappNumber] = useState("9198800003301");
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const {
+    whatsappDigits,
+    promotions,
+    weddingChauffeur,
+    loadCms,
+  } = useCmsStore();
+
   const loadMetadata = useCallback(async () => {
     try {
-      const [locRes, catRes, setRes] = await Promise.all([
+      const [locRes, catRes] = await Promise.all([
         api.locations.getLocations(),
         api.categories.getCategories(),
-        api.cms.getSettings(),
+        loadCms(),
       ]);
       if (locRes.success && locRes.data) setLocations(locRes.data);
       if (catRes.success && catRes.data) setCategories(catRes.data);
-      if (setRes.success && setRes.data?.site?.whatsappRaw) {
-        setWhatsappNumber(String(setRes.data.site.whatsappRaw).replace(/[^0-9]/g, ""));
-      }
     } catch {
       // Graceful fallback
     }
-  }, []);
+  }, [loadCms]);
 
   const fetchCars = useCallback(async () => {
     try {
@@ -93,11 +103,20 @@ export default function FleetBrowseScreen() {
 
   const onRefresh = () => {
     setRefreshing(true);
+    loadCms();
     fetchCars();
   };
 
+  const getStartingPrice = useCallback(
+    (c: CarType) => {
+      const p = c.rental_plans?.[0];
+      return Number(p ? p.price : c.price_per_day) || 0;
+    },
+    []
+  );
+
   const filteredCars = useMemo(() => {
-    return cars.filter((c) => {
+    const matched = cars.filter((c) => {
       if (planFilter === "monthly") {
         const hasMonthly = c.rental_plans?.some(
           (p) =>
@@ -111,6 +130,13 @@ export default function FleetBrowseScreen() {
         if (c.rental_plans && c.rental_plans.length > 0 && !hasDaily) return false;
       }
 
+      if (transFilter !== "all" && c.transmission.toLowerCase() !== transFilter.toLowerCase()) {
+        return false;
+      }
+      if (fuelFilter !== "all" && !c.fuel_type.toLowerCase().includes(fuelFilter.toLowerCase())) {
+        return false;
+      }
+
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
@@ -121,7 +147,15 @@ export default function FleetBrowseScreen() {
         (c.location?.city && c.location.city.toLowerCase().includes(q))
       );
     });
-  }, [cars, searchQuery, planFilter]);
+
+    if (sortBy === "price_asc") {
+      return [...matched].sort((a, b) => getStartingPrice(a) - getStartingPrice(b));
+    }
+    if (sortBy === "price_desc") {
+      return [...matched].sort((a, b) => getStartingPrice(b) - getStartingPrice(a));
+    }
+    return matched;
+  }, [cars, searchQuery, planFilter, transFilter, fuelFilter, sortBy, getStartingPrice]);
 
   const resolveImageUrl = (path: string) => {
     if (!path) return "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=800&auto=format&fit=crop";
@@ -130,11 +164,10 @@ export default function FleetBrowseScreen() {
   };
 
   const openWhatsApp = (carName?: string) => {
-    const digits = whatsappNumber.length === 10 ? `91${whatsappNumber}` : whatsappNumber || "919045301702";
     const msg = carName
       ? `Hi PrimeRides Concierge, I'm interested in booking ${carName}.`
       : "Hi PrimeRides Concierge, I want to book a luxury self-drive car.";
-    Linking.openURL(`https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(msg)}`).catch(() => {});
+    openWhatsappChat(whatsappDigits, msg);
   };
 
   const renderCarCard = ({ item }: { item: CarType }) => {
@@ -437,6 +470,127 @@ export default function FleetBrowseScreen() {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+            )}
+
+            {/* Exclusive Offers Banner from Admin Coupons */}
+            {promotions.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.promoRow}
+              >
+                {promotions.map((p) => (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={styles.promoCard}
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      Alert.alert(
+                        `Promo Code: ${p.code}`,
+                        `${p.description || "Special rental discount"}\n\nTap any vehicle below and enter "${p.code}" in Promo Code during booking.`
+                      )
+                    }
+                  >
+                    <View style={styles.promoCodeBadge}>
+                      <Tag size={11} color="#090e1a" />
+                      <Text style={styles.promoCodeText}>{p.code}</Text>
+                    </View>
+                    <Text style={styles.promoDesc} numberOfLines={1}>
+                      {p.discountType === "percentage"
+                        ? `Save ${p.discountValue}%`
+                        : `Flat ₹${p.discountValue} OFF`}{" "}
+                      {p.minBookingAmount > 0 ? `on ₹${p.minBookingAmount}+` : ""}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            {/* Sort & Quick Spec Filters */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.filterPillsRow, { paddingTop: 2 }]}
+            >
+              <TouchableOpacity
+                style={[styles.sortChip, sortBy !== "default" && styles.sortChipActive]}
+                onPress={() =>
+                  setSortBy((s) =>
+                    s === "default" ? "price_asc" : s === "price_asc" ? "price_desc" : "default"
+                  )
+                }
+              >
+                <SlidersHorizontal size={12} color={sortBy !== "default" ? "#090e1a" : "#475569"} />
+                <Text style={[styles.sortChipText, sortBy !== "default" && { color: "#090e1a" }]}>
+                  {sortBy === "price_asc"
+                    ? "Price: Low → High"
+                    : sortBy === "price_desc"
+                      ? "Price: High → Low"
+                      : "Sort: Price"}
+                </Text>
+              </TouchableOpacity>
+
+              {(["Automatic", "Manual"] as const).map((tr) => (
+                <TouchableOpacity
+                  key={tr}
+                  style={[styles.sortChip, transFilter === tr && styles.sortChipActive]}
+                  onPress={() => setTransFilter((prev) => (prev === tr ? "all" : tr))}
+                >
+                  <Text style={[styles.sortChipText, transFilter === tr && { color: "#090e1a" }]}>
+                    {tr}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              {(["Petrol", "Diesel", "Hybrid", "CNG"] as const).map((fl) => (
+                <TouchableOpacity
+                  key={fl}
+                  style={[styles.sortChip, fuelFilter === fl && styles.sortChipActive]}
+                  onPress={() => setFuelFilter((prev) => (prev === fl ? "all" : fl))}
+                >
+                  <Text style={[styles.sortChipText, fuelFilter === fl && { color: "#090e1a" }]}>
+                    {fl}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* Admin-Managed Wedding & VIP Chauffeur Strip */}
+            {weddingChauffeur?.enabled !== false && weddingChauffeur?.title && (
+              <TouchableOpacity
+                style={styles.weddingBanner}
+                activeOpacity={0.9}
+                onPress={() =>
+                  openWhatsappChat(
+                    weddingChauffeur.whatsappNumber || whatsappDigits,
+                    weddingChauffeur.whatsappMessage ||
+                      "Hi PrimeRides, I would like to inquire about Wedding / VIP Chauffeur cars."
+                  )
+                }
+              >
+                <View style={styles.weddingIcon}>
+                  <Crown size={18} color="#e2b444" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.weddingEyebrow}>
+                    {weddingChauffeur.eyebrow || "WEDDING & VIP CHAUFFEUR"}
+                  </Text>
+                  <Text style={styles.weddingTitle} numberOfLines={1}>
+                    {weddingChauffeur.title}
+                  </Text>
+                  {weddingChauffeur.subtitle ? (
+                    <Text style={styles.weddingSub} numberOfLines={1}>
+                      {weddingChauffeur.subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.weddingWaPill}>
+                  <MessageCircle size={13} color="#ffffff" />
+                  <Text style={styles.weddingWaText}>
+                    {weddingChauffeur.ctaText || "Inquire"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
             )}
 
             <View style={styles.sectionCountRow}>
@@ -912,6 +1066,108 @@ const styles = StyleSheet.create({
   resetFiltersText: {
     color: "#ffffff",
     fontSize: 12,
+    fontWeight: "700",
+  },
+  promoRow: {
+    gap: 8,
+    paddingVertical: 6,
+  },
+  promoCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  promoCodeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  promoCodeText: {
+    color: "#090e1a",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  promoDesc: {
+    color: "#090e1a",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  sortChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  sortChipActive: {
+    backgroundColor: "#e2b444",
+    borderColor: "#c59b27",
+  },
+  sortChipText: {
+    color: "#475569",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  weddingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#090e1a",
+    borderRadius: 16,
+    padding: 12,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.4)",
+  },
+  weddingIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "rgba(197, 155, 39, 0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weddingEyebrow: {
+    color: "#e2b444",
+    fontSize: 9.5,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  weddingTitle: {
+    color: "#ffffff",
+    fontSize: 13.5,
+    fontWeight: "800",
+  },
+  weddingSub: {
+    color: "#cbd5e1",
+    fontSize: 11,
+  },
+  weddingWaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#16a34a",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  weddingWaText: {
+    color: "#ffffff",
+    fontSize: 11,
     fontWeight: "700",
   },
 });

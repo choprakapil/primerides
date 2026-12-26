@@ -31,10 +31,10 @@ export interface SiteConfig {
 export const SITE_CONFIG: SiteConfig = {
   brandName: "PrimeRides",
   tagline: "Self-Drive Car Rental in Delhi NCR & Lucknow",
-  phone: "+91 90453 01702",
-  phoneRaw: "+919045301702",
-  whatsapp: "+91 90453 01702",
-  whatsappRaw: "919045301702",
+  phone: "+91 88000 03301",
+  phoneRaw: "+918800003301",
+  whatsapp: "+91 88000 03301",
+  whatsappRaw: "918800003301",
   email: "support@primerides.in",
   supportEmail: "bookings@primerides.in",
   addresses: {

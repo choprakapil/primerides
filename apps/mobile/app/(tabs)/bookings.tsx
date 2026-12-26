@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
+import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Booking } from "../../src/types";
 import {
   CalendarCheck,
@@ -36,6 +37,7 @@ export default function BookingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuthStore();
+  const whatsappDigits = useCmsStore((s) => s.whatsappDigits);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -213,6 +215,16 @@ export default function BookingsScreen() {
     const canExtend = item.status === "confirmed" || item.status === "active";
     const canCancel = item.status === "pending" || item.status === "confirmed";
 
+    const totalBill = Number(item.total_amount || 0);
+    const paymentsList: any[] = Array.isArray((item as any).payments) ? (item as any).payments : [];
+    const paidAmount = paymentsList.reduce((acc, p) => {
+      if (p.status === "captured" || p.status === "settled") return acc + Number(p.amount || 0);
+      if (p.status === "refunded") return acc - Number(p.amount || 0);
+      return acc;
+    }, 0);
+    const clampedPaid = Math.max(0, Math.round(paidAmount));
+    const balanceDue = Math.max(0, Math.round(totalBill - clampedPaid));
+
     return (
       <View style={styles.bookingCard}>
         <View style={styles.cardTopRow}>
@@ -269,10 +281,17 @@ export default function BookingsScreen() {
 
         <View style={styles.cardFooter}>
           <View>
-            <Text style={styles.amountLabel}>Total Bill</Text>
-            <Text style={styles.amountValue}>
-              ₹{Number(item.total_amount || 0).toLocaleString("en-IN")}
+            <Text style={styles.amountLabel}>
+              Total ₹{totalBill.toLocaleString("en-IN")}
             </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              <Text style={styles.paidText}>
+                Paid ₹{clampedPaid.toLocaleString("en-IN")}
+              </Text>
+              <Text style={balanceDue > 0 ? styles.dueText : styles.settledText}>
+                {balanceDue > 0 ? `• Due ₹${balanceDue.toLocaleString("en-IN")}` : "• Paid Full"}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.footerActions}>
@@ -307,9 +326,7 @@ export default function BookingsScreen() {
               style={styles.waBtn}
               onPress={() => {
                 const msg = `Hi PrimeRides Concierge, regarding my booking ${item.booking_code} (${item.car_name || item.car?.name || "Vehicle"}).`;
-                Linking.openURL(
-                  `https://api.whatsapp.com/send?phone=9198800003301&text=${encodeURIComponent(msg)}`
-                ).catch(() => {});
+                openWhatsappChat(whatsappDigits, msg);
               }}
             >
               <MessageCircle size={15} color="#16a34a" />
@@ -668,6 +685,21 @@ const styles = StyleSheet.create({
     color: "#090e1a",
     fontSize: 17,
     fontWeight: "800",
+  },
+  paidText: {
+    color: "#16a34a",
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
+  dueText: {
+    color: "#b45309",
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
+  settledText: {
+    color: "#047857",
+    fontSize: 12,
+    fontWeight: "700",
   },
   footerActions: {
     flexDirection: "row",

@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "motion-icons-react/style.css";
 import ConditionalLayout from "@/components/ConditionalLayout";
-import { Analytics } from "@vercel/analytics/next";
 import AnalyticsScripts from "@/components/analytics/AnalyticsScripts";
 import { getPublicSiteUrl } from "@/lib/public-url";
 
@@ -119,7 +118,6 @@ export default function RootLayout({
       <body>
         <ConditionalLayout>{children}</ConditionalLayout>
         <AnalyticsScripts />
-        <Analytics />
       </body>
     </html>
   );

@@ -255,6 +255,12 @@ export const api = {
     async getFaqs(): Promise<ApiResponse<FaqItem[]>> {
       return await apiRequest<FaqItem[]>("/api/v1/cms/faqs");
     },
+    async getBlogs(): Promise<ApiResponse<any[]>> {
+      return await apiRequest<any[]>("/api/v1/cms/blogs");
+    },
+    async getTestimonials(): Promise<ApiResponse<any>> {
+      return await apiRequest<any>("/api/v1/cms/testimonials");
+    },
   },
 
   categories: {

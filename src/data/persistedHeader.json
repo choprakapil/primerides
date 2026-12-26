@@ -56,14 +56,14 @@
     },
     "phoneButton": {
       "enabled": true,
-      "label": "+91 98800003301",
-      "phoneNumber": "+9198800003301",
+      "label": "+91 8800003301",
+      "phoneNumber": "+918800003301",
       "icon": "PhoneCall"
     },
     "whatsappButton": {
       "enabled": false,
       "label": "WhatsApp Concierge",
-      "number": "9198800003301"
+      "number": "918800003301"
     }
   }
 }

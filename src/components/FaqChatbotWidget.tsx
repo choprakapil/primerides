@@ -20,7 +20,7 @@ interface ChatTurn {
 
 function normalizeWhatsappDigits(raw?: string): string {
   const digits = String(raw || "").replace(/[^0-9]/g, "");
-  if (!digits) return "919045301702";
+  if (!digits) return "918800003301";
   return digits.length === 10 ? `91${digits}` : digits;
 }
 

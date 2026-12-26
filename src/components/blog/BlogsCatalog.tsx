@@ -21,9 +21,12 @@ import {
 
 interface BlogsCatalogProps {
   initialBlogs: BlogItemDTO[];
+  whatsappRaw?: string;
 }
 
-export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
+export default function BlogsCatalog({ initialBlogs, whatsappRaw }: BlogsCatalogProps) {
+  const waDigits = (whatsappRaw || "918800003301").replace(/[^0-9]/g, "");
+  const normalizedWa = waDigits.length === 10 ? `91${waDigits}` : waDigits;
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -393,7 +396,7 @@ export default function BlogsCatalog({ initialBlogs }: BlogsCatalogProps) {
                     </div>
                   </div>
                   <a
-                    href="https://wa.me/919045301702?text=Hi%20PrimeRides%2C%20I%20am%20planning%20a%20road%20trip%20and%20need%20fleet%20recommendations"
+                    href={`https://wa.me/${normalizedWa}?text=Hi%20PrimeRides%2C%20I%20am%20planning%20a%20road%20trip%20and%20need%20fleet%20recommendations`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn btn-outline-success btn-sm px-3 rounded-pill fw-semibold text-xs"

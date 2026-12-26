@@ -34,6 +34,12 @@ interface CustomerDashboardOverviewProps {
     totalSpent: number;
     hasVerifiedDL: boolean;
   };
+  concierge?: {
+    phone: string;
+    whatsappRaw: string;
+    emergencyPhone: string;
+    offices?: { title: string; phones: string[]; address: string }[];
+  };
 }
 
 export default function CustomerDashboardOverview({
@@ -41,8 +47,19 @@ export default function CustomerDashboardOverview({
   activeBooking,
   recentBookings,
   stats,
+  concierge,
 }: CustomerDashboardOverviewProps) {
   const latestBooking = activeBooking || (recentBookings && recentBookings.length > 0 ? recentBookings[0] : null);
+  const waDigits = String(concierge?.whatsappRaw || concierge?.phone || "").replace(/[^0-9]/g, "");
+  const normalizedWa = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+  const primaryPhone = concierge?.phone || "+91 8800003301";
+  const primaryPhoneHref = primaryPhone.replace(/[^0-9+]/g, "");
+  const emergencyPhone = concierge?.emergencyPhone || primaryPhone;
+  const emergencyHref = emergencyPhone.replace(/[^0-9+]/g, "");
+  const firstOffice = concierge?.offices?.[0];
+  const secondOffice = concierge?.offices?.[1];
+  const officeOnePhone = firstOffice?.phones?.[0] || primaryPhone;
+  const officeTwoPhone = secondOffice?.phones?.[0] || emergencyPhone;
 
   // Real operational widgets replacing dummy VIP points & fake charts
   const widgets: DashboardWidget[] = [
@@ -239,12 +256,12 @@ export default function CustomerDashboardOverview({
                 <div className="p-3 bg-white border border-amber-200/70 rounded-3 shadow-2xs">
                   <div className="text-xs font-bold text-dark mb-1 d-flex align-items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>Delhi NCR Fleet Hub</span>
+                    <span>{firstOffice?.title || "Primary Fleet Hub"}</span>
                   </div>
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
-                    <span className="text-xs text-muted">+91 88000 03304</span>
+                    <span className="text-xs text-muted">{officeOnePhone}</span>
                     <a
-                      href="tel:+918800003304"
+                      href={`tel:${officeOnePhone.replace(/[^0-9+]/g, "") || primaryPhoneHref}`}
                       className="pr-portal-btn-outline"
                     >
                       Call Hub
@@ -255,12 +272,12 @@ export default function CustomerDashboardOverview({
                 <div className="p-3 bg-white border border-amber-200/70 rounded-3 shadow-2xs">
                   <div className="text-xs font-bold text-dark mb-1 d-flex align-items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>Lucknow Airport Hub &amp; Emergency</span>
+                    <span>{secondOffice?.title || "24/7 Emergency & Support Desk"}</span>
                   </div>
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
-                    <span className="text-xs text-muted">+91 90453 01702</span>
+                    <span className="text-xs text-muted">{officeTwoPhone}</span>
                     <a
-                      href="tel:+919045301702"
+                      href={`tel:${officeTwoPhone.replace(/[^0-9+]/g, "") || emergencyHref}`}
                       className="pr-portal-btn-outline"
                     >
                       Call Hub
@@ -274,7 +291,7 @@ export default function CustomerDashboardOverview({
             <div className="pt-3 border-top border-amber-200/60 d-flex flex-wrap align-items-center justify-content-between gap-2">
               <span className="text-xs text-muted">Instant WhatsApp Desk:</span>
               <a
-                href="https://wa.me/919045301702?text=Hello%20PrimeRides%2C%20I%20need%20assistance%20with%20my%20rental%20reservation."
+                href={`https://wa.me/${normalizedWa}?text=Hello%20PrimeRides%2C%20I%20need%20assistance%20with%20my%20rental%20reservation.`}
                 target="_blank"
                 rel="noreferrer"
                 className="pr-portal-btn-emerald"
