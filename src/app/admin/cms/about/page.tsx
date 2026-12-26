@@ -14,6 +14,8 @@ import {
   ArrowRight,
   Target,
   Image as ImageIcon,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import {
   AdminCard,
@@ -41,6 +43,10 @@ export default function AdminCmsAboutPage() {
           setAboutData({
             ...DEFAULT_ABOUT_CONFIG,
             ...json.data,
+            storyHighlights:
+              Array.isArray(json.data.storyHighlights) && json.data.storyHighlights.length > 0
+                ? json.data.storyHighlights
+                : DEFAULT_ABOUT_CONFIG.storyHighlights,
             videoBanner: {
               ...DEFAULT_ABOUT_CONFIG.videoBanner!,
               ...(json.data.videoBanner || {}),
@@ -239,13 +245,70 @@ export default function AdminCmsAboutPage() {
                   className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg"
                 />
               </div>
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700 mb-0">
+                    Checkmark Highlights ({(aboutData.storyHighlights || []).length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAboutData({
+                        ...aboutData,
+                        storyHighlights: [
+                          ...(aboutData.storyHighlights || []),
+                          "New customer benefit highlight",
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#8d6910] text-xs font-bold hover:bg-amber-100 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Bullet</span>
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {(aboutData.storyHighlights || []).map((pt, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="text-xs font-mono text-slate-400 w-5 text-right shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <input
+                        type="text"
+                        value={pt}
+                        onChange={(e) => {
+                          const next = [...(aboutData.storyHighlights || [])];
+                          next[idx] = e.target.value;
+                          setAboutData({ ...aboutData, storyHighlights: next });
+                        }}
+                        className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAboutData({
+                            ...aboutData,
+                            storyHighlights: (aboutData.storyHighlights || []).filter(
+                              (_, i) => i !== idx
+                            ),
+                          })
+                        }
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 border-0 bg-transparent cursor-pointer"
+                        title="Remove Highlight"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div>
                 <AdminImageUpload
                   label="Right-Side Showcase Image"
                   value={aboutData.storyImage || "/assets/img/cars/11.jpg"}
                   onChange={(url) => setAboutData({ ...aboutData, storyImage: url })}
                   folder="cms"
-                  helperText="Displayed cleanly on the right side of the About hero showcase card."
+                  helperText="Displayed cleanly on the right side equal in height to the left section."
                 />
               </div>
             </div>

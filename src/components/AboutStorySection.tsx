@@ -2,8 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Phone, Target, Compass } from "lucide-react";
-import type { AboutConfig } from "@/types/siteSettings";
+import { ArrowRight, Phone, Target, Compass, Check } from "lucide-react";
+import { DEFAULT_ABOUT_CONFIG, type AboutConfig } from "@/types/siteSettings";
 
 interface LocationOption {
   id: number;
@@ -35,34 +35,21 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
     about.pageTitle || "Redefining Luxury & Self-Drive Mobility"
   );
   const storyImg = about.storyImage?.trim() || "/assets/img/cars/11.jpg";
+  const highlights =
+    Array.isArray(about.storyHighlights) && about.storyHighlights.length > 0
+      ? about.storyHighlights.filter((h) => typeof h === "string" && h.trim())
+      : DEFAULT_ABOUT_CONFIG.storyHighlights || [];
 
   return (
     <>
-      {/* Section 1: Left Luxury Narrative Card (Heading + Paragraph + Fleet/Contact CTAs) & Full-Height Right Image */}
+      {/* Section 1: Clean Left Narrative (No Box, No Yellow Lines, Check Bullets + CTAs) & Equal-Height Right Full Image */}
       <section className="section-padding section-white py-4 py-md-5" id="aboutStorySection">
         <div className="container">
           <div className="row g-4 g-lg-5 align-items-stretch">
-            {/* Left Column: Website-Theme Editorial Card */}
+            {/* Left Column: Clean Canvas Text + Checkmark Highlights + Bottom CTAs (Equal Height to Right Image) */}
             <div className="col-12 col-lg-6 d-flex">
-              <div
-                className="w-100 d-flex flex-column justify-content-between p-4 p-sm-5 rounded-4 position-relative overflow-hidden"
-                style={{
-                  background: "linear-gradient(160deg, #ffffff 0%, #fcfaf3 100%)",
-                  border: "1px solid #e6d7ad",
-                  boxShadow: "0 18px 46px rgba(9, 14, 26, 0.06)",
-                }}
-              >
+              <div className="w-100 d-flex flex-column justify-content-between py-1 pe-lg-3">
                 <div>
-                  <div
-                    style={{
-                      width: "54px",
-                      height: "4px",
-                      borderRadius: "999px",
-                      background: "linear-gradient(90deg, #c59b27 0%, #f7d58b 100%)",
-                      marginBottom: "20px",
-                    }}
-                  />
-
                   <h2
                     className="section-title-large text-start mb-3"
                     style={{ fontSize: "clamp(1.75rem, 2.9vw, 2.45rem)", lineHeight: 1.18 }}
@@ -72,21 +59,44 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
                   </h2>
 
                   {about.subtitle && (
-                    <div
-                      className="ps-3 ps-sm-4 py-1 mb-4"
-                      style={{ borderLeft: "3px solid #c59b27" }}
+                    <p
+                      className="mb-4"
+                      style={{
+                        fontSize: "15px",
+                        color: "#475569",
+                        lineHeight: 1.75,
+                      }}
                     >
-                      <p
-                        className="mb-0"
-                        style={{
-                          fontSize: "15.5px",
-                          color: "#334155",
-                          lineHeight: 1.8,
-                        }}
-                      >
-                        {about.subtitle}
-                      </p>
-                    </div>
+                      {about.subtitle}
+                    </p>
+                  )}
+
+                  {highlights.length > 0 && (
+                    <ul className="list-unstyled d-flex flex-column gap-2.5 mb-4">
+                      {highlights.map((point, idx) => (
+                        <li
+                          key={idx}
+                          className="d-flex align-items-start gap-2.5"
+                          style={{ fontSize: "14px", color: "#1e293b", lineHeight: 1.55, fontWeight: 500 }}
+                        >
+                          <span
+                            className="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                            style={{
+                              width: "22px",
+                              height: "22px",
+                              marginTop: "1px",
+                              background: "rgba(197, 155, 39, 0.14)",
+                              border: "1px solid rgba(197, 155, 39, 0.45)",
+                              color: "#9a7514",
+                            }}
+                            aria-hidden="true"
+                          >
+                            <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
+                          </span>
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
 
@@ -119,14 +129,14 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
               </div>
             </div>
 
-            {/* Right Column: Full-Bleed Full-Height Luxury Image (Separated) */}
+            {/* Right Column: Full-Bleed Equal-Height Luxury Image */}
             <div className="col-12 col-lg-6 d-flex">
               <div
-                className="w-100 rounded-4 overflow-hidden position-relative group"
+                className="w-100 h-100 rounded-4 overflow-hidden position-relative group"
                 style={{
                   minHeight: "340px",
-                  border: "1px solid rgba(197, 155, 39, 0.42)",
-                  boxShadow: "0 22px 50px rgba(9, 14, 26, 0.14)",
+                  border: "1px solid rgba(197, 155, 39, 0.35)",
+                  boxShadow: "0 20px 48px rgba(9, 14, 26, 0.12)",
                   background: "#090e1a",
                 }}
               >

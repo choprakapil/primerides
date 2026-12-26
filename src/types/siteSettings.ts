@@ -575,6 +575,7 @@ export interface AboutConfig {
   pageTitle: string;
   subtitle: string;
   storyImage?: string;
+  storyHighlights?: string[];
   mission: string;
   vision: string;
   statHappy: string;
@@ -1116,6 +1117,12 @@ export const DEFAULT_ABOUT_CONFIG: AboutConfig = {
   pageTitle: "Redefining Luxury & Self-Drive Mobility",
   subtitle: "Born in Delhi NCR, PrimeRides empowers discerning travelers, corporate executives, and road-trippers with immaculate, top-tier self-drive vehicles.",
   storyImage: "/assets/img/cars/11.jpg",
+  storyHighlights: [
+    "45-point inspected & sanitized luxury SUVs, 4x4s, and sedans",
+    "Transparent daily & monthly KM packages with zero hidden fees",
+    "24/7 curbside airport & doorstep delivery across Delhi NCR & Lucknow",
+    "All-India commercial permits, active FASTag & roadside assistance",
+  ],
   mission: "To deliver effortless self-drive mobility with absolute transparent pricing, zero hidden penalties, and instant curbside handover across Delhi NCR and Lucknow.",
   vision: "To become India's most trusted luxury self-drive platform, renowned for impeccable vehicle hygiene, transparent policies, and unforgettable journeys.",
   statHappy: "12,000+",
