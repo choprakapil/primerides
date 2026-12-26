@@ -90,17 +90,36 @@ export async function PATCH(
       );
       const existingPaidAmount = handoverPaymentSummary.netPaid;
 
-      const requiredAmount = Number(booking.total_amount || 0);
+      const requiredAmount = handoverPaymentSummary.outstandingBalance;
       const isAlreadyPaid = handoverPaymentSummary.isFullyPaid;
 
       if (!isAlreadyPaid) {
-        // Payment must be entered by admin at handover
-        if (!paymentAmount || Number(paymentAmount) <= 0 || !paymentMethod || !paymentRef?.trim()) {
+        // Payment must be entered by admin at handover covering the outstanding balance
+        if (
+          !paymentAmount ||
+          Number(paymentAmount) + 0.01 < requiredAmount ||
+          !paymentMethod ||
+          !paymentRef?.trim()
+        ) {
           return apiError(
-            `Handover Blocked: Rental payment of ₹${requiredAmount.toLocaleString(
+            `Handover Blocked: Outstanding balance of ₹${requiredAmount.toLocaleString(
               "en-IN"
-            )} has not been completed. You must enter the collected payment details (Cash, POS Card, or UPI) and transaction reference before vehicle handover.`,
+            )} has not been settled. Enter full collected payment amount (at least ₹${requiredAmount.toLocaleString(
+              "en-IN"
+            )}), method (Cash, POS Card, or UPI), and unique transaction reference before handover.`,
             400
+          );
+        }
+
+        const cleanHandoverRef = String(paymentRef).trim();
+        const duplicateRef = await prisma.payment.findUnique({
+          where: { transaction_ref: cleanHandoverRef },
+          select: { id: true },
+        });
+        if (duplicateRef) {
+          return apiError(
+            `Duplicate Transaction Reference: '${cleanHandoverRef}' is already recorded in the ledger.`,
+            409
           );
         }
       }

@@ -322,7 +322,7 @@ export default function BookingsListClient({
               : 0;
             const balanceDue = Math.max(0, totalAmt - paidAmt);
             const canPayMore =
-              !["cancelled", "expired", "completed"].includes(b.status) &&
+              !["cancelled", "expired"].includes(b.status) &&
               balanceDue > 0;
 
             return (

@@ -58,6 +58,8 @@ export interface Car {
   };
   price_per_day: number | string;
   security_deposit?: number | string | null;
+  available_units?: number;
+  is_sold_out?: boolean;
   transmission: string;
   seats: number;
   doors: number;

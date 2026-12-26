@@ -695,7 +695,7 @@ export async function getCustomerUnpaidBookings(customerId: number, limit = 20, 
     where: {
       customer_id: customerId,
       deleted_at: null,
-      status: { in: ["pending", "confirmed"] },
+      status: { in: ["pending", "confirmed", "active", "completed"] },
     },
     include: {
       car: {
@@ -730,15 +730,15 @@ export async function getCustomerUnpaidBookings(customerId: number, limit = 20, 
 }
 
 /**
- * Computes true lifetime outstanding balance across ALL non-deleted pending/confirmed bookings
- * for a customer without any pagination/take limit truncation.
+ * Computes true lifetime outstanding balance across ALL non-deleted open/completed bookings
+ * with positive balance due for a customer without any pagination/take limit truncation.
  */
 export async function getCustomerOutstandingSummary(customerId: number) {
   const bookings = await prisma.booking.findMany({
     where: {
       customer_id: customerId,
       deleted_at: null,
-      status: { in: ["pending", "confirmed"] },
+      status: { in: ["pending", "confirmed", "active", "completed"] },
     },
     select: {
       id: true,
@@ -790,12 +790,12 @@ export async function getCustomerUnpaidBookingsPaginated(
   const safePage = Math.max(1, Math.floor(page) || 1);
   const skip = (safePage - 1) * safeLimit;
 
-  // Query 1: Lightweight scan of all open candidate bookings to compute accurate lifetime totals & ordered unpaid IDs
+  // Query 1: Lightweight scan of all open/completed candidate bookings to compute accurate lifetime totals & ordered unpaid IDs
   const candidateBookings = await prisma.booking.findMany({
     where: {
       customer_id: customerId,
       deleted_at: null,
-      status: { in: ["pending", "confirmed"] },
+      status: { in: ["pending", "confirmed", "active", "completed"] },
     },
     select: {
       id: true,

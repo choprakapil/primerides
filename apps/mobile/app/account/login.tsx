@@ -443,7 +443,7 @@ export default function LoginScreen() {
                     <Lock size={16} color="#9a7514" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
-                      placeholder="Min 6 characters"
+                      placeholder="Min 8 characters"
                       placeholderTextColor="#94a3b8"
                       value={resetNewPass}
                       onChangeText={setResetNewPass}

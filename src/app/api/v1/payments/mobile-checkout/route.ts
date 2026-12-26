@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
     customerPhone,
     customerEmail,
     checkoutToken: token,
-  });
+  }).replace(/</g, "\\u003c");
 
   const html = `<!DOCTYPE html>
 <html lang="en">

@@ -1130,7 +1130,7 @@ export default function BookingsManager({
                 ...b,
                 status: "active",
                 isPaid: true,
-                totalPaid: isPaid ? b.totalPaid : Number(handoverPaymentAmount),
+                totalPaid: isPaid ? b.totalPaid : Number(b.totalPaid || 0) + Number(handoverPaymentAmount || 0),
                 trip: {
                   start_odometer: odo,
                   start_fuel_level: handoverFuel.trim(),

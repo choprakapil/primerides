@@ -86,38 +86,79 @@ export async function PATCH(
 
       const updated = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM tbl_bookings WHERE id = ${bookingId} FOR UPDATE`;
-        await tx.coupon.update({
-          where: { id: couponRes.coupon!.id },
-          data: { used_count: { increment: 1 } },
+        await tx.$queryRaw`SELECT id FROM tbl_coupons WHERE id = ${couponRes.coupon!.id} FOR UPDATE`;
+
+        const freshBooking = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: { price_snapshot: true },
         });
+        if (!freshBooking || freshBooking.status !== "pending") {
+          throw new Error("Booking is no longer pending and cannot be discounted.");
+        }
+
+        const freshCoupon = await tx.coupon.findUnique({
+          where: { id: couponRes.coupon!.id },
+        });
+        if (
+          !freshCoupon ||
+          freshCoupon.deleted_at ||
+          !freshCoupon.is_active ||
+          (freshCoupon.usage_limit && freshCoupon.used_count >= freshCoupon.usage_limit)
+        ) {
+          throw new Error("This promo code has reached its redemption limit.");
+        }
+
+        // If replacing a different previous coupon on the pending booking, decrement its used_count safely
+        if (freshBooking.coupon_id && freshBooking.coupon_id !== freshCoupon.id) {
+          await tx.coupon.updateMany({
+            where: { id: freshBooking.coupon_id, used_count: { gt: 0 } },
+            data: { used_count: { decrement: 1 } },
+          });
+        }
+
+        if (freshBooking.coupon_id !== freshCoupon.id) {
+          await tx.coupon.update({
+            where: { id: freshCoupon.id },
+            data: { used_count: { increment: 1 } },
+          });
+        }
+
+        const existingSnap =
+          freshBooking.price_snapshot?.snapshot_data &&
+          typeof freshBooking.price_snapshot.snapshot_data === "object"
+            ? { ...(freshBooking.price_snapshot.snapshot_data as Record<string, any>) }
+            : {};
+        const extraChargesList = Array.isArray(existingSnap.extraCharges)
+          ? existingSnap.extraCharges
+          : [];
+        const existingExtraChargesTotal = extraChargesList.reduce(
+          (sum: number, c: any) => sum + Number(c?.totalCharge || 0),
+          0
+        );
+        const adjustedGrandTotal = Math.round((gstBreakdown.grandTotal + existingExtraChargesTotal) * 100) / 100;
 
         const b = await tx.booking.update({
           where: { id: bookingId },
           data: {
-            coupon_id: couponRes.coupon!.id,
-            coupon_code: couponRes.coupon!.code,
+            coupon_id: freshCoupon.id,
+            coupon_code: freshCoupon.code,
             discount_amount: discountAmount,
-            total_amount: gstBreakdown.grandTotal,
+            total_amount: adjustedGrandTotal,
           },
         });
 
-        if (booking.price_snapshot) {
-          const prevSnap =
-            booking.price_snapshot.snapshot_data &&
-            typeof booking.price_snapshot.snapshot_data === "object"
-              ? { ...(booking.price_snapshot.snapshot_data as Record<string, any>) }
-              : {};
+        if (freshBooking.price_snapshot) {
           await tx.priceSnapshot.update({
-            where: { id: booking.price_snapshot.id },
+            where: { id: freshBooking.price_snapshot.id },
             data: {
-              coupon_code: couponRes.coupon!.code,
+              coupon_code: freshCoupon.code,
               discount_amount: discountAmount,
               tax_amount: gstBreakdown.totalGst,
-              total_calculated: gstBreakdown.grandTotal,
+              total_calculated: adjustedGrandTotal,
               snapshot_data: {
-                ...prevSnap,
+                ...existingSnap,
                 discountAmount,
-                couponCode: couponRes.coupon!.code,
+                couponCode: freshCoupon.code,
                 taxableAmount: gstBreakdown.taxableAmount,
                 cgstAmount: gstBreakdown.cgstAmount,
                 sgstAmount: gstBreakdown.sgstAmount,

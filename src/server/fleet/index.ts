@@ -270,6 +270,7 @@ export async function getFleetCarsWithAvailability(options?: GetCarsWithAvailabi
 
       const activeBookings = await prisma.booking.findMany({
         where: {
+          deleted_at: null,
           status: { in: ["pending", "confirmed", "active"] },
           start_date: { lt: end },
           end_date: { gt: start },

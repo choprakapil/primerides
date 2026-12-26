@@ -12,7 +12,7 @@ const REFRESH_TOKEN_KEY = "primerides_mobile_refresh_token";
 // In-memory access token storage
 let inMemoryAccessToken: string | null = null;
 let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let refreshSubscribers: ((token: string | null) => void)[] = [];
 
 export function setAccessToken(token: string | null) {
   inMemoryAccessToken = token;
@@ -35,7 +35,7 @@ export async function clearTokens(): Promise<void> {
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => {});
 }
 
-function onRefreshed(token: string) {
+function onRefreshed(token: string | null) {
   refreshSubscribers.forEach((callback) => callback(token));
   refreshSubscribers = [];
 }
@@ -104,13 +104,25 @@ export async function apiRequest<T = any>(
           }
         }
 
-        // Refresh failed: clear session
+        // Refresh failed: notify waiting requests cleanly and clear session
         isRefreshing = false;
+        onRefreshed(null);
         await clearTokens();
+        return {
+          success: false,
+          error: "Session expired. Please sign in again.",
+        };
       } else {
         // Wait for active refresh to complete
         return new Promise((resolve) => {
           refreshSubscribers.push(async (newToken) => {
+            if (!newToken) {
+              resolve({
+                success: false,
+                error: "Session expired. Please sign in again.",
+              });
+              return;
+            }
             headers["Authorization"] = `Bearer ${newToken}`;
             const retryRes = await fetch(url, { ...options, headers });
             resolve(await retryRes.json());

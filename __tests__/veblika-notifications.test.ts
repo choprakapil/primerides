@@ -32,7 +32,17 @@ vi.mock("@/server/settings", () => ({
   getNotificationSettings: mocks.getNotificationSettings,
   getNotificationSettingsAsync: mocks.getNotificationSettingsAsync,
   saveNotificationSettings: mocks.saveNotificationSettings,
+  saveNotificationSettingsAsync: mocks.saveNotificationSettings,
 }));
+
+vi.mock("@/server/notifications/push", async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    getRegisteredDeviceStats: vi.fn().mockResolvedValue({ total: 0, android: 0, ios: 0 }),
+    sendCustomerPush: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 import {
   dispatchWhatsAppViaVeblika,

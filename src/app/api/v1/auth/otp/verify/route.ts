@@ -296,13 +296,11 @@ export async function POST(req: NextRequest) {
         typeof body.fullName === "string" && body.fullName.trim().length >= 2
           ? body.fullName.trim().slice(0, 120)
           : "PrimeRides Guest";
-      const randomSecret = crypto.randomBytes(16).toString("hex");
-      const hashedSecret = await hashPassword(randomSecret);
       customer = await prisma.customerUser.create({
         data: {
           phone: check.phone10,
           full_name: requestedName,
-          password: hashedSecret,
+          password: null,
           is_verified: true,
         },
       });

@@ -100,8 +100,8 @@ export async function POST(req: NextRequest) {
       return apiError("Forbidden: You do not have authorization for this booking.", 403);
     }
 
-    if (booking.status === "cancelled") {
-      return apiError("Cannot submit payment for a cancelled booking.", 400);
+    if (booking.status === "cancelled" || booking.status === "expired") {
+      return apiError(`Cannot submit payment for a ${booking.status} booking.`, 400);
     }
 
     const requiredTotal = Number(booking.total_amount || 0);

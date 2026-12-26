@@ -286,7 +286,11 @@ export default function FleetBrowseScreen() {
           />
           <View style={styles.imageBottomScrim} />
 
-          {item.badge ? (
+          {tripDateFilter.enabled && item.is_sold_out ? (
+            <View style={[styles.badge, { backgroundColor: "#dc2626" }]}>
+              <Text style={[styles.badgeText, { color: "#ffffff" }]}>SOLD OUT FOR DATES</Text>
+            </View>
+          ) : item.badge ? (
             <View style={styles.badge}>
               <Sparkles size={10} color="#090e1a" style={{ marginRight: 4 }} />
               <Text style={styles.badgeText}>{item.badge}</Text>

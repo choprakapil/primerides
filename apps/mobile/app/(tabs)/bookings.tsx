@@ -31,8 +31,6 @@ import {
   FileText,
   XCircle,
   X,
-  PhoneCall,
-  UserCheck,
   Navigation,
   Share2,
 } from "lucide-react-native";
@@ -247,6 +245,7 @@ export default function BookingsScreen() {
     }, 0);
     const clampedPaid = Math.max(0, Math.round(paidAmount));
     const balanceDue = Math.max(0, Math.round(totalBill - clampedPaid));
+    const hasDuePayment = !["cancelled", "expired"].includes(item.status) && balanceDue > 0;
 
     return (
       <View style={styles.bookingCard}>
@@ -372,7 +371,7 @@ export default function BookingsScreen() {
             </View>
 
             <View style={styles.footerActions}>
-              {isPendingPayment && (
+              {(isPendingPayment || hasDuePayment) && (
                 <ScalePressable
                   style={styles.payNowBtn}
                   onPress={() =>
@@ -382,7 +381,9 @@ export default function BookingsScreen() {
                     } as any)
                   }
                 >
-                  <Text style={styles.payNowBtnText}>Pay Now →</Text>
+                  <Text style={styles.payNowBtnText}>
+                    {item.status === "pending" ? "Pay Now →" : `Pay Due ₹${balanceDue.toLocaleString("en-IN")} →`}
+                  </Text>
                 </ScalePressable>
               )}
 
@@ -1111,35 +1112,5 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 13,
     fontWeight: "800",
-  },
-  driverStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#ecfdf5",
-    borderWidth: 1,
-    borderColor: "#a7f3d0",
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    marginTop: 10,
-  },
-  driverText: {
-    color: "#065f46",
-    fontSize: 12,
-  },
-  driverCallPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#047857",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  driverCallText: {
-    color: "#ffffff",
-    fontSize: 11,
-    fontWeight: "700",
   },
 });

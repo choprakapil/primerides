@@ -76,8 +76,12 @@ export async function POST(req: NextRequest) {
       include: { customer: true, car: true },
     });
 
-    if (!booking) {
+    if (!booking || booking.deleted_at) {
       return apiError("Booking reservation not found.", 404);
+    }
+
+    if (booking.status === "cancelled" || booking.status === "expired") {
+      return apiError(`Cannot verify payment for a ${booking.status} reservation.`, 400);
     }
 
     if (customer && !admin && booking.customer_id !== customer.id) {

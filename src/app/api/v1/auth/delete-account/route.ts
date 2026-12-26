@@ -66,7 +66,7 @@ async function handleDeleteAccount(req: NextRequest) {
       });
     });
 
-    await recordCriticalAuditDb({
+    recordCriticalAuditDb({
       actorType: "customer",
       actorId: customer.id,
       action: "CUSTOMER_ACCOUNT_DELETED",

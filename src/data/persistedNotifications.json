@@ -140,5 +140,22 @@
     "adminAlertName": "primerides_admin_alert",
     "otpName": "primerides_otp_verify",
     "paymentReminderName": ""
+  },
+  "mobilePush": {
+    "enabled": true,
+    "sendOnBooking": true,
+    "sendOnPayment": true,
+    "sendOnKyc": true,
+    "sendOnStatusUpdate": true,
+    "sendOnRefund": true
+  },
+  "mobileApp": {
+    "androidStoreUrl": "",
+    "iosStoreUrl": "",
+    "minSupportedVersion": "1.0.0",
+    "latestVersion": "1.0.0",
+    "forceUpdate": false,
+    "maintenanceMode": false,
+    "maintenanceMessage": "We are upgrading the PrimeRides mobile experience. Please try again in a few minutes."
   }
 }

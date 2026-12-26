@@ -232,7 +232,7 @@ export default function AuditManager({
         icon={<History className="w-5 h-5 text-orange-600" />}
         actions={
           <div className="d-flex align-items-center gap-2">
-            {activeTab === "stream" && streamDate && (
+            {activeTab === "stream" && streamDate && streamDates.includes(streamDate) && (
               <a
                 href={`/api/v1/admin/audit?source=stream&date=${encodeURIComponent(streamDate)}&download=1`}
                 className="btn btn-sm btn-outline-dark rounded-pill px-3 d-inline-flex align-items-center gap-1.5 text-xs fw-bold text-decoration-none"

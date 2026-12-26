@@ -252,6 +252,20 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
                     </td>
                   </tr>
                 )}
+
+                {Array.isArray(invoice.financials.extraCharges) &&
+                  invoice.financials.extraCharges.map((chg, idx) => (
+                    <tr key={`${chg.category}-${idx}`} className="table-warning-subtle">
+                      <td className="text-center">+</td>
+                      <td colSpan={3} className="text-dark fw-semibold">
+                        Extra Charge [{String(chg.category || "other").toUpperCase()}]: {chg.title}
+                        {chg.gstAmount > 0 ? " (Incl. GST)" : ""}
+                      </td>
+                      <td className="text-end text-dark fw-bold font-monospace">
+                        +₹{Number(chg.totalCharge || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -322,6 +336,15 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
                   </span>
                 </div>
 
+                {Number(invoice.financials.extraChargesTotal || 0) > 0 && (
+                  <div className="d-flex justify-content-between p-2.5 border-bottom bg-amber-50">
+                    <span className="text-dark fw-semibold">Extra / Post-Trip Charges (Incl. GST):</span>
+                    <span className="fw-bold text-dark font-monospace">
+                      ₹{Number(invoice.financials.extraChargesTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+
                 <div
                   className="d-flex justify-content-between p-3 text-white fw-bold fs-6"
                   style={{ backgroundColor: "#0f172a" }}
@@ -331,26 +354,47 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
                     ₹{invoice.financials.grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
+
+                <div className="d-flex justify-content-between p-2.5 border-bottom bg-light">
+                  <span className="text-muted fw-semibold">Amount Paid / Settled:</span>
+                  <span className="fw-bold text-success font-monospace">
+                    ₹{Number(invoice.financials.totalPaid ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+
+                <div className="d-flex justify-content-between p-2.5">
+                  <span className="text-muted fw-semibold">Balance Due / Outstanding:</span>
+                  <span className={`fw-bold font-monospace ${Number(invoice.financials.balanceDue ?? 0) > 0 ? "text-danger" : "text-success"}`}>
+                    ₹{Number(invoice.financials.balanceDue ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Payment Settlement Stamp */}
-          <div className="p-3 rounded-3 bg-emerald-50 border border-emerald-200 mb-4">
-            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
-              <div>
-                <span className="badge bg-emerald-600 text-white rounded-pill px-2.5 py-1 text-2xs fw-bold me-2">
-                  PAYMENT SETTLED
-                </span>
-                <span className="small text-dark fw-semibold">
-                  Ref: <span className="font-monospace">{invoice.payment?.transactionRef || invoice.bookingCode}</span>
-                </span>
+          {(() => {
+            const pStatus = invoice.payment?.status || "pending";
+            const isPaid = pStatus === "successful" && Number(invoice.financials.balanceDue ?? 0) <= 0.01;
+            const isPartial = pStatus === "partial" || (!isPaid && Number(invoice.financials.totalPaid ?? 0) > 0);
+            return (
+              <div className={`p-3 rounded-3 border mb-4 ${isPaid ? "bg-emerald-50 border-emerald-200" : isPartial ? "bg-amber-50 border-amber-200" : "bg-light border-secondary-subtle"}`}>
+                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div>
+                    <span className={`badge text-white rounded-pill px-2.5 py-1 text-2xs fw-bold me-2 ${isPaid ? "bg-emerald-600" : isPartial ? "bg-warning text-dark" : "bg-danger"}`}>
+                      {isPaid ? "PAYMENT SETTLED" : isPartial ? "PARTIAL PAYMENT RECORDED" : "PAYMENT PENDING"}
+                    </span>
+                    <span className="small text-dark fw-semibold">
+                      Ref: <span className="font-monospace">{invoice.payment?.transactionRef || invoice.bookingCode}</span>
+                    </span>
+                  </div>
+                  <div className="text-muted text-xs">
+                    Method: {invoice.payment?.method || "Pending Settlement"} &bull; Status: {pStatus.toUpperCase()}
+                  </div>
+                </div>
               </div>
-              <div className="text-muted text-xs">
-                Method: {invoice.payment?.method || "Online Razorpay / UPI"} &bull; Status: {(invoice.payment?.status || "successful").toUpperCase()}
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Statutory Attestation Footer */}
           <div className="border-top pt-3 text-center text-muted text-2xs">

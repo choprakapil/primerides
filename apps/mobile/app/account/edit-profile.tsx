@@ -376,7 +376,7 @@ export default function EditProfileScreen() {
                 style={styles.input}
                 value={newPassword}
                 onChangeText={setNewPassword}
-                placeholder="Min 6 characters"
+                placeholder="Min 8 characters"
                 placeholderTextColor="#94a3b8"
                 secureTextEntry
               />

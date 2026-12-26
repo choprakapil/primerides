@@ -385,7 +385,23 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
 
   // Optional Extra Charges Rows (Post-Booking / Handover Adjustments)
   if (Array.isArray(data.financials.extraCharges) && data.financials.extraCharges.length > 0) {
-    for (const chg of data.financials.extraCharges) {
+    const visibleCharges =
+      data.financials.extraCharges.length <= 6
+        ? data.financials.extraCharges
+        : [
+            ...data.financials.extraCharges.slice(0, 5),
+            {
+              category: "other",
+              title: `Additional Post-Booking Charges (${data.financials.extraCharges.length - 5} items)`,
+              baseAmount: 0,
+              gstAmount: 0,
+              totalCharge: data.financials.extraCharges
+                .slice(5)
+                .reduce((s, c) => s + Number(c.totalCharge || 0), 0),
+            },
+          ];
+
+    for (const chg of visibleCharges) {
       const chgH = 18;
       setFillColor(1.0, 0.985, 0.94);
       setStrokeColor(0.88, 0.85, 0.75);

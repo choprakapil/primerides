@@ -57,8 +57,8 @@ export async function POST(req: NextRequest) {
       return apiError("Unauthorized: You do not have permission to pay for this reservation.", 403);
     }
 
-    if (booking.status === "cancelled") {
-      return apiError("Cannot process payment for a cancelled reservation.", 400);
+    if (booking.status === "cancelled" || booking.status === "expired") {
+      return apiError(`Cannot process payment for a ${booking.status} reservation.`, 400);
     }
 
     // Server-side calculation of remaining balance & Admin-configured Advance %

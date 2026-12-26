@@ -265,7 +265,7 @@ export default function AccountsManager({
     });
 
     const uncollectedBalance = bookings
-      .filter((b) => b.status === "pending" || b.status === "confirmed" || b.status === "active")
+      .filter((b) => b.status !== "cancelled" && b.status !== "expired")
       .reduce((sum, b) => {
         const bSummary = computeBookingPaymentSummary((b.payments || []) as any[], b.total_amount);
         return sum + bSummary.outstandingBalance;

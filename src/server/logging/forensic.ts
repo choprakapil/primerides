@@ -63,6 +63,14 @@ const SENSITIVE_KEYS = new Set([
   "fcmtoken",
 ]);
 
+function maskEmail(raw: string): string {
+  const parts = raw.split("@");
+  if (parts.length !== 2) return "[REDACTED_EMAIL]";
+  const [local, domain] = parts;
+  const vis = local.length > 2 ? local.slice(0, 2) : local.slice(0, 1);
+  return `${vis}***@${domain}`;
+}
+
 function scrubMeta(value: any, depth = 0): any {
   if (depth > 4 || value === null || value === undefined) return value;
   if (typeof value === "string") {
@@ -78,6 +86,8 @@ function scrubMeta(value: any, depth = 0): any {
       clean[k] = "[REDACTED]";
     } else if (lk === "phone" && typeof v === "string") {
       clean[k] = maskPhone(v);
+    } else if ((lk === "email" || lk === "customeremail") && typeof v === "string") {
+      clean[k] = maskEmail(v);
     } else {
       clean[k] = scrubMeta(v, depth + 1);
     }
