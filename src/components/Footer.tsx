@@ -224,9 +224,194 @@ export default function Footer() {
               </div>
             </div>
           </div>
-          <div className="bottom-bar d-flex flex-column flex-md-row justify-content-between align-items-center">
+          <div className="bottom-bar d-flex flex-column flex-lg-row justify-content-between align-items-center gap-3">
             <div>{footer.copyrightText || "© 2026 PrimeRides Self Drive Cars. All rights reserved."}</div>
-            <div className="footer-legal-links mt-2 mt-md-0 d-flex gap-4">
+
+            <div
+              className="d-flex flex-wrap align-items-center justify-content-center gap-2"
+              aria-label="Accepted payment methods via Razorpay"
+            >
+              <span
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  letterSpacing: "0.04em",
+                  textTransform: "uppercase",
+                  color: "#64748b",
+                  marginRight: "2px",
+                }}
+              >
+                We Accept
+              </span>
+
+              {/* UPI */}
+              <span
+                title="UPI (GPay, PhonePe, Paytm, BHIM)"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  height: "28px",
+                  padding: "0 9px",
+                  borderRadius: "6px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <svg width="34" height="14" viewBox="0 0 38 14" fill="none" aria-hidden="true">
+                  <path d="M2 2.5h2.2l-1.5 6c-.2.9.3 1.4 1.2 1.4.9 0 1.6-.5 1.9-1.4l1.5-6h2.2l-1.5 6c-.5 2-2 3.2-4.4 3.2-2.2 0-3.5-1.2-3-3.2l1.4-6Z" fill="#0F172A" />
+                  <path d="M11.6 2.5h3.7c1.9 0 3.1 1 2.7 2.8-.4 1.8-2 2.8-4 2.8h-1.6l-.8 3.4H9.4l2.2-9Zm2.3 3.9c1 0 1.7-.4 1.9-1.1.1-.7-.4-1.1-1.3-1.1h-1.2l-.5 2.2h1.1Z" fill="#0F172A" />
+                  <path d="M20.2 2.5h2.2l-2.2 9H18l2.2-9Z" fill="#0F172A" />
+                  <path d="M27.2 2.3 31.8 7l-4.6 4.7 1.3-4.7-1.3-4.7Z" fill="#F97316" />
+                  <path d="M31 2.3 35.6 7 31 11.7 32.3 7 31 2.3Z" fill="#16A34A" />
+                </svg>
+              </span>
+
+              {/* VISA */}
+              <span
+                title="Visa Debit & Credit Cards"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  height: "28px",
+                  padding: "0 9px",
+                  borderRadius: "6px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <svg width="34" height="12" viewBox="0 0 38 12" fill="none" aria-hidden="true">
+                  <text
+                    x="1"
+                    y="10.5"
+                    fill="#1A1F71"
+                    fontFamily="Arial, Helvetica, sans-serif"
+                    fontWeight="900"
+                    fontStyle="italic"
+                    fontSize="12"
+                    letterSpacing="-0.5"
+                  >
+                    VISA
+                  </text>
+                </svg>
+              </span>
+
+              {/* Mastercard */}
+              <span
+                title="Mastercard"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  height: "28px",
+                  padding: "0 8px",
+                  borderRadius: "6px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <svg width="22" height="14" viewBox="0 0 24 15" fill="none" aria-hidden="true">
+                  <circle cx="8.5" cy="7.5" r="6" fill="#EB001B" />
+                  <circle cx="15.5" cy="7.5" r="6" fill="#F79E1B" fillOpacity="0.9" />
+                </svg>
+                <span style={{ fontSize: "10.5px", fontWeight: 700, color: "#1e293b", letterSpacing: "-0.02em" }}>
+                  Mastercard
+                </span>
+              </span>
+
+              {/* RuPay */}
+              <span
+                title="RuPay Cards"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  height: "28px",
+                  padding: "0 9px",
+                  borderRadius: "6px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                }}
+              >
+                <svg width="42" height="14" viewBox="0 0 46 14" fill="none" aria-hidden="true">
+                  <text
+                    x="0"
+                    y="10.5"
+                    fill="#1E3A8A"
+                    fontFamily="Arial, Helvetica, sans-serif"
+                    fontWeight="800"
+                    fontStyle="italic"
+                    fontSize="10.5"
+                  >
+                    RuPay
+                  </text>
+                  <path d="M36 2.5 40.5 7 36 11.5h2.3L42.8 7 38.3 2.5H36Z" fill="#F97316" />
+                  <path d="M39.5 2.5 44 7l-4.5 4.5h2.2L46 7l-4.3-4.5h-2.2Z" fill="#16A34A" />
+                </svg>
+              </span>
+
+              {/* NetBanking */}
+              <span
+                title="NetBanking & Digital Wallets"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  height: "28px",
+                  padding: "0 9px",
+                  borderRadius: "6px",
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                  fontSize: "10.5px",
+                  fontWeight: 700,
+                  color: "#334155",
+                }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c59b27" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 21h18" />
+                  <path d="M3 10h18" />
+                  <path d="M5 6l7-3 7 3" />
+                  <path d="M4 10v11" />
+                  <path d="M20 10v11" />
+                  <path d="M8 14v3" />
+                  <path d="M12 14v3" />
+                  <path d="M16 14v3" />
+                </svg>
+                NetBanking
+              </span>
+
+              {/* Razorpay Secured */}
+              <span
+                title="256-bit SSL Secured by Razorpay"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  height: "28px",
+                  padding: "0 10px",
+                  borderRadius: "6px",
+                  background: "#0b192c",
+                  border: "1px solid #1e293b",
+                  color: "#f8fafc",
+                  fontSize: "10.5px",
+                  fontWeight: 700,
+                  letterSpacing: "0.01em",
+                  boxShadow: "0 1px 3px rgba(11, 25, 44, 0.14)",
+                }}
+              >
+                <svg width="11" height="12" viewBox="0 0 24 24" fill="none" stroke="#e2b444" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                Razorpay Secured
+              </span>
+            </div>
+
+            <div className="footer-legal-links mt-1 mt-lg-0 d-flex gap-4">
               <span className="footer-design-credit">{footer.designCredit || "Designed by Book MY Digital"}</span>
             </div>
           </div>
