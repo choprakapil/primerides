@@ -154,17 +154,32 @@ export async function POST(req: NextRequest) {
     const result = await prisma.$transaction(async (tx) => {
       await lockBookingForUpdate(tx, booking.id);
 
+      const freshBooking = await tx.booking.findUnique({
+        where: { id: booking.id },
+        include: { customer: true, car: true },
+      });
+      if (
+        !freshBooking ||
+        freshBooking.deleted_at ||
+        freshBooking.status === "cancelled" ||
+        freshBooking.status === "expired"
+      ) {
+        throw Object.assign(new Error("This booking has already been cancelled or expired."), {
+          statusCode: 400,
+        });
+      }
+
       const lockedCaptured = await tx.payment.findUnique({
         where: { transaction_ref: razorpay_payment_id },
       });
       if (
         lockedCaptured &&
-        lockedCaptured.booking_id === booking.id &&
+        lockedCaptured.booking_id === freshBooking.id &&
         (lockedCaptured.status === "successful" || lockedCaptured.status === "captured")
       ) {
-        const allBookingPayments = await tx.payment.findMany({ where: { booking_id: booking.id } });
-        const paymentSummary = computeBookingPaymentSummary(allBookingPayments, Number(booking.total_amount || 0));
-        return { payment: lockedCaptured, booking, paymentSummary, becameConfirmed: false };
+        const allBookingPayments = await tx.payment.findMany({ where: { booking_id: freshBooking.id } });
+        const paymentSummary = computeBookingPaymentSummary(allBookingPayments, Number(freshBooking.total_amount || 0));
+        return { payment: lockedCaptured, booking: freshBooking, paymentSummary, becameConfirmed: false };
       }
 
       const existingPayment = await tx.payment.findUnique({
@@ -192,19 +207,19 @@ export async function POST(req: NextRequest) {
       });
 
       const allBookingPayments = await tx.payment.findMany({
-        where: { booking_id: booking.id },
+        where: { booking_id: freshBooking.id },
       });
       const paymentSummary = computeBookingPaymentSummary(
         allBookingPayments,
-        Number(booking.total_amount || 0)
+        Number(freshBooking.total_amount || 0)
       );
 
       // Transition booking from pending to confirmed ONLY once 100% of total_amount is settled
-      let updatedBooking = booking;
+      let updatedBooking = freshBooking;
       let becameConfirmed = false;
-      if (booking.status === "pending" && paymentSummary.isFullyPaid) {
+      if (freshBooking.status === "pending" && paymentSummary.isFullyPaid) {
         updatedBooking = await tx.booking.update({
-          where: { id: booking.id },
+          where: { id: freshBooking.id },
           data: { status: "confirmed" },
           include: { customer: true, car: true },
         });

@@ -878,8 +878,7 @@ export default function FleetBrowseScreen() {
               contentContainerStyle={{ gap: 8, marginBottom: 14 }}
             >
               {Array.from({ length: 10 }, (_, idx) => {
-                const d = new Date();
-                d.setDate(d.getDate() + idx);
+                const d = buildIstDate(idx, 12);
                 const active = draftOffset === idx;
                 return (
                   <TouchableOpacity

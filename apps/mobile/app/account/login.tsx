@@ -194,7 +194,7 @@ export default function LoginScreen() {
           </View>
         ) : null}
 
-        {otpNotice && mode === "otp" ? (
+        {otpNotice && (mode === "otp" || mode === "reset") ? (
           <View style={styles.noticeBox}>
             <Text style={styles.noticeText}>{otpNotice}</Text>
           </View>

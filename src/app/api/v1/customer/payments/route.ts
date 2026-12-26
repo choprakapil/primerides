@@ -205,6 +205,12 @@ export async function POST(req: NextRequest) {
 
     const paymentOutcome = await prisma.$transaction(async (tx) => {
       await lockBookingForUpdate(tx, booking.id);
+      const freshBooking = await tx.booking.findUnique({ where: { id: booking.id } });
+      if (!freshBooking || freshBooking.deleted_at || freshBooking.status === "cancelled" || freshBooking.status === "expired") {
+        throw Object.assign(new Error("This booking has been cancelled or expired."), { statusCode: 400 });
+      }
+      const freshTotal = Number(freshBooking.total_amount || requiredTotal || 0);
+
       const paymentMetadata = {
         ...((existingRef?.metadata && typeof existingRef.metadata === "object"
           ? existingRef.metadata
@@ -247,12 +253,12 @@ export async function POST(req: NextRequest) {
       const allBookingPayments = await tx.payment.findMany({
         where: { booking_id: booking.id },
       });
-      const postSummary = computeBookingPaymentSummary(allBookingPayments, requiredTotal);
+      const postSummary = computeBookingPaymentSummary(allBookingPayments, freshTotal);
 
       // Auto-confirm booking ONLY when 100% of total_amount is settled & payment is captured
       const shouldConfirm =
         resolvedStatus === "captured" &&
-        booking.status === "pending" &&
+        freshBooking.status === "pending" &&
         postSummary.isFullyPaid;
 
       if (shouldConfirm) {

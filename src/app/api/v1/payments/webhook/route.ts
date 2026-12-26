@@ -45,20 +45,26 @@ export async function POST(req: NextRequest) {
       const orderId = paymentEntity?.order_id || payload.order?.entity?.id;
       const paymentId = paymentEntity?.id;
       const bookingIdNote = paymentEntity?.notes?.bookingId;
+      const parsedBookingId = bookingIdNote ? Number.parseInt(String(bookingIdNote), 10) : NaN;
+
+      if (event === "payment.captured" && paymentEntity?.status && paymentEntity.status !== "captured") {
+        return NextResponse.json({ success: true, ignored: "not_captured_status" });
+      }
 
       if (orderId) {
-        // Locate non-refund pending payment by orderId first, then paymentId, then bookingId fallback
+        // Locate non-refund pending payment by orderId first, then paymentId, then valid bookingId fallback
         const payment = await prisma.payment.findFirst({
           where: {
             payment_method: { not: "refund" },
             OR: [
               { transaction_ref: orderId },
               ...(paymentId ? [{ transaction_ref: paymentId }] : []),
-              ...(bookingIdNote
-                ? [{ booking_id: parseInt(bookingIdNote, 10), status: "pending" }]
+              ...(Number.isFinite(parsedBookingId) && parsedBookingId > 0
+                ? [{ booking_id: parsedBookingId, status: "pending" }]
                 : []),
             ],
           },
+          orderBy: { id: "desc" },
           include: {
             booking: {
               include: { customer: true, car: true },
@@ -67,9 +73,14 @@ export async function POST(req: NextRequest) {
         });
 
         if (payment && payment.status !== "successful" && payment.status !== "captured") {
-          const entityAmountPaise = Number(paymentEntity?.amount || 0);
+          const entityAmountPaise = Number(paymentEntity?.amount ?? NaN);
           const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
-          if (entityAmountPaise > 0 && expectedPaise > 0 && entityAmountPaise < expectedPaise) {
+          if (
+            paymentEntity &&
+            (!Number.isFinite(entityAmountPaise) ||
+              entityAmountPaise <= 0 ||
+              (expectedPaise > 0 && entityAmountPaise < expectedPaise))
+          ) {
             recordForensicEvent({
               category: "ERROR",
               severity: "critical",
@@ -78,7 +89,7 @@ export async function POST(req: NextRequest) {
               entityId: payment.booking_id,
               bookingCode: payment.booking?.booking_code,
               paymentRef: paymentId || orderId,
-              summary: `Webhook amount mismatch: gateway ${entityAmountPaise}p < expected ${expectedPaise}p`,
+              summary: `Webhook amount mismatch: gateway ${entityAmountPaise}p vs expected ${expectedPaise}p`,
             });
             return NextResponse.json({ success: true, ignored: "amount_mismatch" });
           }
@@ -91,6 +102,19 @@ export async function POST(req: NextRequest) {
               freshPayment.status === "successful" ||
               freshPayment.status === "captured" ||
               freshPayment.payment_method === "refund"
+            ) {
+              return null;
+            }
+
+            const freshBooking = await tx.booking.findUnique({
+              where: { id: payment.booking_id },
+              include: { customer: true, car: true },
+            });
+            if (
+              !freshBooking ||
+              freshBooking.deleted_at ||
+              freshBooking.status === "cancelled" ||
+              freshBooking.status === "expired"
             ) {
               return null;
             }
@@ -115,12 +139,12 @@ export async function POST(req: NextRequest) {
             });
             const paymentSummary = computeBookingPaymentSummary(
               allBookingPayments,
-              Number(payment.booking?.total_amount || 0)
+              Number(freshBooking.total_amount || 0)
             );
 
-            let finalBookingStatus = payment.booking?.status || "pending";
+            let finalBookingStatus = freshBooking.status || "pending";
             let becameConfirmed = false;
-            if (payment.booking && payment.booking.status === "pending" && paymentSummary.isFullyPaid) {
+            if (freshBooking.status === "pending" && paymentSummary.isFullyPaid) {
               await tx.booking.update({
                 where: { id: payment.booking_id },
                 data: { status: "confirmed" },
@@ -405,12 +429,20 @@ export async function POST(req: NextRequest) {
 
         if (existingRefund) {
           await prisma.$transaction(async (tx) => {
+            await lockBookingForUpdate(tx, existingRefund.booking_id);
+            const freshRefund = await tx.payment.findUnique({
+              where: { id: existingRefund.id },
+            });
+            if (!freshRefund || freshRefund.status === "refunded" || freshRefund.status === "failed") {
+              return;
+            }
+
             await tx.payment.update({
               where: { id: existingRefund.id },
               data: {
                 status: "failed",
                 metadata: {
-                  ...(existingRefund.metadata as object),
+                  ...((freshRefund.metadata && typeof freshRefund.metadata === "object" ? freshRefund.metadata : {}) as object),
                   webhookFailedAt: new Date().toISOString(),
                   errorCode,
                   errorDescription,

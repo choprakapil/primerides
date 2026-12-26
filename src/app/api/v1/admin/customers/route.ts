@@ -30,15 +30,48 @@ export async function GET(req: NextRequest) {
     const q = searchParams.get("q")?.trim();
     const statusFilter = searchParams.get("status")?.trim()?.toLowerCase(); // 'all' | 'verified' | 'pending' | 'unverified'
 
-    const whereClause: any = {
+    const baseWhere: any = {
       deleted_at: null,
     };
 
     if (q) {
-      whereClause.OR = [
+      baseWhere.OR = [
         { full_name: { contains: q } },
         { phone: { contains: q } },
         { email: { contains: q } },
+      ];
+    }
+
+    const whereClause: any = { ...baseWhere };
+    if (statusFilter === "verified") {
+      whereClause.documents = {
+        some: { deleted_at: null, status: "verified", type: { startsWith: "driving_license" } },
+      };
+    } else if (statusFilter === "pending") {
+      whereClause.AND = [
+        {
+          documents: {
+            none: { deleted_at: null, status: "verified", type: { startsWith: "driving_license" } },
+          },
+        },
+        {
+          documents: {
+            some: { deleted_at: null, status: "pending" },
+          },
+        },
+      ];
+    } else if (statusFilter === "unverified") {
+      whereClause.AND = [
+        {
+          documents: {
+            none: { deleted_at: null, status: "verified", type: { startsWith: "driving_license" } },
+          },
+        },
+        {
+          documents: {
+            none: { deleted_at: null, status: "pending" },
+          },
+        },
       ];
     }
 
@@ -46,7 +79,8 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
-    const [customers, total] = await Promise.all([
+    const [customers, total, globalTotal, verifiedKycCount, pendingKycCount, activeRentersCount] =
+      await Promise.all([
       prisma.customerUser.findMany({
         where: whereClause,
         select: {
@@ -114,6 +148,27 @@ export async function GET(req: NextRequest) {
         skip,
       }),
       prisma.customerUser.count({ where: whereClause }),
+      prisma.customerUser.count({ where: baseWhere }),
+      prisma.customerUser.count({
+        where: {
+          ...baseWhere,
+          documents: {
+            some: { deleted_at: null, status: "verified", type: { startsWith: "driving_license" } },
+          },
+        },
+      }),
+      prisma.customerUser.count({
+        where: {
+          ...baseWhere,
+          documents: { some: { deleted_at: null, status: "pending" } },
+        },
+      }),
+      prisma.customerUser.count({
+        where: {
+          ...baseWhere,
+          bookings: { some: { deleted_at: null, status: { in: ["active", "confirmed"] } } },
+        },
+      }),
     ]);
 
 interface CustomerQueryResult {
@@ -160,12 +215,6 @@ interface CustomerQueryResult {
   }>;
 }
 
-    // Compute metrics
-    let totalCustomers = customers.length;
-    let verifiedKycCount = 0;
-    let pendingKycCount = 0;
-    let activeRentersCount = 0;
-
     const enrichedCustomers = (customers as unknown as CustomerQueryResult[]).map((c) => {
       const hasPendingDoc = c.documents.some((d) => d.status === "pending");
       const hasVerifiedLicense = c.documents.some(
@@ -173,11 +222,7 @@ interface CustomerQueryResult {
       );
       const isVerified = hasVerifiedLicense;
 
-      if (isVerified) verifiedKycCount++;
-      if (hasPendingDoc) pendingKycCount++;
-
       const activeBookings = c.bookings.filter((b) => b.status === "active" || b.status === "confirmed");
-      if (activeBookings.length > 0) activeRentersCount++;
 
       const settledPaymentRows = c.bookings
         .filter((b) => b.status !== "expired" && b.status !== "cancelled")
@@ -194,14 +239,9 @@ interface CustomerQueryResult {
       };
     });
 
-    // Apply status filter if requested
-    const filteredCustomers = statusFilter && statusFilter !== "all"
-      ? enrichedCustomers.filter((c) => c.computedKycStatus === statusFilter)
-      : enrichedCustomers;
-
     return apiSuccess(
       {
-        customers: filteredCustomers,
+        customers: enrichedCustomers,
         pagination: {
           page,
           limit,
@@ -209,7 +249,7 @@ interface CustomerQueryResult {
           totalPages: Math.max(1, Math.ceil(total / limit)),
         },
         telemetry: {
-          totalCustomers: total,
+          totalCustomers: globalTotal,
           verifiedKycCount,
           pendingKycCount,
           activeRentersCount,

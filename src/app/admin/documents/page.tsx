@@ -672,7 +672,7 @@ export default function AdminDocumentsReviewPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {activeDoc.status !== "verified" && (
+                  {canManage && activeDoc.status !== "verified" && (
                     <AdminButton
                       variant="primary"
                       size="sm"
@@ -684,7 +684,7 @@ export default function AdminDocumentsReviewPage() {
                     </AdminButton>
                   )}
 
-                  {activeDoc.status !== "rejected" && (
+                  {canManage && activeDoc.status !== "rejected" && (
                     <AdminButton
                       variant="danger"
                       size="sm"

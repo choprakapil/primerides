@@ -1609,10 +1609,10 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
   const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
   const configuredGstRate =
     typeof siteSettings.gstRatePercentage === "number" ? siteSettings.gstRatePercentage : 18;
-  const globalChauffeurRate =
-    typeof (siteSettings as any).chauffeurDailyRate === "number"
-      ? Number((siteSettings as any).chauffeurDailyRate)
-      : 1500;
+  const globalChauffeurRate = resolveEffectiveChauffeurRate(
+    null,
+    siteSettings.defaultChauffeurRatePerDay
+  );
 
   // Concurrency-safe extension transaction
   try {

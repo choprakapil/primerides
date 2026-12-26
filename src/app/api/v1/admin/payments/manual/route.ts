@@ -73,6 +73,11 @@ export async function POST(req: NextRequest) {
 
     const txResult = await prisma.$transaction(async (tx) => {
       await lockBookingForUpdate(tx, booking.id);
+      const freshBooking = await tx.booking.findUnique({ where: { id: booking.id } });
+      if (!freshBooking || freshBooking.deleted_at || freshBooking.status === "cancelled" || freshBooking.status === "expired") {
+        throw Object.assign(new Error(`Booking is ${freshBooking?.status || "unavailable"} and cannot record payments.`), { statusCode: 400 });
+      }
+
       const createdPayment = await tx.payment.create({
         data: {
           booking_id: booking.id,
@@ -95,11 +100,11 @@ export async function POST(req: NextRequest) {
       const allPayments = await tx.payment.findMany({
         where: { booking_id: booking.id },
       });
-      const summary = computeBookingPaymentSummary(allPayments, Number(booking.total_amount || 0));
+      const summary = computeBookingPaymentSummary(allPayments, Number(freshBooking.total_amount || 0));
 
-      let nextBookingStatus = booking.status;
+      let nextBookingStatus = freshBooking.status;
       let becameConfirmed = false;
-      if (booking.status === "pending" && summary.isFullyPaid) {
+      if (freshBooking.status === "pending" && summary.isFullyPaid) {
         await tx.booking.update({
           where: { id: booking.id },
           data: { status: "confirmed" },

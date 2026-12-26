@@ -682,8 +682,7 @@ export default function CarDetailScreen() {
                   contentContainerStyle={{ gap: 7 }}
                 >
                   {Array.from({ length: 14 }, (_, offset) => {
-                    const d = new Date();
-                    d.setDate(d.getDate() + offset);
+                    const d = buildIstDate(offset, 12);
                     const active = pickupDayOffset === offset;
                     return (
                       <TouchableOpacity

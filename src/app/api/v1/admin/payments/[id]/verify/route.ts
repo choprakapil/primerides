@@ -73,6 +73,10 @@ export async function POST(
       if (!lockedPayment || lockedPayment.status !== "pending_verification") {
         throw Object.assign(new Error(`Payment #${paymentId} is already marked "${lockedPayment?.status || "unknown"}".`), { statusCode: 400 });
       }
+      const freshBooking = await tx.booking.findUnique({ where: { id: payment.booking_id } });
+      if (!freshBooking || freshBooking.deleted_at || freshBooking.status === "cancelled" || freshBooking.status === "expired") {
+        throw Object.assign(new Error(`Booking has been ${freshBooking?.status || "removed"} and cannot be verified.`), { statusCode: 400 });
+      }
       const lockedMeta =
         lockedPayment.metadata && typeof lockedPayment.metadata === "object" && !Array.isArray(lockedPayment.metadata)
           ? (lockedPayment.metadata as Record<string, unknown>)
@@ -97,12 +101,12 @@ export async function POST(
       const allPayments = await tx.payment.findMany({
         where: { booking_id: payment.booking_id },
       });
-      const summary = computeBookingPaymentSummary(allPayments, Number(payment.booking.total_amount || 0));
+      const summary = computeBookingPaymentSummary(allPayments, Number(freshBooking.total_amount || 0));
 
-      let nextBookingStatus = payment.booking.status;
+      let nextBookingStatus = freshBooking.status;
       let becameConfirmed = false;
 
-      if (decision === "approve" && payment.booking.status === "pending" && summary.isFullyPaid) {
+      if (decision === "approve" && freshBooking.status === "pending" && summary.isFullyPaid) {
         await tx.booking.update({
           where: { id: payment.booking_id },
           data: { status: "confirmed" },

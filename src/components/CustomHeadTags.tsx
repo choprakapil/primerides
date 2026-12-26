@@ -25,6 +25,16 @@ export default function CustomHeadTags({ html }: CustomHeadTagsProps) {
       const tag = node.tagName.toLowerCase();
       if (!["meta", "link", "script", "style"].includes(tag)) return;
 
+      // Skip tags already SSR-hoisted in JSX so DOM never contains duplicate head nodes
+      if (tag === "meta" || tag === "link") return;
+      if (
+        tag === "script" &&
+        node.getAttribute("type")?.toLowerCase() === "application/ld+json" &&
+        (node.textContent || "").trim()
+      ) {
+        return;
+      }
+
       const el = document.createElement(tag);
       for (const attr of Array.from(node.attributes)) {
         el.setAttribute(attr.name, attr.value);

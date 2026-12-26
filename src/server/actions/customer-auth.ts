@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "../db/client";
 import { hashPassword, verifyPassword } from "../auth/passwords";
-import { createAccessToken, createRefreshTokenSession } from "../auth/tokens";
+import { createAccessToken, createRefreshTokenSession, verifyAccessToken } from "../auth/tokens";
 import {
   createPasswordResetToken,
   validatePasswordResetToken,
@@ -195,6 +195,25 @@ export async function customerLoginAction(formData: FormData) {
 
 export async function customerLogoutAction() {
   const cookieStore = await cookies();
+  try {
+    const token = cookieStore.get("primerides_customer_token")?.value;
+    if (token) {
+      const payload = await verifyAccessToken(token);
+      if (payload?.sessionId) {
+        await prisma.session.updateMany({
+          where: { id: payload.sessionId, user_type: "customer" },
+          data: { is_revoked: true },
+        });
+      } else if (payload?.id) {
+        await prisma.session.updateMany({
+          where: { user_id: payload.id, user_type: "customer", is_revoked: false },
+          data: { is_revoked: true },
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[customerLogoutAction] Session revoke skipped:", err);
+  }
   cookieStore.delete("primerides_customer_token");
   cookieStore.delete("primerides_customer_refresh");
   cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
