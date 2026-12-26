@@ -9,6 +9,19 @@ interface AboutStorySectionProps {
   about: AboutConfig;
 }
 
+function splitHeadlineHighlight(title: string): { lead: string; accent: string } {
+  const clean = (title || "Redefining Luxury & Self-Drive Mobility").trim();
+  const words = clean.split(/\s+/);
+  if (words.length <= 2) {
+    return { lead: words.slice(0, -1).join(" "), accent: words[words.length - 1] || "" };
+  }
+  const splitAt = Math.max(1, words.length - 2);
+  return {
+    lead: words.slice(0, splitAt).join(" "),
+    accent: words.slice(splitAt).join(" "),
+  };
+}
+
 export default function AboutStorySection({ about }: AboutStorySectionProps) {
   const stats = [
     {
@@ -34,182 +47,153 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
   ];
 
   const values = Array.isArray(about.values) ? about.values : [];
+  const headline = splitHeadlineHighlight(
+    about.pageTitle || "Redefining Luxury & Self-Drive Mobility"
+  );
 
   return (
-    <section className="py-4 py-md-5 bg-white border-bottom" id="aboutStorySection">
+    <section className="py-5 bg-white" id="aboutStorySection">
       <div className="container">
-        {/* Story Heading */}
-        <div className="text-center mx-auto mb-4 mb-md-5" style={{ maxWidth: "780px" }}>
-          <span className="section-subtitle-tag mb-2 d-inline-flex align-items-center gap-2">
+        {/* Story Heading — Matches Website Section Header Block */}
+        <div className="section-header-block text-center mb-4 mb-md-5">
+          <span className="section-subtitle-tag d-inline-flex align-items-center gap-2">
             <SiteIcon icon={about.eyebrowIcon} fallback="Sparkles" size={13} className="text-gold" />
             <span>{about.eyebrow || "ABOUT PRIMERIDES"}</span>
           </span>
-          <h2
-            className="fw-bold mb-3"
-            style={{
-              color: "#090e1a",
-              fontSize: "clamp(1.65rem, 3vw, 2.5rem)",
-              lineHeight: 1.18,
-              letterSpacing: "-0.02em",
-            }}
-          >
-            {about.pageTitle || "Redefining Luxury & Self-Drive Mobility"}
+          <h2 className="section-title-large">
+            {headline.lead ? `${headline.lead} ` : ""}
+            <span>{headline.accent}</span>
           </h2>
-          {about.subtitle && (
-            <p className="mb-0 mx-auto" style={{ color: "#475569", fontSize: "15px", lineHeight: 1.65 }}>
-              {about.subtitle}
-            </p>
-          )}
+          {about.subtitle && <p>{about.subtitle}</p>}
         </div>
 
-        {/* PrimeRides Track Record Strip (4 KPI Cards) */}
-        <div className="row g-3 g-md-4 mb-4 mb-md-5">
+        {/* PrimeRides Track Record Strip — Unified Luxury Bar Matching .home-facts-stats */}
+        <div className="home-facts-stats mb-4 mb-md-5" aria-label="PrimeRides Track Record">
           {stats.map((item, idx) => {
             const Icon = item.icon;
             return (
-              <div className="col-6 col-lg-3" key={idx}>
-                <div
-                  className="h-100 p-3 p-sm-4 rounded-4 bg-white d-flex flex-column justify-content-between"
-                  style={{
-                    border: "1px solid #e6d7ad",
-                    boxShadow: "0 8px 24px rgba(9, 14, 26, 0.04)",
-                  }}
-                >
-                  <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
-                    <span
-                      className="d-inline-flex align-items-center justify-content-center rounded-3"
-                      style={{
-                        width: "40px",
-                        height: "40px",
-                        background: "rgba(197, 155, 39, 0.12)",
-                        border: "1px solid rgba(197, 155, 39, 0.35)",
-                        color: "#9a7514",
-                      }}
-                    >
-                      <Icon className="w-5 h-5" />
-                    </span>
-                    <span
-                      className="text-uppercase fw-bold"
-                      style={{ fontSize: "10px", letterSpacing: "0.08em", color: "#94a3b8" }}
-                    >
-                      Track Record
-                    </span>
+              <div className="home-fact" key={`${item.label}-${idx}`}>
+                <span className="home-fact-icon" aria-hidden="true">
+                  <Icon className="w-4.5 h-4.5" />
+                </span>
+                <div className="home-fact-copy">
+                  <div
+                    className="home-fact-value"
+                    style={{ fontSize: "clamp(26px, 2.8vw, 38px)", lineHeight: 1.05 }}
+                  >
+                    {item.value}
                   </div>
-                  <div>
-                    <div
-                      className="fw-black mb-1"
-                      style={{
-                        fontSize: "clamp(1.4rem, 2.2vw, 1.95rem)",
-                        color: "#090e1a",
-                        lineHeight: 1.1,
-                      }}
-                    >
-                      {item.value}
-                    </div>
-                    <div style={{ fontSize: "13px", fontWeight: 600, color: "#64748b" }}>
-                      {item.label}
-                    </div>
-                  </div>
+                  <p className="home-fact-label">{item.label}</p>
                 </div>
               </div>
             );
           })}
         </div>
 
-        {/* Mission & Vision Split */}
+        {/* Mission & Vision Cards — Matching .home-process-card Theme Aesthetic */}
         {(about.mission || about.vision) && (
           <div className="row g-3 g-md-4 mb-4 mb-md-5">
             <div className="col-12 col-lg-6">
-              <div
-                className="h-100 p-4 p-sm-5 rounded-4 text-white position-relative overflow-hidden"
-                style={{
-                  background: "linear-gradient(135deg, #090e1a 0%, #151e34 100%)",
-                  border: "1px solid rgba(197, 155, 39, 0.35)",
-                }}
+              <article
+                className="home-process-card h-100"
+                style={{ minHeight: "215px", padding: "28px 26px" }}
               >
-                <div className="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-3"
-                  style={{
-                    background: "rgba(197, 155, 39, 0.16)",
-                    border: "1px solid rgba(247, 213, 139, 0.35)",
-                    color: "#f7d58b",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
-                  }}
+                <span className="home-process-icon" aria-hidden="true">
+                  <Target className="w-5 h-5" />
+                </span>
+                <span
+                  className="text-uppercase fw-bold mb-1"
+                  style={{ color: "#f7d58b", fontSize: "11px", letterSpacing: "0.1em" }}
                 >
-                  <Target className="w-3.5 h-3.5" />
-                  <span>Our Mission</span>
-                </div>
-                <h3 className="fw-bold text-white mb-2" style={{ fontSize: "1.25rem" }}>
+                  Our Mission
+                </span>
+                <h3 style={{ maxWidth: "100%", fontSize: "21px", marginBottom: "10px" }}>
                   Effortless, Transparent Self-Drive Mobility
                 </h3>
-                <p className="mb-0" style={{ color: "#cbd5e1", fontSize: "14px", lineHeight: 1.7 }}>
+                <p style={{ maxWidth: "100%", color: "#cbd5e1", fontSize: "14px" }}>
                   {about.mission}
                 </p>
-              </div>
+                <span className="home-process-number" aria-hidden="true">
+                  01
+                </span>
+              </article>
             </div>
 
             <div className="col-12 col-lg-6">
-              <div
-                className="h-100 p-4 p-sm-5 rounded-4 position-relative overflow-hidden"
+              <article
+                className="home-process-card h-100"
                 style={{
-                  background: "linear-gradient(135deg, #fffdf7 0%, #fbf5e6 100%)",
-                  border: "1px solid #e6cf8b",
+                  minHeight: "215px",
+                  padding: "28px 26px",
+                  background: "linear-gradient(135deg, #fffdf7 0%, #fbf7e9 100%)",
+                  border: "1px solid #e6d7ad",
                 }}
               >
-                <div className="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-3"
+                <span
+                  className="home-process-icon"
                   style={{
                     background: "#090e1a",
                     color: "#f7d58b",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
+                    borderColor: "rgba(197, 155, 39, 0.35)",
+                  }}
+                  aria-hidden="true"
+                >
+                  <Compass className="w-5 h-5" />
+                </span>
+                <span
+                  className="text-uppercase fw-bold mb-1"
+                  style={{ color: "#a87e14", fontSize: "11px", letterSpacing: "0.1em" }}
+                >
+                  Our Vision
+                </span>
+                <h3
+                  style={{
+                    maxWidth: "100%",
+                    fontSize: "21px",
+                    marginBottom: "10px",
+                    color: "#090e1a",
                   }}
                 >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Our Vision</span>
-                </div>
-                <h3 className="fw-bold mb-2" style={{ fontSize: "1.25rem", color: "#090e1a" }}>
                   North India&apos;s Most Trusted Rental Benchmark
                 </h3>
-                <p className="mb-0" style={{ color: "#334155", fontSize: "14px", lineHeight: 1.7 }}>
+                <p style={{ maxWidth: "100%", color: "#475569", fontSize: "14px" }}>
                   {about.vision}
                 </p>
-              </div>
+                <span
+                  className="home-process-number"
+                  style={{ WebkitTextStroke: "1px rgba(197, 155, 39, 0.35)" }}
+                  aria-hidden="true"
+                >
+                  02
+                </span>
+              </article>
             </div>
           </div>
         )}
 
-        {/* Core Brand Values Grid */}
+        {/* Core Brand Values — Unified Grid Matching .easy-benefits-grid */}
         {values.length > 0 && (
-          <div className="row g-3 g-md-4">
+          <div
+            className="easy-benefits-grid"
+            style={{
+              background: "#ffffff",
+              boxShadow: "0 10px 26px rgba(9, 14, 26, 0.06)",
+            }}
+          >
             {values.map((val, idx) => (
-              <div className="col-12 col-md-6 col-xl-3" key={`${val.title}-${idx}`}>
-                <div
-                  className="h-100 p-4 rounded-4 bg-white"
-                  style={{
-                    border: "1px solid #e2e8f0",
-                    boxShadow: "0 6px 20px rgba(15, 23, 42, 0.03)",
-                  }}
-                >
-                  <div
-                    className="d-inline-flex align-items-center justify-content-center rounded-3 mb-3"
-                    style={{
-                      width: "42px",
-                      height: "42px",
-                      background: "linear-gradient(135deg, #090e1a 0%, #1c274c 100%)",
-                      color: "#f7d58b",
-                      border: "1px solid rgba(197, 155, 39, 0.45)",
-                    }}
-                  >
-                    <SiteIcon icon={val.icon} fallback="ShieldCheck" size={19} />
-                  </div>
-                  <h4 className="fw-bold mb-2" style={{ fontSize: "15.5px", color: "#090e1a", lineHeight: 1.3 }}>
+              <div
+                className="easy-benefit-item flex-column align-items-start justify-content-start gap-2.5"
+                key={`${val.title}-${idx}`}
+                style={{ padding: "22px 20px", background: "#ffffff" }}
+              >
+                <div className="easy-benefit-icon">
+                  <SiteIcon icon={val.icon} fallback="ShieldCheck" size={19} className="text-gold" />
+                </div>
+                <div className="easy-benefit-copy">
+                  <h4 className="easy-benefit-title" style={{ fontSize: "14.5px", color: "#090e1a" }}>
                     {val.title}
                   </h4>
-                  <p className="mb-0" style={{ fontSize: "13px", color: "#64748b", lineHeight: 1.6 }}>
+                  <p className="easy-benefit-desc" style={{ color: "#475569", fontSize: "12.5px" }}>
                     {val.description}
                   </p>
                 </div>

@@ -217,7 +217,7 @@ export default function AdminCmsAboutPage() {
         {/* Tab 1: Brand Story & Track Record */}
         {activeTab === "story" && (
           <div className="space-y-5">
-            <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+            <AdminCard className="admin-data-card p-6 space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-sm text-slate-900 mb-0">
                   Brand Story &amp; Header Introduction
@@ -267,7 +267,7 @@ export default function AdminCmsAboutPage() {
               </div>
             </AdminCard>
 
-            <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+            <AdminCard className="admin-data-card p-6 space-y-4">
               <div className="border-b border-slate-100 pb-3 flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-[#c59b27]" />
                 <div>
@@ -338,7 +338,7 @@ export default function AdminCmsAboutPage() {
         {activeTab === "mission" && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
+              <AdminCard className="admin-data-card p-5 space-y-3">
                 <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
                   <Target className="w-4 h-4 text-[#c59b27]" />
                   <h3 className="font-bold text-sm text-slate-900 mb-0">Our Mission Statement</h3>
@@ -351,7 +351,7 @@ export default function AdminCmsAboutPage() {
                 />
               </AdminCard>
 
-              <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
+              <AdminCard className="admin-data-card p-5 space-y-3">
                 <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
                   <Sparkles className="w-4 h-4 text-[#c59b27]" />
                   <h3 className="font-bold text-sm text-slate-900 mb-0">Our Vision Statement</h3>
@@ -365,7 +365,7 @@ export default function AdminCmsAboutPage() {
               </AdminCard>
             </div>
 
-            <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
+            <AdminCard className="admin-data-card p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="font-bold text-sm text-slate-900 mb-0">
@@ -477,7 +477,7 @@ export default function AdminCmsAboutPage() {
 
         {/* Tab 3: Full-Width Journey Video Banner */}
         {activeTab === "video" && (
-          <AdminCard className="p-6 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-5">
+          <AdminCard className="admin-data-card p-6 space-y-5">
             <div className="border-b border-slate-100 pb-3 flex items-center gap-2">
               <Video className="w-4 h-4 text-[#c59b27]" />
               <div>
