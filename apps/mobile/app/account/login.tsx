@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -30,6 +30,14 @@ export default function LoginScreen() {
   const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
   const [otp, setOtp] = useState("");
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [resendSecs, setResendSecs] = useState(0);
+  const otpInputRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (resendSecs <= 0) return;
+    const t = setTimeout(() => setResendSecs((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendSecs]);
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -94,7 +102,10 @@ export default function LoginScreen() {
     const res = await sendLoginOtp(phone.trim(), channel);
     if (res.ok) {
       setOtpStep("verify");
+      setOtp("");
+      setResendSecs(30);
       setOtpNotice(res.message || `6-digit OTP sent via ${channel.toUpperCase()}.`);
+      setTimeout(() => otpInputRef.current?.focus(), 180);
     }
   };
 
@@ -246,18 +257,38 @@ export default function LoginScreen() {
               <>
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>Enter 6-Digit OTP ({phone})</Text>
-                  <View style={styles.inputWrapper}>
-                    <Lock size={16} color="#9a7514" style={styles.inputIcon} />
+                  <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={() => otpInputRef.current?.focus()}
+                    style={styles.otpBoxesRow}
+                  >
+                    {Array.from({ length: 6 }).map((_, idx) => {
+                      const char = otp[idx] || "";
+                      const isFocused = idx === Math.min(5, otp.length);
+                      return (
+                        <View
+                          key={idx}
+                          style={[
+                            styles.otpBox,
+                            char ? styles.otpBoxFilled : null,
+                            isFocused ? styles.otpBoxActive : null,
+                          ]}
+                        >
+                          <Text style={styles.otpBoxText}>{char}</Text>
+                        </View>
+                      );
+                    })}
                     <TextInput
-                      style={styles.input}
-                      placeholder="123456"
-                      placeholderTextColor="#94a3b8"
+                      ref={otpInputRef}
+                      style={styles.otpHiddenInput}
                       value={otp}
-                      onChangeText={setOtp}
+                      onChangeText={(t) => setOtp(t.replace(/[^0-9]/g, "").slice(0, 6))}
                       keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
                       maxLength={6}
                     />
-                  </View>
+                  </TouchableOpacity>
                 </View>
 
                 <TouchableOpacity
@@ -275,16 +306,25 @@ export default function LoginScreen() {
                   )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={() => {
-                    setOtpStep("request");
-                    setOtp("");
-                    setOtpNotice(null);
-                  }}
-                  style={{ alignItems: "center", paddingVertical: 8 }}
-                >
-                  <Text style={styles.resendText}>Change number or resend OTP</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 }}>
+                  <TouchableOpacity
+                    disabled={resendSecs > 0 || isLoading}
+                    onPress={handleSendOtp}
+                  >
+                    <Text style={[styles.resendText, resendSecs > 0 && { opacity: 0.5, textDecorationLine: "none" }]}>
+                      {resendSecs > 0 ? `Resend OTP in ${resendSecs}s` : "Resend OTP"}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOtpStep("request");
+                      setOtp("");
+                      setOtpNotice(null);
+                    }}
+                  >
+                    <Text style={styles.resendText}>Change number</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
           </View>
@@ -557,4 +597,39 @@ const styles = StyleSheet.create({
   btnContent: { flexDirection: "row", alignItems: "center", gap: 8 },
   submitBtnText: { color: "#090e1a", fontSize: 14.5, fontWeight: "800" },
   resendText: { color: "#64748b", fontSize: 12, textDecorationLine: "underline", fontWeight: "600" },
+  otpBoxesRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+    position: "relative",
+  },
+  otpBox: {
+    flex: 1,
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1.5,
+    borderColor: "#cbd5e1",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  otpBoxActive: {
+    borderColor: "#c59b27",
+    backgroundColor: "#fffdf5",
+  },
+  otpBoxFilled: {
+    borderColor: "#090e1a",
+    backgroundColor: "#ffffff",
+  },
+  otpBoxText: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#090e1a",
+  },
+  otpHiddenInput: {
+    position: "absolute",
+    width: "100%",
+    height: "100%",
+    opacity: 0.02,
+  },
 });

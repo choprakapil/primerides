@@ -12,6 +12,7 @@ import {
   Switch,
   Modal,
   Linking,
+  Dimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -33,14 +34,18 @@ import {
   Zap,
   CreditCard,
   ChevronLeft,
+  ChevronRight,
   MessageCircle,
   FileText,
   X,
   Check,
+  Heart,
+  Maximize2,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
 
-const HOURS_24 = Array.from({ length: 24 }, (_, h) => h);
+const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const LIGHTBOX_W = Dimensions.get("window").width;
 
 function formatHour12(hour24: number) {
   const period = hour24 >= 12 ? "PM" : "AM";
@@ -76,9 +81,14 @@ export default function CarDetailScreen() {
     commercialTerms,
     promotions,
     selectedPromoCode,
+    favoriteCarIds,
+    toggleFavoriteCar,
+    tripDateFilter,
   } = useCmsStore();
 
   const [showTermsModal, setShowTermsModal] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [kycStatusSummary, setKycStatusSummary] = useState<"unknown" | "verified" | "pending" | "missing">("unknown");
   const termsTitle = commercialTerms.title || "Key Commercial Terms";
   const termsPoints = commercialTerms.points;
 
@@ -86,9 +96,14 @@ export default function CarDetailScreen() {
   const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(cmsChauffeur || 1500);
   const gstRatePct = cmsGst || 18;
   const [withChauffeur, setWithChauffeur] = useState(false);
-  const [pickupDayOffset, setPickupDayOffset] = useState(1);
+  const [pickupDayOffset, setPickupDayOffset] = useState(
+    tripDateFilter.enabled ? tripDateFilter.pickupOffset : 1
+  );
   const [pickupHour, setPickupHour] = useState(10);
-  const [customDurationDays, setCustomDurationDays] = useState<number | null>(null);
+  const [hourPeriod, setHourPeriod] = useState<"AM" | "PM">("AM");
+  const [customDurationDays, setCustomDurationDays] = useState<number | null>(
+    tripDateFilter.enabled ? tripDateFilter.durationDays : null
+  );
   const [monthlyCount, setMonthlyCount] = useState(1);
   const [couponCode, setCouponCode] = useState(selectedPromoCode || "");
   const [couponDiscount, setCouponDiscount] = useState(0);
@@ -99,12 +114,33 @@ export default function CarDetailScreen() {
   const [savedAddresses, setSavedAddresses] = useState<{ id: string; label: string; address: string }[]>([]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      setKycStatusSummary("unknown");
+      return;
+    }
     api.customer
       .getPreferences()
       .then((res) => {
         if (res.success && Array.isArray(res.data?.savedAddresses)) {
           setSavedAddresses(res.data.savedAddresses);
+        }
+      })
+      .catch(() => {});
+
+    api.documents
+      .getMyDocuments()
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          const docs = res.data;
+          const dlFront = docs.find((d) => d.type === "driving_license_front");
+          const verifiedCount = docs.filter((d) => d.status === "verified").length;
+          if (verifiedCount >= 2 && dlFront?.status === "verified") {
+            setKycStatusSummary("verified");
+          } else if (docs.length > 0) {
+            setKycStatusSummary("pending");
+          } else {
+            setKycStatusSummary("missing");
+          }
         }
       })
       .catch(() => {});
@@ -324,26 +360,46 @@ export default function CarDetailScreen() {
         <Text style={styles.navTitle} numberOfLines={1}>
           {car.brand} {car.name}
         </Text>
-        <TouchableOpacity
-          style={styles.navWaBtn}
-          onPress={() =>
-            openWhatsappChat(
-              whatsappDigits,
-              `Hi PrimeRides, I want to book ${car.brand} ${car.name}.`
-            )
-          }
-        >
-          <MessageCircle size={15} color="#ffffff" />
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TouchableOpacity
+            style={[
+              styles.navHeartBtn,
+              favoriteCarIds.includes(car.id) && styles.navHeartBtnActive,
+            ]}
+            onPress={() => toggleFavoriteCar(car.id)}
+            accessibilityLabel="Toggle saved car"
+          >
+            <Heart
+              size={15}
+              color={favoriteCarIds.includes(car.id) ? "#ef4444" : "#090e1a"}
+              fill={favoriteCarIds.includes(car.id) ? "#ef4444" : "transparent"}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navWaBtn}
+            onPress={() =>
+              openWhatsappChat(
+                whatsappDigits,
+                `Hi PrimeRides, I want to book ${car.brand} ${car.name}.`
+              )
+            }
+          >
+            <MessageCircle size={15} color="#ffffff" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 20 }}
+        contentContainerStyle={{ paddingBottom: !bookingSuccessCode ? Math.max(insets.bottom, 20) + 100 : Math.max(insets.bottom, 24) + 20 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Vehicle Image */}
-        <View style={styles.imageContainer}>
+        {/* Vehicle Image (Tap to expand gallery) */}
+        <TouchableOpacity
+          activeOpacity={0.95}
+          onPress={() => setLightboxOpen(true)}
+          style={styles.imageContainer}
+        >
           <Image
             source={{ uri: resolveImageUrl(activeImage || car.primary_image) }}
             style={styles.heroImage}
@@ -355,13 +411,19 @@ export default function CarDetailScreen() {
               <Text style={styles.badgeText}>{car.badge}</Text>
             </View>
           ) : null}
+          <View style={styles.expandHintPill}>
+            <Maximize2 size={11} color="#ffffff" />
+            <Text style={styles.expandHintText}>
+              {galleryList.length > 1 ? `${galleryList.length} Photos` : "Zoom"}
+            </Text>
+          </View>
           {car.location ? (
             <View style={styles.locationTag}>
               <MapPin size={11} color="#e2b444" style={{ marginRight: 4 }} />
               <Text style={styles.locationTagText}>{car.location.name}</Text>
             </View>
           ) : null}
-        </View>
+        </TouchableOpacity>
 
         {/* Multi-image Strip if gallery exists */}
         {galleryList.length > 1 && (
@@ -540,70 +602,89 @@ export default function CarDetailScreen() {
                 })}
               </View>
 
-              {/* Pickup Day, 12h Hour & Duration */}
+              {/* Visual Calendar Day Strip & 12h AM/PM Hour Selector */}
               <View style={{ marginBottom: 14, gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <Text style={styles.inputLabel}>Pickup Date</Text>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <TouchableOpacity
-                      onPress={() => setPickupDayOffset((d) => Math.max(0, d - 1))}
-                      disabled={pickupDayOffset <= 0}
-                      style={[styles.miniStepBtn, pickupDayOffset <= 0 && { opacity: 0.4 }]}
-                    >
-                      <Text style={styles.miniStepTxt}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={{ color: "#090e1a", fontSize: 12, fontWeight: "800" }}>
-                      {pickupDayOffset === 0 ? "Today" : `+${pickupDayOffset}d`}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={() => setPickupDayOffset((d) => Math.min(90, d + 1))}
-                      style={styles.miniStepBtn}
-                    >
-                      <Text style={styles.miniStepTxt}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <View style={{ flexDirection: "row", gap: 6 }}>
-                  {[
-                    { label: "Today", offset: 0 },
-                    { label: "Tomorrow", offset: 1 },
-                    { label: "+3 Days", offset: 3 },
-                    { label: "+7 Days", offset: 7 },
-                  ].map((dOpt) => (
-                    <TouchableOpacity
-                      key={dOpt.offset}
-                      onPress={() => setPickupDayOffset(dOpt.offset)}
-                      style={[styles.chipBtn, pickupDayOffset === dOpt.offset && styles.chipBtnActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipBtnText,
-                          pickupDayOffset === dOpt.offset && styles.chipBtnTextActive,
-                        ]}
-                      >
-                        {dOpt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  <Text style={{ color: "#9a7514", fontSize: 11.5, fontWeight: "800" }}>
+                    {startFormatted}
+                  </Text>
                 </View>
 
-                <Text style={styles.inputLabel}>Pickup Hour (12h AM/PM)</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 7 }}
+                >
+                  {Array.from({ length: 14 }, (_, offset) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + offset);
+                    const active = pickupDayOffset === offset;
+                    return (
+                      <TouchableOpacity
+                        key={offset}
+                        onPress={() => setPickupDayOffset(offset)}
+                        style={[styles.calDayCard, active && styles.calDayCardActive]}
+                      >
+                        <Text style={[styles.calDayTop, active && { color: "#e2b444" }]}>
+                          {offset === 0
+                            ? "TODAY"
+                            : offset === 1
+                              ? "TOM"
+                              : formatIstDate(d, { weekday: "short" }).toUpperCase()}
+                        </Text>
+                        <Text style={[styles.calDayNum, active && { color: "#ffffff" }]}>
+                          {formatIstDate(d, { day: "numeric", month: "short" })}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={styles.inputLabel}>Pickup Hour</Text>
+                  <View style={styles.periodToggle}>
+                    {(["AM", "PM"] as const).map((period) => {
+                      const active = hourPeriod === period;
+                      return (
+                        <TouchableOpacity
+                          key={period}
+                          onPress={() => {
+                            setHourPeriod(period);
+                            const h12 = pickupHour % 12;
+                            setPickupHour(period === "PM" ? h12 + 12 : h12);
+                          }}
+                          style={[styles.periodBtn, active && styles.periodBtnActive]}
+                        >
+                          <Text style={[styles.periodBtnText, active && { color: "#090e1a" }]}>
+                            {period}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ gap: 6 }}
                 >
-                  {HOURS_24.map((hr) => (
-                    <TouchableOpacity
-                      key={hr}
-                      onPress={() => setPickupHour(hr)}
-                      style={[styles.hourChip, pickupHour === hr && styles.hourChipActive]}
-                    >
-                      <Text style={[styles.hourChipText, pickupHour === hr && styles.hourChipTextActive]}>
-                        {formatHour12(hr)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {HOURS_12.map((h12) => {
+                    const hour24 = hourPeriod === "PM" ? (h12 === 12 ? 12 : h12 + 12) : h12 === 12 ? 0 : h12;
+                    const active = pickupHour === hour24;
+                    return (
+                      <TouchableOpacity
+                        key={h12}
+                        onPress={() => setPickupHour(hour24)}
+                        style={[styles.hourChip, active && styles.hourChipActive]}
+                      >
+                        <Text style={[styles.hourChipText, active && styles.hourChipTextActive]}>
+                          {h12}:00 {hourPeriod}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </ScrollView>
 
                 {isSelectedMonthly ? (
@@ -877,6 +958,41 @@ export default function CarDetailScreen() {
                 </View>
               </View>
 
+              {/* In-Checkout KYC Readiness Status */}
+              {isAuthenticated && kycStatusSummary !== "unknown" ? (
+                <TouchableOpacity
+                  style={[
+                    styles.kycInlineCard,
+                    kycStatusSummary === "verified" && styles.kycInlineVerified,
+                  ]}
+                  activeOpacity={0.85}
+                  onPress={() => router.push("/account/documents" as any)}
+                >
+                  <ShieldCheck
+                    size={16}
+                    color={kycStatusSummary === "verified" ? "#15803d" : "#9a7514"}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.kycInlineTitle,
+                        kycStatusSummary === "verified" && { color: "#15803d" },
+                      ]}
+                    >
+                      {kycStatusSummary === "verified"
+                        ? "KYC Verified — 15-Min Handover Ready"
+                        : kycStatusSummary === "pending"
+                          ? "KYC Under Review — Check Status"
+                          : "Upload Driving License for Fast Handover"}
+                    </Text>
+                  </View>
+                  <ChevronRight
+                    size={15}
+                    color={kycStatusSummary === "verified" ? "#15803d" : "#9a7514"}
+                  />
+                </TouchableOpacity>
+              ) : null}
+
               {/* Key Commercial Terms Link */}
               <TouchableOpacity
                 style={styles.termsTriggerBtn}
@@ -885,25 +1001,74 @@ export default function CarDetailScreen() {
                 <FileText size={14} color="#9a7514" />
                 <Text style={styles.termsTriggerText}>Read {termsTitle}</Text>
               </TouchableOpacity>
-
-              {/* Submit Button */}
-              <TouchableOpacity
-                style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
-                onPress={handleBookingSubmit}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator color="#090e1a" />
-                ) : (
-                  <Text style={styles.submitButtonText}>
-                    {isAuthenticated ? "Confirm & Reserve Vehicle →" : "Sign In to Book →"}
-                  </Text>
-                )}
-              </TouchableOpacity>
             </View>
           )}
         </View>
       </ScrollView>
+
+      {/* Sticky Bottom Price & Reserve CTA Bar */}
+      {!bookingSuccessCode ? (
+        <View style={[styles.stickyFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={styles.stickyPlanLabel} numberOfLines={1}>
+              {selectedPlan?.name || "Rental Total"}
+            </Text>
+            <Text style={styles.stickyTotalVal}>
+              ₹{priceEstimate.total.toLocaleString("en-IN")}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.stickySubmitBtn, isSubmitting && { opacity: 0.7 }]}
+            onPress={handleBookingSubmit}
+            disabled={isSubmitting}
+            activeOpacity={0.88}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator color="#090e1a" />
+            ) : (
+              <Text style={styles.stickySubmitText}>
+                {isAuthenticated ? "Confirm & Reserve →" : "Sign In to Book →"}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Fullscreen Photo Gallery Lightbox */}
+      <Modal
+        visible={lightboxOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxOpen(false)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <TouchableOpacity
+            style={[styles.lightboxCloseBtn, { top: insets.top + 12 }]}
+            onPress={() => setLightboxOpen(false)}
+          >
+            <X size={22} color="#ffffff" />
+          </TouchableOpacity>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ alignItems: "center" }}
+          >
+            {(galleryList.length > 0 ? galleryList : [car.primary_image]).map((imgPath, i) => (
+              <View key={`${imgPath}-${i}`} style={{ width: LIGHTBOX_W, height: 340, justifyContent: "center" }}>
+                <Image
+                  source={{ uri: resolveImageUrl(imgPath) }}
+                  style={{ width: LIGHTBOX_W, height: 300 }}
+                  resizeMode="contain"
+                />
+              </View>
+            ))}
+          </ScrollView>
+          <Text style={styles.lightboxCaption}>
+            {car.brand} {car.name} • Swipe to browse photos
+          </Text>
+        </View>
+      </Modal>
 
       {/* Key Commercial Terms Modal */}
       <Modal visible={showTermsModal} transparent animationType="fade">
@@ -961,6 +1126,20 @@ const styles = StyleSheet.create({
   },
   navBackText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
   navTitle: { flex: 1, textAlign: "center", color: "#090e1a", fontSize: 15, fontWeight: "800" },
+  navHeartBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#f1f5f9",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  navHeartBtnActive: {
+    backgroundColor: "#fef2f2",
+    borderColor: "#fecaca",
+  },
   navWaBtn: {
     width: 34,
     height: 34,
@@ -968,6 +1147,107 @@ const styles = StyleSheet.create({
     backgroundColor: "#16a34a",
     alignItems: "center",
     justifyContent: "center",
+  },
+  expandHintPill: {
+    position: "absolute",
+    bottom: 12,
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(9, 14, 26, 0.78)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  expandHintText: { color: "#ffffff", fontSize: 10.5, fontWeight: "700" },
+  calDayCard: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 11,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    minWidth: 70,
+  },
+  calDayCardActive: { backgroundColor: "#090e1a", borderColor: "#c59b27" },
+  calDayTop: { fontSize: 9, fontWeight: "800", color: "#64748b" },
+  calDayNum: { fontSize: 12, fontWeight: "800", color: "#090e1a", marginTop: 2 },
+  periodToggle: {
+    flexDirection: "row",
+    backgroundColor: "#f1f5f9",
+    borderRadius: 999,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  periodBtn: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999 },
+  periodBtnActive: { backgroundColor: "#e2b444" },
+  periodBtnText: { fontSize: 11, fontWeight: "800", color: "#64748b" },
+  kycInlineCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.42)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  kycInlineVerified: {
+    backgroundColor: "#ecfdf5",
+    borderColor: "#a7f3d0",
+  },
+  kycInlineTitle: { fontSize: 12, fontWeight: "700", color: "#856404" },
+  stickyFooter: {
+    backgroundColor: "#ffffff",
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    shadowColor: "#090e1a",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  stickyPlanLabel: { fontSize: 11, fontWeight: "700", color: "#64748b" },
+  stickyTotalVal: { fontSize: 20, fontWeight: "800", color: "#090e1a" },
+  stickySubmitBtn: {
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 14,
+  },
+  stickySubmitText: { color: "#090e1a", fontSize: 14, fontWeight: "800" },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.96)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  lightboxCloseBtn: {
+    position: "absolute",
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+  lightboxCaption: {
+    position: "absolute",
+    bottom: 42,
+    color: "#cbd5e1",
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   imageContainer: { height: 235, width: "100%", backgroundColor: "#e2e8f0", position: "relative" },
   heroImage: { width: "100%", height: "100%" },

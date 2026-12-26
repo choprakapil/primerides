@@ -151,6 +151,9 @@ export default function MobileDocumentsScreen() {
   };
 
   const getDoc = (type: string) => documents.find((d) => d.type === type);
+  const verifiedCount = SLOTS.filter((s) => getDoc(s.type)?.status === "verified").length;
+  const uploadedCount = SLOTS.filter((s) => Boolean(getDoc(s.type))).length;
+  const progressPct = Math.round((verifiedCount / SLOTS.length) * 100);
 
   return (
     <View style={styles.container}>
@@ -170,13 +173,35 @@ export default function MobileDocumentsScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 16 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.infoCard}>
-          <View style={styles.infoTitleRow}>
-            <ShieldCheck size={18} color="#9a7514" />
-            <Text style={styles.infoTitle}>Quick Curbside Handover Policy</Text>
+        <View style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+              <ShieldCheck size={17} color="#e2b444" />
+              <Text style={styles.progressTitle}>
+                {verifiedCount === SLOTS.length
+                  ? "15-Min Airport Fast-Track Unlocked"
+                  : `${verifiedCount} of ${SLOTS.length} Documents Verified`}
+              </Text>
+            </View>
+            <Text style={styles.progressPct}>{progressPct}%</Text>
           </View>
-          <Text style={styles.infoText}>
-            Upload your valid Driving License and identity proof once. Verified members enjoy instant 15-minute curbside key handover.
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${Math.max(8, progressPct)}%`,
+                  backgroundColor: verifiedCount === SLOTS.length ? "#22c55e" : "#e2b444",
+                },
+              ]}
+            />
+          </View>
+          <Text style={styles.progressSub}>
+            {uploadedCount < SLOTS.length
+              ? `Upload ${SLOTS.length - uploadedCount} remaining document(s) once for express handover.`
+              : verifiedCount === SLOTS.length
+                ? "Your Driving License & ID are verified across Delhi NCR & Lucknow."
+                : "Submitted documents are under concierge review."}
           </Text>
         </View>
 
@@ -317,6 +342,30 @@ const styles = StyleSheet.create({
   backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
   headerTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800" },
   content: { padding: 16 },
+  progressCard: {
+    backgroundColor: "#090e1a",
+    padding: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    marginBottom: 16,
+    gap: 10,
+  },
+  progressHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  progressTitle: { color: "#ffffff", fontSize: 13.5, fontWeight: "800" },
+  progressPct: { color: "#e2b444", fontSize: 13, fontWeight: "800" },
+  progressTrack: {
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", borderRadius: 4 },
+  progressSub: { color: "#cbd5e1", fontSize: 11.5, lineHeight: 16 },
   infoCard: {
     backgroundColor: "#fffbeb",
     padding: 15,

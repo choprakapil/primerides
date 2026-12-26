@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -10,9 +10,10 @@ import {
   Modal,
   TextInput,
   RefreshControl,
+  AppState,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
@@ -75,6 +76,21 @@ export default function MobilePaymentsScreen() {
       return;
     }
     fetchPayments();
+  }, [isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isAuthenticated) fetchPayments();
+    }, [isAuthenticated])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active" && isAuthenticated) {
+        fetchPayments();
+      }
+    });
+    return () => sub.remove();
   }, [isAuthenticated]);
 
   useEffect(() => {

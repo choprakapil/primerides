@@ -18,6 +18,7 @@ import { api, API_BASE_URL } from "../../src/services/api";
 import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car as CarType, Category, Location as LocationType, RentalPlan } from "../../src/types";
 import { FleetSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
+import { formatIstDate } from "../../src/utils/dates";
 import {
   Users,
   Fuel,
@@ -35,6 +36,7 @@ import {
   Tag,
   Crown,
   Check,
+  Heart,
 } from "lucide-react-native";
 
 const MODE_OPTIONS: Array<{ key: "all" | "daily" | "monthly"; label: string; icon: React.ComponentType<any> }> = [
@@ -56,8 +58,10 @@ export default function FleetBrowseScreen() {
   const [transFilter, setTransFilter] = useState<"all" | "Automatic" | "Manual">("all");
   const [fuelFilter, setFuelFilter] = useState<"all" | "Petrol" | "Diesel" | "Hybrid" | "CNG">("all");
   const [sortBy, setSortBy] = useState<"default" | "price_asc" | "price_desc">("default");
+  const [savedOnly, setSavedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [dateSheetOpen, setDateSheetOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -92,8 +96,28 @@ export default function FleetBrowseScreen() {
     weddingChauffeur,
     selectedPromoCode,
     setSelectedPromoCode,
+    favoriteCarIds,
+    toggleFavoriteCar,
+    tripDateFilter,
+    setTripDateFilter,
     loadCms,
   } = useCmsStore();
+
+  const [draftOffset, setDraftOffset] = useState(tripDateFilter.pickupOffset);
+  const [draftDays, setDraftDays] = useState(tripDateFilter.durationDays);
+
+  const computedDateWindow = useMemo(() => {
+    if (!tripDateFilter.enabled) return null;
+    const start = new Date();
+    start.setDate(start.getDate() + tripDateFilter.pickupOffset);
+    start.setHours(10, 0, 0, 0);
+    const end = new Date(start.getTime() + 86400000 * Math.max(1, tripDateFilter.durationDays));
+    return {
+      startIso: start.toISOString(),
+      endIso: end.toISOString(),
+      label: `${formatIstDate(start, { month: "short", day: "numeric" })} → ${formatIstDate(end, { month: "short", day: "numeric" })}`,
+    };
+  }, [tripDateFilter]);
 
   const loadMetadata = useCallback(async () => {
     try {
@@ -114,6 +138,8 @@ export default function FleetBrowseScreen() {
       const res = await api.fleet.getCars({
         location_id: selectedLocationId || undefined,
         categoryId: selectedCategoryId || undefined,
+        startDate: computedDateWindow?.startIso,
+        endDate: computedDateWindow?.endIso,
       });
       if (res.success && res.data) {
         setCars(res.data);
@@ -124,7 +150,7 @@ export default function FleetBrowseScreen() {
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [selectedLocationId, selectedCategoryId]);
+  }, [selectedLocationId, selectedCategoryId, computedDateWindow?.startIso, computedDateWindow?.endIso]);
 
   useEffect(() => {
     loadMetadata();
@@ -168,6 +194,10 @@ export default function FleetBrowseScreen() {
         if (!hasDaily) return false;
       }
 
+      if (savedOnly && !favoriteCarIds.includes(c.id)) {
+        return false;
+      }
+
       if (transFilter !== "all" && c.transmission.toLowerCase() !== transFilter.toLowerCase()) {
         return false;
       }
@@ -193,7 +223,7 @@ export default function FleetBrowseScreen() {
       return [...matched].sort((a, b) => getStartingPrice(b) - getStartingPrice(a));
     }
     return matched;
-  }, [cars, searchQuery, planFilter, transFilter, fuelFilter, sortBy, getStartingPrice]);
+  }, [cars, searchQuery, planFilter, transFilter, fuelFilter, sortBy, savedOnly, favoriteCarIds, getStartingPrice]);
 
   const activeAdvancedCount =
     (transFilter !== "all" ? 1 : 0) +
@@ -262,6 +292,22 @@ export default function FleetBrowseScreen() {
               <Text style={styles.badgeText}>{item.badge}</Text>
             </View>
           ) : null}
+
+          <TouchableOpacity
+            style={[
+              styles.heartBtn,
+              favoriteCarIds.includes(item.id) && styles.heartBtnActive,
+            ]}
+            onPress={() => toggleFavoriteCar(item.id)}
+            activeOpacity={0.8}
+            accessibilityLabel={favoriteCarIds.includes(item.id) ? "Remove from saved" : "Save car"}
+          >
+            <Heart
+              size={16}
+              color={favoriteCarIds.includes(item.id) ? "#ef4444" : "#ffffff"}
+              fill={favoriteCarIds.includes(item.id) ? "#ef4444" : "transparent"}
+            />
+          </TouchableOpacity>
 
           {item.location ? (
             <View style={styles.locationTag}>
@@ -484,6 +530,23 @@ export default function FleetBrowseScreen() {
               <ScalePressable
                 style={[
                   styles.filterTriggerBtn,
+                  tripDateFilter.enabled && styles.filterTriggerActive,
+                ]}
+                onPress={() => {
+                  setDraftOffset(tripDateFilter.pickupOffset);
+                  setDraftDays(tripDateFilter.durationDays);
+                  setDateSheetOpen(true);
+                }}
+                scaleTo={0.94}
+                accessibilityLabel="Filter by trip dates"
+              >
+                <Calendar size={17} color="#090e1a" />
+                {tripDateFilter.enabled ? <View style={styles.dateActiveDot} /> : null}
+              </ScalePressable>
+
+              <ScalePressable
+                style={[
+                  styles.filterTriggerBtn,
                   activeAdvancedCount > 0 && styles.filterTriggerActive,
                 ]}
                 onPress={() => setFilterSheetOpen(true)}
@@ -492,7 +555,7 @@ export default function FleetBrowseScreen() {
               >
                 <SlidersHorizontal
                   size={17}
-                  color={activeAdvancedCount > 0 ? "#090e1a" : "#090e1a"}
+                  color="#090e1a"
                 />
                 {activeAdvancedCount > 0 ? (
                   <View style={styles.filterCountBubble}>
@@ -501,6 +564,27 @@ export default function FleetBrowseScreen() {
                 ) : null}
               </ScalePressable>
             </View>
+
+            {computedDateWindow ? (
+              <View style={styles.activeDateBar}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                  <Calendar size={13} color="#856404" />
+                  <Text style={styles.activeDateText}>
+                    Available for <Text style={{ fontWeight: "800" }}>{computedDateWindow.label}</Text>
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    setTripDateFilter({
+                      ...tripDateFilter,
+                      enabled: false,
+                    })
+                  }
+                >
+                  <Text style={styles.activeDateClear}>Clear</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
             {/* City Hub Selector */}
             <ScrollView
@@ -547,47 +631,73 @@ export default function FleetBrowseScreen() {
               })}
             </ScrollView>
 
-            {/* Segment Pills */}
-            {categories.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={[styles.filterPillsRow, { paddingTop: 2 }]}
+            {/* Segment & Saved Pills */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.filterPillsRow, { paddingTop: 2 }]}
+            >
+              <TouchableOpacity
+                style={[styles.catPill, selectedCategoryId === null && !savedOnly && styles.catPillActive]}
+                onPress={() => {
+                  setSelectedCategoryId(null);
+                  setSavedOnly(false);
+                }}
               >
-                <TouchableOpacity
-                  style={[styles.catPill, selectedCategoryId === null && styles.catPillActive]}
-                  onPress={() => setSelectedCategoryId(null)}
+                <Text
+                  style={[
+                    styles.catPillText,
+                    selectedCategoryId === null && !savedOnly && styles.catPillTextActive,
+                  ]}
                 >
+                  All Segments
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.catPill,
+                  savedOnly && { backgroundColor: "#090e1a", borderColor: "#090e1a" },
+                ]}
+                onPress={() => setSavedOnly((v) => !v)}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Heart
+                    size={11}
+                    color={savedOnly ? "#ef4444" : "#9a7514"}
+                    fill={savedOnly || favoriteCarIds.length > 0 ? "#ef4444" : "transparent"}
+                  />
                   <Text
                     style={[
                       styles.catPillText,
-                      selectedCategoryId === null && styles.catPillTextActive,
+                      savedOnly && { color: "#ffffff" },
                     ]}
                   >
-                    All Segments
+                    Saved{favoriteCarIds.length > 0 ? ` (${favoriteCarIds.length})` : ""}
                   </Text>
-                </TouchableOpacity>
-                {categories.map((cat) => {
-                  const active = selectedCategoryId === cat.id;
-                  return (
-                    <TouchableOpacity
-                      key={cat.id}
-                      style={[styles.catPill, active && styles.catPillActive]}
-                      onPress={() => setSelectedCategoryId(cat.id)}
+                </View>
+              </TouchableOpacity>
+
+              {categories.map((cat) => {
+                const active = selectedCategoryId === cat.id;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    style={[styles.catPill, active && styles.catPillActive]}
+                    onPress={() => setSelectedCategoryId(cat.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.catPillText,
+                        active && styles.catPillTextActive,
+                      ]}
                     >
-                      <Text
-                        style={[
-                          styles.catPillText,
-                          active && styles.catPillTextActive,
-                        ]}
-                      >
-                        {cat.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            )}
+                      {cat.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
             {/* Ticket-Style Promo Coupons (One-Tap Pre-Apply) */}
             {promotions.length > 0 && (
@@ -675,6 +785,8 @@ export default function FleetBrowseScreen() {
                   setTransFilter("all");
                   setFuelFilter("all");
                   setSortBy("default");
+                  setSavedOnly(false);
+                  setTripDateFilter({ ...tripDateFilter, enabled: false });
                 }}
               >
                 <Text style={styles.resetFiltersText}>Show All Vehicles</Text>
@@ -721,6 +833,95 @@ export default function FleetBrowseScreen() {
           ) : undefined
         }
       />
+
+      {/* Live Availability Trip Dates Modal */}
+      <Modal
+        visible={dateSheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDateSheetOpen(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 18) + 8 }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Check Live Trip Availability</Text>
+              <TouchableOpacity onPress={() => setDateSheetOpen(false)} style={styles.sheetClose}>
+                <X size={18} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.sheetLabel}>SELECT PICK-UP DAY</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, marginBottom: 14 }}
+            >
+              {Array.from({ length: 10 }, (_, idx) => {
+                const d = new Date();
+                d.setDate(d.getDate() + idx);
+                const active = draftOffset === idx;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    onPress={() => setDraftOffset(idx)}
+                    style={[styles.dayCard, active && styles.dayCardActive]}
+                  >
+                    <Text style={[styles.dayCardTop, active && { color: "#e2b444" }]}>
+                      {idx === 0 ? "TODAY" : idx === 1 ? "TOMORROW" : formatIstDate(d, { weekday: "short" }).toUpperCase()}
+                    </Text>
+                    <Text style={[styles.dayCardDate, active && { color: "#ffffff" }]}>
+                      {formatIstDate(d, { day: "numeric", month: "short" })}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={styles.sheetLabel}>DURATION (DAYS)</Text>
+            <View style={styles.sheetOptionsRow}>
+              {[1, 2, 3, 5, 7, 14, 30].map((d) => {
+                const active = draftDays === d;
+                return (
+                  <TouchableOpacity
+                    key={d}
+                    onPress={() => setDraftDays(d)}
+                    style={[styles.sheetPill, active && styles.sheetPillActive]}
+                  >
+                    <Text style={[styles.sheetPillText, active && styles.sheetPillTextActive]}>
+                      {d === 30 ? "1 Month" : `${d} ${d === 1 ? "Day" : "Days"}`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.sheetFooter}>
+              <TouchableOpacity
+                style={styles.sheetClearBtn}
+                onPress={() => {
+                  setTripDateFilter({ enabled: false, pickupOffset: 1, durationDays: 2 });
+                  setDateSheetOpen(false);
+                }}
+              >
+                <Text style={styles.sheetClearText}>Any Dates</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.sheetApplyBtn}
+                onPress={() => {
+                  setTripDateFilter({
+                    enabled: true,
+                    pickupOffset: draftOffset,
+                    durationDays: draftDays,
+                  });
+                  setDateSheetOpen(false);
+                }}
+              >
+                <Text style={styles.sheetApplyText}>Check Available Cars</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Unified Filter Bottom Sheet */}
       <Modal
@@ -1160,6 +1361,79 @@ const styles = StyleSheet.create({
     color: "#090e1a",
     fontSize: 10,
     fontWeight: "800",
+  },
+  heartBtn: {
+    position: "absolute",
+    top: 11,
+    right: 11,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(9, 14, 26, 0.62)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.25)",
+  },
+  heartBtnActive: {
+    backgroundColor: "#ffffff",
+    borderColor: "#fecaca",
+  },
+  dateActiveDot: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#c59b27",
+  },
+  activeDateBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  activeDateText: {
+    fontSize: 11.5,
+    color: "#856404",
+  },
+  activeDateClear: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#090e1a",
+    textDecorationLine: "underline",
+  },
+  dayCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 13,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    minWidth: 82,
+  },
+  dayCardActive: {
+    backgroundColor: "#090e1a",
+    borderColor: "#c59b27",
+  },
+  dayCardTop: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: "#64748b",
+  },
+  dayCardDate: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#090e1a",
+    marginTop: 2,
   },
   locationTag: {
     position: "absolute",

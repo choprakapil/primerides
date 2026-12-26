@@ -1,6 +1,9 @@
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { api } from "../services/api";
+
+const WISHLIST_STORE_KEY = "primerides_wishlist_ids";
 
 export interface PromoOffer {
   id: number;
@@ -106,12 +109,20 @@ interface CmsState {
   mobileApp: MobileAppStatusConfig | null;
   unreadNotifCount: number;
   selectedPromoCode: string | null;
+  favoriteCarIds: number[];
+  tripDateFilter: {
+    enabled: boolean;
+    pickupOffset: number;
+    durationDays: number;
+  };
   setUnreadNotifCount: (count: number) => void;
   setSelectedPromoCode: (code: string | null) => void;
+  toggleFavoriteCar: (carId: number) => void;
+  setTripDateFilter: (next: { enabled: boolean; pickupOffset: number; durationDays: number }) => void;
   loadCms: () => Promise<void>;
 }
 
-export const useCmsStore = create<CmsState>((set) => ({
+export const useCmsStore = create<CmsState>((set, get) => ({
   loaded: false,
   brandName: "Prime Rides",
   tagline: "Delhi NCR & Lucknow Fleet",
@@ -141,11 +152,36 @@ export const useCmsStore = create<CmsState>((set) => ({
   mobileApp: null,
   unreadNotifCount: 0,
   selectedPromoCode: null,
+  favoriteCarIds: [],
+  tripDateFilter: {
+    enabled: false,
+    pickupOffset: 1,
+    durationDays: 2,
+  },
   setUnreadNotifCount: (count: number) => set({ unreadNotifCount: count }),
   setSelectedPromoCode: (code: string | null) => set({ selectedPromoCode: code }),
+  toggleFavoriteCar: (carId: number) => {
+    const prev = get().favoriteCarIds;
+    const exists = prev.includes(carId);
+    const next = exists ? prev.filter((id) => id !== carId) : [...prev, carId];
+    set({ favoriteCarIds: next });
+    SecureStore.setItemAsync(WISHLIST_STORE_KEY, JSON.stringify(next)).catch(() => {});
+  },
+  setTripDateFilter: (next) => set({ tripDateFilter: next }),
 
   async loadCms() {
     try {
+      const savedFavRaw = await SecureStore.getItemAsync(WISHLIST_STORE_KEY).catch(() => null);
+      if (savedFavRaw) {
+        try {
+          const parsed = JSON.parse(savedFavRaw);
+          if (Array.isArray(parsed)) {
+            set({ favoriteCarIds: parsed.map((n) => Number(n)).filter((n) => !Number.isNaN(n)) });
+          }
+        } catch {
+          // Ignore corrupted cache
+        }
+      }
       const [settingsRes, blogsRes, reviewsRes] = await Promise.all([
         api.cms.getSettings(),
         api.cms.getBlogs(),
@@ -225,4 +261,16 @@ export function openWhatsappChat(rawNumber: string | undefined, message: string,
   Linking.openURL(
     `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(message)}`
   ).catch(() => {});
+}
+
+export function openMapsDirections(queryOrAddress: string) {
+  const clean = String(queryOrAddress || "PrimeRides Car Rental").trim();
+  const encoded = encodeURIComponent(clean);
+  const url = Platform.select({
+    ios: `http://maps.apple.com/?q=${encoded}`,
+    default: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
+  });
+  Linking.openURL(url).catch(() => {
+    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encoded}`).catch(() => {});
+  });
 }

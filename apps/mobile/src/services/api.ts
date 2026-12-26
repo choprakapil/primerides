@@ -288,7 +288,14 @@ export const api = {
   },
 
   fleet: {
-    async getCars(params?: { categoryId?: number; featuredOnly?: boolean; search?: string; location_id?: number }): Promise<ApiResponse<Car[]>> {
+    async getCars(params?: {
+      categoryId?: number;
+      featuredOnly?: boolean;
+      search?: string;
+      location_id?: number;
+      startDate?: string;
+      endDate?: string;
+    }): Promise<ApiResponse<Car[]>> {
       let qs = "";
       if (params) {
         const query = new URLSearchParams();
@@ -296,6 +303,8 @@ export const api = {
         if (params.featuredOnly) query.append("featured", "true");
         if (params.search) query.append("search", params.search);
         if (params.location_id) query.append("location_id", String(params.location_id));
+        if (params.startDate) query.append("startDate", params.startDate);
+        if (params.endDate) query.append("endDate", params.endDate);
         qs = `?${query.toString()}`;
       }
       const res = await apiRequest<any>(`/api/v1/cars${qs}`);

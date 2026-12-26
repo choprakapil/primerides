@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/services/api";
-import { useCmsStore, openWhatsappChat, type BlogSummary } from "../../src/stores/cmsStore";
+import { useCmsStore, openWhatsappChat, openMapsDirections, type BlogSummary } from "../../src/stores/cmsStore";
 import { FaqItem, Location } from "../../src/types";
 import {
   Search,
@@ -30,6 +30,7 @@ import {
   X,
   Star,
   BookOpen,
+  Navigation,
 } from "lucide-react-native";
 
 export default function ConciergeAndFaqsScreen() {
@@ -273,18 +274,27 @@ export default function ConciergeAndFaqsScreen() {
               <Text style={styles.hubCity}>{loc.city}</Text>
               {loc.address ? <Text style={styles.hubAddr}>{loc.address}</Text> : null}
             </View>
-            <TouchableOpacity
-              style={styles.hubWaBtn}
-              onPress={() =>
-                openWhatsApp(
-                  `Hi PrimeRides ${loc.name} desk, I need help booking a car.`,
-                  getHubWhatsapp(loc)
-                )
-              }
-            >
-              <MessageCircle size={15} color="#ffffff" />
-              <Text style={styles.hubWaText}>Chat</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <TouchableOpacity
+                style={styles.hubNavBtn}
+                onPress={() => openMapsDirections(loc.address || `${loc.name} ${loc.city}`)}
+                accessibilityLabel={`Directions to ${loc.name}`}
+              >
+                <Navigation size={14} color="#090e1a" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.hubWaBtn}
+                onPress={() =>
+                  openWhatsApp(
+                    `Hi PrimeRides ${loc.name} desk, I need help booking a car.`,
+                    getHubWhatsapp(loc)
+                  )
+                }
+              >
+                <MessageCircle size={15} color="#ffffff" />
+                <Text style={styles.hubWaText}>Chat</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         ))}
 
@@ -689,6 +699,16 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: "#64748b",
     marginTop: 2,
+  },
+  hubNavBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   hubWaBtn: {
     flexDirection: "row",

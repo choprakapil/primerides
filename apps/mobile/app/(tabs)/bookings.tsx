@@ -11,13 +11,14 @@ import {
   Linking,
   Modal,
   ScrollView,
+  Share,
 } from "react-native";
 import { RidesSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
-import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
+import { useCmsStore, openWhatsappChat, openMapsDirections } from "../../src/stores/cmsStore";
 import { Booking } from "../../src/types";
 import {
   CalendarCheck,
@@ -32,6 +33,8 @@ import {
   X,
   PhoneCall,
   UserCheck,
+  Navigation,
+  Share2,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
 
@@ -218,6 +221,14 @@ export default function BookingsScreen() {
     );
   }
 
+  const handleShareBooking = async (item: Booking) => {
+    const startLabel = formatIstDate(item.start_date, { month: "short", day: "numeric" });
+    const endLabel = formatIstDate(item.end_date, { month: "short", day: "numeric" });
+    await Share.share({
+      message: `PrimeRides Reservation ${item.booking_code}\nCar: ${item.car_name || item.car?.name || "Vehicle"}\nDates: ${startLabel} → ${endLabel}\nStatus: ${item.status.toUpperCase()}\nPickup: ${item.pickup_location || "PrimeRides Hub"}`,
+    }).catch(() => {});
+  };
+
   const renderBookingCard = ({ item }: { item: Booking }) => {
     const statusStyle = getStatusStyle(item.status);
     const startDate = formatIstDate(item.start_date, { month: "short", day: "numeric" });
@@ -290,6 +301,48 @@ export default function BookingsScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Live 4-Step Ride Tracker */}
+        {item.status !== "cancelled" && String(item.status) !== "expired" ? (
+          <View style={styles.timelineRow}>
+            {[
+              { label: "Booked", done: true },
+              {
+                label: "Confirmed",
+                done: ["confirmed", "active", "completed"].includes(item.status),
+              },
+              { label: "On Trip", done: ["active", "completed"].includes(item.status) },
+              { label: "Completed", done: item.status === "completed" },
+            ].map((step, idx, arr) => (
+              <React.Fragment key={step.label}>
+                <View style={styles.timelineStep}>
+                  <View
+                    style={[
+                      styles.timelineDot,
+                      step.done ? styles.timelineDotDone : styles.timelineDotPending,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.timelineLabel,
+                      step.done ? styles.timelineLabelDone : null,
+                    ]}
+                  >
+                    {step.label}
+                  </Text>
+                </View>
+                {idx < arr.length - 1 ? (
+                  <View
+                    style={[
+                      styles.timelineLine,
+                      arr[idx + 1].done ? styles.timelineLineDone : null,
+                    ]}
+                  />
+                ) : null}
+              </React.Fragment>
+            ))}
+          </View>
+        ) : null}
 
         <View style={styles.progressSection}>
           <View style={styles.progressTrack}>
@@ -380,7 +433,7 @@ export default function BookingsScreen() {
           </View>
         ) : null}
 
-        {/* Secondary Action Bar: Invoice + Cancel */}
+        {/* Secondary Action Bar: Invoice, Directions, Share, Cancel */}
         <View style={styles.secondaryRow}>
           <TouchableOpacity
             style={styles.secondaryChip}
@@ -389,8 +442,26 @@ export default function BookingsScreen() {
           >
             <FileText size={13} color="#090e1a" />
             <Text style={styles.secondaryChipText}>
-              {invoiceLoadingId === item.id ? "Loading..." : "Tax Invoice"}
+              {invoiceLoadingId === item.id ? "Loading..." : "Invoice"}
             </Text>
+          </TouchableOpacity>
+
+          {item.pickup_location ? (
+            <TouchableOpacity
+              style={styles.secondaryChip}
+              onPress={() => openMapsDirections(item.pickup_location!)}
+            >
+              <Navigation size={13} color="#9a7514" />
+              <Text style={styles.secondaryChipText}>Directions</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.secondaryChip}
+            onPress={() => handleShareBooking(item)}
+          >
+            <Share2 size={13} color="#090e1a" />
+            <Text style={styles.secondaryChipText}>Share</Text>
           </TouchableOpacity>
 
           {canCancel ? (
@@ -401,7 +472,7 @@ export default function BookingsScreen() {
             >
               <XCircle size={13} color="#dc2626" />
               <Text style={styles.cancelChipText}>
-                {cancellingId === item.id ? "Cancelling..." : "Cancel Ride"}
+                {cancellingId === item.id ? "Cancelling..." : "Cancel"}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -877,11 +948,53 @@ const styles = StyleSheet.create({
   },
   secondaryRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: "#f1f5f9",
+  },
+  timelineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  timelineStep: {
+    alignItems: "center",
+    gap: 4,
+  },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  timelineDotDone: {
+    backgroundColor: "#c59b27",
+    borderWidth: 2,
+    borderColor: "#fef3c7",
+  },
+  timelineDotPending: {
+    backgroundColor: "#cbd5e1",
+  },
+  timelineLabel: {
+    fontSize: 9.5,
+    fontWeight: "600",
+    color: "#94a3b8",
+  },
+  timelineLabelDone: {
+    color: "#090e1a",
+    fontWeight: "800",
+  },
+  timelineLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: "#e2e8f0",
+    marginBottom: 14,
+  },
+  timelineLineDone: {
+    backgroundColor: "#c59b27",
   },
   secondaryChip: {
     flexDirection: "row",
