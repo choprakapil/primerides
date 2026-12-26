@@ -1,8 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -15,14 +15,18 @@ import { useAuthStore } from "../../src/stores/authStore";
 import { useCmsStore } from "../../src/stores/cmsStore";
 import { safeBack } from "../../src/utils/navigation";
 import { formatIstDate } from "../../src/utils/dates";
+import { RidesSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
 import {
   Bell,
   ChevronLeft,
+  ChevronRight,
   CalendarCheck2,
   CreditCard,
   ShieldCheck,
   Sparkles,
   CheckCheck,
+  Check,
+  Tag,
 } from "lucide-react-native";
 
 interface NotifItem {
@@ -35,6 +39,20 @@ interface NotifItem {
   read?: boolean;
 }
 
+type FilterTab = "all" | "unread" | "trips" | "offers";
+
+function formatRelativeTime(iso: string): string {
+  const ts = new Date(iso).getTime();
+  if (!ts || Number.isNaN(ts)) return "";
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return "Just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 48) return "Yesterday";
+  return formatIstDate(iso, { month: "short", day: "numeric" });
+}
+
 export default function MobileNotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -44,6 +62,7 @@ export default function MobileNotificationsScreen() {
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
 
   const loadInbox = useCallback(async () => {
     if (!isAuthenticated) {
@@ -54,8 +73,9 @@ export default function MobileNotificationsScreen() {
     try {
       const res = await api.customer.getNotifications();
       if (res.success && res.data) {
-        setItems(res.data.items || []);
-        setUnreadNotifCount(res.data.unreadCount || 0);
+        const list = res.data.items || [];
+        setItems(list);
+        setUnreadNotifCount(list.filter((i) => !i.read).length);
       }
     } catch {
       // Graceful fallback
@@ -71,43 +91,141 @@ export default function MobileNotificationsScreen() {
     }, [loadInbox])
   );
 
+  const unreadCount = useMemo(() => items.filter((i) => !i.read).length, [items]);
+
+  const filteredItems = useMemo(() => {
+    if (activeTab === "unread") return items.filter((i) => !i.read);
+    if (activeTab === "trips")
+      return items.filter((i) =>
+        ["booking", "payment", "refund", "kyc", "status"].includes(i.category)
+      );
+    if (activeTab === "offers")
+      return items.filter((i) => i.category === "promo" || i.category === "system");
+    return items;
+  }, [items, activeTab]);
+
   const handleMarkAllRead = async () => {
-    await api.customer.markNotificationsRead();
+    if (unreadCount === 0) return;
     setItems((prev) => prev.map((i) => ({ ...i, read: true })));
     setUnreadNotifCount(0);
+    await api.customer.markNotificationsRead().catch(() => {});
+  };
+
+  const handlePressItem = (item: NotifItem) => {
+    if (!item.read) {
+      setItems((prev) => {
+        const next = prev.map((n) => (n.id === item.id ? { ...n, read: true } : n));
+        setUnreadNotifCount(next.filter((n) => !n.read).length);
+        return next;
+      });
+      api.customer.markNotificationsRead(item.id).catch(() => {});
+    }
+    if (item.route && item.route.startsWith("/")) {
+      router.push(item.route as any);
+    }
   };
 
   const getCategoryMeta = (cat: string) => {
     switch (cat) {
       case "payment":
       case "refund":
-        return { icon: CreditCard, bg: "#fffbeb", color: "#9a7514" };
+        return {
+          icon: CreditCard,
+          bg: "#fffbeb",
+          ring: "rgba(197, 155, 39, 0.55)",
+          color: "#9a7514",
+          tag: cat === "refund" ? "REFUND" : "PAYMENT",
+        };
       case "kyc":
-        return { icon: ShieldCheck, bg: "#f0fdf4", color: "#16a34a" };
+        return {
+          icon: ShieldCheck,
+          bg: "#ecfdf5",
+          ring: "rgba(22, 163, 74, 0.45)",
+          color: "#15803d",
+          tag: "KYC",
+        };
       case "promo":
-        return { icon: Sparkles, bg: "#eff6ff", color: "#2563eb" };
+        return {
+          icon: Tag,
+          bg: "#090e1a",
+          ring: "#e2b444",
+          color: "#e2b444",
+          tag: "VIP OFFER",
+        };
+      case "system":
+        return {
+          icon: Sparkles,
+          bg: "#eff6ff",
+          ring: "rgba(37, 99, 235, 0.35)",
+          color: "#1d4ed8",
+          tag: "UPDATE",
+        };
       default:
-        return { icon: CalendarCheck2, bg: "#f1f5f9", color: "#090e1a" };
+        return {
+          icon: CalendarCheck2,
+          bg: "#090e1a",
+          ring: "rgba(197, 155, 39, 0.55)",
+          color: "#e2b444",
+          tag: "TRIP",
+        };
     }
   };
 
   return (
     <View style={styles.container}>
+      {/* Luxury Sub-Screen Header */}
       <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => safeBack(router)} style={styles.backBtn}>
-          <ChevronLeft size={20} color="#090e1a" />
+        <ScalePressable onPress={() => safeBack(router)} style={styles.backBtn} scaleTo={0.93}>
+          <ChevronLeft size={19} color="#090e1a" />
           <Text style={styles.backText}>Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.topTitle}>Notifications</Text>
-        {isAuthenticated && items.length > 0 ? (
-          <TouchableOpacity onPress={handleMarkAllRead} style={styles.readAllBtn}>
-            <CheckCheck size={14} color="#9a7514" />
-            <Text style={styles.readAllText}>Read All</Text>
-          </TouchableOpacity>
+        </ScalePressable>
+
+        <View style={styles.titleWrap}>
+          <Text style={styles.topTitle}>Notifications</Text>
+          {isAuthenticated ? (
+            <Text style={styles.topSubtitle}>
+              {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount > 1 ? "s" : ""}` : "All caught up"}
+            </Text>
+          ) : null}
+        </View>
+
+        {isAuthenticated && unreadCount > 0 ? (
+          <ScalePressable onPress={handleMarkAllRead} style={styles.readAllBtn} scaleTo={0.94}>
+            <CheckCheck size={14} color="#856404" />
+            <Text style={styles.readAllText}>Mark Read</Text>
+          </ScalePressable>
         ) : (
-          <View style={{ width: 72 }} />
+          <View style={{ width: 76 }} />
         )}
       </View>
+
+      {/* Filter Segment Tabs */}
+      {isAuthenticated && items.length > 0 ? (
+        <View style={styles.tabsStrip}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScroll}>
+            {([
+              { id: "all", label: `All (${items.length})` },
+              { id: "unread", label: `Unread (${unreadCount})` },
+              { id: "trips", label: "Trips & KYC" },
+              { id: "offers", label: "Offers" },
+            ] as const).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  style={[styles.tabPill, active && styles.tabPillActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {!isAuthenticated ? (
         <View style={styles.centerBox}>
@@ -118,21 +236,18 @@ export default function MobileNotificationsScreen() {
           <Text style={styles.emptySub}>
             Receive instant booking confirmations, payment receipts, KYC approvals, and exclusive promo offers.
           </Text>
-          <TouchableOpacity
+          <ScalePressable
             style={styles.signInBtn}
             onPress={() => router.push("/account/login" as any)}
           >
             <Text style={styles.signInBtnText}>Sign In with OTP</Text>
-          </TouchableOpacity>
+          </ScalePressable>
         </View>
       ) : loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#c59b27" />
-          <Text style={styles.loadingText}>Loading notifications...</Text>
-        </View>
+        <RidesSkeletonList />
       ) : (
         <FlatList
-          data={items}
+          data={filteredItems}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
             padding: 16,
@@ -151,33 +266,61 @@ export default function MobileNotificationsScreen() {
           renderItem={({ item }) => {
             const meta = getCategoryMeta(item.category);
             const IconComp = meta.icon;
+            const isUnread = !item.read;
             return (
-              <TouchableOpacity
-                style={[styles.card, !item.read && styles.cardUnread]}
-                activeOpacity={0.85}
-                onPress={() => {
-                  if (item.route) {
-                    router.push(item.route as any);
-                  }
-                }}
+              <ScalePressable
+                style={[styles.card, isUnread && styles.cardUnread]}
+                onPress={() => handlePressItem(item)}
+                scaleTo={0.98}
               >
-                <View style={[styles.iconWrap, { backgroundColor: meta.bg }]}>
-                  <IconComp size={18} color={meta.color} />
+                {isUnread ? <View style={styles.unreadRail} /> : null}
+
+                <View
+                  style={[
+                    styles.iconWrap,
+                    { backgroundColor: meta.bg, borderColor: meta.ring },
+                  ]}
+                >
+                  <IconComp size={19} color={meta.color} />
                 </View>
+
                 <View style={{ flex: 1 }}>
-                  <View style={styles.cardTop}>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
-                    {!item.read ? <View style={styles.unreadDot} /> : null}
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.tagPill}>
+                      <Text style={styles.tagPillText}>{meta.tag}</Text>
+                    </View>
+                    <View style={styles.statusMetaRow}>
+                      {isUnread ? (
+                        <View style={styles.newBadge}>
+                          <View style={styles.newDot} />
+                          <Text style={styles.newBadgeText}>NEW</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.readBadge}>
+                          <Check size={10} color="#64748b" />
+                          <Text style={styles.readBadgeText}>Read</Text>
+                        </View>
+                      )}
+                      <Text style={styles.cardDate}>{formatRelativeTime(item.createdAt)}</Text>
+                    </View>
                   </View>
-                  <Text style={styles.cardBody}>{item.body}</Text>
-                  <Text style={styles.cardDate}>
-                    {formatIstDate(item.createdAt, {
-                      month: "short",
-                      day: "numeric",
-                    })}
+
+                  <Text
+                    style={[styles.cardTitle, !isUnread && styles.cardTitleRead]}
+                    numberOfLines={2}
+                  >
+                    {item.title}
                   </Text>
+                  <Text style={styles.cardBody}>{item.body}</Text>
+
+                  {item.route ? (
+                    <View style={styles.viewLinkRow}>
+                      <Text style={styles.viewLinkText}>Open Details</Text>
+                      <ChevronRight size={13} color="#9a7514" />
+                    </View>
+                  ) : null}
                 </View>
-              </TouchableOpacity>
+              </ScalePressable>
             );
           }}
           ListEmptyComponent={
@@ -185,9 +328,11 @@ export default function MobileNotificationsScreen() {
               <View style={styles.emptyCircle}>
                 <Bell size={28} color="#c59b27" />
               </View>
-              <Text style={styles.emptyTitle}>All Caught Up</Text>
+              <Text style={styles.emptyTitle}>
+                {activeTab === "unread" ? "No Unread Notifications" : "All Caught Up"}
+              </Text>
               <Text style={styles.emptySub}>
-                Booking updates, payment receipts, KYC status, and VIP promos will appear right here.
+                Booking updates, payment receipts, KYC approvals, and exclusive VIP promos appear right here.
               </Text>
             </View>
           }
@@ -214,31 +359,64 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#f1f5f9",
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 999,
+    gap: 2,
   },
-  backText: { color: "#090e1a", fontSize: 13, fontWeight: "700" },
-  topTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800" },
+  backText: { color: "#090e1a", fontSize: 12.5, fontWeight: "700" },
+  titleWrap: { alignItems: "center" },
+  topTitle: { color: "#090e1a", fontSize: 16, fontWeight: "800", letterSpacing: -0.2 },
+  topSubtitle: { color: "#9a7514", fontSize: 10.5, fontWeight: "700", marginTop: 1 },
   readAllBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     backgroundColor: "#fffbeb",
     borderWidth: 1,
-    borderColor: "rgba(197, 155, 39, 0.4)",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderColor: "rgba(197, 155, 39, 0.48)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   readAllText: { color: "#856404", fontSize: 11, fontWeight: "800" },
+  tabsStrip: {
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+    paddingVertical: 10,
+  },
+  tabsScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  tabPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  tabPillActive: {
+    backgroundColor: "#090e1a",
+    borderColor: "#090e1a",
+  },
+  tabText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#475569",
+  },
+  tabTextActive: {
+    color: "#e2b444",
+  },
   centerBox: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, marginTop: 40 },
   emptyCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: "#fffbeb",
-    borderWidth: 1,
-    borderColor: "rgba(197, 155, 39, 0.4)",
+    borderWidth: 1.5,
+    borderColor: "rgba(197, 155, 39, 0.45)",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
@@ -253,31 +431,114 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   signInBtnText: { color: "#090e1a", fontSize: 13, fontWeight: "800" },
-  loadingText: { color: "#64748b", fontSize: 12.5, marginTop: 10 },
   card: {
     flexDirection: "row",
     gap: 12,
     backgroundColor: "#ffffff",
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     borderWidth: 1,
     borderColor: "#e2e8f0",
-    marginBottom: 10,
+    marginBottom: 11,
+    overflow: "hidden",
+    position: "relative",
+    shadowColor: "#090e1a",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
   },
   cardUnread: {
     borderColor: "#c59b27",
+    borderWidth: 1.4,
     backgroundColor: "#fffdf5",
+    shadowOpacity: 0.09,
+  },
+  unreadRail: {
+    position: "absolute",
+    left: 0,
+    top: 10,
+    bottom: 10,
+    width: 3.5,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: "#c59b27",
   },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1.2,
     alignItems: "center",
     justifyContent: "center",
   },
-  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
-  cardTitle: { color: "#090e1a", fontSize: 13.5, fontWeight: "800", flex: 1 },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#c59b27" },
-  cardBody: { color: "#475569", fontSize: 12.5, lineHeight: 18, marginTop: 3 },
-  cardDate: { color: "#94a3b8", fontSize: 10.5, fontWeight: "600", marginTop: 6 },
+  cardTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 5,
+  },
+  tagPill: {
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  tagPillText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: "#475569",
+    letterSpacing: 0.5,
+  },
+  statusMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  newBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#090e1a",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  newDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#e2b444",
+  },
+  newBadgeText: {
+    color: "#e2b444",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  readBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  readBadgeText: {
+    color: "#64748b",
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  cardDate: { color: "#94a3b8", fontSize: 10.5, fontWeight: "600" },
+  cardTitle: { color: "#090e1a", fontSize: 14, fontWeight: "800", lineHeight: 19 },
+  cardTitleRead: { color: "#334155", fontWeight: "700" },
+  cardBody: { color: "#475569", fontSize: 12.5, lineHeight: 18, marginTop: 4 },
+  viewLinkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    marginTop: 8,
+  },
+  viewLinkText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#9a7514",
+  },
 });

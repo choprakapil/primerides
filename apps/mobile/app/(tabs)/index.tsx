@@ -6,17 +6,18 @@ import {
   FlatList,
   Image,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
   StyleSheet,
   TextInput,
   ScrollView,
-  Alert,
+  Modal,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
 import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
-import { Car as CarType, Category, Location as LocationType } from "../../src/types";
+import { Car as CarType, Category, Location as LocationType, RentalPlan } from "../../src/types";
+import { FleetSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
 import {
   Users,
   Fuel,
@@ -33,10 +34,18 @@ import {
   SlidersHorizontal,
   Tag,
   Crown,
+  Check,
 } from "lucide-react-native";
+
+const MODE_OPTIONS: Array<{ key: "all" | "daily" | "monthly"; label: string; icon: React.ComponentType<any> }> = [
+  { key: "all", label: "All Plans", icon: Sparkles },
+  { key: "daily", label: "Daily KM", icon: Clock },
+  { key: "monthly", label: "Monthly", icon: Calendar },
+];
 
 export default function FleetBrowseScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [cars, setCars] = useState<CarType[]>([]);
   const [locations, setLocations] = useState<LocationType[]>([]);
@@ -48,23 +57,41 @@ export default function FleetBrowseScreen() {
   const [fuelFilter, setFuelFilter] = useState<"all" | "Petrol" | "Diesel" | "Hybrid" | "CNG">("all");
   const [sortBy, setSortBy] = useState<"default" | "price_asc" | "price_desc">("default");
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Micro-animations
   const heroFade = useRef(new Animated.Value(0)).current;
-  const heroShift = useRef(new Animated.Value(10)).current;
+  const heroShift = useRef(new Animated.Value(12)).current;
+  const [modeWidth, setModeWidth] = useState(0);
+  const modeSlideX = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(heroFade, { toValue: 1, duration: 380, useNativeDriver: true }),
-      Animated.timing(heroShift, { toValue: 0, duration: 380, useNativeDriver: true }),
+      Animated.timing(heroFade, { toValue: 1, duration: 420, useNativeDriver: true }),
+      Animated.timing(heroShift, { toValue: 0, duration: 420, useNativeDriver: true }),
     ]).start();
   }, [heroFade, heroShift]);
+
+  useEffect(() => {
+    if (modeWidth <= 0) return;
+    const idx = MODE_OPTIONS.findIndex((m) => m.key === planFilter);
+    const pillWidth = (modeWidth - 8) / MODE_OPTIONS.length;
+    Animated.spring(modeSlideX, {
+      toValue: Math.max(0, idx) * pillWidth,
+      friction: 9,
+      tension: 150,
+      useNativeDriver: true,
+    }).start();
+  }, [planFilter, modeWidth, modeSlideX]);
 
   const {
     whatsappDigits,
     promotions,
     weddingChauffeur,
+    selectedPromoCode,
+    setSelectedPromoCode,
     loadCms,
   } = useCmsStore();
 
@@ -114,27 +141,31 @@ export default function FleetBrowseScreen() {
     fetchCars();
   };
 
+  const isMonthlyPlan = (p: RentalPlan) =>
+    String(p.plan_type || "").toLowerCase().includes("month") ||
+    String(p.name || "").toLowerCase().includes("month") ||
+    Number(p.duration_days || 0) >= 28;
+
   const getStartingPrice = useCallback(
     (c: CarType) => {
+      if (planFilter === "monthly") {
+        const monthly = c.rental_plans?.find(isMonthlyPlan);
+        if (monthly) return Number(monthly.price) || 0;
+      }
       const p = c.rental_plans?.[0];
       return Number(p ? p.price : c.price_per_day) || 0;
     },
-    []
+    [planFilter]
   );
 
   const filteredCars = useMemo(() => {
     const matched = cars.filter((c) => {
       if (planFilter === "monthly") {
-        const hasMonthly = c.rental_plans?.some(
-          (p) =>
-            String(p.plan_type || "").toLowerCase().includes("month") ||
-            String(p.name || "").toLowerCase().includes("month") ||
-            Number(p.duration_days || 0) >= 28
-        );
-        if (!hasMonthly) return false;
+        if (!c.rental_plans?.some(isMonthlyPlan)) return false;
       } else if (planFilter === "daily") {
-        const hasDaily = c.rental_plans?.some((p) => Number(p.duration_days || 1) < 28);
-        if (c.rental_plans && c.rental_plans.length > 0 && !hasDaily) return false;
+        const hasDaily =
+          !c.rental_plans?.length || c.rental_plans.some((p) => !isMonthlyPlan(p));
+        if (!hasDaily) return false;
       }
 
       if (transFilter !== "all" && c.transmission.toLowerCase() !== transFilter.toLowerCase()) {
@@ -164,8 +195,14 @@ export default function FleetBrowseScreen() {
     return matched;
   }, [cars, searchQuery, planFilter, transFilter, fuelFilter, sortBy, getStartingPrice]);
 
+  const activeAdvancedCount =
+    (transFilter !== "all" ? 1 : 0) +
+    (fuelFilter !== "all" ? 1 : 0) +
+    (sortBy !== "default" ? 1 : 0);
+
   const resolveImageUrl = (path: string) => {
-    if (!path) return "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=800&auto=format&fit=crop";
+    if (!path)
+      return "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=800&auto=format&fit=crop";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
     return `${API_BASE_URL}${path}`;
   };
@@ -178,37 +215,57 @@ export default function FleetBrowseScreen() {
   };
 
   const renderCarCard = ({ item }: { item: CarType }) => {
-    const preferredPlan =
+    const allPlans = Array.isArray(item.rental_plans) ? item.rental_plans : [];
+    const dailyPlans = allPlans.filter((p) => !isMonthlyPlan(p));
+    const monthlyPlans = allPlans.filter(isMonthlyPlan);
+
+    const featuredPlan =
       planFilter === "monthly"
-        ? item.rental_plans?.find(
-            (p) =>
-              String(p.plan_type || "").toLowerCase().includes("month") ||
-              String(p.name || "").toLowerCase().includes("month") ||
-              Number(p.duration_days || 0) >= 28
-          ) || item.rental_plans?.[0]
-        : item.rental_plans?.[0];
+        ? monthlyPlans[0] || allPlans[0]
+        : dailyPlans[0] || allPlans[0];
+
+    const chipPlans: RentalPlan[] =
+      planFilter === "monthly"
+        ? monthlyPlans.slice(0, 2)
+        : planFilter === "daily"
+          ? dailyPlans.slice(0, 2)
+          : [dailyPlans[0], monthlyPlans[0] || dailyPlans[1]].filter(Boolean) as RentalPlan[];
 
     return (
-      <TouchableOpacity
+      <ScalePressable
         style={styles.card}
-        activeOpacity={0.9}
-        onPress={() => router.push(`/car/${item.slug}` as any)}
+        scaleTo={0.985}
+        onPress={() =>
+          router.push({
+            pathname: `/car/${item.slug}` as any,
+            params: featuredPlan
+              ? {
+                  planId: String(featuredPlan.id),
+                  mode: planFilter === "monthly" ? "monthly" : "daily",
+                }
+              : undefined,
+          })
+        }
       >
+        {/* Hero Vehicle Image with Overlay Scrim */}
         <View style={styles.imageContainer}>
           <Image
             source={{ uri: resolveImageUrl(item.primary_image) }}
             style={styles.carImage}
             resizeMode="cover"
           />
+          <View style={styles.imageBottomScrim} />
+
           {item.badge ? (
             <View style={styles.badge}>
               <Sparkles size={10} color="#090e1a" style={{ marginRight: 4 }} />
               <Text style={styles.badgeText}>{item.badge}</Text>
             </View>
           ) : null}
+
           {item.location ? (
             <View style={styles.locationTag}>
-              <MapPin size={10} color="#c59b27" style={{ marginRight: 4 }} />
+              <MapPin size={10} color="#e2b444" style={{ marginRight: 4 }} />
               <Text style={styles.locationTagText}>{item.location.name}</Text>
             </View>
           ) : null}
@@ -225,44 +282,101 @@ export default function FleetBrowseScreen() {
             </View>
             <View style={styles.priceContainer}>
               <Text style={styles.priceLabel}>
-                {planFilter === "monthly" ? "Monthly Plan" : "Starting Plan"}
+                {featuredPlan && isMonthlyPlan(featuredPlan) ? "MONTHLY PLAN" : "DAILY FROM"}
               </Text>
               <Text style={styles.priceValue}>
-                ₹
-                {Number(preferredPlan ? preferredPlan.price : item.price_per_day).toLocaleString("en-IN")}
+                ₹{Number(featuredPlan ? featuredPlan.price : item.price_per_day).toLocaleString("en-IN")}
               </Text>
-              {preferredPlan ? (
+              {featuredPlan ? (
                 <Text style={styles.planSub}>
-                  {preferredPlan.free_km.toLocaleString("en-IN")} KM included
+                  {featuredPlan.free_km.toLocaleString("en-IN")} KM included
                 </Text>
               ) : null}
             </View>
           </View>
 
+          {/* Compact Spec Strip */}
           <View style={styles.specsRow}>
             <View style={styles.specItem}>
               <Users size={13} color="#64748b" />
               <Text style={styles.specText}>{item.seats} Seats</Text>
             </View>
+            <View style={styles.specDot} />
             <View style={styles.specItem}>
               <Gauge size={13} color="#64748b" />
               <Text style={styles.specText}>{item.transmission}</Text>
             </View>
+            <View style={styles.specDot} />
             <View style={styles.specItem}>
               <Fuel size={13} color="#64748b" />
               <Text style={styles.specText}>{item.fuel_type}</Text>
             </View>
           </View>
 
+          {/* Quick Daily KM / Monthly Plan Comparison Chips */}
+          {chipPlans.length > 0 ? (
+            <View style={styles.planChipsRow}>
+              {chipPlans.map((pl) => {
+                const monthly = isMonthlyPlan(pl);
+                return (
+                  <TouchableOpacity
+                    key={pl.id}
+                    style={[styles.planPreviewChip, monthly && styles.planPreviewChipMonthly]}
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      router.push({
+                        pathname: `/car/${item.slug}` as any,
+                        params: {
+                          planId: String(pl.id),
+                          mode: monthly ? "monthly" : "daily",
+                        },
+                      })
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.planPreviewLabel,
+                        monthly && { color: "#e2b444" },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {monthly ? "Monthly" : pl.name || `${pl.free_km} KM`}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.planPreviewPrice,
+                        monthly && { color: "#ffffff" },
+                      ]}
+                    >
+                      ₹{Number(pl.price).toLocaleString("en-IN")}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {/* Primary Actions */}
           <View style={styles.cardActionsRow}>
             <TouchableOpacity
               style={styles.bookButton}
-              activeOpacity={0.85}
-              onPress={() => router.push(`/car/${item.slug}` as any)}
+              activeOpacity={0.88}
+              onPress={() =>
+                router.push({
+                  pathname: `/car/${item.slug}` as any,
+                  params: featuredPlan
+                    ? {
+                        planId: String(featuredPlan.id),
+                        mode: planFilter === "monthly" ? "monthly" : "daily",
+                      }
+                    : undefined,
+                })
+              }
             >
-              <Text style={styles.bookButtonText}>View Plans &amp; Book</Text>
+              <Text style={styles.bookButtonText}>Book This Car</Text>
               <ArrowRight size={15} color="#090e1a" />
             </TouchableOpacity>
+
             <TouchableOpacity
               style={styles.waMiniBtn}
               activeOpacity={0.85}
@@ -273,14 +387,14 @@ export default function FleetBrowseScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </TouchableOpacity>
+      </ScalePressable>
     );
   };
 
   return (
     <View style={styles.container}>
       <FlatList
-        data={filteredCars}
+        data={isLoading ? [] : filteredCars}
         keyExtractor={(item) => String(item.id)}
         renderItem={renderCarCard}
         contentContainerStyle={styles.listContent}
@@ -294,7 +408,7 @@ export default function FleetBrowseScreen() {
         }
         ListHeaderComponent={
           <View style={styles.listHeaderWrap}>
-            {/* Hero Highlight Card with Light Entrance Animation */}
+            {/* Editorial Luxury Hero + Animated Plan Switcher */}
             <Animated.View
               style={[
                 styles.heroCard,
@@ -303,30 +417,41 @@ export default function FleetBrowseScreen() {
             >
               <View style={styles.heroTopPill}>
                 <ShieldCheck size={12} color="#e2b444" />
-                <Text style={styles.heroTopPillText}>VERIFIED LUXURY SELF-DRIVE FLEET</Text>
+                <Text style={styles.heroTopPillText}>DELHI NCR &amp; LUCKNOW PRIVILEGE FLEET</Text>
               </View>
               <Text style={styles.heroTitle}>
-                Self Drive Car Rental in{" "}
-                <Text style={{ color: "#e2b444" }}>Delhi NCR &amp; Lucknow</Text>
+                Luxury Self-Drive <Text style={{ color: "#e2b444" }}>Rentals</Text>
               </Text>
               <Text style={styles.heroSub}>
-                Unlimited KMs available • Zero hidden charges • 24/7 doorstep &amp; IGI Airport delivery.
+                Zero hidden fees • 24/7 IGI Airport &amp; Doorstep Delivery
               </Text>
 
-              {/* Plan Mode Switcher */}
-              <View style={styles.modeSwitchRow}>
-                {[
-                  { key: "all", label: "All Plans", icon: Sparkles },
-                  { key: "daily", label: "Daily KM", icon: Clock },
-                  { key: "monthly", label: "Monthly", icon: Calendar },
-                ].map((tab) => {
+              {/* Animated Sliding 3-Way Mode Switcher */}
+              <View
+                style={styles.modeSwitchRow}
+                onLayout={(e) => setModeWidth(e.nativeEvent.layout.width)}
+              >
+                {modeWidth > 0 ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.modeSlider,
+                      {
+                        width: (modeWidth - 8) / MODE_OPTIONS.length,
+                        transform: [{ translateX: modeSlideX }],
+                      },
+                    ]}
+                  />
+                ) : null}
+                {MODE_OPTIONS.map((tab) => {
                   const active = planFilter === tab.key;
                   const IconComp = tab.icon;
                   return (
                     <TouchableOpacity
                       key={tab.key}
-                      style={[styles.modePill, active && styles.modePillActive]}
-                      onPress={() => setPlanFilter(tab.key as any)}
+                      style={styles.modePill}
+                      activeOpacity={0.85}
+                      onPress={() => setPlanFilter(tab.key)}
                     >
                       <IconComp size={13} color={active ? "#090e1a" : "#cbd5e1"} />
                       <Text style={[styles.modePillText, active && styles.modePillTextActive]}>
@@ -338,24 +463,46 @@ export default function FleetBrowseScreen() {
               </View>
             </Animated.View>
 
-            {/* Search Input */}
-            <View style={styles.searchContainer}>
-              <Search size={17} color="#64748b" style={{ marginRight: 10 }} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search Fortuner, Creta, Innova, Thar..."
-                placeholderTextColor="#94a3b8"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-              {searchQuery ? (
-                <TouchableOpacity onPress={() => setSearchQuery("")}>
-                  <X size={16} color="#94a3b8" />
-                </TouchableOpacity>
-              ) : null}
+            {/* Unified Search + Filter Sheet Trigger */}
+            <View style={styles.searchFilterRow}>
+              <View style={styles.searchContainer}>
+                <Search size={16} color="#64748b" style={{ marginRight: 9 }} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search Fortuner, Creta, Thar..."
+                  placeholderTextColor="#94a3b8"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                />
+                {searchQuery ? (
+                  <TouchableOpacity onPress={() => setSearchQuery("")}>
+                    <X size={16} color="#94a3b8" />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              <ScalePressable
+                style={[
+                  styles.filterTriggerBtn,
+                  activeAdvancedCount > 0 && styles.filterTriggerActive,
+                ]}
+                onPress={() => setFilterSheetOpen(true)}
+                scaleTo={0.94}
+                accessibilityLabel="Open vehicle filters"
+              >
+                <SlidersHorizontal
+                  size={17}
+                  color={activeAdvancedCount > 0 ? "#090e1a" : "#090e1a"}
+                />
+                {activeAdvancedCount > 0 ? (
+                  <View style={styles.filterCountBubble}>
+                    <Text style={styles.filterCountBubbleText}>{activeAdvancedCount}</Text>
+                  </View>
+                ) : null}
+              </ScalePressable>
             </View>
 
-            {/* City Hub Filter Pills */}
+            {/* City Hub Selector */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -371,36 +518,36 @@ export default function FleetBrowseScreen() {
                     selectedLocationId === null && styles.filterPillTextActive,
                   ]}
                 >
-                  All Cities
+                  All Hubs
                 </Text>
               </TouchableOpacity>
-              {locations.map((loc) => (
-                <TouchableOpacity
-                  key={loc.id}
-                  style={[
-                    styles.filterPill,
-                    selectedLocationId === loc.id && styles.filterPillActive,
-                  ]}
-                  onPress={() => setSelectedLocationId(loc.id)}
-                >
-                  <MapPin
-                    size={12}
-                    color={selectedLocationId === loc.id ? "#ffffff" : "#9a7514"}
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text
-                    style={[
-                      styles.filterPillText,
-                      selectedLocationId === loc.id && styles.filterPillTextActive,
-                    ]}
+              {locations.map((loc) => {
+                const active = selectedLocationId === loc.id;
+                return (
+                  <TouchableOpacity
+                    key={loc.id}
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setSelectedLocationId(loc.id)}
                   >
-                    {loc.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <MapPin
+                      size={12}
+                      color={active ? "#e2b444" : "#9a7514"}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        active && styles.filterPillTextActive,
+                      ]}
+                    >
+                      {loc.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
 
-            {/* Category Filter Pills */}
+            {/* Segment Pills */}
             {categories.length > 0 && (
               <ScrollView
                 horizontal
@@ -420,151 +567,89 @@ export default function FleetBrowseScreen() {
                     All Segments
                   </Text>
                 </TouchableOpacity>
-                {categories.map((cat) => (
-                  <TouchableOpacity
-                    key={cat.id}
-                    style={[
-                      styles.catPill,
-                      selectedCategoryId === cat.id && styles.catPillActive,
-                    ]}
-                    onPress={() => setSelectedCategoryId(cat.id)}
-                  >
-                    <Text
-                      style={[
-                        styles.catPillText,
-                        selectedCategoryId === cat.id && styles.catPillTextActive,
-                      ]}
+                {categories.map((cat) => {
+                  const active = selectedCategoryId === cat.id;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      style={[styles.catPill, active && styles.catPillActive]}
+                      onPress={() => setSelectedCategoryId(cat.id)}
                     >
-                      {cat.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text
+                        style={[
+                          styles.catPillText,
+                          active && styles.catPillTextActive,
+                        ]}
+                      >
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
             )}
 
-            {/* Exclusive Offers Banner from Admin Coupons */}
+            {/* Ticket-Style Promo Coupons (One-Tap Pre-Apply) */}
             {promotions.length > 0 && (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.promoRow}
               >
-                {promotions.map((p) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={styles.promoCard}
-                    activeOpacity={0.85}
-                    onPress={() =>
-                      Alert.alert(
-                        `Promo Code: ${p.code}`,
-                        `${p.description || "Special rental discount"}\n\nTap any vehicle below and enter "${p.code}" in Promo Code during booking.`
-                      )
-                    }
-                  >
-                    <View style={styles.promoCodeBadge}>
-                      <Tag size={11} color="#090e1a" />
-                      <Text style={styles.promoCodeText}>{p.code}</Text>
-                    </View>
-                    <Text style={styles.promoDesc} numberOfLines={1}>
-                      {p.discountType === "percentage"
-                        ? `Save ${p.discountValue}%`
-                        : `Flat ₹${p.discountValue} OFF`}{" "}
-                      {p.minBookingAmount > 0 ? `on ₹${p.minBookingAmount}+` : ""}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                {promotions.map((p) => {
+                  const isSelected = selectedPromoCode === p.code;
+                  return (
+                    <ScalePressable
+                      key={p.id}
+                      style={[styles.promoTicket, isSelected && styles.promoTicketSelected]}
+                      scaleTo={0.96}
+                      onPress={() =>
+                        setSelectedPromoCode(isSelected ? null : p.code)
+                      }
+                    >
+                      <View style={styles.promoTopRow}>
+                        <View style={styles.promoCodeBadge}>
+                          <Tag size={10} color="#090e1a" />
+                          <Text style={styles.promoCodeText}>{p.code}</Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.promoActionPill,
+                            isSelected && styles.promoActionPillSelected,
+                          ]}
+                        >
+                          {isSelected ? <Check size={10} color="#090e1a" /> : null}
+                          <Text
+                            style={[
+                              styles.promoActionText,
+                              isSelected && { color: "#090e1a" },
+                            ]}
+                          >
+                            {isSelected ? "SELECTED" : "TAP TO APPLY"}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.promoDesc} numberOfLines={1}>
+                        {p.discountType === "percentage"
+                          ? `Save ${p.discountValue}%`
+                          : `Flat ₹${p.discountValue} OFF`}{" "}
+                        {p.minBookingAmount > 0 ? `• Min ₹${p.minBookingAmount}` : ""}
+                      </Text>
+                    </ScalePressable>
+                  );
+                })}
               </ScrollView>
             )}
 
-            {/* Sort & Quick Spec Filters */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={[styles.filterPillsRow, { paddingTop: 2 }]}
-            >
-              <TouchableOpacity
-                style={[styles.sortChip, sortBy !== "default" && styles.sortChipActive]}
-                onPress={() =>
-                  setSortBy((s) =>
-                    s === "default" ? "price_asc" : s === "price_asc" ? "price_desc" : "default"
-                  )
-                }
-              >
-                <SlidersHorizontal size={12} color={sortBy !== "default" ? "#090e1a" : "#475569"} />
-                <Text style={[styles.sortChipText, sortBy !== "default" && { color: "#090e1a" }]}>
-                  {sortBy === "price_asc"
-                    ? "Price: Low → High"
-                    : sortBy === "price_desc"
-                      ? "Price: High → Low"
-                      : "Sort: Price"}
-                </Text>
-              </TouchableOpacity>
-
-              {(["Automatic", "Manual"] as const).map((tr) => (
-                <TouchableOpacity
-                  key={tr}
-                  style={[styles.sortChip, transFilter === tr && styles.sortChipActive]}
-                  onPress={() => setTransFilter((prev) => (prev === tr ? "all" : tr))}
-                >
-                  <Text style={[styles.sortChipText, transFilter === tr && { color: "#090e1a" }]}>
-                    {tr}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-
-              {(["Petrol", "Diesel", "Hybrid", "CNG"] as const).map((fl) => (
-                <TouchableOpacity
-                  key={fl}
-                  style={[styles.sortChip, fuelFilter === fl && styles.sortChipActive]}
-                  onPress={() => setFuelFilter((prev) => (prev === fl ? "all" : fl))}
-                >
-                  <Text style={[styles.sortChipText, fuelFilter === fl && { color: "#090e1a" }]}>
-                    {fl}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* Admin-Managed Wedding & VIP Chauffeur Strip */}
-            {weddingChauffeur?.enabled !== false && weddingChauffeur?.title && (
-              <TouchableOpacity
-                style={styles.weddingBanner}
-                activeOpacity={0.9}
-                onPress={() =>
-                  openWhatsappChat(
-                    weddingChauffeur.whatsappNumber || whatsappDigits,
-                    weddingChauffeur.whatsappMessage ||
-                      "Hi PrimeRides, I would like to inquire about Wedding / VIP Chauffeur cars."
-                  )
-                }
-              >
-                <View style={styles.weddingIcon}>
-                  <Crown size={18} color="#e2b444" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.weddingEyebrow}>
-                    {weddingChauffeur.eyebrow || "WEDDING & VIP CHAUFFEUR"}
-                  </Text>
-                  <Text style={styles.weddingTitle} numberOfLines={1}>
-                    {weddingChauffeur.title}
-                  </Text>
-                  {weddingChauffeur.subtitle ? (
-                    <Text style={styles.weddingSub} numberOfLines={1}>
-                      {weddingChauffeur.subtitle}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={styles.weddingWaPill}>
-                  <MessageCircle size={13} color="#ffffff" />
-                  <Text style={styles.weddingWaText}>
-                    {weddingChauffeur.ctaText || "Inquire"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            )}
-
+            {/* Section Header */}
             <View style={styles.sectionCountRow}>
-              <Text style={styles.sectionCountTitle}>Available Luxury Fleet</Text>
+              <Text style={styles.sectionCountTitle}>
+                {planFilter === "monthly"
+                  ? "Monthly Subscriptions"
+                  : planFilter === "daily"
+                    ? "Daily KM Fleet"
+                    : "Available Luxury Fleet"}
+              </Text>
               <Text style={styles.sectionCountBadge}>
                 {filteredCars.length} {filteredCars.length === 1 ? "Vehicle" : "Vehicles"}
               </Text>
@@ -573,15 +658,12 @@ export default function FleetBrowseScreen() {
         }
         ListEmptyComponent={
           isLoading ? (
-            <View style={styles.centerContainer}>
-              <ActivityIndicator size="large" color="#c59b27" />
-              <Text style={styles.loadingText}>Loading curated vehicles...</Text>
-            </View>
+            <FleetSkeletonList />
           ) : (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>No matching vehicles found</Text>
               <Text style={styles.emptySub}>
-                Try clearing your city, category, or search filters.
+                Try clearing your city, segment, or filter settings.
               </Text>
               <TouchableOpacity
                 style={styles.resetFiltersBtn}
@@ -590,6 +672,9 @@ export default function FleetBrowseScreen() {
                   setSelectedLocationId(null);
                   setSelectedCategoryId(null);
                   setPlanFilter("all");
+                  setTransFilter("all");
+                  setFuelFilter("all");
+                  setSortBy("default");
                 }}
               >
                 <Text style={styles.resetFiltersText}>Show All Vehicles</Text>
@@ -597,7 +682,143 @@ export default function FleetBrowseScreen() {
             </View>
           )
         }
+        ListFooterComponent={
+          !isLoading && weddingChauffeur?.enabled !== false && weddingChauffeur?.title ? (
+            <ScalePressable
+              style={styles.weddingBanner}
+              scaleTo={0.985}
+              onPress={() =>
+                openWhatsappChat(
+                  weddingChauffeur.whatsappNumber || whatsappDigits,
+                  weddingChauffeur.whatsappMessage ||
+                    "Hi PrimeRides, I would like to inquire about Wedding / VIP Chauffeur cars."
+                )
+              }
+            >
+              <View style={styles.weddingIcon}>
+                <Crown size={18} color="#e2b444" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.weddingEyebrow}>
+                  {weddingChauffeur.eyebrow || "WEDDING & VIP CHAUFFEUR"}
+                </Text>
+                <Text style={styles.weddingTitle} numberOfLines={1}>
+                  {weddingChauffeur.title}
+                </Text>
+                {weddingChauffeur.subtitle ? (
+                  <Text style={styles.weddingSub} numberOfLines={1}>
+                    {weddingChauffeur.subtitle}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.weddingWaPill}>
+                <MessageCircle size={13} color="#ffffff" />
+                <Text style={styles.weddingWaText}>
+                  {weddingChauffeur.ctaText || "Inquire"}
+                </Text>
+              </View>
+            </ScalePressable>
+          ) : undefined
+        }
       />
+
+      {/* Unified Filter Bottom Sheet */}
+      <Modal
+        visible={filterSheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterSheetOpen(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 18) + 8 }]}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Refine Luxury Fleet</Text>
+              <TouchableOpacity onPress={() => setFilterSheetOpen(false)} style={styles.sheetClose}>
+                <X size={18} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.sheetLabel}>SORT BY PRICE</Text>
+            <View style={styles.sheetOptionsRow}>
+              {[
+                { key: "default", label: "Recommended" },
+                { key: "price_asc", label: "Low → High" },
+                { key: "price_desc", label: "High → Low" },
+              ].map((opt) => {
+                const active = sortBy === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[styles.sheetPill, active && styles.sheetPillActive]}
+                    onPress={() => setSortBy(opt.key as any)}
+                  >
+                    <Text style={[styles.sheetPillText, active && styles.sheetPillTextActive]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sheetLabel}>TRANSMISSION</Text>
+            <View style={styles.sheetOptionsRow}>
+              {(["all", "Automatic", "Manual"] as const).map((tr) => {
+                const active = transFilter === tr;
+                return (
+                  <TouchableOpacity
+                    key={tr}
+                    style={[styles.sheetPill, active && styles.sheetPillActive]}
+                    onPress={() => setTransFilter(tr)}
+                  >
+                    <Text style={[styles.sheetPillText, active && styles.sheetPillTextActive]}>
+                      {tr === "all" ? "Any Transmission" : tr}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sheetLabel}>FUEL TYPE</Text>
+            <View style={styles.sheetOptionsRow}>
+              {(["all", "Petrol", "Diesel", "Hybrid", "CNG"] as const).map((fl) => {
+                const active = fuelFilter === fl;
+                return (
+                  <TouchableOpacity
+                    key={fl}
+                    style={[styles.sheetPill, active && styles.sheetPillActive]}
+                    onPress={() => setFuelFilter(fl)}
+                  >
+                    <Text style={[styles.sheetPillText, active && styles.sheetPillTextActive]}>
+                      {fl === "all" ? "All Fuels" : fl}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.sheetFooter}>
+              <TouchableOpacity
+                style={styles.sheetClearBtn}
+                onPress={() => {
+                  setSortBy("default");
+                  setTransFilter("all");
+                  setFuelFilter("all");
+                }}
+              >
+                <Text style={styles.sheetClearText}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.sheetApplyBtn}
+                onPress={() => setFilterSheetOpen(false)}
+              >
+                <Text style={styles.sheetApplyText}>
+                  Show {filteredCars.length} Vehicle{filteredCars.length === 1 ? "" : "s"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -609,7 +830,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 112,
+    paddingBottom: 116,
   },
   listHeaderWrap: {
     paddingTop: 14,
@@ -620,10 +841,10 @@ const styles = StyleSheet.create({
     padding: 18,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: "rgba(197, 155, 39, 0.35)",
+    borderColor: "rgba(197, 155, 39, 0.38)",
     shadowColor: "#090e1a",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.16,
     shadowRadius: 20,
     elevation: 6,
   },
@@ -638,7 +859,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   heroTopPillText: {
     color: "#e2b444",
@@ -648,23 +869,32 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     color: "#ffffff",
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: "800",
-    lineHeight: 26,
+    lineHeight: 27,
+    letterSpacing: -0.3,
   },
   heroSub: {
     color: "#cbd5e1",
     fontSize: 12,
     lineHeight: 17,
-    marginTop: 6,
+    marginTop: 4,
     marginBottom: 14,
   },
   modeSwitchRow: {
     flexDirection: "row",
-    gap: 8,
     backgroundColor: "rgba(255,255,255,0.08)",
     padding: 4,
-    borderRadius: 12,
+    borderRadius: 13,
+    position: "relative",
+  },
+  modeSlider: {
+    position: "absolute",
+    top: 4,
+    bottom: 4,
+    left: 4,
+    backgroundColor: "#e2b444",
+    borderRadius: 10,
   },
   modePill: {
     flex: 1,
@@ -672,11 +902,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    paddingVertical: 8,
-    borderRadius: 9,
-  },
-  modePillActive: {
-    backgroundColor: "#e2b444",
+    paddingVertical: 9,
+    borderRadius: 10,
+    zIndex: 1,
   },
   modePillText: {
     color: "#cbd5e1",
@@ -685,8 +913,16 @@ const styles = StyleSheet.create({
   },
   modePillTextActive: {
     color: "#090e1a",
+    fontWeight: "800",
+  },
+  searchFilterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 10,
   },
   searchContainer: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#ffffff",
@@ -695,7 +931,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "#e2e8f0",
-    marginBottom: 10,
     shadowColor: "#0f172a",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -707,6 +942,45 @@ const styles = StyleSheet.create({
     color: "#0f172a",
     fontSize: 13.5,
     fontWeight: "500",
+  },
+  filterTriggerBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    shadowColor: "#0f172a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  filterTriggerActive: {
+    backgroundColor: "#fffbeb",
+    borderColor: "#c59b27",
+  },
+  filterCountBubble: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#090e1a",
+    borderWidth: 1.5,
+    borderColor: "#e2b444",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  filterCountBubbleText: {
+    color: "#e2b444",
+    fontSize: 9.5,
+    fontWeight: "800",
   },
   filterPillsRow: {
     gap: 8,
@@ -754,44 +1028,107 @@ const styles = StyleSheet.create({
   catPillTextActive: {
     color: "#090e1a",
   },
+  promoRow: {
+    gap: 10,
+    paddingVertical: 8,
+  },
+  promoTicket: {
+    backgroundColor: "#090e1a",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
+    borderStyle: "dashed",
+    borderRadius: 15,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    minWidth: 215,
+  },
+  promoTicketSelected: {
+    borderColor: "#22c55e",
+    backgroundColor: "#0f172a",
+  },
+  promoTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  promoCodeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  promoCodeText: {
+    color: "#090e1a",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  promoActionPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  promoActionPillSelected: {
+    backgroundColor: "#4ade80",
+  },
+  promoActionText: {
+    color: "#e2e8f0",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+  },
+  promoDesc: {
+    color: "#cbd5e1",
+    fontSize: 11.5,
+    fontWeight: "600",
+    marginTop: 7,
+  },
   sectionCountRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 12,
+    marginTop: 10,
     marginBottom: 10,
   },
   sectionCountTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
     color: "#090e1a",
   },
   sectionCountBadge: {
     fontSize: 11.5,
     fontWeight: "700",
-    color: "#9a7514",
+    color: "#856404",
     backgroundColor: "#fffbeb",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: "rgba(197, 155, 39, 0.35)",
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
   },
   card: {
     backgroundColor: "#ffffff",
-    borderRadius: 20,
+    borderRadius: 22,
     marginBottom: 16,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#e2e8f0",
     shadowColor: "#0f172a",
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
     elevation: 4,
   },
   imageContainer: {
-    height: 195,
+    height: 196,
     width: "100%",
     backgroundColor: "#f1f5f9",
     position: "relative",
@@ -800,101 +1137,149 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  imageBottomScrim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 54,
+    backgroundColor: "rgba(9, 14, 26, 0.25)",
+  },
   badge: {
     position: "absolute",
     top: 12,
     left: 12,
-    backgroundColor: "#e2b444",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   badgeText: {
     color: "#090e1a",
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: "800",
   },
   locationTag: {
     position: "absolute",
-    bottom: 10,
+    bottom: 11,
     left: 12,
-    backgroundColor: "rgba(9, 14, 26, 0.86)",
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(9, 14, 26, 0.85)",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(226, 180, 68, 0.35)",
   },
   locationTagText: {
     color: "#ffffff",
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700",
   },
   cardContent: {
-    padding: 16,
+    padding: 15,
   },
   titleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 12,
+    marginBottom: 11,
   },
   brandText: {
     color: "#9a7514",
     fontSize: 10.5,
     fontWeight: "800",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
+    marginBottom: 2,
   },
   carName: {
     color: "#090e1a",
-    fontSize: 17.5,
+    fontSize: 18,
     fontWeight: "800",
-    marginTop: 2,
+    letterSpacing: -0.2,
   },
   priceContainer: {
     alignItems: "flex-end",
   },
   priceLabel: {
     color: "#64748b",
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
+    fontSize: 9.5,
+    fontWeight: "800",
+    letterSpacing: 0.4,
   },
   priceValue: {
     color: "#090e1a",
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: "800",
-    marginTop: 1,
   },
   planSub: {
-    color: "#16a34a",
+    color: "#64748b",
     fontSize: 10.5,
-    fontWeight: "700",
-    marginTop: 1,
+    fontWeight: "600",
   },
   specsRow: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 14,
-  },
-  specItem: {
-    flex: 1,
-    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
+    justifyContent: "space-between",
     backgroundColor: "#f8fafc",
     borderWidth: 1,
     borderColor: "#e2e8f0",
-    paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 12,
+    paddingVertical: 8.5,
+    paddingHorizontal: 12,
+    marginBottom: 11,
+  },
+  specItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  specDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: "#cbd5e1",
   },
   specText: {
     color: "#334155",
     fontSize: 11.5,
     fontWeight: "700",
+  },
+  planChipsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 12,
+  },
+  planPreviewChip: {
+    flex: 1,
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.4)",
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  planPreviewChipMonthly: {
+    backgroundColor: "#090e1a",
+    borderColor: "#c59b27",
+  },
+  planPreviewLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#856404",
+    flex: 1,
+  },
+  planPreviewPrice: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#090e1a",
+    marginLeft: 6,
   },
   cardActionsRow: {
     flexDirection: "row",
@@ -908,8 +1293,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     backgroundColor: "#e2b444",
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingVertical: 12.5,
+    borderRadius: 13,
   },
   bookButtonText: {
     color: "#090e1a",
@@ -919,26 +1304,68 @@ const styles = StyleSheet.create({
   waMiniBtn: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 13,
     backgroundColor: "#16a34a",
     alignItems: "center",
     justifyContent: "center",
   },
-  centerContainer: {
+  weddingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    backgroundColor: "#090e1a",
+    borderRadius: 18,
+    padding: 15,
+    marginTop: 4,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.4)",
+  },
+  weddingIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(197, 155, 39, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.45)",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 60,
   },
-  loadingText: {
-    color: "#64748b",
-    fontSize: 12.5,
-    fontWeight: "600",
-    marginTop: 10,
+  weddingEyebrow: {
+    color: "#e2b444",
+    fontSize: 9.5,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  weddingTitle: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+  weddingSub: {
+    color: "#cbd5e1",
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  weddingWaPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#16a34a",
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  weddingWaText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "800",
   },
   emptyCard: {
     backgroundColor: "#ffffff",
     borderRadius: 18,
-    padding: 24,
+    padding: 26,
     alignItems: "center",
     borderWidth: 1,
     borderColor: "#e2e8f0",
@@ -946,7 +1373,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     color: "#090e1a",
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
   },
   emptySub: {
@@ -964,109 +1391,103 @@ const styles = StyleSheet.create({
   },
   resetFiltersText: {
     color: "#ffffff",
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
   },
-  promoRow: {
-    gap: 8,
-    paddingVertical: 6,
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.54)",
+    justifyContent: "flex-end",
   },
-  promoCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  sheetCard: {
     backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "rgba(197, 155, 39, 0.45)",
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
   },
-  promoCodeBadge: {
+  sheetHeader: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "#e2b444",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
+    marginBottom: 16,
   },
-  promoCodeText: {
-    color: "#090e1a",
-    fontSize: 11,
+  sheetTitle: {
+    fontSize: 17,
     fontWeight: "800",
-  },
-  promoDesc: {
     color: "#090e1a",
-    fontSize: 11.5,
-    fontWeight: "700",
   },
-  sortChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  sortChipActive: {
-    backgroundColor: "#e2b444",
-    borderColor: "#c59b27",
-  },
-  sortChipText: {
-    color: "#475569",
-    fontSize: 11.5,
-    fontWeight: "700",
-  },
-  weddingBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#090e1a",
-    borderRadius: 16,
-    padding: 12,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: "rgba(197, 155, 39, 0.4)",
-  },
-  weddingIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "rgba(197, 155, 39, 0.16)",
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#f1f5f9",
     alignItems: "center",
     justifyContent: "center",
   },
-  weddingEyebrow: {
-    color: "#e2b444",
-    fontSize: 9.5,
+  sheetLabel: {
+    fontSize: 10.5,
     fontWeight: "800",
+    color: "#64748b",
     letterSpacing: 0.7,
+    marginBottom: 8,
+    marginTop: 6,
   },
-  weddingTitle: {
-    color: "#ffffff",
+  sheetOptionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  sheetPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  sheetPillActive: {
+    backgroundColor: "#090e1a",
+    borderColor: "#090e1a",
+  },
+  sheetPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#334155",
+  },
+  sheetPillTextActive: {
+    color: "#e2b444",
+  },
+  sheetFooter: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+  },
+  sheetClearBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    borderRadius: 13,
+    backgroundColor: "#f1f5f9",
+    justifyContent: "center",
+  },
+  sheetClearText: {
+    color: "#475569",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  sheetApplyBtn: {
+    flex: 1,
+    backgroundColor: "#e2b444",
+    paddingVertical: 13,
+    borderRadius: 13,
+    alignItems: "center",
+  },
+  sheetApplyText: {
+    color: "#090e1a",
     fontSize: 13.5,
     fontWeight: "800",
-  },
-  weddingSub: {
-    color: "#cbd5e1",
-    fontSize: 11,
-  },
-  weddingWaPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#16a34a",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  weddingWaText: {
-    color: "#ffffff",
-    fontSize: 11,
-    fontWeight: "700",
   },
 });

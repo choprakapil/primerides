@@ -44,7 +44,7 @@ export default function LuxuryDrawer({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated } = useAuthStore();
-  const { brandName, tagline, phoneRaw, whatsappDigits, weddingChauffeur } = useCmsStore();
+  const { brandName, tagline, phoneRaw, whatsappDigits, weddingChauffeur, unreadNotifCount } = useCmsStore();
 
   const slideX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -114,6 +114,7 @@ export default function LuxuryDrawer({
       icon: Bell,
       color: "#c59b27",
       bg: "#fffbeb",
+      badgeCount: unreadNotifCount,
       onPress: () => navigateTo("/account/notifications"),
     },
   ];
@@ -206,7 +207,7 @@ export default function LuxuryDrawer({
           <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
             <Text style={styles.menuSectionLabel}>QUICK NAVIGATION</Text>
             <View style={{ gap: 4 }}>
-              {menuItems.map((item) => {
+              {menuItems.map((item: any) => {
                 const IconComp = item.icon;
                 return (
                   <TouchableOpacity
@@ -224,6 +225,21 @@ export default function LuxuryDrawer({
                         {item.sub}
                       </Text>
                     </View>
+                    {item.badgeCount > 0 ? (
+                      <View
+                        style={{
+                          backgroundColor: "#c59b27",
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 999,
+                          marginRight: 4,
+                        }}
+                      >
+                        <Text style={{ color: "#090e1a", fontSize: 10, fontWeight: "800" }}>
+                          {item.badgeCount}
+                        </Text>
+                      </View>
+                    ) : null}
                     <ChevronRight size={15} color="#cbd5e1" />
                   </TouchableOpacity>
                 );

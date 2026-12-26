@@ -6,6 +6,7 @@ import { Bell, CircleUserRound, Menu } from "lucide-react-native";
 import { api, API_BASE_URL } from "../src/services/api";
 import { useAuthStore } from "../src/stores/authStore";
 import { useCmsStore } from "../src/stores/cmsStore";
+import { PulsingDot, ScalePressable } from "./LuxuryMotion";
 
 interface MobileTopHeaderProps {
   onOpenDrawer: () => void;
@@ -67,23 +68,27 @@ export default function MobileTopHeader({ onOpenDrawer }: MobileTopHeaderProps) 
       </View>
 
       <View style={styles.headerActions}>
-        <TouchableOpacity
+        <ScalePressable
           style={styles.bellIconBtn}
           onPress={() => router.push("/account/notifications" as any)}
-          activeOpacity={0.85}
           accessibilityLabel="Notifications"
+          scaleTo={0.92}
         >
           <Bell size={18} color="#090e1a" />
-          {unreadNotifCount > 0 ? <View style={styles.bellUnreadDot} /> : null}
-        </TouchableOpacity>
+          {unreadNotifCount > 0 ? (
+            <View style={styles.bellBadge}>
+              <PulsingDot color="#c59b27" size={9} />
+            </View>
+          ) : null}
+        </ScalePressable>
 
-        <TouchableOpacity
+        <ScalePressable
           style={styles.profileIconBtn}
           onPress={() =>
             router.push(isAuthenticated ? "/account/edit-profile" : ("/account/login" as any))
           }
-          activeOpacity={0.85}
           accessibilityLabel={isAuthenticated ? "Edit Profile" : "Sign In"}
+          scaleTo={0.92}
         >
           {avatarUri ? (
             <Image source={{ uri: avatarUri }} style={styles.profileIconImg} />
@@ -91,7 +96,7 @@ export default function MobileTopHeader({ onOpenDrawer }: MobileTopHeaderProps) 
             <CircleUserRound size={22} color={isAuthenticated ? "#e2b444" : "#ffffff"} />
           )}
           {isAuthenticated ? <View style={styles.profileOnlineDot} /> : null}
-        </TouchableOpacity>
+        </ScalePressable>
       </View>
     </View>
   );
@@ -168,14 +173,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     position: "relative",
   },
-  bellUnreadDot: {
+  bellBadge: {
     position: "absolute",
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#c59b27",
+    top: 6,
+    right: 7,
   },
   profileIconBtn: {
     width: 38,

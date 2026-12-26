@@ -418,9 +418,10 @@ export const api = {
       }>("/api/v1/customer/notifications");
     },
 
-    async markNotificationsRead() {
-      return await apiRequest<{ readAll: boolean }>("/api/v1/customer/notifications", {
+    async markNotificationsRead(id?: string) {
+      return await apiRequest<{ readAll: boolean; id?: string | null }>("/api/v1/customer/notifications", {
         method: "PATCH",
+        body: JSON.stringify(id ? { id } : { readAll: true }),
       });
     },
 

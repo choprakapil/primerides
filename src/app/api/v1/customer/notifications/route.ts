@@ -37,8 +37,10 @@ export async function PATCH(req: NextRequest) {
       return apiUnauthorized("Sign in required.");
     }
 
-    await markCustomerInboxRead(customer.id);
-    return apiSuccess({ readAll: true });
+    const body = await req.json().catch(() => ({}));
+    const id = typeof body?.id === "string" ? body.id.trim() : undefined;
+    await markCustomerInboxRead(customer.id, id || undefined);
+    return apiSuccess({ readAll: !id, id: id || null });
   } catch (err: any) {
     return apiError(err?.message || "Failed to update notifications.", 500);
   }

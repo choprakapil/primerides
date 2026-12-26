@@ -49,7 +49,11 @@ function formatHour12(hour24: number) {
 }
 
 export default function CarDetailScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, planId, mode } = useLocalSearchParams<{
+    slug: string;
+    planId?: string;
+    mode?: string;
+  }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuthStore();
@@ -71,6 +75,7 @@ export default function CarDetailScreen() {
     defaultChauffeurRatePerDay: cmsChauffeur,
     commercialTerms,
     promotions,
+    selectedPromoCode,
   } = useCmsStore();
 
   const [showTermsModal, setShowTermsModal] = useState(false);
@@ -85,7 +90,7 @@ export default function CarDetailScreen() {
   const [pickupHour, setPickupHour] = useState(10);
   const [customDurationDays, setCustomDurationDays] = useState<number | null>(null);
   const [monthlyCount, setMonthlyCount] = useState(1);
-  const [couponCode, setCouponCode] = useState("");
+  const [couponCode, setCouponCode] = useState(selectedPromoCode || "");
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [pickupLocation, setPickupLocation] = useState("");
@@ -125,7 +130,20 @@ export default function CarDetailScreen() {
           setWithChauffeur(true);
         }
         if (res.data.rental_plans && res.data.rental_plans.length > 0) {
-          setSelectedPlanId(res.data.rental_plans[0].id);
+          const requestedId = planId ? Number(planId) : null;
+          const byId = requestedId
+            ? res.data.rental_plans.find((p) => p.id === requestedId)
+            : null;
+          const byMode =
+            mode === "monthly"
+              ? res.data.rental_plans.find(
+                  (p) =>
+                    String(p.plan_type || "").toLowerCase().includes("month") ||
+                    String(p.name || "").toLowerCase().includes("month") ||
+                    Number(p.duration_days || 0) >= 28
+                )
+              : null;
+          setSelectedPlanId((byId || byMode || res.data.rental_plans[0]).id);
         }
         if (res.data.location) {
           setPickupLocation(`${res.data.location.name} Hub`);

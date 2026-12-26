@@ -21,6 +21,10 @@ function customerInboxKey(customerId: number): string {
   return `cust_push_inbox:${customerId}`;
 }
 
+function customerReadPromosKey(customerId: number): string {
+  return `cust_promo_read:${customerId}`;
+}
+
 function isExpoPushToken(token: string): boolean {
   return (
     typeof token === "string" &&
@@ -294,40 +298,84 @@ export async function getCustomerInboxNotifications(customerId: number): Promise
   unreadCount: number;
 }> {
   try {
-    const [personalRow, promoRow] = await Promise.all([
+    const [personalRow, promoRow, readPromoRow] = await Promise.all([
       (prisma as any).siteSetting.findUnique({ where: { key: customerInboxKey(customerId) } }),
       (prisma as any).siteSetting.findUnique({ where: { key: PROMO_INBOX_KEY } }),
+      (prisma as any).siteSetting.findUnique({ where: { key: customerReadPromosKey(customerId) } }),
     ]);
 
     const personal: InboxNotificationItem[] = Array.isArray(personalRow?.value)
       ? personalRow.value
       : [];
-    const promos: InboxNotificationItem[] = Array.isArray(promoRow?.value)
-      ? promoRow.value
-      : [];
+    const readPromoMeta: { ids?: string[]; readAllBefore?: string } =
+      readPromoRow?.value && typeof readPromoRow.value === "object" ? readPromoRow.value : {};
+    const readIds = new Set(Array.isArray(readPromoMeta.ids) ? readPromoMeta.ids : []);
+    const readBeforeTs = readPromoMeta.readAllBefore
+      ? new Date(readPromoMeta.readAllBefore).getTime()
+      : 0;
+
+    const promos: InboxNotificationItem[] = (Array.isArray(promoRow?.value) ? promoRow.value : []).map(
+      (p: InboxNotificationItem) => {
+        const createdTs = new Date(p.createdAt).getTime();
+        const isRead = readIds.has(p.id) || (readBeforeTs > 0 && createdTs <= readBeforeTs);
+        return { ...p, read: Boolean(p.read || isRead) };
+      }
+    );
 
     const combined = [...personal, ...promos]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 30);
 
-    const unreadCount = personal.filter((n) => !n.read).length;
+    const unreadCount = combined.filter((n) => !n.read).length;
     return { items: combined, unreadCount };
   } catch {
     return { items: [], unreadCount: 0 };
   }
 }
 
-export async function markCustomerInboxRead(customerId: number): Promise<void> {
+export async function markCustomerInboxRead(
+  customerId: number,
+  notificationId?: string
+): Promise<void> {
   try {
     const key = customerInboxKey(customerId);
     const existing = await (prisma as any).siteSetting.findUnique({ where: { key } });
     const list: InboxNotificationItem[] = Array.isArray(existing?.value) ? existing.value : [];
-    if (list.length === 0) return;
 
-    const updated = list.map((item) => ({ ...item, read: true }));
-    await (prisma as any).siteSetting.update({
-      where: { key },
-      data: { value: updated },
+    if (list.length > 0) {
+      const updated = list.map((item) =>
+        !notificationId || item.id === notificationId ? { ...item, read: true } : item
+      );
+      await (prisma as any).siteSetting.update({
+        where: { key },
+        data: { value: updated },
+      });
+    }
+
+    // Track read state for global broadcast promos per customer
+    const promoReadKey = customerReadPromosKey(customerId);
+    const existingPromoRead = await (prisma as any).siteSetting.findUnique({
+      where: { key: promoReadKey },
+    });
+    const currentMeta: { ids?: string[]; readAllBefore?: string } =
+      existingPromoRead?.value && typeof existingPromoRead.value === "object"
+        ? existingPromoRead.value
+        : {};
+    const ids = Array.isArray(currentMeta.ids) ? [...currentMeta.ids] : [];
+    const nextMeta = notificationId
+      ? {
+          ...currentMeta,
+          ids: ids.includes(notificationId) ? ids : [...ids, notificationId].slice(-50),
+        }
+      : {
+          ...currentMeta,
+          readAllBefore: new Date().toISOString(),
+        };
+
+    await (prisma as any).siteSetting.upsert({
+      where: { key: promoReadKey },
+      update: { value: nextMeta },
+      create: { key: promoReadKey, value: nextMeta },
     });
   } catch {
     // Graceful no-op

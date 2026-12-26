@@ -105,7 +105,9 @@ interface CmsState {
   blogs: BlogSummary[];
   mobileApp: MobileAppStatusConfig | null;
   unreadNotifCount: number;
+  selectedPromoCode: string | null;
   setUnreadNotifCount: (count: number) => void;
+  setSelectedPromoCode: (code: string | null) => void;
   loadCms: () => Promise<void>;
 }
 
@@ -138,7 +140,9 @@ export const useCmsStore = create<CmsState>((set) => ({
   blogs: [],
   mobileApp: null,
   unreadNotifCount: 0,
+  selectedPromoCode: null,
   setUnreadNotifCount: (count: number) => set({ unreadNotifCount: count }),
+  setSelectedPromoCode: (code: string | null) => set({ selectedPromoCode: code }),
 
   async loadCms() {
     try {

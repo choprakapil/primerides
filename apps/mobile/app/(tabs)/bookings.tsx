@@ -1,10 +1,9 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   View,
   Text,
   FlatList,
   Image,
-  ActivityIndicator,
   RefreshControl,
   StyleSheet,
   TouchableOpacity,
@@ -13,6 +12,7 @@ import {
   Modal,
   ScrollView,
 } from "react-native";
+import { RidesSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
@@ -43,6 +43,7 @@ export default function BookingsScreen() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "pending" | "past">("all");
   const [extendingId, setExtendingId] = useState<number | null>(null);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [invoiceLoadingId, setInvoiceLoadingId] = useState<number | null>(null);
@@ -50,6 +51,7 @@ export default function BookingsScreen() {
 
   const fetchBookings = useCallback(async () => {
     if (!isAuthenticated) {
+      setBookings([]);
       setIsLoading(false);
       setRefreshing(false);
       return;
@@ -68,11 +70,36 @@ export default function BookingsScreen() {
     }
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (isAuthenticated) {
+      setIsLoading(true);
+    }
+    fetchBookings();
+  }, [isAuthenticated, fetchBookings]);
+
   useFocusEffect(
     useCallback(() => {
       fetchBookings();
     }, [fetchBookings])
   );
+
+  const filteredBookings = useMemo(() => {
+    if (statusFilter === "active") {
+      return bookings.filter((b) => b.status === "confirmed" || b.status === "active");
+    }
+    if (statusFilter === "pending") {
+      return bookings.filter((b) => b.status === "pending");
+    }
+    if (statusFilter === "past") {
+      return bookings.filter(
+        (b) =>
+          b.status === "completed" ||
+          b.status === "cancelled" ||
+          String(b.status) === "expired"
+      );
+    }
+    return bookings;
+  }, [bookings, statusFilter]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -169,9 +196,9 @@ export default function BookingsScreen() {
     }
   };
 
-  return (
-    <View style={styles.container}>
-      {!isAuthenticated ? (
+  if (!isAuthenticated) {
+    return (
+      <View style={styles.container}>
         <View style={styles.centerContainer}>
           <View style={styles.emptyIconCircle}>
             <CalendarCheck size={34} color="#c59b27" />
@@ -180,16 +207,16 @@ export default function BookingsScreen() {
           <Text style={styles.guestSub}>
             Track reservations, extend trips, complete payments, and access receipts.
           </Text>
-          <TouchableOpacity
+          <ScalePressable
             style={styles.signInBtn}
             onPress={() => router.push("/account/login" as any)}
           >
             <Text style={styles.signInBtnText}>Sign In with Mobile OTP</Text>
-          </TouchableOpacity>
+          </ScalePressable>
         </View>
-      ) : null}
-    </View>
-  );
+      </View>
+    );
+  }
 
   const renderBookingCard = ({ item }: { item: Booking }) => {
     const statusStyle = getStatusStyle(item.status);
@@ -264,58 +291,71 @@ export default function BookingsScreen() {
           </View>
         </View>
 
-        <View style={styles.cardFooter}>
-          <View>
-            <Text style={styles.amountLabel}>
-              Total ₹{totalBill.toLocaleString("en-IN")}
-            </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              <Text style={styles.paidText}>
-                Paid ₹{clampedPaid.toLocaleString("en-IN")}
-              </Text>
-              <Text style={balanceDue > 0 ? styles.dueText : styles.settledText}>
-                {balanceDue > 0 ? `• Due ₹${balanceDue.toLocaleString("en-IN")}` : "• Paid Full"}
-              </Text>
-            </View>
+        <View style={styles.progressSection}>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${totalBill > 0 ? Math.min(100, Math.round((clampedPaid / totalBill) * 100)) : 0}%`,
+                  backgroundColor: balanceDue === 0 && totalBill > 0 ? "#16a34a" : "#c59b27",
+                },
+              ]}
+            />
           </View>
-
-          <View style={styles.footerActions}>
-            {isPendingPayment && (
-              <TouchableOpacity
-                style={styles.payNowBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: "/account/payments",
-                    params: { bookingId: String(item.id), autoPay: "true" },
-                  } as any)
-                }
-              >
-                <Text style={styles.payNowBtnText}>Pay Now →</Text>
-              </TouchableOpacity>
-            )}
-
-            {canExtend && (
-              <TouchableOpacity
-                style={styles.extendBtn}
-                onPress={() => handleExtendOneDay(item)}
-                disabled={extendingId === item.id}
-              >
-                <CalendarPlus size={13} color="#090e1a" />
-                <Text style={styles.extendBtnText}>
-                  {extendingId === item.id ? "Extending..." : "+1 Day"}
+          <View style={styles.cardFooter}>
+            <View>
+              <Text style={styles.amountLabel}>
+                Total ₹{totalBill.toLocaleString("en-IN")}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+                <Text style={styles.paidText}>
+                  Paid ₹{clampedPaid.toLocaleString("en-IN")}
                 </Text>
-              </TouchableOpacity>
-            )}
+                <Text style={balanceDue > 0 ? styles.dueText : styles.settledText}>
+                  {balanceDue > 0 ? `• Due ₹${balanceDue.toLocaleString("en-IN")}` : "• Paid Full"}
+                </Text>
+              </View>
+            </View>
 
-            <TouchableOpacity
-              style={styles.waBtn}
-              onPress={() => {
-                const msg = `Hi PrimeRides Concierge, regarding my booking ${item.booking_code} (${item.car_name || item.car?.name || "Vehicle"}).`;
-                openWhatsappChat(whatsappDigits, msg);
-              }}
-            >
-              <MessageCircle size={15} color="#16a34a" />
-            </TouchableOpacity>
+            <View style={styles.footerActions}>
+              {isPendingPayment && (
+                <ScalePressable
+                  style={styles.payNowBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/account/payments",
+                      params: { bookingId: String(item.id), autoPay: "true" },
+                    } as any)
+                  }
+                >
+                  <Text style={styles.payNowBtnText}>Pay Now →</Text>
+                </ScalePressable>
+              )}
+
+              {canExtend && (
+                <TouchableOpacity
+                  style={styles.extendBtn}
+                  onPress={() => handleExtendOneDay(item)}
+                  disabled={extendingId === item.id}
+                >
+                  <CalendarPlus size={13} color="#090e1a" />
+                  <Text style={styles.extendBtnText}>
+                    {extendingId === item.id ? "Extending..." : "+1 Day"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={styles.waBtn}
+                onPress={() => {
+                  const msg = `Hi PrimeRides Concierge, regarding my booking ${item.booking_code} (${item.car_name || item.car?.name || "Vehicle"}).`;
+                  openWhatsappChat(whatsappDigits, msg);
+                }}
+              >
+                <MessageCircle size={15} color="#16a34a" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -373,30 +413,57 @@ export default function BookingsScreen() {
   return (
     <View style={styles.container}>
       {isLoading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#c59b27" />
-          <Text style={styles.loadingText}>Loading your reservations...</Text>
-        </View>
+        <RidesSkeletonList />
       ) : (
         <FlatList
-          data={bookings}
+          data={filteredBookings}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderBookingCard}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={styles.sectionTitleRow}>
-              <View>
-                <Text style={styles.headerEyebrow}>RESERVATIONS</Text>
-                <Text style={styles.headerTitle}>My Rides &amp; Trips</Text>
+            <View>
+              <View style={styles.sectionTitleRow}>
+                <View>
+                  <Text style={styles.headerEyebrow}>RESERVATIONS</Text>
+                  <Text style={styles.headerTitle}>My Rides &amp; Trips</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.ledgerChip}
+                  onPress={() => router.push("/account/payments" as any)}
+                >
+                  <CreditCard size={14} color="#9a7514" />
+                  <Text style={styles.ledgerChipText}>Payments</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                style={styles.ledgerChip}
-                onPress={() => router.push("/account/payments" as any)}
-              >
-                <CreditCard size={14} color="#9a7514" />
-                <Text style={styles.ledgerChipText}>Payments</Text>
-              </TouchableOpacity>
+
+              {bookings.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterChipsRow}
+                >
+                  {([
+                    { id: "all", label: `All (${bookings.length})` },
+                    { id: "active", label: "Active & Confirmed" },
+                    { id: "pending", label: "Pending Payment" },
+                    { id: "past", label: "Past Trips" },
+                  ] as const).map((f) => {
+                    const active = statusFilter === f.id;
+                    return (
+                      <TouchableOpacity
+                        key={f.id}
+                        style={[styles.filterChip, active && styles.filterChipActive]}
+                        onPress={() => setStatusFilter(f.id)}
+                      >
+                        <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                          {f.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
             </View>
           }
           refreshControl={
@@ -411,15 +478,27 @@ export default function BookingsScreen() {
               <View style={styles.emptyIconCircle}>
                 <CalendarCheck size={30} color="#c59b27" />
               </View>
-              <Text style={styles.emptyTitle}>No Reservations Yet</Text>
+              <Text style={styles.emptyTitle}>
+                {bookings.length > 0 && statusFilter !== "all"
+                  ? "No Rides in This Filter"
+                  : "No Reservations Yet"}
+              </Text>
               <Text style={styles.emptySub}>
-                Explore our Delhi NCR &amp; Lucknow fleet to book your first trip.
+                {bookings.length > 0 && statusFilter !== "all"
+                  ? "Switch back to All rides to view your complete booking history."
+                  : "Explore our Delhi NCR & Lucknow fleet to book your first trip."}
               </Text>
               <TouchableOpacity
                 style={styles.signInBtn}
-                onPress={() => router.push("/(tabs)" as any)}
+                onPress={() =>
+                  bookings.length > 0 && statusFilter !== "all"
+                    ? setStatusFilter("all")
+                    : router.push("/(tabs)" as any)
+                }
               >
-                <Text style={styles.signInBtnText}>Browse Fleet</Text>
+                <Text style={styles.signInBtnText}>
+                  {bookings.length > 0 && statusFilter !== "all" ? "Show All Rides" : "Browse Fleet"}
+                </Text>
               </TouchableOpacity>
             </View>
           }
@@ -685,6 +764,43 @@ const styles = StyleSheet.create({
     color: "#334155",
     fontSize: 12,
     fontWeight: "600",
+  },
+  filterChipsRow: {
+    gap: 8,
+    marginBottom: 14,
+  },
+  filterChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  filterChipActive: {
+    backgroundColor: "#090e1a",
+    borderColor: "#090e1a",
+  },
+  filterChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#475569",
+  },
+  filterChipTextActive: {
+    color: "#e2b444",
+  },
+  progressSection: {
+    gap: 10,
+  },
+  progressTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#f1f5f9",
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 3,
   },
   cardFooter: {
     flexDirection: "row",
