@@ -5,6 +5,7 @@ import {
   getNotificationSettingsAsync,
   getContactConfigAsync,
   getPoliciesConfigAsync,
+  getFaqChatbotConfigAsync,
 } from "@/server/settings";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
@@ -18,13 +19,14 @@ export const revalidate = 0;
  */
 export async function GET(req: NextRequest) {
   try {
-    const [siteSettings, footerConfig, notificationSettings, contactConfig, policiesConfig] =
+    const [siteSettings, footerConfig, notificationSettings, contactConfig, policiesConfig, faqChatbotConfig] =
       await Promise.all([
         getSiteSettingsAsync(),
         getFooterConfigAsync(),
         getNotificationSettingsAsync(),
         getContactConfigAsync(),
         getPoliciesConfigAsync(),
+        getFaqChatbotConfigAsync(),
       ]);
 
     return apiSuccess(
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
         contact: contactConfig,
         commercialTerms: policiesConfig.commercialTerms,
         bookingPayment: policiesConfig.bookingPayment,
+        faqChatbot: faqChatbotConfig,
         announcementBar: {
           enabled: Boolean(notificationSettings.announcementBar?.enabled),
           badgeText: notificationSettings.announcementBar?.badgeText || "",

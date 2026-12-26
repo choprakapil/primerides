@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import AnnouncementBar from "@/components/AnnouncementBar";
+import FaqChatbotWidget from "@/components/FaqChatbotWidget";
 import { ModalProvider } from "@/context/ModalContext";
 
 export default function ConditionalLayout({
@@ -60,6 +61,7 @@ export default function ConditionalLayout({
       <Navbar />
       <main className={`public-main ${pathname === "/" ? "homepage-main" : ""}`.trim()}>{children}</main>
       <Footer />
+      <FaqChatbotWidget />
     </ModalProvider>
   );
 }

@@ -14,6 +14,7 @@ import {
   ContactConfig,
   FleetCmsConfig,
   LocationsPageCmsConfig,
+  FaqChatbotConfig,
   DEFAULT_SITE_SETTINGS,
   DEFAULT_HEADER_CONFIG,
   DEFAULT_FOOTER_CONFIG,
@@ -24,6 +25,7 @@ import {
   DEFAULT_CONTACT_CONFIG,
   DEFAULT_FLEET_CMS_CONFIG,
   DEFAULT_LOCATIONS_PAGE_CMS_CONFIG,
+  DEFAULT_FAQ_CHATBOT_CONFIG,
   normalizePolicySlug,
   policySectionsToHtml,
 } from "@/types/siteSettings";
@@ -40,6 +42,7 @@ const POLICIES_FILE = path.join(process.cwd(), "src/data/persistedPolicies.json"
 const CONTACT_FILE = path.join(process.cwd(), "src/data/persistedContact.json");
 const FLEET_FILE = path.join(process.cwd(), "src/data/persistedFleet.json");
 const LOCATIONS_CMS_FILE = path.join(process.cwd(), "src/data/persistedLocationsCms.json");
+const CHATBOT_FILE = path.join(process.cwd(), "src/data/persistedFaqChatbot.json");
 
 /**
  * Persists configuration snapshot to MySQL tbl_site_settings table for serverless safety.
@@ -716,6 +719,37 @@ export const saveLocationsPageCmsConfigAsync = async (
     "locations_page_cms",
     LOCATIONS_CMS_FILE,
     merged,
+    current
+  );
+};
+
+// Public FAQ Assistant Chatbot Widget Config
+export const getFaqChatbotConfigAsync = async (): Promise<FaqChatbotConfig> =>
+  readConfigDbOrFile<FaqChatbotConfig>(
+    "faq_chatbot_config",
+    CHATBOT_FILE,
+    DEFAULT_FAQ_CHATBOT_CONFIG
+  );
+
+export const saveFaqChatbotConfigAsync = async (
+  data: Partial<FaqChatbotConfig>
+): Promise<FaqChatbotConfig> => {
+  const current = await getFaqChatbotConfigAsync();
+  const cleaned: Partial<FaqChatbotConfig> = {
+    ...(typeof data.enabled === "boolean" ? { enabled: data.enabled } : {}),
+    ...(typeof data.launcherLabel === "string" ? { launcherLabel: data.launcherLabel.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.launcherLabel } : {}),
+    ...(typeof data.botName === "string" ? { botName: data.botName.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.botName } : {}),
+    ...(typeof data.subtitle === "string" ? { subtitle: data.subtitle.trim() } : {}),
+    ...(typeof data.welcomeMessage === "string" ? { welcomeMessage: data.welcomeMessage.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.welcomeMessage } : {}),
+    ...(typeof data.whatsappCtaLabel === "string" ? { whatsappCtaLabel: data.whatsappCtaLabel.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.whatsappCtaLabel } : {}),
+    ...(typeof data.whatsappNumber === "string" ? { whatsappNumber: data.whatsappNumber.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.whatsappNumber } : {}),
+    ...(typeof data.whatsappPrefillPrefix === "string" ? { whatsappPrefillPrefix: data.whatsappPrefillPrefix.trim() } : {}),
+    ...(typeof data.askAnotherLabel === "string" ? { askAnotherLabel: data.askAnotherLabel.trim() || DEFAULT_FAQ_CHATBOT_CONFIG.askAnotherLabel } : {}),
+  };
+  return writeConfigFileAndDbAsync<FaqChatbotConfig>(
+    "faq_chatbot_config",
+    CHATBOT_FILE,
+    cleaned,
     current
   );
 };

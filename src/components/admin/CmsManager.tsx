@@ -34,7 +34,9 @@ import {
   ChevronRight,
   Clock,
   Calendar,
+  MessageSquare,
 } from "lucide-react";
+import { DEFAULT_FAQ_CHATBOT_CONFIG, type FaqChatbotConfig } from "@/types/siteSettings";
 import {
   AdminCard,
   AdminButton,
@@ -129,6 +131,47 @@ export default function CmsManager({
     sort_order: 1,
   };
   const [newFaq, setNewFaq] = useState(emptyFaqForm);
+
+  // FAQ Chatbot & WhatsApp Widget Settings State
+  const [chatbotCfg, setChatbotCfg] = useState<FaqChatbotConfig>(DEFAULT_FAQ_CHATBOT_CONFIG);
+  const [isChatbotExpanded, setIsChatbotExpanded] = useState(false);
+  const [isSavingChatbot, setIsSavingChatbot] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "faqs") return;
+    fetch("/api/v1/admin/cms/chatbot")
+      .then((res) => res.json())
+      .then((json) => {
+        if (json?.success && json.data) {
+          setChatbotCfg({ ...DEFAULT_FAQ_CHATBOT_CONFIG, ...json.data });
+        }
+      })
+      .catch(() => {});
+  }, [activeTab]);
+
+  const handleSaveChatbot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingChatbot(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/v1/admin/cms/chatbot", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(chatbotCfg),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.message || "Failed to save chatbot settings.");
+      }
+      setChatbotCfg({ ...DEFAULT_FAQ_CHATBOT_CONFIG, ...json.data });
+      setSuccessMsg("FAQ Chatbot & WhatsApp widget settings saved and published.");
+      setTimeout(() => setSuccessMsg(null), 4000);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to save chatbot settings.");
+    } finally {
+      setIsSavingChatbot(false);
+    }
+  };
 
   // Blog Management State
   const [blogList, setBlogList] = useState<BlogItem[]>(blogs);
@@ -754,6 +797,148 @@ export default function CmsManager({
               })
             )}
           </div>
+
+          {/* Floating FAQ Chatbot & WhatsApp Assistant Config */}
+          <AdminCard className="mt-4">
+            <div
+              onClick={() => setIsChatbotExpanded((prev) => !prev)}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-[#c59b27] shrink-0">
+                  <MessageSquare className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-bold text-[#1c274c] mb-0">
+                      Guided FAQ Chatbot &amp; WhatsApp Widget
+                    </h4>
+                    <AdminBadge variant={chatbotCfg.enabled ? "success" : "neutral"}>
+                      {chatbotCfg.enabled ? "Live on Website" : "Hidden"}
+                    </AdminBadge>
+                  </div>
+                  <p className="text-xs text-slate-500 mb-0 mt-0.5">
+                    Shows your active FAQs above in a floating assistant popup and redirects users to WhatsApp after viewing an answer.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 self-end sm:self-center">
+                <span className="text-xs font-semibold text-slate-500">
+                  {isChatbotExpanded ? "Hide Settings" : "Configure Widget"}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-500 transition-transform ${
+                    isChatbotExpanded ? "rotate-180 text-[#c59b27]" : ""
+                  }`}
+                />
+              </div>
+            </div>
+
+            {isChatbotExpanded && (
+              <form onSubmit={handleSaveChatbot} className="mt-4 pt-4 border-t border-slate-100 space-y-4">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                  <div>
+                    <div className="text-xs font-bold text-[#1c274c]">Enable FAQ Chatbot Widget</div>
+                    <div className="text-[11px] text-slate-500">
+                      Display the floating bottom-right FAQ assistant button across public website pages.
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chatbotCfg.enabled}
+                      onChange={(e) =>
+                        setChatbotCfg((prev) => ({ ...prev, enabled: e.target.checked }))
+                      }
+                      className="form-check-input"
+                    />
+                    <span className="text-xs font-bold text-slate-700">
+                      {chatbotCfg.enabled ? "Enabled" : "Disabled"}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <AdminInput
+                    label="Floating Launcher Button Text"
+                    value={chatbotCfg.launcherLabel}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, launcherLabel: e.target.value }))
+                    }
+                    placeholder="Quick FAQs"
+                  />
+                  <AdminInput
+                    label="Assistant Header Title"
+                    value={chatbotCfg.botName}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, botName: e.target.value }))
+                    }
+                    placeholder="PrimeRides Assistant"
+                  />
+                  <AdminInput
+                    label="Header Subtitle"
+                    value={chatbotCfg.subtitle}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, subtitle: e.target.value }))
+                    }
+                    placeholder="Instant FAQ Answers & WhatsApp Desk"
+                  />
+                  <AdminInput
+                    label="WhatsApp Number (with country code)"
+                    value={chatbotCfg.whatsappNumber}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, whatsappNumber: e.target.value }))
+                    }
+                    placeholder="+919045301702"
+                  />
+                  <AdminInput
+                    label="WhatsApp Button Label"
+                    value={chatbotCfg.whatsappCtaLabel}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, whatsappCtaLabel: e.target.value }))
+                    }
+                    placeholder="Chat on WhatsApp"
+                  />
+                  <AdminInput
+                    label="Ask Another Question Button Label"
+                    value={chatbotCfg.askAnotherLabel}
+                    onChange={(e) =>
+                      setChatbotCfg((prev) => ({ ...prev, askAnotherLabel: e.target.value }))
+                    }
+                    placeholder="Ask another question"
+                  />
+                </div>
+
+                <AdminTextarea
+                  label="Welcome Message"
+                  rows={2}
+                  value={chatbotCfg.welcomeMessage}
+                  onChange={(e) =>
+                    setChatbotCfg((prev) => ({ ...prev, welcomeMessage: e.target.value }))
+                  }
+                  placeholder="Hi! Welcome to PrimeRides. Tap any question below for an instant answer..."
+                />
+
+                <AdminInput
+                  label="WhatsApp Pre-filled Message Prefix"
+                  value={chatbotCfg.whatsappPrefillPrefix}
+                  onChange={(e) =>
+                    setChatbotCfg((prev) => ({
+                      ...prev,
+                      whatsappPrefillPrefix: e.target.value,
+                    }))
+                  }
+                  placeholder="Hi PrimeRides, I checked the FAQ and need help with:"
+                />
+
+                <div className="flex justify-end">
+                  <AdminButton type="submit" variant="primary" size="sm" disabled={isSavingChatbot}>
+                    {isSavingChatbot ? "Saving..." : "Save Chatbot Settings"}
+                  </AdminButton>
+                </div>
+              </form>
+            )}
+          </AdminCard>
         </div>
       )}
 

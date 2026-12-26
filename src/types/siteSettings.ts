@@ -1699,4 +1699,29 @@ export const DEFAULT_LOCATIONS_PAGE_CMS_CONFIG: LocationsPageCmsConfig = {
   },
 };
 
+export interface FaqChatbotConfig {
+  enabled: boolean;
+  launcherLabel: string;
+  botName: string;
+  subtitle: string;
+  welcomeMessage: string;
+  whatsappCtaLabel: string;
+  whatsappNumber: string;
+  whatsappPrefillPrefix: string;
+  askAnotherLabel: string;
+}
+
+export const DEFAULT_FAQ_CHATBOT_CONFIG: FaqChatbotConfig = {
+  enabled: true,
+  launcherLabel: "Quick FAQs",
+  botName: "PrimeRides Assistant",
+  subtitle: "Instant FAQ Answers & WhatsApp Desk",
+  welcomeMessage:
+    "Hi! Welcome to PrimeRides. Tap any question below for an instant answer, or connect with us directly on WhatsApp.",
+  whatsappCtaLabel: "Chat on WhatsApp",
+  whatsappNumber: "+919045301702",
+  whatsappPrefillPrefix: "Hi PrimeRides, I checked the FAQ and need help with:",
+  askAnotherLabel: "Ask another question",
+};
+
 
