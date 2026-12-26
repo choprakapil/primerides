@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import { api } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { safeBack } from "../../src/utils/navigation";
 import { Lock, Phone, ArrowRight, Smartphone, KeyRound, ChevronLeft } from "lucide-react-native";
@@ -23,7 +24,7 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { login, sendLoginOtp, verifyLoginOtp, isLoading, error } = useAuthStore();
 
-  const [mode, setMode] = useState<"otp" | "password">("otp");
+  const [mode, setMode] = useState<"otp" | "password" | "reset">("otp");
   const [phone, setPhone] = useState("");
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
@@ -32,6 +33,58 @@ export default function LoginScreen() {
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+
+  // Forgot Password via OTP State
+  const [resetPhone, setResetPhone] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetNewPass, setResetNewPass] = useState("");
+  const [resetStep, setResetStep] = useState<"request" | "verify">("request");
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const handleSendResetOtp = async () => {
+    if (!resetPhone.trim()) {
+      Alert.alert("Required", "Enter your registered mobile number.");
+      return;
+    }
+    setResetBusy(true);
+    const res = await api.auth.sendOtp({
+      phone: resetPhone.trim(),
+      purpose: "reset_password",
+      channel,
+    });
+    setResetBusy(false);
+    if (res.success) {
+      setResetStep("verify");
+      setOtpNotice(res.message || "Reset OTP sent.");
+    } else {
+      Alert.alert("Error", res.error || "Could not send reset OTP.");
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetOtp.trim() || resetNewPass.length < 6) {
+      Alert.alert("Required", "Enter the 6-digit OTP and a new password (min 6 chars).");
+      return;
+    }
+    setResetBusy(true);
+    const res = await api.auth.verifyOtp({
+      phone: resetPhone.trim(),
+      otp: resetOtp.trim(),
+      purpose: "reset_password",
+      newPassword: resetNewPass,
+    });
+    setResetBusy(false);
+    if (res.success) {
+      Alert.alert("Password Reset", "Password updated! You can now sign in.");
+      setMode("password");
+      setIdentifier(resetPhone.trim());
+      setResetStep("request");
+      setResetOtp("");
+      setResetNewPass("");
+    } else {
+      Alert.alert("Failed", res.error || "Invalid or expired OTP.");
+    }
+  };
 
   const handleSendOtp = async () => {
     if (!phone.trim()) {
@@ -280,6 +333,102 @@ export default function LoginScreen() {
                   <ArrowRight size={16} color="#090e1a" />
                 </View>
               )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                setMode("reset");
+                setOtpNotice(null);
+              }}
+              style={{ alignItems: "center", paddingVertical: 4 }}
+            >
+              <Text style={styles.resendText}>Forgot Password? Reset via OTP</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {mode === "reset" && (
+          <View style={[styles.formCard, { marginTop: 10 }]}>
+            <Text style={{ color: "#090e1a", fontSize: 15, fontWeight: "800" }}>
+              Reset Password via OTP
+            </Text>
+            {resetStep === "request" ? (
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Registered Mobile Number</Text>
+                  <View style={styles.inputWrapper}>
+                    <Phone size={16} color="#9a7514" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="+91 98112 23344"
+                      placeholderTextColor="#94a3b8"
+                      value={resetPhone}
+                      onChangeText={setResetPhone}
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.submitBtn}
+                  onPress={handleSendResetOtp}
+                  disabled={resetBusy}
+                >
+                  {resetBusy ? (
+                    <ActivityIndicator color="#090e1a" />
+                  ) : (
+                    <Text style={styles.submitBtnText}>Send Reset OTP</Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>6-Digit OTP</Text>
+                  <View style={styles.inputWrapper}>
+                    <Lock size={16} color="#9a7514" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="123456"
+                      placeholderTextColor="#94a3b8"
+                      value={resetOtp}
+                      onChangeText={setResetOtp}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                    />
+                  </View>
+                </View>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>New Password</Text>
+                  <View style={styles.inputWrapper}>
+                    <Lock size={16} color="#9a7514" style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Min 6 characters"
+                      placeholderTextColor="#94a3b8"
+                      value={resetNewPass}
+                      onChangeText={setResetNewPass}
+                      secureTextEntry
+                    />
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.submitBtn}
+                  onPress={handleResetPassword}
+                  disabled={resetBusy}
+                >
+                  {resetBusy ? (
+                    <ActivityIndicator color="#090e1a" />
+                  ) : (
+                    <Text style={styles.submitBtnText}>Verify OTP &amp; Reset Password</Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity
+              onPress={() => setMode("password")}
+              style={{ alignItems: "center", paddingVertical: 4 }}
+            >
+              <Text style={styles.resendText}>Back to Password Sign In</Text>
             </TouchableOpacity>
           </View>
         )}

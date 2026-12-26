@@ -54,6 +54,7 @@ interface AuthState {
   logout: () => Promise<void>;
   deleteAccount: () => Promise<boolean>;
   restoreSession: () => Promise<boolean>;
+  updateUser: (partial: Partial<CustomerUser>) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -100,7 +101,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async verifyLoginOtp(phone: string, otp: string, fullName?: string) {
     set({ isLoading: true, error: null });
     const res = await api.auth.verifyOtp({ phone, otp, purpose: "login", fullName });
-    if (res.success && res.data) {
+    if (res.success && res.data?.customer) {
       set({
         user: normalizeCustomerUser(res.data),
         isAuthenticated: true,
@@ -117,6 +118,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       error: res.error || "Invalid or expired OTP.",
     });
     return false;
+  },
+
+  updateUser(partial) {
+    const current = get().user;
+    if (!current) return;
+    set({ user: { ...current, ...partial } });
   },
 
   async register(fullName: string, phone: string, pass: string, email?: string) {

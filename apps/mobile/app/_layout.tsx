@@ -73,6 +73,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="account/documents" options={{ headerShown: false }} />
           <Stack.Screen name="account/payments" options={{ headerShown: false }} />
+          <Stack.Screen name="account/edit-profile" options={{ headerShown: false }} />
         </Stack>
 
         {showBrandSplash && (

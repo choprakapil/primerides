@@ -86,6 +86,7 @@ export default function CarDetailScreen() {
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropLocation, setDropLocation] = useState("");
+  const [isDoorstepDelivery, setIsDoorstepDelivery] = useState(false);
 
   useEffect(() => {
     api.cms
@@ -244,8 +245,12 @@ export default function CarDetailScreen() {
         locationId: car.location_id || undefined,
         startDate,
         endDate,
-        pickupLocation: pickupLocation || car.location?.name || "Pickup Hub",
-        dropLocation: dropLocation || car.location?.name || "Pickup Hub",
+        pickupLocation: isDoorstepDelivery
+          ? `Doorstep Delivery: ${pickupLocation || car.location?.name || "Customer Address"}`
+          : pickupLocation || car.location?.name || "Pickup Hub",
+        dropLocation: isDoorstepDelivery
+          ? `Doorstep Return: ${dropLocation || pickupLocation || car.location?.name || "Customer Address"}`
+          : dropLocation || car.location?.name || "Pickup Hub",
         withChauffeur,
         couponCode: appliedCouponCode || undefined,
       });
@@ -503,11 +508,31 @@ export default function CarDetailScreen() {
 
               {/* Pickup Day, 12h Hour & Duration */}
               <View style={{ marginBottom: 14, gap: 10 }}>
-                <Text style={styles.inputLabel}>Pickup Date</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={styles.inputLabel}>Pickup Date</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => setPickupDayOffset((d) => Math.max(0, d - 1))}
+                      disabled={pickupDayOffset <= 0}
+                      style={[styles.miniStepBtn, pickupDayOffset <= 0 && { opacity: 0.4 }]}
+                    >
+                      <Text style={styles.miniStepTxt}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={{ color: "#090e1a", fontSize: 12, fontWeight: "800" }}>
+                      {pickupDayOffset === 0 ? "Today" : `+${pickupDayOffset}d`}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => setPickupDayOffset((d) => Math.min(90, d + 1))}
+                      style={styles.miniStepBtn}
+                    >
+                      <Text style={styles.miniStepTxt}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
                 <View style={{ flexDirection: "row", gap: 6 }}>
                   {[
+                    { label: "Today", offset: 0 },
                     { label: "Tomorrow", offset: 1 },
-                    { label: "+2 Days", offset: 2 },
                     { label: "+3 Days", offset: 3 },
                     { label: "+7 Days", offset: 7 },
                   ].map((dOpt) => (
@@ -577,7 +602,32 @@ export default function CarDetailScreen() {
                   </View>
                 ) : (
                   <>
-                    <Text style={styles.inputLabel}>Trip Duration (Days)</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                      <Text style={styles.inputLabel}>Trip Duration (Days)</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setCustomDurationDays(Math.max(selectedPlan?.duration_days || 1, effectiveDurationDays - 1))
+                          }
+                          disabled={effectiveDurationDays <= (selectedPlan?.duration_days || 1)}
+                          style={[
+                            styles.miniStepBtn,
+                            effectiveDurationDays <= (selectedPlan?.duration_days || 1) && { opacity: 0.4 },
+                          ]}
+                        >
+                          <Text style={styles.miniStepTxt}>−</Text>
+                        </TouchableOpacity>
+                        <Text style={{ color: "#090e1a", fontSize: 12, fontWeight: "800" }}>
+                          {effectiveDurationDays} {effectiveDurationDays === 1 ? "Day" : "Days"}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => setCustomDurationDays(Math.min(29, effectiveDurationDays + 1))}
+                          style={styles.miniStepBtn}
+                        >
+                          <Text style={styles.miniStepTxt}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                     <View style={{ flexDirection: "row", gap: 6 }}>
                       {[1, 2, 3, 5, 7].map((days) => (
                         <TouchableOpacity
@@ -648,6 +698,22 @@ export default function CarDetailScreen() {
                     <Text style={styles.applyCouponText}>Apply</Text>
                   </TouchableOpacity>
                 </View>
+              </View>
+
+              {/* Delivery Mode Switch */}
+              <View style={styles.chauffeurRow}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={styles.formLabel}>Doorstep / Airport Delivery</Text>
+                  <Text style={styles.formSub}>
+                    {isDoorstepDelivery ? "Deliver directly to your address below" : "Self pick-up at PrimeRides Hub"}
+                  </Text>
+                </View>
+                <Switch
+                  value={isDoorstepDelivery}
+                  onValueChange={setIsDoorstepDelivery}
+                  trackColor={{ false: "#cbd5e1", true: "#e2b444" }}
+                  thumbColor={isDoorstepDelivery ? "#090e1a" : "#ffffff"}
+                />
               </View>
 
               {/* Pickup & Drop */}
@@ -957,6 +1023,15 @@ const styles = StyleSheet.create({
   },
   stepperBtnText: { color: "#e2b444", fontSize: 16, fontWeight: "800" },
   stepperVal: { color: "#090e1a", fontSize: 13, fontWeight: "800", minWidth: 52, textAlign: "center" },
+  miniStepBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#090e1a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  miniStepTxt: { color: "#e2b444", fontSize: 14, fontWeight: "800" },
   datesSummaryCard: {
     flexDirection: "row",
     alignItems: "center",

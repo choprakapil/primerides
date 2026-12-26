@@ -49,6 +49,15 @@ export async function GET(req: NextRequest) {
         contact: contactConfig,
         commercialTerms: policiesConfig.commercialTerms,
         bookingPayment: policiesConfig.bookingPayment,
+        policies: (policiesConfig.policyPages || [])
+          .filter((p) => p.isActive !== false)
+          .map((p) => ({
+            id: p.id,
+            slug: p.slug,
+            title: p.title,
+            description: p.subtitle || "",
+            contentHtml: p.htmlContent || "",
+          })),
         faqChatbot: faqChatbotConfig,
         announcementBar: {
           enabled: Boolean(notificationSettings.announcementBar?.enabled),

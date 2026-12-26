@@ -174,12 +174,12 @@ export const api = {
       }, false);
     },
 
-    async verifyOtp(data: { phone: string; otp: string; purpose?: "login" | "register" | "reset_password"; fullName?: string }) {
+    async verifyOtp(data: { phone: string; otp: string; purpose?: "login" | "register" | "reset_password"; fullName?: string; newPassword?: string }) {
       const res = await apiRequest<{
-        accessToken: string;
-        refreshToken: string;
+        accessToken?: string;
+        refreshToken?: string;
         createdNewAccount?: boolean;
-        customer: CustomerUser;
+        customer?: CustomerUser;
       }>("/api/v1/auth/otp/verify", {
         method: "POST",
         body: JSON.stringify({
@@ -187,10 +187,11 @@ export const api = {
           otp: data.otp,
           purpose: data.purpose || "login",
           fullName: data.fullName,
+          newPassword: data.newPassword,
         }),
       }, false);
 
-      if (res.success && res.data) {
+      if (res.success && res.data?.accessToken && res.data?.refreshToken) {
         setAccessToken(res.data.accessToken);
         await saveRefreshToken(res.data.refreshToken);
       }
@@ -200,6 +201,18 @@ export const api = {
 
     async me() {
       return await apiRequest<CustomerUser>("/api/v1/auth/me");
+    },
+
+    async updateProfile(data: {
+      fullName?: string;
+      email?: string | null;
+      currentPassword?: string;
+      newPassword?: string;
+    }) {
+      return await apiRequest<{ customer: CustomerUser }>("/api/v1/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      });
     },
 
     async logout() {
@@ -325,6 +338,33 @@ export const api = {
         body: JSON.stringify({ newEndDate, reason }),
       });
     },
+
+    async cancelBooking(bookingId: number, reason?: string) {
+      return await apiRequest<any>(`/api/v1/bookings/${bookingId}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason }),
+      });
+    },
+
+    async getInvoiceJson(bookingId: number) {
+      return await apiRequest<any>(`/api/v1/bookings/${bookingId}/invoice?format=json`);
+    },
+  },
+
+  contact: {
+    async submitInquiry(data: {
+      name: string;
+      phone: string;
+      email?: string;
+      carType?: string;
+      pickupCity?: string;
+      message?: string;
+    }) {
+      return await apiRequest<any>("/api/v1/contact", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }, false);
+    },
   },
 
   customer: {
@@ -344,6 +384,36 @@ export const api = {
           body: JSON.stringify({ channel }),
         }
       );
+    },
+
+    async uploadAvatar(file: { uri: string; name?: string; type?: string }): Promise<ApiResponse<{ avatarUrl: string }>> {
+      const formData = new FormData();
+      formData.append("file", {
+        uri: file.uri,
+        name: file.name || `avatar_${Date.now()}.jpg`,
+        type: file.type || "image/jpeg",
+      } as any);
+
+      try {
+        const headers: Record<string, string> = { Accept: "application/json" };
+        if (inMemoryAccessToken) {
+          headers["Authorization"] = `Bearer ${inMemoryAccessToken}`;
+        }
+        const res = await fetch(`${API_BASE_URL}/api/v1/customer/avatar`, {
+          method: "POST",
+          headers,
+          body: formData,
+        });
+        return await res.json();
+      } catch (err: any) {
+        return { success: false, error: err?.message || "Failed to upload photo." };
+      }
+    },
+
+    async removeAvatar() {
+      return await apiRequest<{ avatarUrl: null }>("/api/v1/customer/avatar", {
+        method: "DELETE",
+      });
     },
   },
 

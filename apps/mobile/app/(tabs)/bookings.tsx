@@ -10,6 +10,8 @@ import {
   TouchableOpacity,
   Alert,
   Linking,
+  Modal,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -24,6 +26,9 @@ import {
   CalendarPlus,
   CreditCard,
   MapPin,
+  FileText,
+  XCircle,
+  X,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
 
@@ -35,6 +40,9 @@ export default function BookingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [extendingId, setExtendingId] = useState<number | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const [invoiceLoadingId, setInvoiceLoadingId] = useState<number | null>(null);
+  const [invoiceData, setInvoiceData] = useState<any | null>(null);
 
   const fetchBookings = useCallback(async () => {
     if (!isAuthenticated) {
@@ -95,6 +103,45 @@ export default function BookingsScreen() {
         },
       ]
     );
+  };
+
+  const handleCancelBooking = (booking: Booking) => {
+    Alert.alert(
+      "Cancel Reservation",
+      `Are you sure you want to cancel booking ${booking.booking_code}? Refundable payments follow PrimeRides cancellation policy.`,
+      [
+        { text: "Keep Booking", style: "cancel" },
+        {
+          text: "Cancel Booking",
+          style: "destructive",
+          onPress: async () => {
+            setCancellingId(booking.id);
+            const res = await api.bookings.cancelBooking(
+              booking.id,
+              "Cancelled by customer via PrimeRides mobile app"
+            );
+            setCancellingId(null);
+            if (res.success) {
+              Alert.alert("Booking Cancelled", res.message || "Reservation cancelled.");
+              fetchBookings();
+            } else {
+              Alert.alert("Cancellation Failed", res.error || "Unable to cancel booking.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleOpenInvoice = async (booking: Booking) => {
+    setInvoiceLoadingId(booking.id);
+    const res = await api.bookings.getInvoiceJson(booking.id);
+    setInvoiceLoadingId(null);
+    if (res.success && res.data) {
+      setInvoiceData(res.data);
+    } else {
+      Alert.alert("Invoice Unavailable", res.error || "Could not load tax invoice.");
+    }
   };
 
   const resolveImageUrl = (path?: string) => {
@@ -164,6 +211,7 @@ export default function BookingsScreen() {
     const carImg = item.car?.primary_image;
     const isPendingPayment = item.status === "pending";
     const canExtend = item.status === "confirmed" || item.status === "active";
+    const canCancel = item.status === "pending" || item.status === "confirmed";
 
     return (
       <View style={styles.bookingCard}>
@@ -268,6 +316,33 @@ export default function BookingsScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Secondary Action Bar: Invoice + Cancel */}
+        <View style={styles.secondaryRow}>
+          <TouchableOpacity
+            style={styles.secondaryChip}
+            onPress={() => handleOpenInvoice(item)}
+            disabled={invoiceLoadingId === item.id}
+          >
+            <FileText size={13} color="#090e1a" />
+            <Text style={styles.secondaryChipText}>
+              {invoiceLoadingId === item.id ? "Loading..." : "Tax Invoice"}
+            </Text>
+          </TouchableOpacity>
+
+          {canCancel ? (
+            <TouchableOpacity
+              style={[styles.secondaryChip, styles.cancelChip]}
+              onPress={() => handleCancelBooking(item)}
+              disabled={cancellingId === item.id}
+            >
+              <XCircle size={13} color="#dc2626" />
+              <Text style={styles.cancelChipText}>
+                {cancellingId === item.id ? "Cancelling..." : "Cancel Ride"}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
     );
   };
@@ -313,6 +388,79 @@ export default function BookingsScreen() {
           }
         />
       )}
+
+      {/* GST Tax Invoice Modal */}
+      <Modal visible={!!invoiceData} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>GST Tax Invoice</Text>
+                <Text style={styles.modalSub}>
+                  {invoiceData?.invoiceNumber || invoiceData?.bookingCode || "PrimeRides Invoice"}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setInvoiceData(null)}>
+                <X size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            {invoiceData ? (
+              <ScrollView style={{ maxHeight: 380 }}>
+                <View style={styles.invBox}>
+                  <Text style={styles.invHead}>{invoiceData.carName || "PrimeRides Vehicle"}</Text>
+                  <Text style={styles.invMeta}>
+                    Booking: {invoiceData.bookingCode} • {invoiceData.customerName}
+                  </Text>
+                  {invoiceData.gstin ? (
+                    <Text style={styles.invMeta}>GSTIN: {invoiceData.gstin}</Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.invRow}>
+                  <Text style={styles.invLbl}>Base Rental</Text>
+                  <Text style={styles.invVal}>₹{Number(invoiceData.baseAmount || 0).toLocaleString("en-IN")}</Text>
+                </View>
+                {Number(invoiceData.chauffeurFee || 0) > 0 ? (
+                  <View style={styles.invRow}>
+                    <Text style={styles.invLbl}>Chauffeur Fee</Text>
+                    <Text style={styles.invVal}>₹{Number(invoiceData.chauffeurFee).toLocaleString("en-IN")}</Text>
+                  </View>
+                ) : null}
+                {Number(invoiceData.discountAmount || 0) > 0 ? (
+                  <View style={styles.invRow}>
+                    <Text style={[styles.invLbl, { color: "#16a34a" }]}>Promo Discount</Text>
+                    <Text style={[styles.invVal, { color: "#16a34a" }]}>
+                      -₹{Number(invoiceData.discountAmount).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.invRow}>
+                  <Text style={styles.invLbl}>GST Tax</Text>
+                  <Text style={styles.invVal}>₹{Number(invoiceData.gstAmount || 0).toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={styles.invRow}>
+                  <Text style={styles.invLbl}>Refundable Deposit</Text>
+                  <Text style={styles.invVal}>₹{Number(invoiceData.securityDeposit || 0).toLocaleString("en-IN")}</Text>
+                </View>
+                <View style={[styles.invRow, { borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 10, marginTop: 6 }]}>
+                  <Text style={[styles.invLbl, { fontWeight: "800", color: "#090e1a" }]}>Total Invoice</Text>
+                  <Text style={[styles.invVal, { fontWeight: "800", color: "#9a7514", fontSize: 16 }]}>
+                    ₹{Number(invoiceData.totalAmount || 0).toLocaleString("en-IN")}
+                  </Text>
+                </View>
+              </ScrollView>
+            ) : null}
+
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setInvoiceData(null)}
+            >
+              <Text style={styles.modalCloseBtnText}>Close Invoice</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -562,5 +710,110 @@ const styles = StyleSheet.create({
     borderColor: "#bbf7d0",
     alignItems: "center",
     justifyContent: "center",
+  },
+  secondaryRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+  },
+  secondaryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  secondaryChipText: {
+    color: "#090e1a",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  cancelChip: {
+    backgroundColor: "#fef2f2",
+    borderColor: "#fecaca",
+  },
+  cancelChipText: {
+    color: "#dc2626",
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.56)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: "#ffffff",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  modalTitle: {
+    color: "#090e1a",
+    fontSize: 17,
+    fontWeight: "800",
+  },
+  modalSub: {
+    color: "#64748b",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  invBox: {
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "rgba(197, 155, 39, 0.35)",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  invHead: {
+    color: "#090e1a",
+    fontSize: 14.5,
+    fontWeight: "800",
+  },
+  invMeta: {
+    color: "#475569",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  invRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 5,
+  },
+  invLbl: {
+    color: "#475569",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  invVal: {
+    color: "#090e1a",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  modalCloseBtn: {
+    marginTop: 14,
+    backgroundColor: "#090e1a",
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  modalCloseBtnText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "800",
   },
 });

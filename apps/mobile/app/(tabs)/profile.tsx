@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
-import { api } from "../../src/services/api";
+import { api, API_BASE_URL } from "../../src/services/api";
 import {
   Phone,
   Mail,
@@ -26,6 +26,7 @@ import {
   Trash2,
   MessageCircle,
   Bell,
+  Pencil,
 } from "lucide-react-native";
 
 export default function ProfileScreen() {
@@ -145,9 +146,20 @@ export default function ProfileScreen() {
         {/* Member Card */}
         <View style={styles.profileHeader}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {String(user.fullName || "P").trim().charAt(0).toUpperCase() || "P"}
-            </Text>
+            {user.avatarUrl ? (
+              <Image
+                source={{
+                  uri: user.avatarUrl.startsWith("http")
+                    ? user.avatarUrl
+                    : `${API_BASE_URL}${user.avatarUrl}`,
+                }}
+                style={{ width: 56, height: 56, borderRadius: 28 }}
+              />
+            ) : (
+              <Text style={styles.avatarText}>
+                {String(user.fullName || "P").trim().charAt(0).toUpperCase() || "P"}
+              </Text>
+            )}
           </View>
           <View style={styles.userInfo}>
             <Text style={styles.name}>{user.fullName || "PrimeRides Member"}</Text>
@@ -156,12 +168,33 @@ export default function ProfileScreen() {
               <Text style={styles.verifiedText}>Verified Prime Member</Text>
             </View>
           </View>
+          <TouchableOpacity
+            style={styles.editProfilePill}
+            onPress={() => router.push("/account/edit-profile" as any)}
+          >
+            <Pencil size={12} color="#090e1a" />
+            <Text style={styles.editProfilePillText}>Edit</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Quick Navigation */}
         <View style={styles.card}>
           <TouchableOpacity
             style={styles.menuRow}
+            onPress={() => router.push("/account/edit-profile" as any)}
+          >
+            <View style={[styles.menuIconWrap, { backgroundColor: "#fffbeb" }]}>
+              <Pencil size={18} color="#9a7514" />
+            </View>
+            <View style={styles.menuContent}>
+              <Text style={styles.menuTitle}>Edit Profile &amp; Security</Text>
+              <Text style={styles.menuSub}>Update name, email, photo &amp; password</Text>
+            </View>
+            <ChevronRight size={17} color="#94a3b8" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.menuRow, styles.rowBorder]}
             onPress={() => router.push("/account/payments" as any)}
           >
             <View style={[styles.menuIconWrap, { backgroundColor: "#fffbeb" }]}>
@@ -411,6 +444,20 @@ const styles = StyleSheet.create({
     color: "#4ade80",
     fontSize: 11.5,
     fontWeight: "700",
+  },
+  editProfilePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#e2b444",
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  editProfilePillText: {
+    color: "#090e1a",
+    fontSize: 12,
+    fontWeight: "800",
   },
   card: {
     backgroundColor: "#ffffff",

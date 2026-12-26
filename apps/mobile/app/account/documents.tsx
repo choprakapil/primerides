@@ -7,11 +7,13 @@ import {
   ActivityIndicator,
   StyleSheet,
   Alert,
+  Modal,
+  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { api } from "../../src/services/api";
+import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { IdentityDocument } from "../../src/types";
 import { safeBack } from "../../src/utils/navigation";
@@ -22,6 +24,8 @@ import {
   AlertTriangle,
   ChevronLeft,
   Upload,
+  Eye,
+  X,
 } from "lucide-react-native";
 
 const SLOTS = [
@@ -49,6 +53,7 @@ export default function MobileDocumentsScreen() {
   const [documents, setDocuments] = useState<IdentityDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; url: string } | null>(null);
 
   const fetchDocs = async () => {
     try {
@@ -221,31 +226,70 @@ export default function MobileDocumentsScreen() {
                     </View>
                   ) : null}
 
-                  <TouchableOpacity
-                    style={[styles.uploadBtn, isUploadingThis && { opacity: 0.7 }]}
-                    disabled={uploadingSlot !== null}
-                    onPress={() => promptUploadOptions(slot.type, slot.title)}
-                  >
-                    {isUploadingThis ? (
-                      <>
-                        <ActivityIndicator size="small" color="#090e1a" style={{ marginRight: 6 }} />
-                        <Text style={styles.uploadBtnText}>Uploading...</Text>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={14} color="#090e1a" style={{ marginRight: 6 }} />
-                        <Text style={styles.uploadBtnText}>
-                          {doc ? "Replace Document Photo" : "Upload Document Photo"}
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {doc?.viewUrl ? (
+                      <TouchableOpacity
+                        style={styles.previewBtn}
+                        onPress={() =>
+                          setPreviewDoc({
+                            title: slot.title,
+                            url: doc.viewUrl!.startsWith("http")
+                              ? doc.viewUrl!
+                              : `${API_BASE_URL}${doc.viewUrl}`,
+                          })
+                        }
+                      >
+                        <Eye size={14} color="#090e1a" />
+                        <Text style={styles.previewBtnText}>Preview</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    <TouchableOpacity
+                      style={[styles.uploadBtn, { flex: 1 }, isUploadingThis && { opacity: 0.7 }]}
+                      disabled={uploadingSlot !== null}
+                      onPress={() => promptUploadOptions(slot.type, slot.title)}
+                    >
+                      {isUploadingThis ? (
+                        <>
+                          <ActivityIndicator size="small" color="#090e1a" style={{ marginRight: 6 }} />
+                          <Text style={styles.uploadBtnText}>Uploading...</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Upload size={14} color="#090e1a" style={{ marginRight: 6 }} />
+                          <Text style={styles.uploadBtnText}>
+                            {doc ? "Replace Photo" : "Upload Document Photo"}
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
                 </View>
               );
             })}
           </View>
         )}
       </ScrollView>
+
+      <Modal visible={!!previewDoc} transparent animationType="fade">
+        <View style={styles.previewBackdrop}>
+          <View style={styles.previewCard}>
+            <View style={styles.previewHeader}>
+              <Text style={styles.previewTitle}>{previewDoc?.title}</Text>
+              <TouchableOpacity onPress={() => setPreviewDoc(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            {previewDoc ? (
+              <Image
+                source={{ uri: previewDoc.url }}
+                style={styles.previewImg}
+                resizeMode="contain"
+              />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -355,4 +399,36 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   uploadBtnText: { color: "#090e1a", fontSize: 12.5, fontWeight: "800" },
+  previewBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  previewBtnText: { color: "#090e1a", fontSize: 12.5, fontWeight: "700" },
+  previewBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(9, 14, 26, 0.72)",
+    justifyContent: "center",
+    padding: 18,
+  },
+  previewCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 14,
+  },
+  previewHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  previewTitle: { color: "#090e1a", fontSize: 15, fontWeight: "800" },
+  previewImg: { width: "100%", height: 340, borderRadius: 12, backgroundColor: "#f8fafc" },
 });

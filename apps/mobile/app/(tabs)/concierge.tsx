@@ -9,6 +9,8 @@ import {
   TextInput,
   Linking,
   RefreshControl,
+  Modal,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/services/api";
@@ -22,18 +24,29 @@ import {
   RotateCcw,
   Sparkles,
   HelpCircle,
+  FileText,
+  Send,
+  X,
 } from "lucide-react-native";
 
 export default function ConciergeAndFaqsScreen() {
   const insets = useSafeAreaInsets();
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [policies, setPolicies] = useState<{ id: string; slug: string; title: string; description?: string; contentHtml: string }[]>([]);
+  const [activePolicy, setActivePolicy] = useState<{ title: string; bodyText: string } | null>(null);
   const [phoneRaw, setPhoneRaw] = useState("+9198800003301");
   const [whatsappDigits, setWhatsappDigits] = useState("9198800003301");
   const [selectedFaq, setSelectedFaq] = useState<FaqItem | null>(null);
   const [faqQuery, setFaqQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Quick CRM Inquiry Form
+  const [inqName, setInqName] = useState("");
+  const [inqPhone, setInqPhone] = useState("");
+  const [inqMsg, setInqMsg] = useState("");
+  const [inqSending, setInqSending] = useState(false);
 
   const loadData = async () => {
     try {
@@ -55,6 +68,9 @@ export default function ConciergeAndFaqsScreen() {
         if (setRes.data.site.phoneRaw) {
           setPhoneRaw(setRes.data.site.phoneRaw);
         }
+      }
+      if (setRes.success && Array.isArray(setRes.data?.policies)) {
+        setPolicies(setRes.data.policies);
       }
     } catch {
       // Ignore transient errors
@@ -86,6 +102,37 @@ export default function ConciergeAndFaqsScreen() {
   const openCall = () => {
     Linking.openURL(`tel:${phoneRaw}`).catch(() => {});
   };
+
+  const handleSubmitInquiry = async () => {
+    if (inqName.trim().length < 2 || inqPhone.trim().length < 10) {
+      Alert.alert("Required", "Please enter your name and valid 10-digit mobile number.");
+      return;
+    }
+    setInqSending(true);
+    const res = await api.contact.submitInquiry({
+      name: inqName.trim(),
+      phone: inqPhone.trim(),
+      message: inqMsg.trim() || "Quick rental inquiry from Mobile App",
+    });
+    setInqSending(false);
+    if (res.success) {
+      Alert.alert("Inquiry Sent", "Our concierge team received your request and will reach out shortly!");
+      setInqName("");
+      setInqPhone("");
+      setInqMsg("");
+    } else {
+      Alert.alert("Could Not Submit", res.error || "Please try again or tap WhatsApp below.");
+    }
+  };
+
+  const stripHtml = (html: string) =>
+    String(html || "")
+      .replace(/<\/(p|li|h1|h2|h3|h4|div|br)[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
 
   return (
     <View style={styles.container}>
@@ -237,7 +284,90 @@ export default function ConciergeAndFaqsScreen() {
           </View>
           <ChevronRight size={18} color="#ffffff" />
         </TouchableOpacity>
+
+        {/* Quick Inquiry CRM Form */}
+        <View style={styles.inquiryCard}>
+          <Text style={styles.inquiryTitle}>Request a Callback</Text>
+          <Text style={styles.inquirySub}>
+            Share your trip dates or car requirement and our concierge desk will call you back.
+          </Text>
+          <TextInput
+            style={styles.inqInput}
+            placeholder="Your Full Name *"
+            placeholderTextColor="#94a3b8"
+            value={inqName}
+            onChangeText={setInqName}
+          />
+          <TextInput
+            style={styles.inqInput}
+            placeholder="Mobile / WhatsApp Number *"
+            placeholderTextColor="#94a3b8"
+            value={inqPhone}
+            onChangeText={setInqPhone}
+            keyboardType="phone-pad"
+          />
+          <TextInput
+            style={[styles.inqInput, { minHeight: 68, textAlignVertical: "top" }]}
+            placeholder="Car model, city hub, or dates (optional)"
+            placeholderTextColor="#94a3b8"
+            value={inqMsg}
+            onChangeText={setInqMsg}
+            multiline
+          />
+          <TouchableOpacity
+            style={[styles.inqBtn, inqSending && { opacity: 0.7 }]}
+            onPress={handleSubmitInquiry}
+            disabled={inqSending}
+          >
+            <Send size={15} color="#090e1a" />
+            <Text style={styles.inqBtnText}>
+              {inqSending ? "Sending..." : "Submit Callback Inquiry"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Dynamic Rental Policies */}
+        {policies.length > 0 && (
+          <View style={{ marginTop: 18 }}>
+            <Text style={styles.sectionTitle}>Rental Policies &amp; Legal</Text>
+            {policies.map((pol) => (
+              <TouchableOpacity
+                key={pol.id}
+                style={styles.policyRow}
+                onPress={() =>
+                  setActivePolicy({
+                    title: pol.title,
+                    bodyText: stripHtml(pol.contentHtml || pol.description || ""),
+                  })
+                }
+              >
+                <FileText size={16} color="#9a7514" />
+                <Text style={styles.policyTitle}>{pol.title}</Text>
+                <ChevronRight size={16} color="#94a3b8" />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </ScrollView>
+
+      <Modal visible={!!activePolicy} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
+            <View style={styles.modalTopRow}>
+              <Text style={styles.modalTitle}>{activePolicy?.title}</Text>
+              <TouchableOpacity onPress={() => setActivePolicy(null)}>
+                <X size={20} color="#090e1a" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={styles.modalBody}>{activePolicy?.bodyText}</Text>
+            </ScrollView>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setActivePolicy(null)}>
+              <Text style={styles.modalBtnText}>Close Policy</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -515,4 +645,54 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     marginTop: 2,
   },
+  inquiryCard: {
+    marginTop: 18,
+    backgroundColor: "#ffffff",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    gap: 10,
+  },
+  inquiryTitle: { fontSize: 15, fontWeight: "800", color: "#090e1a" },
+  inquirySub: { fontSize: 12, color: "#64748b", marginTop: -4, lineHeight: 17 },
+  inqInput: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: "#090e1a",
+  },
+  inqBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: "#e2b444",
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  inqBtnText: { color: "#090e1a", fontSize: 13.5, fontWeight: "800" },
+  policyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 14,
+    padding: 13,
+    marginBottom: 8,
+  },
+  policyTitle: { flex: 1, color: "#090e1a", fontSize: 13.5, fontWeight: "700" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(9, 14, 26, 0.58)", justifyContent: "flex-end" },
+  modalCard: { backgroundColor: "#ffffff", borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18 },
+  modalTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  modalTitle: { fontSize: 16, fontWeight: "800", color: "#090e1a", flex: 1, paddingRight: 10 },
+  modalBody: { fontSize: 13, lineHeight: 20, color: "#334155" },
+  modalBtn: { marginTop: 14, backgroundColor: "#090e1a", paddingVertical: 12, borderRadius: 12, alignItems: "center" },
+  modalBtnText: { color: "#ffffff", fontSize: 13, fontWeight: "700" },
 });
