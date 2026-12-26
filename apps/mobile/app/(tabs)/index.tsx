@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
+  Animated,
   View,
   Text,
   FlatList,
@@ -18,6 +19,7 @@ import { api, API_BASE_URL } from "../../src/services/api";
 import { useAuthStore } from "../../src/stores/authStore";
 import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car as CarType, Category, Location as LocationType } from "../../src/types";
+import LuxuryDrawer from "../../components/LuxuryDrawer";
 import {
   Users,
   Fuel,
@@ -34,6 +36,8 @@ import {
   SlidersHorizontal,
   Tag,
   Crown,
+  Menu,
+  CircleUserRound,
 } from "lucide-react-native";
 
 export default function FleetBrowseScreen() {
@@ -53,6 +57,17 @@ export default function FleetBrowseScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const heroFade = useRef(new Animated.Value(0)).current;
+  const heroShift = useRef(new Animated.Value(10)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(heroFade, { toValue: 1, duration: 380, useNativeDriver: true }),
+      Animated.timing(heroShift, { toValue: 0, duration: 380, useNativeDriver: true }),
+    ]).start();
+  }, [heroFade, heroShift]);
 
   const {
     whatsappDigits,
@@ -270,11 +285,25 @@ export default function FleetBrowseScreen() {
     );
   };
 
+  const avatarUri = user?.avatarUrl
+    ? user.avatarUrl.startsWith("http")
+      ? user.avatarUrl
+      : `${API_BASE_URL}${user.avatarUrl}`
+    : null;
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top Official Brand Navbar */}
+      {/* Top Official Brand Navbar with Drawer Trigger & Profile Icon */}
       <View style={styles.topHeader}>
         <View style={styles.brandLockup}>
+          <TouchableOpacity
+            style={styles.menuBtn}
+            onPress={() => setDrawerOpen(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Open navigation menu"
+          >
+            <Menu size={19} color="#090e1a" />
+          </TouchableOpacity>
           <View style={styles.logoFrame}>
             <Image
               source={require("../../assets/images/pr-logo.png")}
@@ -284,7 +313,7 @@ export default function FleetBrowseScreen() {
           </View>
           <View>
             <Text style={styles.headerBrandName}>Prime Rides</Text>
-            <Text style={styles.headerSub}>Delhi NCR &amp; Lucknow Fleet</Text>
+            <Text style={styles.headerSub}>Delhi NCR &amp; Lucknow</Text>
           </View>
         </View>
 
@@ -299,17 +328,19 @@ export default function FleetBrowseScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.headerAuthPill}
+            style={styles.profileIconBtn}
             onPress={() =>
               router.push(isAuthenticated ? "/(tabs)/profile" : ("/account/login" as any))
             }
             activeOpacity={0.85}
+            accessibilityLabel={isAuthenticated ? "Open My Account" : "Sign In"}
           >
-            <Text style={styles.headerAuthText}>
-              {isAuthenticated && user
-                ? String(user.fullName || "").trim().split(/\s+/)[0] || "Account"
-                : "Login"}
-            </Text>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.profileIconImg} />
+            ) : (
+              <CircleUserRound size={22} color={isAuthenticated ? "#e2b444" : "#ffffff"} />
+            )}
+            {isAuthenticated ? <View style={styles.profileOnlineDot} /> : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -329,8 +360,13 @@ export default function FleetBrowseScreen() {
         }
         ListHeaderComponent={
           <View style={styles.listHeaderWrap}>
-            {/* Hero Highlight Card */}
-            <View style={styles.heroCard}>
+            {/* Hero Highlight Card with Light Entrance Animation */}
+            <Animated.View
+              style={[
+                styles.heroCard,
+                { opacity: heroFade, transform: [{ translateY: heroShift }] },
+              ]}
+            >
               <View style={styles.heroTopPill}>
                 <ShieldCheck size={12} color="#e2b444" />
                 <Text style={styles.heroTopPillText}>VERIFIED LUXURY SELF-DRIVE FLEET</Text>
@@ -366,7 +402,7 @@ export default function FleetBrowseScreen() {
                   );
                 })}
               </View>
-            </View>
+            </Animated.View>
 
             {/* Search Input */}
             <View style={styles.searchContainer}>
@@ -628,6 +664,12 @@ export default function FleetBrowseScreen() {
           )
         }
       />
+
+      <LuxuryDrawer
+        visible={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        onSelectPlanMode={(mode) => setPlanFilter(mode)}
+      />
     </View>
   );
 }
@@ -650,12 +692,22 @@ const styles = StyleSheet.create({
   brandLockup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 9,
+  },
+  menuBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
   },
   logoFrame: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: "#090e1a",
     borderWidth: 1.5,
     borderColor: "#c59b27",
@@ -664,17 +716,17 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   logoImg: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
   },
   headerBrandName: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: "800",
     color: "#090e1a",
     letterSpacing: -0.2,
   },
   headerSub: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: "600",
     color: "#64748b",
   },
@@ -697,20 +749,36 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: "700",
   },
-  headerAuthPill: {
+  profileIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: "#090e1a",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: "#c59b27",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
   },
-  headerAuthText: {
-    color: "#ffffff",
-    fontSize: 11.5,
-    fontWeight: "700",
+  profileIconImg: {
+    width: 35,
+    height: 35,
+    borderRadius: 18,
+  },
+  profileOnlineDot: {
+    position: "absolute",
+    right: -1,
+    bottom: -1,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: "#22c55e",
+    borderWidth: 2,
+    borderColor: "#ffffff",
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 24,
+    paddingBottom: 112,
   },
   listHeaderWrap: {
     paddingTop: 14,

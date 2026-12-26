@@ -30,6 +30,8 @@ import {
   FileText,
   XCircle,
   X,
+  PhoneCall,
+  UserCheck,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
 
@@ -334,6 +336,27 @@ export default function BookingsScreen() {
           </View>
         </View>
 
+        {/* Assigned Chauffeur / Driver Details when dispatched */}
+        {(item as any).driver?.name ? (
+          <View style={styles.driverStrip}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+              <UserCheck size={14} color="#047857" />
+              <Text style={styles.driverText}>
+                Chauffeur: <Text style={{ fontWeight: "800" }}>{(item as any).driver.name}</Text>
+              </Text>
+            </View>
+            {(item as any).driver.phone ? (
+              <TouchableOpacity
+                style={styles.driverCallPill}
+                onPress={() => Linking.openURL(`tel:${(item as any).driver.phone}`).catch(() => {})}
+              >
+                <PhoneCall size={12} color="#ffffff" />
+                <Text style={styles.driverCallText}>Call Driver</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Secondary Action Bar: Invoice + Cancel */}
         <View style={styles.secondaryRow}>
           <TouchableOpacity
@@ -526,7 +549,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
-    paddingBottom: 28,
+    paddingBottom: 112,
   },
   centerContainer: {
     flex: 1,
@@ -847,5 +870,35 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 13,
     fontWeight: "800",
+  },
+  driverStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#ecfdf5",
+    borderWidth: 1,
+    borderColor: "#a7f3d0",
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    marginTop: 10,
+  },
+  driverText: {
+    color: "#065f46",
+    fontSize: 12,
+  },
+  driverCallPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#047857",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  driverCallText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "700",
   },
 });

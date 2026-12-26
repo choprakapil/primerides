@@ -87,7 +87,8 @@ export default function EditProfileScreen() {
         }
         result = await ImagePicker.launchCameraAsync({
           mediaTypes: ["images"],
-          quality: 0.8,
+          base64: true,
+          quality: 0.75,
           allowsEditing: true,
           aspect: [1, 1],
         });
@@ -99,7 +100,8 @@ export default function EditProfileScreen() {
         }
         result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images"],
-          quality: 0.8,
+          base64: true,
+          quality: 0.75,
           allowsEditing: true,
           aspect: [1, 1],
         });
@@ -107,12 +109,18 @@ export default function EditProfileScreen() {
 
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
+      if (!asset.base64) {
+        Alert.alert("Image Error", "Could not read image data. Please try another photo.");
+        return;
+      }
 
       setUploadingAvatar(true);
+      const mimeType = asset.mimeType || "image/jpeg";
+      const fileName = asset.fileName || `avatar_${Date.now()}.jpg`;
       const res = await api.customer.uploadAvatar({
-        uri: asset.uri,
-        name: asset.fileName || `avatar_${Date.now()}.jpg`,
-        type: asset.mimeType || "image/jpeg",
+        fileBase64: `data:${mimeType};base64,${asset.base64}`,
+        fileName,
+        mimeType,
       });
       setUploadingAvatar(false);
 

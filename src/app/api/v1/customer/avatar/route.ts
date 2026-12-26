@@ -83,21 +83,33 @@ export async function POST(req: NextRequest) {
     }
 
     const contentType = req.headers.get("content-type") || "";
-    if (!contentType.includes("multipart/form-data")) {
-      return apiError("Expected multipart/form-data upload.", 400);
+    let buffer: Buffer;
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      const file = formData.get("file") as File | null;
+      if (!file) {
+        return apiError("Please choose an image file to upload.", 400);
+      }
+      if (file.size <= 0 || file.size > MAX_AVATAR_SIZE_BYTES) {
+        return apiError("Profile photo must be under 5 MB.", 400);
+      }
+      buffer = Buffer.from(await file.arrayBuffer());
+    } else if (contentType.includes("application/json")) {
+      const body = await req.json().catch(() => ({}));
+      const rawBase64 = typeof body?.fileBase64 === "string" ? body.fileBase64 : "";
+      const stripped = rawBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+      if (!stripped) {
+        return apiError("Please select an image file to upload.", 400);
+      }
+      buffer = Buffer.from(stripped, "base64");
+      if (buffer.length <= 0 || buffer.length > MAX_AVATAR_SIZE_BYTES) {
+        return apiError("Profile photo must be under 5 MB.", 400);
+      }
+    } else {
+      return apiError("Expected multipart/form-data or base64 JSON upload.", 400);
     }
 
-    const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    if (!file) {
-      return apiError("Please choose an image file to upload.", 400);
-    }
-
-    if (file.size <= 0 || file.size > MAX_AVATAR_SIZE_BYTES) {
-      return apiError("Profile photo must be under 5 MB.", 400);
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
     const verifiedFormat = detectImageBinarySignature(buffer);
     if (!verifiedFormat) {
       return apiError("Only valid JPEG, PNG, or WebP images are supported.", 400);

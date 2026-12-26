@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 112,
   },
   centerContainer: {
     flex: 1,

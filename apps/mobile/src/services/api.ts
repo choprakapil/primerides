@@ -392,28 +392,11 @@ export const api = {
       );
     },
 
-    async uploadAvatar(file: { uri: string; name?: string; type?: string }): Promise<ApiResponse<{ avatarUrl: string }>> {
-      const formData = new FormData();
-      formData.append("file", {
-        uri: file.uri,
-        name: file.name || `avatar_${Date.now()}.jpg`,
-        type: file.type || "image/jpeg",
-      } as any);
-
-      try {
-        const headers: Record<string, string> = { Accept: "application/json" };
-        if (inMemoryAccessToken) {
-          headers["Authorization"] = `Bearer ${inMemoryAccessToken}`;
-        }
-        const res = await fetch(`${API_BASE_URL}/api/v1/customer/avatar`, {
-          method: "POST",
-          headers,
-          body: formData,
-        });
-        return await res.json();
-      } catch (err: any) {
-        return { success: false, error: err?.message || "Failed to upload photo." };
-      }
+    async uploadAvatar(data: { fileBase64: string; fileName?: string; mimeType?: string }): Promise<ApiResponse<{ avatarUrl: string }>> {
+      return await apiRequest<{ avatarUrl: string }>("/api/v1/customer/avatar", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
     },
 
     async removeAvatar() {

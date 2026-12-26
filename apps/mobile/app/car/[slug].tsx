@@ -36,6 +36,7 @@ import {
   MessageCircle,
   FileText,
   X,
+  Check,
 } from "lucide-react-native";
 import { formatIstDate } from "../../src/utils/dates";
 
@@ -397,6 +398,25 @@ export default function CarDetailScreen() {
               <Text style={styles.specLabel}>Deposit</Text>
             </View>
           </View>
+
+          {/* Vehicle Description & Features from DB */}
+          {(car.description || (Array.isArray(car.features) && car.features.length > 0)) ? (
+            <View style={styles.featuresCard}>
+              {car.description ? (
+                <Text style={styles.carDescText}>{car.description}</Text>
+              ) : null}
+              {Array.isArray(car.features) && car.features.length > 0 ? (
+                <View style={styles.featuresWrap}>
+                  {car.features.map((feat, idx) => (
+                    <View key={`${feat}-${idx}`} style={styles.featureChip}>
+                      <Check size={11} color="#16a34a" />
+                      <Text style={styles.featureChipText}>{feat}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           {bookingSuccessCode ? (
             <View style={styles.successCard}>
@@ -942,6 +962,29 @@ const styles = StyleSheet.create({
   },
   specValue: { color: "#090e1a", fontSize: 12, fontWeight: "800", marginTop: 5 },
   specLabel: { color: "#64748b", fontSize: 10, fontWeight: "600", marginTop: 1 },
+  featuresCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    marginBottom: 16,
+    gap: 10,
+  },
+  carDescText: { color: "#475569", fontSize: 12.5, lineHeight: 19 },
+  featuresWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  featureChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#f0fdf4",
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  featureChipText: { color: "#166534", fontSize: 11, fontWeight: "700" },
   bookingCard: {
     backgroundColor: "#ffffff",
     borderRadius: 20,
