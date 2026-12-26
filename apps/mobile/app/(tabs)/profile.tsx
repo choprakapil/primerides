@@ -145,10 +145,12 @@ export default function ProfileScreen() {
         {/* Member Card */}
         <View style={styles.profileHeader}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user.fullName?.charAt(0)?.toUpperCase() || "P"}</Text>
+            <Text style={styles.avatarText}>
+              {String(user.fullName || "P").trim().charAt(0).toUpperCase() || "P"}
+            </Text>
           </View>
           <View style={styles.userInfo}>
-            <Text style={styles.name}>{user.fullName}</Text>
+            <Text style={styles.name}>{user.fullName || "PrimeRides Member"}</Text>
             <View style={styles.verifiedBadge}>
               <ShieldCheck size={13} color="#16a34a" />
               <Text style={styles.verifiedText}>Verified Prime Member</Text>

@@ -273,7 +273,9 @@ export default function FleetBrowseScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.headerAuthText}>
-              {isAuthenticated && user ? user.fullName.split(" ")[0] : "Login"}
+              {isAuthenticated && user
+                ? String(user.fullName || "").trim().split(/\s+/)[0] || "Account"
+                : "Login"}
             </Text>
           </TouchableOpacity>
         </View>

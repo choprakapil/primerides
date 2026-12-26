@@ -29,6 +29,18 @@ async function syncDevicePushToken() {
   }
 }
 
+function normalizeCustomerUser(raw: any): CustomerUser | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw.customer && typeof raw.customer === "object" ? raw.customer : raw;
+  return {
+    id: Number(c.id || 0),
+    fullName: String(c.fullName || c.full_name || "PrimeRides Member").trim(),
+    phone: String(c.phone || ""),
+    email: c.email ?? null,
+    avatarUrl: c.avatarUrl ?? c.avatar_url ?? null,
+  };
+}
+
 interface AuthState {
   user: CustomerUser | null;
   isAuthenticated: boolean;
@@ -56,7 +68,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     if (res.success && res.data) {
       set({
-        user: res.data.customer,
+        user: normalizeCustomerUser(res.data),
         isAuthenticated: true,
         isLoading: false,
         error: null,
@@ -90,7 +102,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const res = await api.auth.verifyOtp({ phone, otp, purpose: "login", fullName });
     if (res.success && res.data) {
       set({
-        user: res.data.customer,
+        user: normalizeCustomerUser(res.data),
         isAuthenticated: true,
         isLoading: false,
         error: null,
@@ -169,9 +181,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Profile call triggers automatic silent refresh if access token in memory is empty
       const res = await api.auth.me();
-      if (res.success && res.data) {
+      const restoredUser = res.success && res.data ? normalizeCustomerUser(res.data) : null;
+      if (restoredUser && restoredUser.id) {
         set({
-          user: res.data,
+          user: restoredUser,
           isAuthenticated: true,
           isLoading: false,
         });
