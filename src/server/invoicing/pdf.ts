@@ -21,6 +21,11 @@
 import { formatIstDate, formatIstDateTime } from "@/lib/dates";
 import { prisma } from "../db/client";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { computeBookingPaymentSummary, roundCurrency } from "@/server/payments/accounting";
+import {
+  extractExtraChargesFromSnapshot,
+  getBookingExtraCharges,
+} from "@/server/booking/charges";
 
 export interface TaxInvoiceData {
   bookingCode: string;
@@ -66,6 +71,14 @@ export interface TaxInvoiceData {
     igstAmount: number;
     totalGst: number;
     securityDeposit: number;
+    extraCharges?: Array<{
+      category: string;
+      title: string;
+      baseAmount: number;
+      gstAmount: number;
+      totalCharge: number;
+    }>;
+    extraChargesTotal?: number;
     grandTotal: number;
     totalPaid?: number;
     balanceDue?: number;
@@ -370,6 +383,33 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
     rowY -= discHeight;
   }
 
+  // Optional Extra Charges Rows (Post-Booking / Handover Adjustments)
+  if (Array.isArray(data.financials.extraCharges) && data.financials.extraCharges.length > 0) {
+    for (const chg of data.financials.extraCharges) {
+      const chgH = 18;
+      setFillColor(1.0, 0.985, 0.94);
+      setStrokeColor(0.88, 0.85, 0.75);
+      drawRect(leftMargin, rowY - chgH, contentWidth, chgH, true, true);
+      drawText(
+        `Extra Charge [${String(chg.category || "other").toUpperCase()}]: ${String(chg.title || "").slice(0, 48)}${chg.gstAmount > 0 ? " (Incl. GST)" : ""}`,
+        leftMargin + 30,
+        rowY - 12.5,
+        "/F1",
+        7.5,
+        [0.45, 0.3, 0.05]
+      );
+      drawRightText(
+        `+ ${formatInr(chg.totalCharge)}`,
+        rightMargin - 8,
+        rowY - 12.5,
+        "/F2",
+        8,
+        [0.45, 0.3, 0.05]
+      );
+      rowY -= chgH;
+    }
+  }
+
   // 5. Tax Breakdown & Financial Totals Table
   const calcTop = rowY - 14;
   const calcBoxW = 260;
@@ -431,6 +471,13 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
     label: "Refundable Security Deposit (Exempt):",
     amount: formatInr(data.financials.securityDeposit),
   });
+
+  if (Number(data.financials.extraChargesTotal || 0) > 0) {
+    summaryRows.push({
+      label: "Extra / Post-Trip Charges (Incl. GST):",
+      amount: formatInr(Number(data.financials.extraChargesTotal || 0)),
+    });
+  }
 
   summaryRows.push({
     label: "Grand Total (GST & Deposit Incl.):",
@@ -641,9 +688,7 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
       rental_plan: true,
       price_snapshot: true,
       payments: {
-        where: { status: "successful" },
         orderBy: { created_at: "desc" },
-        take: 1,
       },
       customer: true,
     },
@@ -683,20 +728,31 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
   const igstAmount = Number(snapData.igstAmount ?? (isInterState ? totalGst : 0));
   const securityDeposit = Number(snapshot?.security_deposit ?? booking.security_deposit ?? 0);
   const discountAmount = Number(booking.discount_amount || snapData.discountAmount || 0);
-  const grandTotal = Number(
-    booking.total_amount || snapData.grandTotal || taxableAmount + totalGst + securityDeposit
+  const extraChargesFromSnap = extractExtraChargesFromSnapshot(snapData);
+  const extraCharges =
+    extraChargesFromSnap.length > 0
+      ? extraChargesFromSnap
+      : await getBookingExtraCharges(bookingId).catch(() => []);
+  const extraChargesTotal = roundCurrency(
+    extraCharges.reduce((s, c) => s + Number(c.totalCharge || 0), 0)
   );
 
+  const grandTotal = Number(
+    booking.total_amount ||
+      roundCurrency((snapData.grandTotal ?? taxableAmount + totalGst + securityDeposit) + extraChargesTotal)
+  );
+
+  const paymentSummary = computeBookingPaymentSummary(
+    booking.payments || [],
+    grandTotal
+  );
   const successfulPayments = (booking.payments || []).filter(
     (p: any) => p.status === "successful" || p.status === "captured"
   );
-  const totalPaid = successfulPayments.reduce(
-    (sum: number, p: any) => sum + Number(p.amount || 0),
-    0
-  );
-  const isPaidInFull = totalPaid >= grandTotal && grandTotal > 0;
+  const totalPaid = paymentSummary.netPaid;
+  const isPaidInFull = paymentSummary.isFullyPaid;
   const isPartiallyPaid = totalPaid > 0 && !isPaidInFull;
-  const balanceDue = Math.max(0, grandTotal - totalPaid);
+  const balanceDue = paymentSummary.outstandingBalance;
   const latestCapturedPayment = successfulPayments[0] || booking.payments?.[0];
 
   const paymentMethodLabel = latestCapturedPayment?.payment_method
@@ -771,6 +827,14 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
       igstAmount,
       totalGst,
       securityDeposit,
+      extraCharges: extraCharges.map((c) => ({
+        category: c.category,
+        title: c.title,
+        baseAmount: c.baseAmount,
+        gstAmount: c.gstAmount,
+        totalCharge: c.totalCharge,
+      })),
+      extraChargesTotal,
       grandTotal,
       totalPaid,
       balanceDue,

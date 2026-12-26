@@ -1,6 +1,7 @@
 import { prisma } from "../db/client";
 import { notifyBookingConfirmed, notifyBookingCancelled } from "@/server/notifications";
 import { createRazorpayRefund } from "@/server/payments/razorpay";
+import { recordForensicEvent } from "@/server/logging/forensic";
 import {
   allocateRefundAcrossCapturedPayments,
   computeBookingPaymentSummary,
@@ -186,13 +187,30 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
   let appliedCoupon: any = null;
   let discountAmount = 0;
 
+  const normalizeBookingPlatform = (p?: string, s?: string): "web" | "android" | "ios" => {
+    const raw = (p || s || "web").trim().toLowerCase();
+    if (raw === "android" || raw.startsWith("android")) return "android";
+    if (raw === "ios" || raw.startsWith("ios")) return "ios";
+    return "web";
+  };
+  const resolvedClientPlatform = normalizeBookingPlatform(platform, source);
+
   if (couponCode && couponCode.trim()) {
     const couponValidation = await validateCoupon(couponCode.trim(), grossAmount, {
       customerId,
       phone,
-      platform: platform || (source as any),
+      platform: resolvedClientPlatform,
     });
     if (!couponValidation.valid) {
+      recordForensicEvent({
+        category: "BOOKING",
+        action: "BOOKING_COUPON_REJECTED",
+        severity: "warn",
+        actorType: customerId ? "customer" : "system",
+        actorId: customerId ?? null,
+        actorLabel: phone,
+        summary: `Coupon "${couponCode.trim()}" rejected at booking creation (${resolvedClientPlatform}): ${couponValidation.error}`,
+      });
       return {
         success: false,
         error: couponValidation.error || "Invalid coupon code.",
@@ -307,7 +325,7 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
           // 1. Platform verification
           const rawPlatforms = lockedCoupon.applicable_platforms || "web,android,ios";
           const allowedPlatforms = rawPlatforms.split(",").map((p: string) => p.trim().toLowerCase());
-          const targetPlatform = (platform || source || "web").trim().toLowerCase();
+          const targetPlatform = resolvedClientPlatform;
           if (!allowedPlatforms.includes(targetPlatform)) {
             const platformLabel = targetPlatform === "android" ? "Android App" : targetPlatform === "ios" ? "iOS App" : "Website";
             throw new Error(`COUPON_PLATFORM_RESTRICTED: This promo code is not eligible on ${platformLabel}.`);
@@ -488,12 +506,36 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
       paymentStatus: result.status === "confirmed" ? "captured" : "pending",
     }).catch((e) => console.error("[Notification:BookingConfirmed] Failed to dispatch:", e));
 
+    recordForensicEvent({
+      category: "BOOKING",
+      action: "BOOKING_CREATED",
+      actorType: customerId ? "customer" : "admin",
+      actorId: customerId ?? null,
+      actorLabel: phone,
+      entity: "Booking",
+      entityId: result.id,
+      bookingCode: result.booking_code,
+      amount: netTotalAmount,
+      summary: `Reservation ${result.booking_code} created on ${resolvedClientPlatform} for ₹${netTotalAmount}${appliedCoupon ? ` (Coupon ${appliedCoupon.code})` : ""}`,
+    });
+
     return {
       success: true,
       booking: result,
       statusCode: 201,
     };
   } catch (err: any) {
+    recordForensicEvent({
+      category: "ERROR",
+      action: "BOOKING_CREATE_FAILED",
+      severity: "critical",
+      actorType: customerId ? "customer" : "system",
+      actorId: customerId ?? null,
+      actorLabel: phone,
+      entity: "Car",
+      entityId: carId,
+      summary: `Booking create failed for car #${carId}: ${err?.message || "Unknown error"}`,
+    });
     if (idempotencyKey && (err.code === "P2002" || err.message?.includes("idempotency_key"))) {
       const existing = await prisma.booking.findUnique({
         where: { idempotency_key: idempotencyKey },
@@ -533,9 +575,6 @@ export async function getCustomerBookings(customerId: number, limit = 50, skip =
       car: true,
       location: true,
       rental_plan: true,
-      driver: {
-        select: { id: true, name: true, phone: true, rating: true },
-      },
       price_snapshot: true,
       status_history: { orderBy: { created_at: "desc" } },
       payments: true,

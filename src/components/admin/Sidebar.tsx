@@ -13,7 +13,6 @@ import {
   BadgePercent,
   Users,
   UserCheck,
-  IdCard,
   ShieldCheck,
   MessageSquare,
   Globe,

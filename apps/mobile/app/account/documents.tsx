@@ -129,7 +129,7 @@ export default function MobileDocumentsScreen() {
         Alert.alert("Uploaded", "Document submitted successfully for KYC verification.");
         await fetchDocs();
       } else {
-        Alert.alert("Upload Failed", uploadRes.message || "Failed to upload document.");
+        Alert.alert("Upload Failed", uploadRes.error || uploadRes.message || "Failed to upload document.");
       }
     } catch (err: any) {
       Alert.alert("Upload Failed", err.message || "An unexpected error occurred.");

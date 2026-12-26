@@ -5,6 +5,9 @@ import { createAccessToken, createRefreshTokenSession } from "@/server/auth/toke
 import { apiCreated, apiError } from "@/server/utils/api-response";
 import { authRateLimiter } from "@/lib/rateLimit";
 import { isValidNotificationChannel, setCustomerNotificationChannel } from "@/server/auth/preferences";
+import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
+import { normalizeOtpPhone10 } from "@/server/auth/otp";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 export async function POST(req: NextRequest) {
   // Apply rate limiting (5 requests per minute per IP)
@@ -23,12 +26,18 @@ export async function POST(req: NextRequest) {
       return apiError("Password must be at least 6 characters long.", 400);
     }
 
-    const cleanPhone = phone.trim();
+    const rawPhone = phone.trim();
+    const digitsOnly = normalizeOtpPhone10(rawPhone);
+    const cleanPhone = digitsOnly.length === 10 ? digitsOnly : rawPhone;
     const cleanEmail = email?.trim()?.toLowerCase() || null;
 
-    // 2. Check Existing Phone
-    const existingPhone = await prisma.customerUser.findUnique({
-      where: { phone: cleanPhone },
+    // 2. Check Existing Phone across all formatting variants (+91, 0, raw)
+    const { phoneCandidates } = getPhoneOrEmailCandidates(rawPhone);
+    const existingPhone = await prisma.customerUser.findFirst({
+      where: {
+        OR: Array.from(new Set([cleanPhone, rawPhone, ...phoneCandidates])).map((p) => ({ phone: p })),
+        deleted_at: null,
+      },
     });
     if (existingPhone) {
       return apiError("An account with this phone number already exists.", 409);
@@ -61,6 +70,17 @@ export async function POST(req: NextRequest) {
     if (isValidNotificationChannel(notificationChannel)) {
       await setCustomerNotificationChannel(customer.id, notificationChannel).catch(() => {});
     }
+
+    recordForensicEvent({
+      category: "AUTH",
+      action: "CUSTOMER_REGISTERED",
+      actorType: "customer",
+      actorId: customer.id,
+      entity: "CustomerUser",
+      entityId: customer.id,
+      summary: `Customer #${customer.id} (${customer.full_name}) registered on ${deviceType || "web"}`,
+      meta: { phone: customer.phone, deviceType: deviceType || "web" },
+    });
 
     // 6. Record Device if FCM token provided
     if (fcmToken) {

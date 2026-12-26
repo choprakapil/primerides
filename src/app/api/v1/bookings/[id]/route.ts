@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { cancelBookingForCustomer, validateCoupon } from "@/server/booking";
+import { calculateGst } from "@/server/invoicing/gst";
+import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { recordCriticalAuditDb, recordForensicEvent } from "@/server/logging/forensic";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { prisma } from "@/server/db/client";
 
@@ -14,7 +17,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Authentication required.");
     }
@@ -39,50 +42,111 @@ export async function PATCH(
     }
 
     const body = await req.json().catch(() => ({}));
-    const { couponCode } = body;
+    const { couponCode, platform: bodyPlatform } = body;
+    const rawPlatform = String(
+      bodyPlatform || req.headers.get("x-client-platform") || "web"
+    )
+      .trim()
+      .toLowerCase();
+    const resolvedPlatform =
+      rawPlatform === "android" || rawPlatform === "ios" ? rawPlatform : "web";
 
     if (couponCode && typeof couponCode === "string") {
-      const grossAmount = Number(booking.base_amount || booking.total_amount || 0);
+      if (booking.coupon_id && booking.coupon_code === couponCode.trim().toUpperCase()) {
+        return apiSuccess(booking, `Coupon ${booking.coupon_code} is already applied.`);
+      }
+
+      const rentalAmount = Number(booking.base_amount || 0);
+      const chauffeurFee = Number(booking.chauffeur_fee || 0);
+      const securityDeposit = Number(booking.security_deposit || 0);
+      const grossAmount = rentalAmount + chauffeurFee;
+
       const couponRes = await validateCoupon(couponCode.trim(), grossAmount, {
         customerId: customer.id,
         phone: customer.phone,
-        platform: "web",
+        platform: resolvedPlatform,
       });
 
       if (!couponRes.valid || !couponRes.coupon) {
         return apiError(couponRes.error || "Invalid coupon code.", 400);
       }
 
+      const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
+      const configuredGstRate =
+        typeof siteSettings.gstRatePercentage === "number" ? siteSettings.gstRatePercentage : 18;
       const discountAmount = couponRes.discountAmount || 0;
-      const basePlusExtras =
-        Number(booking.base_amount || 0) +
-        Number(booking.chauffeur_fee || 0) +
-        Number(booking.security_deposit || 0);
-      const newTotal = Math.max(0, basePlusExtras - discountAmount);
+      const gstBreakdown = calculateGst({
+        rentalAmount,
+        chauffeurFee,
+        discountAmount,
+        securityDeposit,
+        isInterState: false,
+        gstRateOverride: configuredGstRate,
+      });
 
       const updated = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM tbl_bookings WHERE id = ${bookingId} FOR UPDATE`;
+        await tx.coupon.update({
+          where: { id: couponRes.coupon!.id },
+          data: { used_count: { increment: 1 } },
+        });
+
         const b = await tx.booking.update({
           where: { id: bookingId },
           data: {
             coupon_id: couponRes.coupon!.id,
             coupon_code: couponRes.coupon!.code,
             discount_amount: discountAmount,
-            total_amount: newTotal,
+            total_amount: gstBreakdown.grandTotal,
           },
         });
 
         if (booking.price_snapshot) {
+          const prevSnap =
+            booking.price_snapshot.snapshot_data &&
+            typeof booking.price_snapshot.snapshot_data === "object"
+              ? { ...(booking.price_snapshot.snapshot_data as Record<string, any>) }
+              : {};
           await tx.priceSnapshot.update({
             where: { id: booking.price_snapshot.id },
             data: {
               coupon_code: couponRes.coupon!.code,
               discount_amount: discountAmount,
-              total_calculated: newTotal,
+              tax_amount: gstBreakdown.totalGst,
+              total_calculated: gstBreakdown.grandTotal,
+              snapshot_data: {
+                ...prevSnap,
+                discountAmount,
+                couponCode: couponRes.coupon!.code,
+                taxableAmount: gstBreakdown.taxableAmount,
+                cgstAmount: gstBreakdown.cgstAmount,
+                sgstAmount: gstBreakdown.sgstAmount,
+                totalGst: gstBreakdown.totalGst,
+                grandTotal: gstBreakdown.grandTotal,
+              },
             },
           });
         }
 
         return b;
+      });
+
+      recordCriticalAuditDb({
+        actorId: customer.id,
+        actorType: "customer",
+        action: "BOOKING_COUPON_APPLIED",
+        entity: "Booking",
+        entityId: bookingId,
+        afterState: { coupon: couponRes.coupon.code, discountAmount, newTotal: gstBreakdown.grandTotal },
+      });
+      recordForensicEvent({
+        category: "BOOKING",
+        action: "BOOKING_COUPON_APPLIED",
+        actorType: "customer",
+        actorId: customer.id,
+        bookingCode: updated.booking_code,
+        amount: discountAmount,
+        summary: `Applied coupon ${couponRes.coupon.code} (-₹${discountAmount}) to ${updated.booking_code}`,
       });
 
       return apiSuccess(

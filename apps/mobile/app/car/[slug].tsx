@@ -254,6 +254,14 @@ export default function CarDetailScreen() {
     gstRatePct,
   ]);
 
+  useEffect(() => {
+    if (appliedCouponCode || couponDiscount > 0) {
+      setAppliedCouponCode(null);
+      setCouponDiscount(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPlanId, customDurationDays, monthlyCount, pickupDayOffset, withChauffeur]);
+
   const handleApplyCoupon = async () => {
     const clean = couponCode.trim().toUpperCase();
     if (!clean) return;

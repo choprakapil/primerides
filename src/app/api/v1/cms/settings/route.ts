@@ -20,8 +20,18 @@ export const revalidate = 0;
  * Public endpoint providing branding, phone numbers, WhatsApp, addresses, footer, contact,
  * commercial terms, payment config, homepage wedding/hub WhatsApps, active promo codes & policies.
  */
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
+    const reqUrl = new URL(req.url);
+    const requestedPlatform = (
+      reqUrl.searchParams.get("platform") ||
+      req.headers.get("x-client-platform") ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    const now = new Date();
+
     const [
       siteSettings,
       footerConfig,
@@ -31,7 +41,7 @@ export async function GET(_req: NextRequest) {
       faqChatbotConfig,
       homepageConfig,
       locationsCmsConfig,
-      activeCoupons,
+      rawCoupons,
     ] = await Promise.all([
       getSiteSettingsAsync(),
       getFooterConfigAsync(),
@@ -45,11 +55,15 @@ export async function GET(_req: NextRequest) {
         .findMany({
           where: {
             is_active: true,
+            deleted_at: null,
             show_in_slider: true,
-            OR: [{ valid_until: null }, { valid_until: { gte: new Date() } }],
+            AND: [
+              { OR: [{ valid_from: null }, { valid_from: { lte: now } }] },
+              { OR: [{ valid_until: null }, { valid_until: { gte: now } }] },
+            ],
           },
           orderBy: { id: "desc" },
-          take: 10,
+          take: 25,
           select: {
             id: true,
             code: true,
@@ -58,10 +72,28 @@ export async function GET(_req: NextRequest) {
             discount_value: true,
             min_booking_amount: true,
             max_discount_amount: true,
+            usage_limit: true,
+            used_count: true,
+            applicable_platforms: true,
           },
         })
         .catch(() => []),
     ]);
+
+    const activeCoupons = rawCoupons
+      .filter((c) => {
+        if (c.usage_limit !== null && c.usage_limit !== undefined && c.used_count >= c.usage_limit) {
+          return false;
+        }
+        if (requestedPlatform && ["web", "android", "ios"].includes(requestedPlatform)) {
+          const allowed = (c.applicable_platforms || "web,android,ios")
+            .split(",")
+            .map((p) => p.trim().toLowerCase());
+          if (!allowed.includes(requestedPlatform)) return false;
+        }
+        return true;
+      })
+      .slice(0, 10);
 
     return apiSuccess(
       {
@@ -124,6 +156,7 @@ export async function GET(_req: NextRequest) {
           discountValue: Number(c.discount_value || 0),
           minBookingAmount: Number(c.min_booking_amount || 0),
           maxDiscountAmount: c.max_discount_amount ? Number(c.max_discount_amount) : null,
+          applicablePlatforms: c.applicable_platforms || "web,android,ios",
         })),
         announcementBar: {
           enabled: Boolean(notificationSettings.announcementBar?.enabled),

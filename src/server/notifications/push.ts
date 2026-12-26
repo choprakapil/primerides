@@ -275,7 +275,10 @@ export async function sendAdminPushBroadcast(params: {
   );
 
   const allDevices = await prisma.userDevice.findMany({
-    where: { is_active: true },
+    where: {
+      is_active: true,
+      user: { deleted_at: null },
+    },
     select: { fcm_token: true },
   });
 

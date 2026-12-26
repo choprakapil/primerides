@@ -136,13 +136,6 @@ export interface BookingRow {
   start_date: string;
   end_date: string;
   with_chauffeur: boolean;
-  driver_id?: number | null;
-  driver?: {
-    id: number;
-    name: string;
-    phone: string;
-    license_number?: string | null;
-  } | null;
   base_amount?: number | string | null;
   discount_amount?: number | string | null;
   coupon_code?: string | null;
@@ -151,6 +144,19 @@ export interface BookingRow {
   totalRefunded?: number;
   refundableBalance?: number;
   isPaid?: boolean;
+  extraCharges?: Array<{
+    id: string;
+    category: string;
+    title: string;
+    baseAmount: number;
+    applyGst: boolean;
+    gstRate: number;
+    gstAmount: number;
+    totalCharge: number;
+    notes?: string;
+    addedByName?: string;
+    createdAt: string;
+  }>;
   payments?: Array<{
     id: number;
     amount: number;
@@ -214,14 +220,6 @@ export interface AvailableCar {
   rental_plans: AvailableCarPlan[];
 }
 
-export interface AvailableDriver {
-  id: number;
-  name: string;
-  phone: string;
-  license_number: string;
-  is_available: boolean;
-}
-
 export interface AvailableLocation {
   id: number;
   name: string;
@@ -233,7 +231,6 @@ interface BookingsManagerProps {
   initialLeads: LeadRow[];
   availableCars?: AvailableCar[];
   availableLocations?: AvailableLocation[];
-  availableDrivers?: AvailableDriver[];
   defaultChauffeurRate?: number;
   canManage?: boolean;
   canManagePayments?: boolean;
@@ -245,7 +242,6 @@ export default function BookingsManager({
   initialLeads,
   availableCars = [],
   availableLocations = [],
-  availableDrivers = [],
   defaultChauffeurRate = 1500,
   canManage = true,
   canManagePayments = true,
@@ -878,44 +874,100 @@ export default function BookingsManager({
   // Lead Inspection Modal
   const [inspectingLead, setInspectingLead] = useState<LeadRow | null>(null);
 
-  // Chauffeur / Driver Assignment Modal State
-  const [assigningDriverBooking, setAssigningDriverBooking] = useState<BookingRow | null>(null);
-  const [selectedDriverId, setSelectedDriverId] = useState<string>("");
-  const [driverAssignNote, setDriverAssignNote] = useState<string>("");
-  const [driverAssignError, setDriverAssignError] = useState<string | null>(null);
-  const [isAssigningDriver, setIsAssigningDriver] = useState(false);
+  // Extra / Incident Charges Modal State
+  const [chargeBooking, setChargeBooking] = useState<BookingRow | null>(null);
+  const [chargeCategory, setChargeCategory] = useState<string>("damage");
+  const [chargeTitle, setChargeTitle] = useState<string>("");
+  const [chargeAmount, setChargeAmount] = useState<string>("");
+  const [chargeApplyGst, setChargeApplyGst] = useState<boolean>(false);
+  const [chargeNotes, setChargeNotes] = useState<string>("");
+  const [chargeError, setChargeError] = useState<string | null>(null);
+  const [isSavingCharge, setIsSavingCharge] = useState<boolean>(false);
+  const [removingChargeId, setRemovingChargeId] = useState<string | null>(null);
 
-  const openDriverAssignModal = (b: BookingRow) => {
-    setAssigningDriverBooking(b);
-    setSelectedDriverId(b.driver_id ? String(b.driver_id) : "");
-    setDriverAssignNote("");
-    setDriverAssignError(null);
+  const openChargeModal = (b: BookingRow) => {
+    setChargeBooking(b);
+    setChargeCategory("damage");
+    setChargeTitle("");
+    setChargeAmount("");
+    setChargeApplyGst(false);
+    setChargeNotes("");
+    setChargeError(null);
   };
 
-  const handleAssignDriverSubmit = async (e: React.FormEvent) => {
+  const handleAddChargeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!assigningDriverBooking) return;
-    setIsAssigningDriver(true);
-    setDriverAssignError(null);
+    if (!chargeBooking) return;
+    const amt = parseFloat(chargeAmount);
+    if (!chargeTitle.trim() || Number.isNaN(amt) || amt <= 0) {
+      setChargeError("Please enter a valid charge description and amount.");
+      return;
+    }
+    setIsSavingCharge(true);
+    setChargeError(null);
     try {
-      const res = await fetch(`/api/v1/admin/bookings/${assigningDriverBooking.id}/driver`, {
-        method: "PATCH",
+      const res = await fetch(`/api/v1/admin/bookings/${chargeBooking.id}/charges`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          driverId: selectedDriverId ? Number(selectedDriverId) : null,
-          notes: driverAssignNote.trim() || undefined,
+          category: chargeCategory,
+          title: chargeTitle.trim(),
+          amount: amt,
+          applyGst: chargeApplyGst,
+          notes: chargeNotes.trim() || undefined,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || "Failed to assign chauffeur.");
+        throw new Error(json.error || "Failed to add extra charge.");
       }
-      setAssigningDriverBooking(null);
+      setChargeTitle("");
+      setChargeAmount("");
+      setChargeNotes("");
+      setChargeBooking((prev) =>
+        prev
+          ? {
+              ...prev,
+              total_amount: json.data.nextTotal,
+              extraCharges: json.data.extraCharges,
+            }
+          : null
+      );
       await refreshBookings();
     } catch (err: any) {
-      setDriverAssignError(err.message || "Failed to update driver assignment.");
+      setChargeError(err.message || "Failed to add charge.");
     } finally {
-      setIsAssigningDriver(false);
+      setIsSavingCharge(false);
+    }
+  };
+
+  const handleRemoveExtraCharge = async (chargeId: string) => {
+    if (!chargeBooking) return;
+    setRemovingChargeId(chargeId);
+    setChargeError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/admin/bookings/${chargeBooking.id}/charges?chargeId=${encodeURIComponent(chargeId)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to remove charge.");
+      }
+      setChargeBooking((prev) =>
+        prev
+          ? {
+              ...prev,
+              total_amount: json.data.nextTotal,
+              extraCharges: json.data.extraCharges,
+            }
+          : null
+      );
+      await refreshBookings();
+    } catch (err: any) {
+      setChargeError(err.message || "Failed to remove charge.");
+    } finally {
+      setRemovingChargeId(null);
     }
   };
 
@@ -1581,7 +1633,7 @@ export default function BookingsManager({
                                   </span>
                                   {b.with_chauffeur ? (
                                     <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
-                                      {b.driver ? `Driver: ${b.driver.name}` : "Chauffeur (Unassigned)"}
+                                      With Chauffeur
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold bg-white text-slate-600 border border-slate-200 rounded-full">
@@ -1659,11 +1711,22 @@ export default function BookingsManager({
                                 )}
                               </div>
 
-                              {b.coupon_code && Number(b.discount_amount || 0) > 0 && (
-                                <span className="inline-flex items-center gap-1 text-emerald-800 text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                                  🏷️ {b.coupon_code} (-₹{Number(b.discount_amount).toLocaleString("en-IN")})
-                                </span>
-                              )}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {Array.isArray(b.extraCharges) && b.extraCharges.length > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-amber-900 text-[10.5px] font-bold bg-amber-100/80 border border-amber-300 px-2.5 py-1 rounded-full">
+                                    +₹
+                                    {b.extraCharges
+                                      .reduce((s, c) => s + Number(c.totalCharge || 0), 0)
+                                      .toLocaleString("en-IN")}{" "}
+                                    Other Charges ({b.extraCharges.length})
+                                  </span>
+                                )}
+                                {b.coupon_code && Number(b.discount_amount || 0) > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-emerald-800 text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                                    🏷️ {b.coupon_code} (-₹{Number(b.discount_amount).toLocaleString("en-IN")})
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             {/* Actions Footer — High-Contrast Clean Luxury Pills */}
@@ -1732,20 +1795,16 @@ export default function BookingsManager({
                                   </button>
                                 )}
 
-                                {canManage &&
-                                  b.with_chauffeur &&
-                                  b.status !== "completed" &&
-                                  b.status !== "cancelled" && (
-                                    <button
-                                      type="button"
-                                      onClick={() => openDriverAssignModal(b)}
-                                      title="Assign or change chauffeur"
-                                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-white hover:bg-[#fffdf7] text-[#090e1a] border border-slate-200 hover:border-[#c59b27] transition-all cursor-pointer"
-                                    >
-                                      <User className="w-3.5 h-3.5 text-[#8d6910]" />
-                                      <span>{b.driver ? "Change Driver" : "Assign Driver"}</span>
-                                    </button>
-                                  )}
+                                {canManage && b.status !== "cancelled" && b.status !== "expired" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openChargeModal(b)}
+                                    title="Add damage, challan, extra KM, fuel or incident charges"
+                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[11.5px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-all cursor-pointer"
+                                  >
+                                    <span>+ Charge</span>
+                                  </button>
+                                )}
 
                                 <a
                                   href={`/api/v1/bookings/${b.id}/invoice`}
@@ -3435,95 +3494,182 @@ export default function BookingsManager({
           </div>
         )}
       </AdminModal>
-      {/* Assign Chauffeur Modal */}
+
+      {/* Extra / Incident Charges Modal (Damage, Challan, Extra KM, Custom) */}
       <AdminModal
-        isOpen={!!assigningDriverBooking}
-        onClose={() => setAssigningDriverBooking(null)}
+        isOpen={!!chargeBooking}
+        onClose={() => setChargeBooking(null)}
         title={
-          assigningDriverBooking
-            ? `Assign Chauffeur — ${assigningDriverBooking.booking_code}`
-            : "Assign Chauffeur"
+          chargeBooking
+            ? `Extra / Incident Charges — ${chargeBooking.booking_code}`
+            : "Extra Charges"
         }
-        subtitle="Select an active chauffeur from your verified driver roster or unassign the current driver."
+        subtitle="Add vehicle damage, traffic challan, extra KM, late return, fuel or cleaning charges to this booking bill anytime."
         size="md"
         footer={
           <div className="flex items-center justify-end gap-2 w-full">
             <AdminButton
               type="button"
               variant="secondary"
-              onClick={() => setAssigningDriverBooking(null)}
+              onClick={() => setChargeBooking(null)}
             >
-              Cancel
+              Close
             </AdminButton>
             <AdminButton
               type="submit"
-              form="assign-driver-form"
+              form="add-extra-charge-form"
               variant="primary"
-              isLoading={isAssigningDriver}
+              isLoading={isSavingCharge}
             >
-              Save Assignment
+              Add Charge to Bill
             </AdminButton>
           </div>
         }
       >
-        {assigningDriverBooking && (
-          <form id="assign-driver-form" onSubmit={handleAssignDriverSubmit} className="space-y-3 text-xs">
-            {driverAssignError && (
+        {chargeBooking && (
+          <div className="space-y-4 text-xs">
+            {chargeError && (
               <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
-                {driverAssignError}
+                {chargeError}
               </div>
             )}
 
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <div className="font-bold text-[#1c274c]">
-                {assigningDriverBooking.car_name || assigningDriverBooking.car?.name} • {assigningDriverBooking.full_name}
-              </div>
-              <div className="text-slate-500">
-                {formatIstDate(assigningDriverBooking.start_date)} → {formatIstDate(assigningDriverBooking.end_date)}
-              </div>
-              {assigningDriverBooking.driver && (
-                <div className="text-[#78550d] font-semibold">
-                  Currently assigned: {assigningDriverBooking.driver.name} ({assigningDriverBooking.driver.phone})
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <div className="font-bold text-[#090e1a]">
+                  {chargeBooking.car_name || chargeBooking.car?.name} • {chargeBooking.full_name}
                 </div>
-              )}
+                <div className="text-slate-500">
+                  Current Bill: ₹{Number(chargeBooking.total_amount || 0).toLocaleString("en-IN")}
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-bold text-[#090e1a]">
+                {(chargeBooking.extraCharges || []).length} Added
+              </span>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
-                Chauffeur Selection
-              </label>
-              <select
-                value={selectedDriverId}
-                onChange={(e) => setSelectedDriverId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-[#c59b27]"
-              >
-                <option value="">-- Unassigned / Clear Driver --</option>
-                {availableDrivers.map((drv) => (
-                  <option key={drv.id} value={drv.id}>
-                    {drv.name} ({drv.phone} • DL: {drv.license_number}){drv.is_available ? " [Available]" : " [Busy/Off-Duty]"}
-                  </option>
+            {Array.isArray(chargeBooking.extraCharges) && chargeBooking.extraCharges.length > 0 && (
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                <div className="text-[10.5px] font-bold uppercase text-slate-500">
+                  Recorded Extra Charges
+                </div>
+                {chargeBooking.extraCharges.map((chg) => (
+                  <div
+                    key={chg.id}
+                    className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#090e1a] truncate">
+                        [{chg.category.toUpperCase()}] {chg.title}
+                      </div>
+                      <div className="text-[10.5px] text-slate-600">
+                        +₹{Number(chg.totalCharge).toLocaleString("en-IN")}
+                        {chg.applyGst ? ` (incl. GST ₹${chg.gstAmount})` : " (0% GST)"}
+                        {chg.notes ? ` • ${chg.notes}` : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={removingChargeId === chg.id}
+                      onClick={() => handleRemoveExtraCharge(chg.id)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 font-bold text-[11px] hover:bg-rose-50 cursor-pointer shrink-0"
+                    >
+                      {removingChargeId === chg.id ? "Removing..." : "Remove"}
+                    </button>
+                  </div>
                 ))}
-              </select>
-              {availableDrivers.length === 0 && (
-                <p className="text-[11px] text-amber-700 mt-1 mb-0">
-                  No active drivers found. Add chauffeurs in Chauffeurs &amp; Drivers first.
-                </p>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
-                Dispatch Note (Optional)
+            <form id="add-extra-charge-form" onSubmit={handleAddChargeSubmit} className="space-y-3 pt-2 border-t border-slate-100">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1.5">
+                  Charge Category
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "damage", label: "Vehicle Damage" },
+                    { id: "challan", label: "Traffic Challan" },
+                    { id: "extra_km", label: "Extra KM" },
+                    { id: "late_return", label: "Late Return" },
+                    { id: "fuel", label: "Fuel Difference" },
+                    { id: "cleaning", label: "Cleaning" },
+                    { id: "other", label: "Other" },
+                  ].map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setChargeCategory(cat.id);
+                        if (!chargeTitle.trim()) setChargeTitle(cat.label);
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-all ${
+                        chargeCategory === cat.id
+                          ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a]"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                    Charge Description *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={chargeTitle}
+                    onChange={(e) => setChargeTitle(e.target.value)}
+                    placeholder="e.g. Rear Bumper Scratch or E-Challan"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#c59b27]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                    Amount (INR ₹) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    step="0.01"
+                    value={chargeAmount}
+                    onChange={(e) => setChargeAmount(e.target.value)}
+                    placeholder="e.g. 2500"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-[#c59b27]"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={chargeApplyGst}
+                  onChange={(e) => setChargeApplyGst(e.target.checked)}
+                  className="w-4 h-4 accent-[#c59b27]"
+                />
+                <span>Apply 18% GST on top of this charge (leave unchecked for pass-through challans/damage)</span>
               </label>
-              <input
-                type="text"
-                value={driverAssignNote}
-                onChange={(e) => setDriverAssignNote(e.target.value)}
-                placeholder="e.g. Report at Terminal 3 Gate 4 15 mins before pickup"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#c59b27]"
-              />
-            </div>
-          </form>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                  Internal / Customer Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={chargeNotes}
+                  onChange={(e) => setChargeNotes(e.target.value)}
+                  placeholder="e.g. Challan #UP16... or handover inspection photo ref"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#c59b27]"
+                />
+              </div>
+            </form>
+          </div>
         )}
       </AdminModal>
     </PageContainer>

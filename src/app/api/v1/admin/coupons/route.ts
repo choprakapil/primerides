@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/utils/api-response";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 /**
  * GET /api/v1/admin/coupons
@@ -317,6 +318,18 @@ export async function DELETE(req: NextRequest) {
         before_state: { code: current.code },
         after_state: { deleted_at: new Date().toISOString() },
       },
+    });
+
+    recordForensicEvent({
+      category: "DELETION",
+      severity: "warn",
+      action: "COUPON_DELETE",
+      actorType: "admin",
+      actorId: admin.id,
+      actorLabel: admin.username,
+      entity: "Coupon",
+      entityId: retired.id,
+      summary: `Admin ${admin.username} retired coupon '${retired.code}' (#${retired.id})`,
     });
 
     return apiSuccess(null, `Coupon '${retired.code}' has been retired.`);

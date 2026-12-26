@@ -147,7 +147,7 @@ export default function MobilePaymentsScreen() {
           const checkoutUrl = orderRes.data.checkoutUrl
             ? `${API_BASE_URL}${orderRes.data.checkoutUrl}`
             : `${API_BASE_URL}/account/payments?bookingId=${selectedBooking.id}&checkout=1`;
-          await WebBrowser.openBrowserAsync(checkoutUrl);
+          await WebBrowser.openAuthSessionAsync(checkoutUrl, "primerides://");
           setSelectedBooking(null);
           fetchPayments();
           return;
@@ -331,7 +331,7 @@ export default function MobilePaymentsScreen() {
               </View>
             ) : (
               payments.map((p) => {
-                const isCaptured = p.status === "captured";
+                const isCaptured = p.status === "captured" || p.status === "successful";
                 const isRefunded = p.status === "refunded";
                 return (
                   <View key={p.id} style={styles.paymentCard}>

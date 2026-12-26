@@ -1,6 +1,7 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { readForensicEvents } from "@/server/logging/forensic";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import AuditManager from "@/components/admin/AuditManager";
 import { PageContainer } from "@/components/admin/ui";
@@ -8,39 +9,45 @@ import { PageContainer } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Audit Activity & System Logs | PrimeRides Admin",
+  title: "Audit Activity & Live Logs | PrimeRides Admin",
 };
 
 export default async function AdminAuditPage() {
   const admin = await getCurrentAdmin();
-  if (!admin) {
+  if (
+    !admin ||
+    !hasAdminPermission(admin, [ADMIN_PERMISSIONS.AUDIT_VIEW, ADMIN_PERMISSIONS.ADMINS_MANAGE])
+  ) {
     return (
       <PageContainer>
         <ForbiddenCard
-          permissionRequired="admin session"
+          permissionRequired="audit.view or admins.manage"
           moduleName="System Audit Activity & Logs"
         />
       </PageContainer>
     );
   }
 
-  // Fetch initial 100 audit logs
-  const [logs, totalAllTime] = await Promise.all([
-    prisma.auditLog.findMany({
-      take: 100,
-      orderBy: { created_at: "desc" },
-      include: {
-        actor: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
+  // Fetch initial 100 audit logs + today's non-blocking flight recorder stream
+  const [[logs, totalAllTime], streamData] = await Promise.all([
+    Promise.all([
+      prisma.auditLog.findMany({
+        take: 100,
+        orderBy: { created_at: "desc" },
+        include: {
+          actor: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+            },
           },
         },
-      },
-    }),
-    prisma.auditLog.count(),
+      }),
+      prisma.auditLog.count(),
+    ]),
+    readForensicEvents({ limit: 150 }),
   ]);
 
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -77,5 +84,11 @@ export default async function AdminAuditPage() {
     integrity: "100% Immutable Append-Only",
   };
 
-  return <AuditManager initialLogs={sanitizedLogs} initialStats={stats} />;
+  return (
+    <AuditManager
+      initialLogs={sanitizedLogs}
+      initialStats={stats}
+      initialStream={streamData}
+    />
+  );
 }

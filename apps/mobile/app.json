@@ -17,6 +17,7 @@
       "bundleIdentifier": "in.primerides.app",
       "buildNumber": "1",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "PrimeRides requires access to your camera to photograph your Driving Licence and identity documents for fast KYC verification.",
         "NSPhotoLibraryUsageDescription": "PrimeRides requires access to your photo library to upload existing identity and licence documents."
       }

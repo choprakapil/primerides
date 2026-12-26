@@ -37,7 +37,6 @@ export default async function AdminDashboardPage() {
     pendingKyc,
     totalCustomers,
     verifiedCustomers,
-    activeDrivers,
     recentBookings,
   ] = await Promise.all([
     prisma.car.findMany({
@@ -68,7 +67,6 @@ export default async function AdminDashboardPage() {
         location_id: true,
         status: true,
         with_chauffeur: true,
-        driver_id: true,
         created_at: true,
       },
     }),
@@ -89,10 +87,6 @@ export default async function AdminDashboardPage() {
     prisma.identityDocument.count({ where: { status: "pending" } }),
     prisma.customerUser.count({ where: { deleted_at: null } }),
     prisma.customerUser.count({ where: { deleted_at: null, is_verified: true } }),
-    prisma.driver.findMany({
-      where: { deleted_at: null, is_active: true },
-      select: { id: true, is_available: true },
-    }),
     prisma.booking.findMany({
       where: { deleted_at: null },
       take: 6,
@@ -116,12 +110,6 @@ export default async function AdminDashboardPage() {
   const confirmedUpcoming = bookingsLastYear.filter((b) => b.status === "confirmed").length;
   const activeBookings = activeTrips + confirmedUpcoming;
   const pendingBookings = bookingsLastYear.filter((b) => b.status === "pending").length;
-  const unassignedChauffeur = bookingsLastYear.filter(
-    (b) =>
-      b.with_chauffeur &&
-      !b.driver_id &&
-      (b.status === "pending" || b.status === "confirmed" || b.status === "active")
-  ).length;
 
   // Build real 7D / 30D / 12M revenue & booking series (settled payments only)
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -293,9 +281,6 @@ export default async function AdminDashboardPage() {
           activeTrips,
           confirmedUpcoming,
           pendingBookings,
-          unassignedChauffeur,
-          availableDrivers: activeDrivers.filter((d) => d.is_available).length,
-          totalDrivers: activeDrivers.length,
           pendingKycDocs: pendingKyc,
         }}
         recentBookings={sanitizedBookings}

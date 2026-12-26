@@ -9,9 +9,6 @@ export interface DispatchOperationsSummary {
   activeTrips: number;
   confirmedUpcoming: number;
   pendingBookings: number;
-  unassignedChauffeur: number;
-  availableDrivers: number;
-  totalDrivers: number;
   pendingKycDocs: number;
 }
 
@@ -24,13 +21,10 @@ export default function LiveFleetTelemetryCard({ dispatch }: LiveFleetTelemetryC
     activeTrips: 0,
     confirmedUpcoming: 0,
     pendingBookings: 0,
-    unassignedChauffeur: 0,
-    availableDrivers: 0,
-    totalDrivers: 0,
     pendingKycDocs: 0,
   };
 
-  const attentionCount = summary.unassignedChauffeur + summary.pendingKycDocs;
+  const attentionCount = summary.pendingKycDocs;
 
   return (
     <div className="card h-100 border pastel-card pastel-card-peach">

@@ -37,7 +37,16 @@ export async function POST(req: NextRequest) {
       withChauffeur,
       notes,
       couponCode,
+      platform: bodyPlatform,
     } = body;
+
+    const rawPlatform = String(
+      bodyPlatform || req.headers.get("x-client-platform") || "web"
+    )
+      .trim()
+      .toLowerCase();
+    const resolvedPlatform: "web" | "android" | "ios" =
+      rawPlatform === "android" || rawPlatform === "ios" ? rawPlatform : "web";
 
     const idempotencyKey = req.headers.get("x-idempotency-key") || body.idempotencyKey;
 
@@ -69,7 +78,8 @@ export async function POST(req: NextRequest) {
       dropLocation,
       withChauffeur: !!withChauffeur,
       couponCode: typeof couponCode === "string" ? couponCode.trim() : undefined,
-      source: "web_customer_portal",
+      source: resolvedPlatform === "web" ? "web_customer_portal" : `${resolvedPlatform}_app`,
+      platform: resolvedPlatform,
       notes,
       idempotencyKey,
     });

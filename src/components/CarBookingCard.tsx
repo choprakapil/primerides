@@ -240,6 +240,12 @@ export default function CarBookingCard({
     finalTotal: number;
   } | null>(null);
 
+  // Clear stale promo discount if rental parameters change
+  useEffect(() => {
+    setAppliedCoupon((prev) => (prev ? null : prev));
+    setCouponSuccess(null);
+  }, [selectedPlanId, startDate, endDate, withChauffeur]);
+
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConflictError, setIsConflictError] = useState(false);
@@ -442,6 +448,7 @@ export default function CarBookingCard({
           withChauffeur: effectiveWithChauffeur,
           notes: [notes, handoverNote].filter(Boolean).join(" | "),
           couponCode: appliedCoupon ? appliedCoupon.code : undefined,
+          platform: "web",
         }),
       });
 

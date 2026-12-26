@@ -241,7 +241,7 @@ export default function BookingsScreen() {
     const totalBill = Number(item.total_amount || 0);
     const paymentsList: any[] = Array.isArray((item as any).payments) ? (item as any).payments : [];
     const paidAmount = paymentsList.reduce((acc, p) => {
-      if (p.status === "captured" || p.status === "settled") return acc + Number(p.amount || 0);
+      if (p.status === "captured" || p.status === "settled" || p.status === "successful") return acc + Number(p.amount || 0);
       if (p.status === "refunded") return acc - Number(p.amount || 0);
       return acc;
     }, 0);
@@ -412,27 +412,6 @@ export default function BookingsScreen() {
           </View>
         </View>
 
-        {/* Assigned Chauffeur / Driver Details when dispatched */}
-        {(item as any).driver?.name ? (
-          <View style={styles.driverStrip}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-              <UserCheck size={14} color="#047857" />
-              <Text style={styles.driverText}>
-                Chauffeur: <Text style={{ fontWeight: "800" }}>{(item as any).driver.name}</Text>
-              </Text>
-            </View>
-            {(item as any).driver.phone ? (
-              <TouchableOpacity
-                style={styles.driverCallPill}
-                onPress={() => Linking.openURL(`tel:${(item as any).driver.phone}`).catch(() => {})}
-              >
-                <PhoneCall size={12} color="#ffffff" />
-                <Text style={styles.driverCallText}>Call Driver</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : null}
-
         {/* Secondary Action Bar: Invoice, Directions, Share, Cancel */}
         <View style={styles.secondaryRow}>
           <TouchableOpacity
@@ -592,52 +571,92 @@ export default function BookingsScreen() {
               </TouchableOpacity>
             </View>
 
-            {invoiceData ? (
-              <ScrollView style={{ maxHeight: 380 }}>
-                <View style={styles.invBox}>
-                  <Text style={styles.invHead}>{invoiceData.carName || "PrimeRides Vehicle"}</Text>
-                  <Text style={styles.invMeta}>
-                    Booking: {invoiceData.bookingCode} • {invoiceData.customerName}
-                  </Text>
-                  {invoiceData.gstin ? (
-                    <Text style={styles.invMeta}>GSTIN: {invoiceData.gstin}</Text>
-                  ) : null}
-                </View>
+            {invoiceData ? (() => {
+              const fin = invoiceData.financials || {};
+              const carTitle = invoiceData.rental?.carName || invoiceData.carName || "PrimeRides Vehicle";
+              const custName = invoiceData.customer?.name || invoiceData.customerName || "Customer";
+              const gstinVal = invoiceData.supplier?.gstin || invoiceData.gstin;
+              const taxableVal = Number(fin.taxableAmount ?? invoiceData.baseAmount ?? 0);
+              const chauffeurVal = Number(fin.chauffeurFee ?? invoiceData.chauffeurFee ?? 0);
+              const discountVal = Number(fin.discountAmount ?? invoiceData.discountAmount ?? 0);
+              const gstVal = Number(fin.totalGst ?? invoiceData.gstAmount ?? 0);
+              const depositVal = Number(fin.securityDeposit ?? invoiceData.securityDeposit ?? 0);
+              const extraChargesList: any[] = Array.isArray(fin.extraCharges) ? fin.extraCharges : [];
+              const grandTotalVal = Number(fin.grandTotal ?? invoiceData.totalAmount ?? 0);
+              const totalPaidVal = Number(fin.totalPaid ?? invoiceData.payment?.totalPaid ?? 0);
+              const balanceDueVal = Number(fin.balanceDue ?? invoiceData.payment?.balanceDue ?? Math.max(0, grandTotalVal - totalPaidVal));
 
-                <View style={styles.invRow}>
-                  <Text style={styles.invLbl}>Base Rental</Text>
-                  <Text style={styles.invVal}>₹{Number(invoiceData.baseAmount || 0).toLocaleString("en-IN")}</Text>
-                </View>
-                {Number(invoiceData.chauffeurFee || 0) > 0 ? (
-                  <View style={styles.invRow}>
-                    <Text style={styles.invLbl}>Chauffeur Fee</Text>
-                    <Text style={styles.invVal}>₹{Number(invoiceData.chauffeurFee).toLocaleString("en-IN")}</Text>
+              return (
+                <ScrollView style={{ maxHeight: 400 }}>
+                  <View style={styles.invBox}>
+                    <Text style={styles.invHead}>{carTitle}</Text>
+                    <Text style={styles.invMeta}>
+                      Booking: {invoiceData.bookingCode} • {custName}
+                    </Text>
+                    {gstinVal ? (
+                      <Text style={styles.invMeta}>GSTIN: {gstinVal}</Text>
+                    ) : null}
                   </View>
-                ) : null}
-                {Number(invoiceData.discountAmount || 0) > 0 ? (
+
                   <View style={styles.invRow}>
-                    <Text style={[styles.invLbl, { color: "#16a34a" }]}>Promo Discount</Text>
-                    <Text style={[styles.invVal, { color: "#16a34a" }]}>
-                      -₹{Number(invoiceData.discountAmount).toLocaleString("en-IN")}
+                    <Text style={styles.invLbl}>Net Taxable Rental</Text>
+                    <Text style={styles.invVal}>₹{taxableVal.toLocaleString("en-IN")}</Text>
+                  </View>
+                  {chauffeurVal > 0 ? (
+                    <View style={styles.invRow}>
+                      <Text style={styles.invLbl}>Chauffeur Included</Text>
+                      <Text style={styles.invVal}>₹{chauffeurVal.toLocaleString("en-IN")}</Text>
+                    </View>
+                  ) : null}
+                  {discountVal > 0 ? (
+                    <View style={styles.invRow}>
+                      <Text style={[styles.invLbl, { color: "#16a34a" }]}>
+                        Promo Discount{fin.couponCode ? ` (${fin.couponCode})` : ""}
+                      </Text>
+                      <Text style={[styles.invVal, { color: "#16a34a" }]}>
+                        -₹{discountVal.toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.invRow}>
+                    <Text style={styles.invLbl}>GST Tax ({fin.gstRate ?? 18}%)</Text>
+                    <Text style={styles.invVal}>₹{gstVal.toLocaleString("en-IN")}</Text>
+                  </View>
+                  <View style={styles.invRow}>
+                    <Text style={styles.invLbl}>Refundable Deposit</Text>
+                    <Text style={styles.invVal}>₹{depositVal.toLocaleString("en-IN")}</Text>
+                  </View>
+                  {extraChargesList.map((chg, idx) => (
+                    <View key={chg.id || idx} style={styles.invRow}>
+                      <Text style={[styles.invLbl, { color: "#b45309", flex: 1, paddingRight: 8 }]}>
+                        Extra Charge ({chg.title || chg.category})
+                      </Text>
+                      <Text style={[styles.invVal, { color: "#b45309" }]}>
+                        +₹{Number(chg.totalCharge || 0).toLocaleString("en-IN")}
+                      </Text>
+                    </View>
+                  ))}
+                  <View style={[styles.invRow, { borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 10, marginTop: 6 }]}>
+                    <Text style={[styles.invLbl, { fontWeight: "800", color: "#090e1a" }]}>Total Invoice</Text>
+                    <Text style={[styles.invVal, { fontWeight: "800", color: "#9a7514", fontSize: 16 }]}>
+                      ₹{grandTotalVal.toLocaleString("en-IN")}
                     </Text>
                   </View>
-                ) : null}
-                <View style={styles.invRow}>
-                  <Text style={styles.invLbl}>GST Tax</Text>
-                  <Text style={styles.invVal}>₹{Number(invoiceData.gstAmount || 0).toLocaleString("en-IN")}</Text>
-                </View>
-                <View style={styles.invRow}>
-                  <Text style={styles.invLbl}>Refundable Deposit</Text>
-                  <Text style={styles.invVal}>₹{Number(invoiceData.securityDeposit || 0).toLocaleString("en-IN")}</Text>
-                </View>
-                <View style={[styles.invRow, { borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 10, marginTop: 6 }]}>
-                  <Text style={[styles.invLbl, { fontWeight: "800", color: "#090e1a" }]}>Total Invoice</Text>
-                  <Text style={[styles.invVal, { fontWeight: "800", color: "#9a7514", fontSize: 16 }]}>
-                    ₹{Number(invoiceData.totalAmount || 0).toLocaleString("en-IN")}
-                  </Text>
-                </View>
-              </ScrollView>
-            ) : null}
+                  <View style={styles.invRow}>
+                    <Text style={[styles.invLbl, { color: "#15803d" }]}>Total Paid</Text>
+                    <Text style={[styles.invVal, { color: "#15803d" }]}>
+                      ₹{totalPaidVal.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                  <View style={styles.invRow}>
+                    <Text style={[styles.invLbl, { color: balanceDueVal > 0 ? "#b45309" : "#15803d" }]}>Balance Due</Text>
+                    <Text style={[styles.invVal, { color: balanceDueVal > 0 ? "#b45309" : "#15803d" }]}>
+                      ₹{balanceDueVal.toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                </ScrollView>
+              );
+            })() : null}
 
             <TouchableOpacity
               style={styles.modalCloseBtn}

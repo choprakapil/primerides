@@ -16,6 +16,7 @@ export const ADMIN_PERMISSIONS = {
   PAYMENTS_MANAGE: "payments.manage",
   COUPONS_VIEW: "coupons.view",
   COUPONS_MANAGE: "coupons.manage",
+  AUDIT_VIEW: "audit.view",
 } as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[keyof typeof ADMIN_PERMISSIONS];
@@ -49,7 +50,7 @@ export const ALL_PERMISSIONS: { key: AdminPermission; label: string; description
   {
     key: ADMIN_PERMISSIONS.BOOKINGS_MANAGE,
     label: "Bookings Management",
-    description: "Confirm, assign drivers, cancel, and modify reservation statuses",
+    description: "Confirm, add extra charges, cancel, and modify reservation statuses",
   },
   {
     key: ADMIN_PERMISSIONS.BOOKINGS_VIEW,
@@ -85,6 +86,11 @@ export const ALL_PERMISSIONS: { key: AdminPermission; label: string; description
     key: ADMIN_PERMISSIONS.ADMINS_MANAGE,
     label: "Staff & RBAC Administration",
     description: "Create staff accounts, assign granular permissions, and review audit logs",
+  },
+  {
+    key: ADMIN_PERMISSIONS.AUDIT_VIEW,
+    label: "Audit Activity & Live Logs",
+    description: "Inspect immutable audit trails, payment captures, and live forensic logs",
   },
 ];
 

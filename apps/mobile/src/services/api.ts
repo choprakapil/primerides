@@ -53,6 +53,7 @@ export async function apiRequest<T = any>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "application/json",
+    "x-client-platform": Platform.OS,
     ...(options.headers as Record<string, string>),
   };
 
@@ -250,7 +251,7 @@ export const api = {
 
   cms: {
     async getSettings() {
-      return await apiRequest<any>("/api/v1/cms/settings");
+      return await apiRequest<any>(`/api/v1/cms/settings?platform=${encodeURIComponent(Platform.OS)}`);
     },
     async getFaqs(): Promise<ApiResponse<FaqItem[]>> {
       return await apiRequest<FaqItem[]>("/api/v1/cms/faqs");
@@ -343,7 +344,7 @@ export const api = {
     }) {
       return await apiRequest<Booking>("/api/v1/bookings", {
         method: "POST",
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, platform: Platform.OS }),
       });
     },
 

@@ -1,22 +1,67 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import {
+  getRawForensicLogFile,
+  readForensicEvents,
+} from "@/server/logging/forensic";
 import { apiSuccess, apiError, apiUnauthorized } from "@/server/utils/api-response";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/v1/admin/audit
- * Returns paginated immutable audit logs with search, actor, and entity filtering
+ * Returns paginated immutable DB audit logs OR live zero-load NDJSON flight recorder stream.
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) {
       return apiUnauthorized("Unauthorized. Admin session required.");
     }
 
+    if (
+      !hasAdminPermission(admin, [
+        ADMIN_PERMISSIONS.AUDIT_VIEW,
+        ADMIN_PERMISSIONS.ADMINS_MANAGE,
+      ])
+    ) {
+      return apiError("Forbidden: You lack audit.view permission.", 403);
+    }
+
     const { searchParams } = new URL(req.url);
+    const source = searchParams.get("source")?.trim() || "db";
+
+    if (source === "stream") {
+      const date = searchParams.get("date")?.trim() || undefined;
+      const category = searchParams.get("category")?.trim() || "ALL";
+      const search = searchParams.get("search")?.trim() || "";
+      const download = searchParams.get("download") === "1";
+
+      if (download) {
+        const raw = await getRawForensicLogFile(date);
+        if (!raw) {
+          return apiError("No log file found for the requested date.", 404);
+        }
+        return new Response(raw.content, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/x-ndjson; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${raw.filename}"`,
+          },
+        });
+      }
+
+      const streamData = await readForensicEvents({
+        date,
+        category,
+        search,
+        limit: 200,
+      });
+
+      return apiSuccess(streamData);
+    }
+
     const search = searchParams.get("search")?.trim() || "";
     const entity = searchParams.get("entity")?.trim() || "";
     const action = searchParams.get("action")?.trim() || "";
@@ -72,7 +117,6 @@ export async function GET(req: NextRequest) {
       prisma.auditLog.count(),
     ]);
 
-    // Calculate quick telemetry
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const recent24hCount = await prisma.auditLog.count({
       where: { created_at: { gte: oneDayAgo } },

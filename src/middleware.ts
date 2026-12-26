@@ -37,7 +37,7 @@ export async function middleware(req: NextRequest) {
         headers.set("Access-Control-Allow-Origin", origin);
         headers.set("Access-Control-Allow-Credentials", "true");
         headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-        headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, x-idempotency-key");
+        headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, x-idempotency-key, x-client-platform");
         headers.set("Access-Control-Max-Age", "86400"); // 24 hours preflight cache
       }
       return new NextResponse(null, { status: isAllowed ? 204 : 403, headers });
@@ -49,7 +49,7 @@ export async function middleware(req: NextRequest) {
       response.headers.set("Access-Control-Allow-Origin", origin);
       response.headers.set("Access-Control-Allow-Credentials", "true");
       response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-      response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, x-idempotency-key");
+      response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, x-idempotency-key, x-client-platform");
     }
     return response;
   }

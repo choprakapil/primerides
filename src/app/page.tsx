@@ -29,7 +29,8 @@ export async function generateMetadata() {
 }
 
 export default async function HomePage() {
-  const [config, liveFleet, activeCoupons, liveLocations, liveBlogs, liveFaqs, liveTestimonials, seoMeta] =
+  const now = new Date();
+  const [config, liveFleet, rawCoupons, liveLocations, liveBlogs, liveFaqs, liveTestimonials, seoMeta] =
     await Promise.all([
       getHomepageConfigAsync(),
       getFleetCars().catch(() => []),
@@ -38,9 +39,13 @@ export default async function HomePage() {
           where: {
             is_active: true,
             deleted_at: null,
-            OR: [{ valid_until: null }, { valid_until: { gte: new Date() } }],
+            show_in_slider: true,
+            AND: [
+              { OR: [{ valid_from: null }, { valid_from: { lte: now } }] },
+              { OR: [{ valid_until: null }, { valid_until: { gte: now } }] },
+            ],
           },
-          take: 6,
+          take: 20,
           orderBy: { created_at: "desc" },
         })
         .catch(() => []),
@@ -55,6 +60,18 @@ export default async function HomePage() {
       getTestimonials(10).catch(() => []),
       getPageMeta("/"),
     ]);
+
+  const activeCoupons = rawCoupons
+    .filter((c) => {
+      if (c.usage_limit !== null && c.usage_limit !== undefined && c.used_count >= c.usage_limit) {
+        return false;
+      }
+      const allowed = (c.applicable_platforms || "web,android,ios")
+        .split(",")
+        .map((p) => p.trim().toLowerCase());
+      return allowed.includes("web");
+    })
+    .slice(0, 6);
 
   return (
     <>

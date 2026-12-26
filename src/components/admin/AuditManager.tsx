@@ -11,6 +11,8 @@ import {
   Eye,
   Clock,
   Terminal,
+  Download,
+  FileCode2,
 } from "lucide-react";
 import {
   PageContainer,
@@ -39,6 +41,25 @@ export interface AuditLogItem {
   createdAt: string;
 }
 
+export interface StreamEventItem {
+  id: string;
+  ts: string;
+  category: string;
+  action: string;
+  severity?: string;
+  actorType?: string;
+  actorId?: number | null;
+  actorLabel?: string;
+  entity?: string;
+  entityId?: number | string | null;
+  bookingCode?: string | null;
+  paymentRef?: string | null;
+  amount?: number | null;
+  ipAddress?: string | null;
+  summary: string;
+  meta?: Record<string, any>;
+}
+
 interface AuditManagerProps {
   initialLogs: AuditLogItem[];
   initialStats: {
@@ -47,9 +68,19 @@ interface AuditManagerProps {
     distinctActorsCount: number;
     integrity: string;
   };
+  initialStream?: {
+    events: StreamEventItem[];
+    date: string;
+    availableDates: string[];
+  };
 }
 
-export default function AuditManager({ initialLogs, initialStats }: AuditManagerProps) {
+export default function AuditManager({
+  initialLogs,
+  initialStats,
+  initialStream,
+}: AuditManagerProps) {
+  const [activeTab, setActiveTab] = useState<"db" | "stream">("stream");
   const [logs, setLogs] = useState<AuditLogItem[]>(initialLogs);
   const [stats, setStats] = useState(initialStats);
   const [searchQuery, setSearchQuery] = useState("");
@@ -58,6 +89,19 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
   const [auditPage, setAuditPage] = useState(1);
   const AUDIT_PAGE_SIZE = 12;
   const [isLoading, setIsLoading] = useState(false);
+
+  // Live Zero-Load Stream State
+  const [streamEvents, setStreamEvents] = useState<StreamEventItem[]>(
+    initialStream?.events || []
+  );
+  const [streamDate, setStreamDate] = useState<string>(initialStream?.date || "");
+  const [streamDates, setStreamDates] = useState<string[]>(
+    initialStream?.availableDates || []
+  );
+  const [streamCategory, setStreamCategory] = useState<string>("ALL");
+  const [streamSearch, setStreamSearch] = useState<string>("");
+  const [streamLoading, setStreamLoading] = useState(false);
+  const [inspectingStream, setInspectingStream] = useState<StreamEventItem | null>(null);
 
   // Forensic Inspection Modal State
   const [inspectingItem, setInspectingItem] = useState<AuditLogItem | null>(null);
@@ -93,9 +137,47 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
     }
   };
 
+  const refreshStream = async (overrideDate?: string, overrideCat?: string) => {
+    setStreamLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set("source", "stream");
+      const targetDate = overrideDate ?? streamDate;
+      const targetCat = overrideCat ?? streamCategory;
+      if (targetDate) params.set("date", targetDate);
+      if (targetCat && targetCat !== "ALL") params.set("category", targetCat);
+      if (streamSearch.trim()) params.set("search", streamSearch.trim());
+
+      const res = await fetch(`/api/v1/admin/audit?${params.toString()}`);
+      const json = await res.json();
+      if (json.success && json.data) {
+        setStreamEvents(json.data.events || []);
+        if (json.data.date) setStreamDate(json.data.date);
+        if (Array.isArray(json.data.availableDates)) {
+          setStreamDates(json.data.availableDates);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load live stream logs:", err);
+    } finally {
+      setStreamLoading(false);
+    }
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     refreshList();
+  };
+
+  const getStreamBadgeColor = (cat: string, sev?: string) => {
+    if (sev === "critical" || cat === "ERROR" || cat === "DELETION") {
+      return "bg-rose-100 text-rose-800 border-rose-200";
+    }
+    if (cat === "PAYMENT") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+    if (cat === "CHARGE") return "bg-amber-100 text-amber-800 border-amber-200";
+    if (cat === "BOOKING") return "bg-blue-100 text-blue-800 border-blue-200";
+    if (cat === "AUTH") return "bg-purple-100 text-purple-800 border-purple-200";
+    return "bg-slate-100 text-slate-800 border-slate-200";
   };
 
   const getActionBadgeColor = (action: string) => {
@@ -150,18 +232,198 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
         icon={<History className="w-5 h-5 text-orange-600" />}
         actions={
           <div className="d-flex align-items-center gap-2">
+            {activeTab === "stream" && streamDate && (
+              <a
+                href={`/api/v1/admin/audit?source=stream&date=${encodeURIComponent(streamDate)}&download=1`}
+                className="btn btn-sm btn-outline-dark rounded-pill px-3 d-inline-flex align-items-center gap-1.5 text-xs fw-bold text-decoration-none"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download .ndjson</span>
+              </a>
+            )}
             <AdminButton
               variant="secondary"
-              onClick={refreshList}
-              disabled={isLoading}
-              icon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-primary" : ""}`} />}
+              onClick={() => (activeTab === "stream" ? refreshStream() : refreshList())}
+              disabled={isLoading || streamLoading}
+              icon={<RefreshCw className={`w-3.5 h-3.5 ${(isLoading || streamLoading) ? "animate-spin text-primary" : ""}`} />}
             >
-              Refresh Activity
+              {activeTab === "stream" ? "Refresh Stream" : "Refresh Activity"}
             </AdminButton>
           </div>
         }
       />
 
+      {/* Mode Tabs */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("stream")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+            activeTab === "stream"
+              ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a] shadow-xs"
+              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          <FileCode2 className="w-3.5 h-3.5" />
+          <span>Live Flight Recorder (Zero-Load Logs)</span>
+          <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-[10px] font-mono">
+            {streamEvents.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("db")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+            activeTab === "db"
+              ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a] shadow-xs"
+              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          <History className="w-3.5 h-3.5" />
+          <span>Database Audit Trail</span>
+          <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 text-[10px] font-mono">
+            {stats.totalAllTime}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === "stream" ? (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-[#e8edf2] p-3.5 shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {["ALL", "PAYMENT", "CHARGE", "DELETION", "BOOKING", "AUTH", "ERROR"].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setStreamCategory(cat);
+                      refreshStream(streamDate, cat);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-all ${
+                      streamCategory === cat
+                        ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a]"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={streamDate}
+                  onChange={(e) => {
+                    setStreamDate(e.target.value);
+                    refreshStream(e.target.value, streamCategory);
+                  }}
+                  aria-label="Select forensic log date"
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono font-bold text-[#090e1a]"
+                >
+                  {(streamDates.length > 0 ? streamDates : [streamDate || "Today"]).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                refreshStream();
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 position-absolute top-50 translate-middle-y ms-2.5" />
+                <input
+                  type="text"
+                  value={streamSearch}
+                  onChange={(e) => setStreamSearch(e.target.value)}
+                  placeholder="Search booking code (PR/...), Razorpay ID (pay_..., order_...), error or IP..."
+                  className="form-control form-control-sm ps-4 text-xs"
+                />
+              </div>
+              <AdminButton type="submit" variant="primary" size="sm" isLoading={streamLoading}>
+                Filter Stream
+              </AdminButton>
+            </form>
+          </div>
+
+          {streamEvents.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-[#e8edf2] p-10 text-center">
+              <AdminEmptyState
+                icon={<FileCode2 className="w-10 h-10 text-muted mx-auto mb-2" />}
+                title="No live events recorded for this filter"
+                description="Events write non-blockingly to storage/logs/events-YYYY-MM-DD.ndjson with zero database load."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {streamEvents.map((evt) => (
+                <div key={evt.id} className="admin-data-card p-4 flex flex-col justify-between gap-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getStreamBadgeColor(
+                          evt.category,
+                          evt.severity
+                        )}`}
+                      >
+                        {evt.category}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-[#090e1a]">
+                        {evt.action}
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] font-mono text-slate-500">
+                      {formatDateTime(evt.ts)}
+                    </span>
+                  </div>
+
+                  <p className="text-xs font-medium text-slate-700 mb-0 leading-relaxed">
+                    {evt.summary}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {evt.bookingCode && (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 font-mono font-bold text-[#090e1a]">
+                          {evt.bookingCode}
+                        </span>
+                      )}
+                      {evt.paymentRef && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+                          {evt.paymentRef}
+                        </span>
+                      )}
+                      {typeof evt.amount === "number" && (
+                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                          ₹{evt.amount.toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setInspectingStream(evt)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090e1a] text-[#f7d58b] text-[10.5px] font-bold border-0 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Inspect</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* 4 Luxury Pastel KPI Cards */}
       <div className="row g-3 mb-4">
         {/* Total Audit Events */}
@@ -442,6 +704,30 @@ export default function AuditManager({ initialLogs, initialStats }: AuditManager
           })()
         )}
       </div>
+        </>
+      )}
+
+      {/* Stream Event Inspector Modal */}
+      {inspectingStream && (
+        <AdminModal
+          isOpen={true}
+          onClose={() => setInspectingStream(null)}
+          title={`Live Event: ${inspectingStream.action}`}
+          size="lg"
+        >
+          <div className="space-y-3 text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div><strong>Category:</strong> {inspectingStream.category} ({inspectingStream.severity})</div>
+              <div><strong>Timestamp:</strong> {formatDateTime(inspectingStream.ts)}</div>
+              <div><strong>Actor:</strong> {inspectingStream.actorType || "system"} {inspectingStream.actorLabel ? `• ${inspectingStream.actorLabel}` : ""}</div>
+              <div><strong>Summary:</strong> {inspectingStream.summary}</div>
+            </div>
+            <div className="rounded-xl bg-[#090e1a] text-amber-200 p-3 font-mono overflow-auto" style={{ maxHeight: "360px" }}>
+              <pre className="mb-0 text-[11px]">{JSON.stringify(inspectingStream, null, 2)}</pre>
+            </div>
+          </div>
+        </AdminModal>
+      )}
 
       {/* Forensic State Diff Modal */}
       {inspectingItem && (

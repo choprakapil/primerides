@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { prisma } from "@/server/db/client";
 import { verifyAccessToken, getJwtSecret } from "@/server/auth/jwt";
 import { apiSuccess } from "@/server/utils/api-response";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,6 +24,23 @@ export async function POST(req: NextRequest) {
         await prisma.session.updateMany({
           where: { id: payload.sessionId },
           data: { is_revoked: true },
+        });
+      }
+      if (payload?.id) {
+        const cleanDeviceToken = typeof body.fcmToken === "string" ? body.fcmToken.trim() : "";
+        await prisma.userDevice.updateMany({
+          where: {
+            user_id: Number(payload.id),
+            ...(cleanDeviceToken ? { fcm_token: cleanDeviceToken } : {}),
+          },
+          data: { is_active: false },
+        });
+        recordForensicEvent({
+          category: "AUTH",
+          action: "CUSTOMER_LOGOUT",
+          actorType: "customer",
+          actorId: Number(payload.id),
+          summary: `Customer #${payload.id} logged out${cleanDeviceToken ? " (single device)" : " (devices deactivated)"}`,
         });
       }
     }

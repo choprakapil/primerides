@@ -7,6 +7,8 @@ import { verifyPaymentSignature } from "@/server/payments/razorpay";
 import { verifyMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
 import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
+import { recordForensicEvent } from "@/server/logging/forensic";
 import { paymentRateLimiter } from "@/lib/rateLimit";
 
 /**
@@ -104,6 +106,8 @@ export async function POST(req: NextRequest) {
 
     // 3. Atomically update Payment record and Booking status
     const result = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, booking.id);
+
       // Find the existing pending payment for this order
       const existingPayment = await tx.payment.findFirst({
         where: {
@@ -232,6 +236,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    recordForensicEvent({
+      category: "PAYMENT",
+      action: "RAZORPAY_VERIFY_CAPTURED",
+      actorType: admin ? "admin" : "customer",
+      actorId: admin?.id || customer?.id || booking.customer_id || undefined,
+      entity: "Booking",
+      entityId: booking.id,
+      bookingCode: result.booking.booking_code,
+      paymentRef: razorpay_payment_id,
+      amount: Number(result.payment.amount),
+      summary: `Payment ${razorpay_payment_id} (₹${Number(result.payment.amount)}) verified for booking ${result.booking.booking_code} (${result.booking.status})`,
+      meta: {
+        razorpayOrderId: razorpay_order_id,
+        isFullyPaid: result.paymentSummary.isFullyPaid,
+        outstandingBalance: result.paymentSummary.outstandingBalance,
+      },
+    });
+
     return apiSuccess(
       {
         paymentId: result.payment.id,
@@ -249,6 +271,13 @@ export async function POST(req: NextRequest) {
     );
   } catch (err: any) {
     console.error("Error verifying payment signature:", err);
+    recordForensicEvent({
+      category: "ERROR",
+      severity: "critical",
+      action: "RAZORPAY_VERIFY_ERROR",
+      summary: `Payment verification failed: ${err?.message || "Unknown error"}`,
+      meta: { error: err?.message },
+    });
     return apiError(err.message || "Failed to verify payment", 500);
   }
 }

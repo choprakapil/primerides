@@ -9,6 +9,7 @@ import {
 } from "@/server/payments/accounting";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 /**
  * POST /api/v1/admin/bookings/[id]/refund
@@ -268,6 +269,25 @@ export async function POST(
       });
     });
 
+    recordForensicEvent({
+      category: "PAYMENT",
+      action: "ADMIN_REFUND_PROCESSED",
+      actorType: "admin",
+      actorId: admin.id,
+      actorLabel: admin.username,
+      entity: "Booking",
+      entityId: bookingId,
+      bookingCode: booking.booking_code,
+      paymentRef: primaryRefundId,
+      amount: refundAmount,
+      summary: `Admin ${admin.username} refunded ₹${refundAmount} on ${booking.booking_code} (${primaryRefundId})`,
+      meta: {
+        remainingBalance,
+        cancelled: shouldCancel,
+        reason: cleanReason,
+      },
+    });
+
     dispatchNotificationSafe("notifyRefundUpdate", {
       customerId: booking.customer_id ?? undefined,
       customerName: booking.full_name || "Valued Customer",
@@ -290,6 +310,13 @@ export async function POST(
     });
   } catch (err: any) {
     console.error("[AdminRefund:Exception]", err);
+    recordForensicEvent({
+      category: "ERROR",
+      severity: "critical",
+      action: "ADMIN_REFUND_ERROR",
+      summary: `Admin refund failed: ${err?.message || "Unknown error"}`,
+      meta: { error: err?.message },
+    });
     return apiError(err.message || "Failed to process admin refund.", 500);
   }
 }

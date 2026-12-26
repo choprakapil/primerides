@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { validateCoupon } from "@/server/booking";
+import { getCurrentCustomer } from "@/server/auth/customer";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
 /**
@@ -21,12 +22,13 @@ export async function POST(req: NextRequest) {
       return apiError("Invalid booking amount for coupon calculation.", 400);
     }
 
+    const sessionCustomer = await getCurrentCustomer(req).catch(() => null);
     const headerPlatform = req.headers.get("x-client-platform");
-    const targetPlatform = bodyPlatform || headerPlatform || "web";
+    const targetPlatform = String(bodyPlatform || headerPlatform || "web").trim().toLowerCase();
 
     const result = await validateCoupon(code.trim(), grossAmount, {
-      customerId: customerId ? Number(customerId) : undefined,
-      phone: phone ? String(phone).trim() : undefined,
+      customerId: sessionCustomer?.id ?? (customerId ? Number(customerId) : undefined),
+      phone: sessionCustomer?.phone ?? (phone ? String(phone).trim() : undefined),
       platform: targetPlatform,
     });
 

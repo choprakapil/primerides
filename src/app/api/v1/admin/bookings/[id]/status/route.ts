@@ -5,6 +5,8 @@ import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { isValidBookingStatus, ALL_BOOKING_STATUSES } from "@/shared/domain";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 /**
  * PATCH /api/v1/admin/bookings/[id]/status
@@ -81,13 +83,15 @@ export async function PATCH(
         }
       }
 
-      // 2. Payment Verification Gate
-      const existingPaidAmount = (booking.payments || [])
-        .filter((p) => p.status === "captured" || p.status === "successful")
-        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      // 2. Payment Verification Gate (subtracting any issued refunds)
+      const handoverPaymentSummary = computeBookingPaymentSummary(
+        booking.payments || [],
+        Number(booking.total_amount || 0)
+      );
+      const existingPaidAmount = handoverPaymentSummary.netPaid;
 
       const requiredAmount = Number(booking.total_amount || 0);
-      const isAlreadyPaid = existingPaidAmount >= requiredAmount && requiredAmount > 0;
+      const isAlreadyPaid = handoverPaymentSummary.isFullyPaid;
 
       if (!isAlreadyPaid) {
         // Payment must be entered by admin at handover
@@ -121,12 +125,14 @@ export async function PATCH(
     await prisma.$transaction(async (tx) => {
       // 1. If handover with collected payment, record payment row
       if (status === "active") {
-        const existingPaidAmount = (booking.payments || [])
-          .filter((p) => p.status === "captured" || p.status === "successful")
-          .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const txPaymentSummary = computeBookingPaymentSummary(
+          booking.payments || [],
+          Number(booking.total_amount || 0)
+        );
+        const existingPaidAmount = txPaymentSummary.netPaid;
 
         const requiredAmount = Number(booking.total_amount || 0);
-        const isAlreadyPaid = existingPaidAmount >= requiredAmount && requiredAmount > 0;
+        const isAlreadyPaid = txPaymentSummary.isFullyPaid;
 
         if (!isAlreadyPaid && paymentAmount && paymentRef) {
           await tx.payment.create({
@@ -231,6 +237,25 @@ export async function PATCH(
           },
         },
       });
+    });
+
+    recordForensicEvent({
+      category: "BOOKING",
+      action: "BOOKING_STATUS_CHANGED",
+      actorType: "admin",
+      actorId: admin.id,
+      actorLabel: admin.username,
+      entity: "Booking",
+      entityId: bookingId,
+      bookingCode: booking.booking_code,
+      amount: paymentAmount ? Number(paymentAmount) : null,
+      paymentRef: paymentRef ? String(paymentRef) : null,
+      summary: `Admin ${admin.username} changed booking ${booking.booking_code} status ${oldStatus} -> ${status}`,
+      meta: {
+        fromStatus: oldStatus,
+        toStatus: status,
+        paymentMethod: paymentMethod || null,
+      },
     });
 
     if (status === "cancelled") {

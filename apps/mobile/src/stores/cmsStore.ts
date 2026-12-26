@@ -267,7 +267,7 @@ export function openMapsDirections(queryOrAddress: string) {
   const clean = String(queryOrAddress || "PrimeRides Car Rental").trim();
   const encoded = encodeURIComponent(clean);
   const url = Platform.select({
-    ios: `http://maps.apple.com/?q=${encoded}`,
+    ios: `https://maps.apple.com/?q=${encoded}`,
     default: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
   });
   Linking.openURL(url).catch(() => {

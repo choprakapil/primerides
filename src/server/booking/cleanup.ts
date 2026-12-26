@@ -1,5 +1,6 @@
 import { prisma } from "../db/client";
 import { notifyPaymentPendingReminder } from "../notifications";
+import { recordCriticalAuditDb, recordForensicEvent } from "../logging/forensic";
 
 const REMINDER_KEY_PREFIX = "cust_pay_rem:";
 const REMINDER_DELAY_MINUTES = 5;
@@ -39,7 +40,9 @@ export function computeUnpaidBalanceForPendingBooking(booking: {
     .filter((p) => p.status === "successful" || p.status === "captured")
     .reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const hasManualPendingSettlement = payments.some(
-    (p) => p.status === "pending" && (p.gateway === "manual_upi" || p.gateway === "cash")
+    (p) =>
+      (p.status === "pending_verification" || p.status === "pending") &&
+      (p.gateway === "upi" || p.gateway === "manual_upi" || p.gateway === "cash")
   );
   return {
     amountDue: Math.max(0, totalAmount - capturedSum),
@@ -133,7 +136,7 @@ export async function expireStalePendingBookings(
     }
   }
 
-  // 2. Find all stale pending bookings older than ttlMinutes
+  // 2. Find stale pending bookings older than ttlMinutes, PROTECTING 20% advance-paid or pending-UPI claims
   const staleBookings = await prisma.booking.findMany({
     where: {
       status: "pending",
@@ -146,10 +149,29 @@ export async function expireStalePendingBookings(
       customer_id: true,
       car_name: true,
       created_at: true,
+      payments: {
+        select: {
+          status: true,
+          amount: true,
+          gateway: true,
+        },
+      },
     },
   });
 
-  if (staleBookings.length === 0) {
+  const expirableBookings = staleBookings.filter((b) => {
+    const hasSettledOrPendingVerification = (b.payments || []).some(
+      (p) =>
+        (p.status === "successful" ||
+          p.status === "captured" ||
+          p.status === "authorized" ||
+          p.status === "pending_verification") &&
+        Number(p.amount || 0) > 0
+    );
+    return !hasSettledOrPendingVerification;
+  });
+
+  if (expirableBookings.length === 0) {
     return {
       expiredCount: 0,
       expiredBookingCodes: [],
@@ -160,8 +182,8 @@ export async function expireStalePendingBookings(
 
   const expiredCodes: string[] = [];
 
-  // 3. Expire each booking in its own transaction for isolation
-  for (const booking of staleBookings) {
+  // 3. Expire each truly unpaid booking in its own transaction
+  for (const booking of expirableBookings) {
     try {
       await prisma.$transaction(async (tx) => {
         // A. Update booking status to "expired"
@@ -209,6 +231,22 @@ export async function expireStalePendingBookings(
       });
 
       expiredCodes.push(booking.booking_code);
+      recordCriticalAuditDb({
+        actorType: "cron",
+        action: "BOOKING_AUTO_EXPIRED",
+        entity: "Booking",
+        entityId: booking.id,
+        afterState: { booking_code: booking.booking_code, status: "expired", ttlMinutes },
+      });
+      recordForensicEvent({
+        category: "BOOKING",
+        action: "BOOKING_AUTO_EXPIRED",
+        actorType: "cron",
+        entity: "Booking",
+        entityId: booking.id,
+        bookingCode: booking.booking_code,
+        summary: `Auto-expired unpaid pending booking ${booking.booking_code} after ${ttlMinutes} min`,
+      });
       console.log(
         `[Cleanup:PendingExpiry] Expired booking ${booking.booking_code} (ID: ${booking.id}, created: ${booking.created_at.toISOString()})`
       );

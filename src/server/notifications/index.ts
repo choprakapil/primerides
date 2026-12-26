@@ -266,7 +266,7 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
           <tr>
             <td style="background:#090d18;padding:24px 36px;border-top:1px solid #172033;text-align:center;color:#64748b;font-size:11px;line-height:1.6">
               © ${new Date().getFullYear()} PrimeRides Luxury Mobility. All rights reserved.<br>
-              Chandigarh • Mohali • Panchkula • Dehradun • Delhi NCR
+              Delhi NCR • Lucknow
             </td>
           </tr>
         </table>
@@ -315,9 +315,30 @@ export async function sendEmail(payload: NotificationPayload): Promise<void> {
     if (!res.ok) {
       const err = await res.text();
       console.error("[Notification:Email] Resend delivery failed:", err);
+      import("@/server/logging/forensic")
+        .then(({ recordForensicEvent }) =>
+          recordForensicEvent({
+            category: "ERROR",
+            severity: "warn",
+            action: "EMAIL_RESEND_FAILED",
+            summary: `Email delivery failed for ${payload.to}: ${err.slice(0, 200)}`,
+          })
+        )
+        .catch(() => {});
     }
   } catch (err) {
     console.error("[Notification:Email] Resend request error:", err);
+    import("@/server/logging/forensic")
+      .then(({ recordForensicEvent }) =>
+        recordForensicEvent({
+          category: "ERROR",
+          severity: "warn",
+          action: "EMAIL_RESEND_EXCEPTION",
+          summary: `Email request threw error for ${payload.to}`,
+          meta: { error: err instanceof Error ? err.message : String(err) },
+        })
+      )
+      .catch(() => {});
   }
 }
 

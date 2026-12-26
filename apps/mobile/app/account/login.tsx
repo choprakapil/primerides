@@ -70,8 +70,8 @@ export default function LoginScreen() {
   };
 
   const handleResetPassword = async () => {
-    if (!resetOtp.trim() || resetNewPass.length < 6) {
-      Alert.alert("Required", "Enter the 6-digit OTP and a new password (min 6 chars).");
+    if (!resetOtp.trim() || resetNewPass.length < 8) {
+      Alert.alert("Required", "Enter the 6-digit OTP and a new password (min 8 chars).");
       return;
     }
     setResetBusy(true);

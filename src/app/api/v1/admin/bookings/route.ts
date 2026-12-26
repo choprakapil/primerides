@@ -4,6 +4,7 @@ import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server
 import { apiError, apiSuccess, apiUnauthorized, apiCreated } from "@/server/utils/api-response";
 import { createBookingSafe } from "@/server/booking";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { extractExtraChargesFromSnapshot, getBookingExtraCharges } from "@/server/booking/charges";
 
 /**
  * GET /api/v1/admin/bookings
@@ -80,9 +81,6 @@ export async function GET(req: NextRequest) {
         include: {
           car: true,
           location: true,
-          driver: {
-            select: { id: true, name: true, phone: true, license_number: true },
-          },
           price_snapshot: true,
           payments: true,
           trip: true,
@@ -111,44 +109,44 @@ export async function GET(req: NextRequest) {
 
     const verifiedCustomerIds = new Set(verifiedDocs.map((d) => d.customer_id));
 
-    const sanitizedBookings = bookings.map((b) => {
-      const requiredTotal = Number(b.total_amount || 0);
-      const paymentSummary = computeBookingPaymentSummary(b.payments || [], requiredTotal);
-      const capturedAmount = paymentSummary.grossCaptured;
-      const refundedAmount = paymentSummary.completedRefunds;
-      const refundableBalance = paymentSummary.remainingRefundableBalance;
-      const isPaid = paymentSummary.isFullyPaid;
+    const sanitizedBookings = await Promise.all(
+      bookings.map(async (b) => {
+        const requiredTotal = Number(b.total_amount || 0);
+        const paymentSummary = computeBookingPaymentSummary(b.payments || [], requiredTotal);
+        const capturedAmount = paymentSummary.grossCaptured;
+        const refundedAmount = paymentSummary.completedRefunds;
+        const refundableBalance = paymentSummary.remainingRefundableBalance;
+        const isPaid = paymentSummary.isFullyPaid;
+        const snapCharges = extractExtraChargesFromSnapshot(b.price_snapshot?.snapshot_data);
+        const extraCharges =
+          snapCharges.length > 0
+            ? snapCharges
+            : !b.price_snapshot
+              ? await getBookingExtraCharges(b.id)
+              : [];
 
-      return {
-        id: b.id,
-        booking_code: b.booking_code,
-        customer_id: b.customer_id,
-        full_name: b.full_name,
-        phone: b.phone,
-        email: b.email,
-        car_name: b.car_name,
-        car: b.car ? { name: b.car.name, brand: b.car.brand } : null,
-        location: b.location ? { name: b.location.name, city: b.location.city } : null,
-        start_date: b.start_date.toISOString(),
-        end_date: b.end_date.toISOString(),
-        with_chauffeur: b.with_chauffeur,
-        driver_id: b.driver_id || null,
-        driver: b.driver
-          ? {
-              id: b.driver.id,
-              name: b.driver.name,
-              phone: b.driver.phone,
-              license_number: b.driver.license_number,
-            }
-          : null,
-        base_amount: Number(b.base_amount || 0),
-        coupon_code: b.coupon_code || null,
-        discount_amount: Number(b.discount_amount || 0),
-        total_amount: requiredTotal,
-        totalPaid: capturedAmount,
-        totalRefunded: refundedAmount,
-        refundableBalance,
-        isPaid,
+        return {
+          id: b.id,
+          booking_code: b.booking_code,
+          customer_id: b.customer_id,
+          full_name: b.full_name,
+          phone: b.phone,
+          email: b.email,
+          car_name: b.car_name,
+          car: b.car ? { name: b.car.name, brand: b.car.brand } : null,
+          location: b.location ? { name: b.location.name, city: b.location.city } : null,
+          start_date: b.start_date.toISOString(),
+          end_date: b.end_date.toISOString(),
+          with_chauffeur: b.with_chauffeur,
+          base_amount: Number(b.base_amount || 0),
+          coupon_code: b.coupon_code || null,
+          discount_amount: Number(b.discount_amount || 0),
+          total_amount: requiredTotal,
+          totalPaid: capturedAmount,
+          totalRefunded: refundedAmount,
+          refundableBalance,
+          isPaid,
+          extraCharges,
         payments: (b.payments || []).map((p) => ({
           id: p.id,
           amount: Number(p.amount || 0),
@@ -178,7 +176,7 @@ export async function GET(req: NextRequest) {
           : null,
         hasVerifiedDL: b.customer_id ? verifiedCustomerIds.has(b.customer_id) : false,
       };
-    });
+    }));
 
     return apiSuccess({
       bookings: sanitizedBookings,
@@ -282,6 +280,7 @@ export async function POST(req: NextRequest) {
       withChauffeur: !!withChauffeur,
       couponCode: couponCode ? String(couponCode).trim() : undefined,
       source: "office_walkin",
+      platform: "web",
       notes: notes || `Walk-in / Office reservation created by ${admin.name} (${admin.username})`,
     });
 

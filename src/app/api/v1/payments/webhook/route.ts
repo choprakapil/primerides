@@ -3,7 +3,9 @@ import { prisma } from "@/server/db/client";
 import { verifyWebhookSignature } from "@/server/payments/razorpay";
 import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 /**
  * POST /api/v1/payments/webhook
@@ -63,6 +65,7 @@ export async function POST(req: NextRequest) {
 
         if (payment && payment.status !== "successful") {
           const txResult = await prisma.$transaction(async (tx) => {
+            await lockBookingForUpdate(tx, payment.booking_id);
             await tx.payment.update({
               where: { id: payment.id },
               data: {
@@ -115,6 +118,23 @@ export async function POST(req: NextRequest) {
             });
 
             return { paymentSummary, becameConfirmed, finalBookingStatus };
+          });
+
+          recordForensicEvent({
+            category: "PAYMENT",
+            action: "WEBHOOK_PAYMENT_CAPTURED",
+            actorType: "webhook",
+            entity: "Booking",
+            entityId: payment.booking_id,
+            bookingCode: payment.booking?.booking_code,
+            paymentRef: paymentId || payment.transaction_ref,
+            amount: Number(payment.amount),
+            summary: `Webhook ${event} captured payment ${paymentId || payment.transaction_ref} (₹${Number(payment.amount)}) for booking #${payment.booking_id}`,
+            meta: {
+              event,
+              orderId,
+              isFullyPaid: txResult.paymentSummary.isFullyPaid,
+            },
           });
 
           // Trigger notification only confirming when 100% settled
@@ -171,6 +191,20 @@ export async function POST(req: NextRequest) {
           },
         });
         if (failedRec?.booking) {
+          recordForensicEvent({
+            category: "PAYMENT",
+            severity: "warn",
+            action: "WEBHOOK_PAYMENT_FAILED",
+            actorType: "webhook",
+            entity: "Booking",
+            entityId: failedRec.booking.id,
+            bookingCode: failedRec.booking.booking_code,
+            paymentRef: orderId,
+            summary: `Webhook payment.failed for ${failedRec.booking.booking_code} (${orderId})`,
+            meta: {
+              reason: paymentEntity?.error_description || "Payment failed via gateway",
+            },
+          });
           dispatchNotificationSafe("notifyPaymentFailed", {
             customerId: failedRec.booking.customer_id ?? undefined,
             customerName: failedRec.booking.full_name || "Valued Customer",

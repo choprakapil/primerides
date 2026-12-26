@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { recordForensicEvent } from "@/server/logging/forensic";
 import { RENTAL_MODES } from "@/lib/pricing";
 
 /**
@@ -323,6 +324,18 @@ export async function DELETE(
           before_state: { name: car.name, slug: car.slug },
         },
       });
+    });
+
+    recordForensicEvent({
+      category: "DELETION",
+      severity: "warn",
+      action: "CAR_DELETED",
+      actorType: "admin",
+      actorId: admin.id,
+      actorLabel: admin.username,
+      entity: "Car",
+      entityId: carId,
+      summary: `Admin ${admin.username} soft-deleted vehicle '${car.name}' (#${carId})`,
     });
 
     return apiSuccess({ deletedId: carId }, "Vehicle deleted successfully.");

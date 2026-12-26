@@ -27,6 +27,8 @@ export async function GET(req: NextRequest) {
     const endDate = searchParams.get("endDate") || undefined;
     const sort = (searchParams.get("sort") as any) || undefined;
     const search = searchParams.get("search") || undefined;
+    const featuredParam = searchParams.get("featured") || searchParams.get("isFeatured");
+    const featuredOnly = featuredParam === "true" || featuredParam === "1";
 
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "30", 10)));
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
       maxPrice,
       sort,
       search,
+      featuredOnly,
       limit,
       skip,
     });
