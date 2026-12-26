@@ -1,5 +1,4 @@
 {
-  "aboutText": "PrimeRides is Delhi NCR and Lucknow premier luxury self-drive mobility provider with 100% verified fleet, unlimited kilometers, and zero hidden charges.",
   "copyrightText": "© 2026 Prime Rides. All Rights Reserved.",
   "quickLinks": [
     {
@@ -45,9 +44,8 @@
       "name": "Lucknow - CCS Airport & Gomti Nagar"
     }
   ],
-  "supportPhone": "+91  98800003301",
+  "supportPhone": "+91 98800003301",
   "supportEmail": "info@primerides.com",
-  "hours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)",
   "brandDisplayName": "PrimeRides",
   "supportHeading": "24/7 CUSTOMER SUPPORT",
   "categoriesHeading": "FLEET CATEGORIES",
@@ -96,5 +94,7 @@
     "facebook": "https://facebook.com/primerides",
     "instagram": "https://instagram.com/primerides.in",
     "showWhatsapp": true
-  }
+  },
+  "aboutText": "PrimeRides is Delhi NCR and Lucknow premier luxury self-drive mobility provider with 100% verified fleet, unlimited kilometers, and zero hidden charges.",
+  "hours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)"
 }

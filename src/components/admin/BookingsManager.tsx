@@ -4,6 +4,7 @@ import TrendArrowBadge from "./ui/TrendArrowBadge";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   calculateBookingTariff,
+  isMonthlyRentalPlan,
   normalizeRentalMode,
   resolveEffectiveChauffeurRate,
 } from "@/lib/pricing";
@@ -673,6 +674,8 @@ export default function BookingsManager({
       securityDeposit: deposit,
       withChauffeur: resolvedWithChauffeur,
       chauffeurRatePerDay: effectiveWalkinChauffeurRate,
+      isMonthlyPlan: selectedPlan ? isMonthlyRentalPlan(selectedPlan) : false,
+      freeKm: Number(selectedPlan?.free_km || 0),
     });
 
     return {

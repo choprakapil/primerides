@@ -10,7 +10,12 @@ import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { calculateGst, SAC_CODE } from "@/server/invoicing/gst";
 import { generateSequentialBookingCode } from "@/server/invoicing/sequence";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
-import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
+import {
+  calculateMonthlyBillingUnits,
+  isMonthlyRentalPlan,
+  normalizeRentalMode,
+  resolveEffectiveChauffeurRate,
+} from "@/lib/pricing";
 import { formatIstDateTime } from "@/lib/dates";
 
 export interface CreateBookingInput {
@@ -160,9 +165,12 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
 
   // 4. Server-Side Price, Discount & GST Calculation
   const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
-  const planPrice = Number(selectedPlan.price);
+  const monthlyPlanSelected = isMonthlyRentalPlan(selectedPlan);
+  const billingUnits = monthlyPlanSelected ? calculateMonthlyBillingUnits(start, end) : 1;
+  const unitPlanPrice = Number(selectedPlan.price);
+  const planPrice = roundCurrency(unitPlanPrice * billingUnits);
   const securityDeposit = Number(selectedPlan.security_deposit || car.security_deposit || 5000);
-  const freeKm = selectedPlan.free_km;
+  const freeKm = selectedPlan.free_km * billingUnits;
   const extraKmRate = Number(selectedPlan.extra_km_rate || 7);
 
   const diffMs = end.getTime() - start.getTime();
@@ -376,12 +384,17 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
       });
 
       // B. Create Immutable Price Snapshot with Plan Details, Discount & GST Breakdown
+      const effectivePlanName =
+        monthlyPlanSelected && billingUnits > 1
+          ? `${selectedPlan.name} (${billingUnits} Months)`
+          : selectedPlan.name;
+
       await tx.priceSnapshot.create({
         data: {
           booking_id: createdBooking.id,
           car_id: car.id,
           rental_plan_id: selectedPlan.id,
-          plan_name: selectedPlan.name,
+          plan_name: effectivePlanName,
           plan_price: planPrice,
           free_km: freeKm,
           extra_km_rate: extraKmRate,
@@ -400,8 +413,11 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
             category: car.category?.name,
             locationName: car.location?.name,
             locationCity: car.location?.city,
-            planName: selectedPlan.name,
+            planName: effectivePlanName,
             planType: selectedPlan.plan_type,
+            unitPlanPrice,
+            billingUnits,
+            isMonthlyPlan: monthlyPlanSelected,
             rentalMode: carRentalMode,
             withChauffeur: effectiveWithChauffeur,
             chauffeurRatePerDay,

@@ -20,8 +20,10 @@ import {
 } from "lucide-react";
 import { DEFAULT_POLICIES_CONFIG, CommercialTermsConfig } from "@/types/siteSettings";
 import {
+  addMonthsToIsoLocal,
   calculateBookingTariff,
   DEFAULT_GST_RATE_PERCENTAGE,
+  isMonthlyRentalPlan,
   normalizeRentalMode,
   resolveEffectiveChauffeurRate,
 } from "@/lib/pricing";
@@ -88,18 +90,17 @@ export default function CarBookingCard({
 
   const plans = car.rentalPlans || [];
   const requestedPlanParam = searchParams?.get?.("plan") || "";
+  const requestedPlanIdParam = Number(searchParams?.get?.("planId") || 0);
   const initialPlanId = useMemo(() => {
+    if (requestedPlanIdParam > 0 && plans.some((p) => p.id === requestedPlanIdParam)) {
+      return requestedPlanIdParam;
+    }
     if (requestedPlanParam === "monthly") {
-      const monthlyMatch = plans.find(
-        (p) =>
-          String(p.plan_type || "").toLowerCase().includes("month") ||
-          String(p.name || "").toLowerCase().includes("month") ||
-          Number(p.duration_days || 0) >= 28
-      );
+      const monthlyMatch = plans.find((p) => isMonthlyRentalPlan(p));
       if (monthlyMatch) return monthlyMatch.id;
     }
     return plans[0]?.id || 1;
-  }, [plans, requestedPlanParam]);
+  }, [plans, requestedPlanParam, requestedPlanIdParam]);
   const [selectedPlanId, setSelectedPlanId] = useState<number>(initialPlanId);
 
   const selectedPlan = useMemo(() => {
@@ -247,6 +248,8 @@ export default function CarBookingCard({
   const effectiveWithChauffeur =
     rentalMode === "chauffeur" ? true : rentalMode === "self_drive" ? false : withChauffeur;
 
+  const isSelectedMonthly = isMonthlyRentalPlan(selectedPlan);
+
   const tariff = useMemo(() => {
     return calculateBookingTariff({
       startDate,
@@ -257,6 +260,8 @@ export default function CarBookingCard({
       chauffeurRatePerDay: resolvedChauffeurRate,
       discountAmount: appliedCoupon ? appliedCoupon.discountAmount : 0,
       gstRatePercentage: gstRatePercentageProp,
+      isMonthlyPlan: isSelectedMonthly,
+      freeKm: Number(selectedPlan?.free_km || 300),
     });
   }, [
     startDate,
@@ -267,12 +272,53 @@ export default function CarBookingCard({
     resolvedChauffeurRate,
     appliedCoupon,
     gstRatePercentageProp,
+    isSelectedMonthly,
   ]);
 
+  const unitPlanPrice = tariff.unitPlanPrice;
+  const billingMonths = isSelectedMonthly ? tariff.billingUnits : 1;
   const planPrice = tariff.planPrice;
   const depositAmount = tariff.securityDeposit;
   const extraKmRate = Number(selectedPlan?.extra_km_rate || 7);
-  const freeKm = Number(selectedPlan?.free_km || 300);
+  const freeKm = tariff.effectiveFreeKm || Number(selectedPlan?.free_km || 300);
+
+  const handlePlanChange = (nextPlanId: number) => {
+    const prevMonthly = isMonthlyRentalPlan(selectedPlan);
+    const nextPlan = plans.find((p) => p.id === nextPlanId);
+    const nextMonthly = isMonthlyRentalPlan(nextPlan);
+    setSelectedPlanId(nextPlanId);
+    if (nextMonthly && !prevMonthly) {
+      const targetMonths = Math.max(1, requestedMonths || 1);
+      setEndDate(addMonthsToIsoLocal(startDate, targetMonths));
+    } else if (!nextMonthly && prevMonthly) {
+      const parsedStart = new Date(startDate);
+      if (!isNaN(parsedStart.getTime())) {
+        const nextEnd = new Date(parsedStart.getTime());
+        nextEnd.setDate(nextEnd.getDate() + (nextPlan?.duration_days || 1));
+        const local = new Date(nextEnd.getTime() - nextEnd.getTimezoneOffset() * 60_000);
+        setEndDate(local.toISOString().slice(0, 16));
+      }
+    }
+  };
+
+  const handleMonthsStep = (nextMonths: number) => {
+    const clamped = Math.max(1, Math.min(60, Math.floor(nextMonths || 1)));
+    setEndDate(addMonthsToIsoLocal(startDate, clamped));
+    setIsConflictError(false);
+    setErrorMessage(null);
+  };
+
+  const buildLoginHref = () => {
+    const cbParams = new URLSearchParams();
+    cbParams.set("planId", String(selectedPlan?.id || 1));
+    cbParams.set("plan", isSelectedMonthly ? "monthly" : "daily");
+    cbParams.set("startDate", startDate);
+    cbParams.set("endDate", endDate);
+    if (isSelectedMonthly) {
+      cbParams.set("months", String(billingMonths));
+    }
+    return `/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?${cbParams.toString()}`)}`;
+  };
 
   const chauffeurFee = tariff.chauffeurFee;
   const netTotalAmount = tariff.taxableAmount;
@@ -363,8 +409,7 @@ export default function CarBookingCard({
   const handleBookingSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!customer) {
-      const callback = `/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}${requestedMonths > 0 ? `&months=${requestedMonths}` : ""}`;
-      router.push(`/account/login?callbackUrl=${encodeURIComponent(callback)}`);
+      router.push(buildLoginHref());
       return;
     }
 
@@ -455,7 +500,11 @@ export default function CarBookingCard({
                 ₹{planPrice.toLocaleString("en-IN")}
               </span>
               <span className="pr-booking-rate-unit">
-                / {selectedPlan?.name || "300 km"}
+                / {isSelectedMonthly
+                  ? billingMonths > 1
+                    ? `${billingMonths} Months (₹${unitPlanPrice.toLocaleString("en-IN")}/mo)`
+                    : "Monthly Plan"
+                  : selectedPlan?.name || "300 km"}
               </span>
             </div>
           </div>
@@ -470,10 +519,48 @@ export default function CarBookingCard({
         <PackageSelector
           plans={plans}
           selectedPlanId={selectedPlanId}
-          onSelect={setSelectedPlanId}
+          onSelect={handlePlanChange}
           extraKmRate={extraKmRate}
-          heading="Select KM Package"
+          heading="Select KM / Monthly Package"
+          monthlyCount={isSelectedMonthly ? billingMonths : 1}
         />
+
+        {/* Monthly Duration Stepper (visible when Monthly package selected) */}
+        {isSelectedMonthly && (
+          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-extrabold text-[#090e1a] block">
+                Subscription Duration
+              </span>
+              <span className="text-[10.5px] text-slate-600">
+                {freeKm.toLocaleString("en-IN")} km total • {billingMonths * 30} days
+              </span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs shrink-0">
+              <button
+                type="button"
+                aria-label="Decrease months"
+                disabled={billingMonths <= 1}
+                onClick={() => handleMonthsStep(billingMonths - 1)}
+                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+              >
+                −
+              </button>
+              <span className="text-xs font-extrabold text-[#855f13] px-1.5 tabular-nums whitespace-nowrap">
+                {billingMonths} {billingMonths === 1 ? "Month" : "Months"}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase months"
+                disabled={billingMonths >= 60}
+                onClick={() => handleMonthsStep(billingMonths + 1)}
+                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Trip Schedule & Handover Capsule (Opens Modal) */}
         <TripScheduleTrigger
@@ -498,7 +585,7 @@ export default function CarBookingCard({
         {/* Sign In CTA */}
         <div className="space-y-2.5 pt-1">
           <Link
-            href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}`)}`}
+            href={buildLoginHref()}
             className="modern-card-btn w-full flex items-center justify-center gap-2 text-decoration-none shadow-md"
           >
             <span>Sign In to Select Package &amp; Book</span>
@@ -562,9 +649,34 @@ export default function CarBookingCard({
                 <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-3.5 sm:py-4 flex flex-col gap-3.5 sm:gap-4 text-xs overscroll-contain">
                   {/* 1. Trip Schedule */}
                   <div className="flex flex-col gap-2">
-                    <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-                      <Clock className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Trip Schedule (IST)</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                        <Clock className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Trip Schedule (IST)</span>
+                      </div>
+                      {isSelectedMonthly && (
+                        <div className="inline-flex items-center gap-1 bg-[#fffbf0] px-2 py-0.5 rounded-full border border-[#dfb34a]">
+                          <button
+                            type="button"
+                            disabled={billingMonths <= 1}
+                            onClick={() => handleMonthsStep(billingMonths - 1)}
+                            className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <span className="text-[11px] font-extrabold text-[#855f13] px-1 tabular-nums">
+                            {billingMonths} {billingMonths === 1 ? "Mo" : "Mos"}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={billingMonths >= 60}
+                            onClick={() => handleMonthsStep(billingMonths + 1)}
+                            className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="min-w-0">
@@ -575,7 +687,13 @@ export default function CarBookingCard({
                           type="datetime-local"
                           value={startDate}
                           min={new Date().toISOString().slice(0, 16)}
-                          onChange={(e) => setStartDate(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setStartDate(val);
+                            if (isSelectedMonthly && val) {
+                              setEndDate(addMonthsToIsoLocal(val, billingMonths));
+                            }
+                          }}
                           className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-amber-600 bg-white font-medium text-xs shadow-2xs"
                           required
                         />
@@ -683,7 +801,7 @@ export default function CarBookingCard({
                     Close &amp; Keep Schedule
                   </button>
                   <Link
-                    href={`/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?planId=${selectedPlan?.id || 1}&startDate=${startDate}&endDate=${endDate}${requestedMonths > 0 ? `&months=${requestedMonths}` : ""}`)}`}
+                    href={buildLoginHref()}
                     className="pr-modal-btn-primary w-full sm:flex-1"
                   >
                     <span>Sign In to Confirm Reservation</span>
@@ -713,7 +831,11 @@ export default function CarBookingCard({
               ₹{planPrice.toLocaleString("en-IN")}
             </span>
             <span className="pr-booking-rate-unit">
-              / {selectedPlan?.name || "300 km Package"}
+              / {isSelectedMonthly
+                ? billingMonths > 1
+                  ? `${billingMonths} Months (₹${unitPlanPrice.toLocaleString("en-IN")}/mo)`
+                  : "Monthly Plan"
+                : selectedPlan?.name || "300 km Package"}
             </span>
           </div>
           <span className="text-[11px] text-slate-500 font-semibold block mt-1">
@@ -743,10 +865,48 @@ export default function CarBookingCard({
         <PackageSelector
           plans={plans}
           selectedPlanId={selectedPlanId}
-          onSelect={setSelectedPlanId}
+          onSelect={handlePlanChange}
           extraKmRate={extraKmRate}
-          heading="Select KM Package"
+          heading="Select KM / Monthly Package"
+          monthlyCount={isSelectedMonthly ? billingMonths : 1}
         />
+
+        {/* Monthly Duration Stepper (visible when Monthly package selected) */}
+        {isSelectedMonthly && (
+          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-extrabold text-[#090e1a] block">
+                Subscription Duration
+              </span>
+              <span className="text-[10.5px] text-slate-600">
+                {freeKm.toLocaleString("en-IN")} km total • {billingMonths * 30} days
+              </span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs shrink-0">
+              <button
+                type="button"
+                aria-label="Decrease months"
+                disabled={billingMonths <= 1}
+                onClick={() => handleMonthsStep(billingMonths - 1)}
+                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+              >
+                −
+              </button>
+              <span className="text-xs font-extrabold text-[#855f13] px-1.5 tabular-nums whitespace-nowrap">
+                {billingMonths} {billingMonths === 1 ? "Month" : "Months"}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase months"
+                disabled={billingMonths >= 60}
+                onClick={() => handleMonthsStep(billingMonths + 1)}
+                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Trip Schedule & Handover Mode Trigger Capsule */}
         <TripScheduleTrigger
@@ -807,7 +967,10 @@ export default function CarBookingCard({
         {/* Live Price Breakdown Card */}
         <div className="p-4 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2.5 text-xs shadow-2xs">
           <div className="flex items-baseline justify-between gap-3 text-slate-600">
-            <span className="min-w-0">Selected Package ({selectedPlan?.name}):</span>
+            <span className="min-w-0">
+              Selected Package ({selectedPlan?.name}
+              {isSelectedMonthly && billingMonths > 1 ? ` × ${billingMonths} mos` : ""}):
+            </span>
             <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
               ₹{planPrice.toLocaleString("en-IN")}
             </span>
@@ -834,7 +997,7 @@ export default function CarBookingCard({
           <div className="flex items-baseline justify-between gap-3 text-slate-600">
             <span className="min-w-0">Free Kilometers Included:</span>
             <span className="text-emerald-700 font-bold tabular-nums whitespace-nowrap shrink-0">
-              {freeKm} KM
+              {freeKm.toLocaleString("en-IN")} KM
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-3 text-slate-600">
@@ -991,19 +1154,47 @@ export default function CarBookingCard({
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Selection</span>
-                    <p className="font-bold text-slate-900 text-xs sm:text-sm mb-0">{car.name} • {selectedPlan?.name}</p>
+                    <p className="font-bold text-slate-900 text-xs sm:text-sm mb-0">
+                      {car.name} • {selectedPlan?.name}
+                      {isSelectedMonthly && billingMonths > 1 ? ` (${billingMonths} Months)` : ""}
+                    </p>
                   </div>
                   <div className="text-left sm:text-right shrink-0">
                     <span className="text-sm font-black text-amber-800">₹{planPrice.toLocaleString("en-IN")}</span>
-                    <span className="block text-[10.5px] text-emerald-700 font-bold">{freeKm} KM Included</span>
+                    <span className="block text-[10.5px] text-emerald-700 font-bold">{freeKm.toLocaleString("en-IN")} KM Included</span>
                   </div>
                 </div>
 
                 {/* 1. Trip Schedule Date & Time Pickers */}
                 <div className="space-y-2">
-                  <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-                    <Clock className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Trip Schedule (IST)</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Trip Schedule (IST)</span>
+                    </div>
+                    {isSelectedMonthly && (
+                      <div className="inline-flex items-center gap-1 bg-[#fffbf0] px-2 py-0.5 rounded-full border border-[#dfb34a]">
+                        <button
+                          type="button"
+                          disabled={billingMonths <= 1}
+                          onClick={() => handleMonthsStep(billingMonths - 1)}
+                          className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="text-[11px] font-extrabold text-[#855f13] px-1 tabular-nums">
+                          {billingMonths} {billingMonths === 1 ? "Month" : "Months"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={billingMonths >= 60}
+                          onClick={() => handleMonthsStep(billingMonths + 1)}
+                          className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="min-w-0">
@@ -1015,7 +1206,11 @@ export default function CarBookingCard({
                         value={startDate}
                         min={new Date().toISOString().slice(0, 16)}
                         onChange={(e) => {
-                          setStartDate(e.target.value);
+                          const val = e.target.value;
+                          setStartDate(val);
+                          if (isSelectedMonthly && val) {
+                            setEndDate(addMonthsToIsoLocal(val, billingMonths));
+                          }
                           setIsConflictError(false);
                           setErrorMessage(null);
                         }}

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { MapPin, Gauge, Fuel, Users, Car as CarIcon, Check } from "lucide-react";
+import { isMonthlyRentalPlan } from "@/lib/pricing";
 
 export interface CarCardProps {
   car: any;
@@ -77,30 +78,43 @@ export default function CarCard({
         },
       ];
 
-  const defaultSelectedPlanId =
-    planMode === "monthly"
-      ? rawPlans.find(
-          (p: any) =>
-            String(p.plan_type || "").toLowerCase().includes("month") ||
-            String(p.name || "").toLowerCase().includes("month") ||
-            Number(p.duration_days || 0) >= 28
-        )?.id ||
-        rawPlans[0]?.id ||
-        null
-      : rawPlans[0]?.id || null;
+  const resolvePlanIdForMode = (mode?: "daily" | "monthly") => {
+    if (mode === "monthly") {
+      return rawPlans.find((p: any) => isMonthlyRentalPlan(p))?.id || rawPlans[0]?.id || null;
+    }
+    return rawPlans.find((p: any) => !isMonthlyRentalPlan(p))?.id || rawPlans[0]?.id || null;
+  };
 
-  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(defaultSelectedPlanId);
+  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(() =>
+    resolvePlanIdForMode(planMode)
+  );
+
+  useEffect(() => {
+    setSelectedPlanId(resolvePlanIdForMode(planMode));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planMode, car.id]);
 
   const selectedPlan = rawPlans.find((p: any) => p.id === selectedPlanId) || rawPlans[0];
-  const priceToDisplay = selectedPlan
+  const isSelectedMonthly = isMonthlyRentalPlan(selectedPlan);
+  const activeMonths = isSelectedMonthly
+    ? Math.max(1, Math.min(60, Math.floor(Number(months) || 1)))
+    : 1;
+  const unitPrice = selectedPlan
     ? Number(selectedPlan.price)
     : Number(car.priceRaw || car.price_per_day || 3999);
+  const priceToDisplay = isSelectedMonthly ? unitPrice * activeMonths : unitPrice;
+  const includedKm = Number(selectedPlan?.free_km || 0) * activeMonths;
 
   const urlParams = new URLSearchParams();
   if (startDate) urlParams.set("startDate", startDate);
-  if (endDate) urlParams.set("endDate", endDate);
-  if (planMode) urlParams.set("plan", planMode);
-  if (months) urlParams.set("months", months);
+  if (endDate && (!isSelectedMonthly || planMode === "monthly")) {
+    urlParams.set("endDate", endDate);
+  }
+  urlParams.set("plan", isSelectedMonthly ? "monthly" : "daily");
+  if (isSelectedMonthly) {
+    urlParams.set("months", String(activeMonths));
+  }
+  if (selectedPlan?.id) urlParams.set("planId", String(selectedPlan.id));
   const resolvedLocation = car.location?.name || city || "";
   if (resolvedLocation) urlParams.set("location", resolvedLocation);
   const queryStr = urlParams.toString();
@@ -191,27 +205,35 @@ export default function CarCard({
           {/* Price Line */}
           <div className="modern-car-price mb-2">
             <span className="price-val">₹{priceToDisplay.toLocaleString("en-IN")}</span>
-            <span className="price-unit"> / {selectedPlan?.free_km ? `${selectedPlan.free_km} km` : "day"}</span>
+            <span className="price-unit">
+              {isSelectedMonthly
+                ? activeMonths > 1
+                  ? ` / ${activeMonths} mos (${includedKm.toLocaleString("en-IN")} km)`
+                  : ` / month (${includedKm.toLocaleString("en-IN")} km)`
+                : ` / ${selectedPlan?.free_km ? `${selectedPlan.free_km} km` : "day"}`}
+            </span>
           </div>
 
-          {/* KM Package Selector */}
+          {/* KM / Monthly Package Selector */}
           {rawPlans && rawPlans.length > 0 && (
             <div className="modern-km-packages d-flex align-items-center gap-1 mb-3">
-              {rawPlans.slice(0, 3).map((plan: any) => {
+              {rawPlans.slice(0, 4).map((plan: any) => {
                 const isSelected = plan.id === selectedPlanId;
+                const planIsMonthly = isMonthlyRentalPlan(plan);
+                const pillText = planIsMonthly ? "Monthly" : `${plan.free_km} KM`;
                 return (
                   <button
                     key={plan.id}
                     type="button"
                     className={`km-pill-btn ${isSelected ? "active" : ""}`}
                     aria-pressed={isSelected}
-                    aria-label={`Select ${plan.free_km} KM package for ${carName}`}
+                    aria-label={`Select ${planIsMonthly ? "Monthly Plan" : `${plan.free_km} KM package`} for ${carName}`}
                     onClick={() => setSelectedPlanId(plan.id)}
                   >
                     <span className={`km-checkbox ${isSelected ? "checked" : ""}`} aria-hidden="true">
                       {isSelected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
                     </span>
-                    <span>{plan.free_km} KM</span>
+                    <span>{pillText}</span>
                   </button>
                 );
               })}

@@ -71,11 +71,12 @@ export default function FleetSearchResults({
   const initialEndDate = searchParams?.get("endDate") || "";
   const initialPlanMode: "daily" | "monthly" =
     searchParams?.get("plan") === "monthly" ? "monthly" : "daily";
-  const initialMonths = useMemo(() => {
+  const initialMonthsNum = (() => {
     const m = Number(searchParams?.get("months") || 0);
-    return Number.isFinite(m) && m > 0 ? String(Math.floor(m)) : undefined;
-  }, [searchParams]);
+    return Number.isFinite(m) && m > 0 ? Math.min(60, Math.floor(m)) : 1;
+  })();
   const [planMode, setPlanMode] = useState<"daily" | "monthly">(initialPlanMode);
+  const [monthsCount, setMonthsCount] = useState<number>(initialMonthsNum);
   const rawInitialCategory = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
   const initialCategory = normalizeCategoryParam(rawInitialCategory);
 
@@ -174,6 +175,8 @@ export default function FleetSearchResults({
       endDate: nextEndDate,
     }));
     setPlanMode(searchParams?.get("plan") === "monthly" ? "monthly" : "daily");
+    const m = Number(searchParams?.get("months") || 0);
+    setMonthsCount(Number.isFinite(m) && m > 0 ? Math.min(60, Math.floor(m)) : 1);
   }, [searchParams, searchParamsKey]);
 
   // Fetch cars when key query parameters change
@@ -342,6 +345,60 @@ export default function FleetSearchResults({
             </button>
           )}
         </div>
+
+        {/* Daily / Monthly Plan Mode Bar & Months Stepper */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200/90">
+            <button
+              type="button"
+              onClick={() => setPlanMode("daily")}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border-0 ${
+                planMode === "daily"
+                  ? "bg-[#090e1a] text-[#f7d58b] shadow-2xs"
+                  : "bg-transparent text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Daily KM Plans
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlanMode("monthly")}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border-0 ${
+                planMode === "monthly"
+                  ? "bg-[#090e1a] text-[#f7d58b] shadow-2xs"
+                  : "bg-transparent text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Monthly Plans
+            </button>
+          </div>
+
+          {planMode === "monthly" && (
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#fffbf0] border border-[#dfb34a] shadow-2xs">
+              <button
+                type="button"
+                aria-label="Decrease months"
+                disabled={monthsCount <= 1}
+                onClick={() => setMonthsCount((m) => Math.max(1, m - 1))}
+                className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+              >
+                −
+              </button>
+              <span className="text-[11px] font-extrabold text-[#855f13] px-1 tabular-nums whitespace-nowrap">
+                {monthsCount} {monthsCount === 1 ? "Month" : "Months"}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase months"
+                disabled={monthsCount >= 60}
+                onClick={() => setMonthsCount((m) => Math.min(60, m + 1))}
+                className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Full-Width Cars Grid (4 Cards in a Row on Desktop) */}
@@ -387,7 +444,7 @@ export default function FleetSearchResults({
                 startDate={filters.startDate}
                 endDate={filters.endDate}
                 planMode={planMode}
-                months={initialMonths}
+                months={planMode === "monthly" ? String(monthsCount) : undefined}
               />
             ))}
           </div>

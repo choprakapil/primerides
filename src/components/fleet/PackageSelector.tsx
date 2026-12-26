@@ -2,6 +2,7 @@
 
 import React, { useId } from "react";
 import { Check } from "lucide-react";
+import { isMonthlyRentalPlan } from "@/lib/pricing";
 
 export interface PackageOption {
   id: number;
@@ -19,6 +20,7 @@ interface PackageSelectorProps {
   onSelect: (planId: number) => void;
   extraKmRate: number;
   heading?: string;
+  monthlyCount?: number;
 }
 
 /**
@@ -31,6 +33,7 @@ export default function PackageSelector({
   onSelect,
   extraKmRate,
   heading = "Select KM Package",
+  monthlyCount = 1,
 }: PackageSelectorProps) {
   const groupId = useId();
   const groupName = `pr-km-package-${groupId}`;
@@ -50,10 +53,22 @@ export default function PackageSelector({
         <div className="pr-package-list">
           {plans.map((p) => {
             const isSelected = p.id === selectedPlanId;
-            const formattedPrice = Number(p.price).toLocaleString("en-IN");
+            const isMonthly = isMonthlyRentalPlan(p);
+            const units = isMonthly ? Math.max(1, monthlyCount) : 1;
+            const unitPrice = Number(p.price);
+            const totalPrice = unitPrice * units;
+            const formattedPrice = totalPrice.toLocaleString("en-IN");
+            const totalFreeKm = Number(p.free_km || 0) * units;
+            const effectiveDays = isMonthly
+              ? units * 30
+              : typeof p.duration_days === "number" && p.duration_days > 0
+              ? p.duration_days
+              : 0;
             const durationLabel =
-              typeof p.duration_days === "number" && p.duration_days > 0
-                ? ` • ${p.duration_days} ${p.duration_days === 1 ? "day" : "days"}`
+              effectiveDays > 0
+                ? isMonthly
+                  ? ` • ${units} ${units === 1 ? "Month" : "Months"} (${effectiveDays} days)`
+                  : ` • ${effectiveDays} ${effectiveDays === 1 ? "day" : "days"}`
                 : "";
 
             return (
@@ -77,13 +92,18 @@ export default function PackageSelector({
                   <span className="pr-package-copy">
                     <span className="pr-package-name">{p.name}</span>
                     <span className="pr-package-meta">
-                      {p.free_km} km included{durationLabel}
+                      {totalFreeKm.toLocaleString("en-IN")} km included{durationLabel}
                     </span>
                   </span>
                 </span>
 
                 <span className="pr-package-price-col">
                   <span className="pr-package-price">₹{formattedPrice}</span>
+                  {isMonthly && units > 1 ? (
+                    <span className="text-[10px] text-slate-500 font-semibold whitespace-nowrap">
+                      ₹{unitPrice.toLocaleString("en-IN")}/mo
+                    </span>
+                  ) : null}
                   {isSelected && (
                     <span className="pr-package-selected-tag">Selected</span>
                   )}
