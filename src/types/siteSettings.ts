@@ -574,6 +574,7 @@ export interface AboutConfig {
   eyebrow: string;
   pageTitle: string;
   subtitle: string;
+  storyImage?: string;
   mission: string;
   vision: string;
   statHappy: string;
@@ -1114,6 +1115,7 @@ export const DEFAULT_ABOUT_CONFIG: AboutConfig = {
   eyebrow: "ABOUT PRIMERIDES",
   pageTitle: "Redefining Luxury & Self-Drive Mobility",
   subtitle: "Born in Delhi NCR, PrimeRides empowers discerning travelers, corporate executives, and road-trippers with immaculate, top-tier self-drive vehicles.",
+  storyImage: "/assets/img/cars/11.jpg",
   mission: "To deliver effortless self-drive mobility with absolute transparent pricing, zero hidden penalties, and instant curbside handover across Delhi NCR and Lucknow.",
   vision: "To become India's most trusted luxury self-drive platform, renowned for impeccable vehicle hygiene, transparent policies, and unforgettable journeys.",
   statHappy: "12,000+",
