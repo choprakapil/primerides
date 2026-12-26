@@ -39,7 +39,8 @@ describe("Web UI & Accessibility Integrity", () => {
 
     expect(content).toContain("aboutStorySection");
     expect(content).toContain("aboutMissionVisionSection");
-    expect(content).toContain("section-header-block");
+    expect(content).toContain("Explore Fleet");
+    expect(content).toContain("Contact Us");
     expect(content).toContain("section-title-large");
     expect(content).not.toContain("trustbar-section");
   });

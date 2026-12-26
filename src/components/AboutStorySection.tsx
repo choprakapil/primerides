@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { Target, Compass, MapPin, Clock, Calendar, ArrowRight } from "lucide-react";
+import { ArrowRight, Phone, Target, Compass } from "lucide-react";
 import type { AboutConfig } from "@/types/siteSettings";
 
 interface LocationOption {
@@ -30,40 +30,7 @@ function splitHeadlineHighlight(title: string): { lead: string; accent: string }
   };
 }
 
-export default function AboutStorySection({ about, locations = [] }: AboutStorySectionProps) {
-  const [selectedPlan, setSelectedPlan] = useState<"daily" | "monthly">("daily");
-  const [selectedCitySlug, setSelectedCitySlug] = useState<string>("all");
-  const [activeCard, setActiveCard] = useState<"mission" | "vision" | null>(null);
-
-  const cityTabs = useMemo(() => {
-    const items = [{ slug: "all", label: "All Hubs" }];
-    const seen = new Set<string>(["all"]);
-    for (const loc of locations) {
-      const cityLabel = (loc.city || loc.name || "").trim();
-      const slug = (loc.slug || cityLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")).trim();
-      if (cityLabel && slug && !seen.has(slug)) {
-        seen.add(slug);
-        items.push({ slug, label: cityLabel });
-      }
-    }
-    return items;
-  }, [locations]);
-
-  const activeCity = cityTabs.find((c) => c.slug === selectedCitySlug) || cityTabs[0];
-
-  const fleetHref = useMemo(() => {
-    const params = new URLSearchParams();
-    if (selectedCitySlug !== "all") params.set("location", selectedCitySlug);
-    params.set("plan", selectedPlan);
-    return `/cars?${params.toString()}`;
-  }, [selectedCitySlug, selectedPlan]);
-
-  const ctaLabel = useMemo(() => {
-    const cityPart = selectedCitySlug === "all" ? "" : `${activeCity.label} `;
-    const planPart = selectedPlan === "monthly" ? "Monthly " : "";
-    return `Explore ${cityPart}${planPart}Fleet`;
-  }, [selectedCitySlug, selectedPlan, activeCity.label]);
-
+export default function AboutStorySection({ about }: AboutStorySectionProps) {
   const headline = splitHeadlineHighlight(
     about.pageTitle || "Redefining Luxury & Self-Drive Mobility"
   );
@@ -71,169 +38,111 @@ export default function AboutStorySection({ about, locations = [] }: AboutStoryS
 
   return (
     <>
-      {/* Section 1: Centered Theme Heading + Separated Interactive Left Panel & Right Framed Image */}
-      <section className="section-padding section-white py-5" id="aboutStorySection">
+      {/* Section 1: Left Luxury Narrative Card (Heading + Paragraph + Fleet/Contact CTAs) & Full-Height Right Image */}
+      <section className="section-padding section-white py-4 py-md-5" id="aboutStorySection">
         <div className="container">
-          {/* Standard Centered Website Section Heading */}
-          <div className="section-header-block text-center mb-4 mb-md-5">
-            <h2 className="section-title-large">
-              {headline.lead ? `${headline.lead} ` : ""}
-              <span>{headline.accent}</span>
-            </h2>
-          </div>
-
-          <div className="row g-4 g-lg-5 align-items-center">
-            {/* Left Column: Standalone Interactive Theme Card */}
-            <div className="col-12 col-lg-6">
+          <div className="row g-4 g-lg-5 align-items-stretch">
+            {/* Left Column: Website-Theme Editorial Card */}
+            <div className="col-12 col-lg-6 d-flex">
               <div
-                className="modern-car-card p-4 p-sm-5 d-flex flex-column justify-content-between gap-4"
+                className="w-100 d-flex flex-column justify-content-between p-4 p-sm-5 rounded-4 position-relative overflow-hidden"
                 style={{
-                  borderRadius: "22px",
                   background: "linear-gradient(160deg, #ffffff 0%, #fcfaf3 100%)",
                   border: "1px solid #e6d7ad",
-                  boxShadow: "0 18px 44px rgba(9, 14, 26, 0.06)",
+                  boxShadow: "0 18px 46px rgba(9, 14, 26, 0.06)",
                 }}
               >
-                {/* Interactive Plan Toggle Row (Homepage Hero Pill Style) */}
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 border-bottom border-slate-200/80">
+                <div>
                   <div
-                    className="d-inline-flex align-items-center p-1 rounded-pill"
-                    role="group"
-                    aria-label="Choose rental mode"
-                    style={{ background: "#090e1a", border: "1px solid rgba(197, 155, 39, 0.35)" }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPlan("daily")}
-                      className="d-inline-flex align-items-center gap-1.5 rounded-pill px-3 py-1.5 fw-bold border-0 transition-all"
-                      style={{
-                        fontSize: "12px",
-                        cursor: "pointer",
-                        background: selectedPlan === "daily" ? "#ffffff" : "transparent",
-                        color: selectedPlan === "daily" ? "#090e1a" : "#cbd5e1",
-                      }}
-                    >
-                      <Clock className="w-3.5 h-3.5 text-[#c59b27]" />
-                      <span>Daily KM</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPlan("monthly")}
-                      className="d-inline-flex align-items-center gap-1.5 rounded-pill px-3 py-1.5 fw-bold border-0 transition-all"
-                      style={{
-                        fontSize: "12px",
-                        cursor: "pointer",
-                        background: selectedPlan === "monthly" ? "#ffffff" : "transparent",
-                        color: selectedPlan === "monthly" ? "#090e1a" : "#cbd5e1",
-                      }}
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-[#c59b27]" />
-                      <span>Monthly</span>
-                    </button>
-                  </div>
+                    style={{
+                      width: "54px",
+                      height: "4px",
+                      borderRadius: "999px",
+                      background: "linear-gradient(90deg, #c59b27 0%, #f7d58b 100%)",
+                      marginBottom: "20px",
+                    }}
+                  />
 
-                  {/* Interactive City Hub Pills */}
-                  {cityTabs.length > 1 && (
-                    <div className="d-flex flex-wrap align-items-center gap-1.5" role="group" aria-label="Select city hub">
-                      {cityTabs.map((city) => {
-                        const isActive = selectedCitySlug === city.slug;
-                        return (
-                          <button
-                            key={city.slug}
-                            type="button"
-                            onClick={() => setSelectedCitySlug(city.slug)}
-                            className="d-inline-flex align-items-center gap-1 rounded-pill px-2.5 py-1 fw-semibold transition-all"
-                            style={{
-                              fontSize: "11.5px",
-                              cursor: "pointer",
-                              background: isActive ? "rgba(197, 155, 39, 0.16)" : "#ffffff",
-                              border: isActive ? "1px solid #c59b27" : "1px solid #e2e8f0",
-                              color: isActive ? "#855f13" : "#475569",
-                            }}
-                          >
-                            <MapPin className="w-3 h-3 text-[#c59b27]" />
-                            <span>{city.label}</span>
-                          </button>
-                        );
-                      })}
+                  <h2
+                    className="section-title-large text-start mb-3"
+                    style={{ fontSize: "clamp(1.75rem, 2.9vw, 2.45rem)", lineHeight: 1.18 }}
+                  >
+                    {headline.lead ? `${headline.lead} ` : ""}
+                    <span>{headline.accent}</span>
+                  </h2>
+
+                  {about.subtitle && (
+                    <div
+                      className="ps-3 ps-sm-4 py-1 mb-4"
+                      style={{ borderLeft: "3px solid #c59b27" }}
+                    >
+                      <p
+                        className="mb-0"
+                        style={{
+                          fontSize: "15.5px",
+                          color: "#334155",
+                          lineHeight: 1.8,
+                        }}
+                      >
+                        {about.subtitle}
+                      </p>
                     </div>
                   )}
                 </div>
 
-                {/* Narrative Paragraph with Luxury Gold Accent Rule */}
-                {about.subtitle && (
-                  <div
-                    className="ps-3 ps-sm-4 py-1"
-                    style={{ borderLeft: "3px solid #c59b27" }}
-                  >
-                    <p
-                      className="mb-0"
-                      style={{
-                        fontSize: "15.5px",
-                        color: "#1e293b",
-                        lineHeight: 1.8,
-                        fontWeight: 450,
-                      }}
-                    >
-                      {about.subtitle}
-                    </p>
-                  </div>
-                )}
-
-                {/* Dynamic Interactive Action Footer */}
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-2">
+                {/* Bottom Action Buttons */}
+                <div className="d-flex flex-wrap align-items-center gap-3 pt-2">
                   <Link
-                    href={fleetHref}
+                    href="/cars"
                     className="modern-card-btn d-inline-flex align-items-center gap-2 text-decoration-none px-4"
                     style={{ width: "auto" }}
                   >
-                    <span>{ctaLabel}</span>
+                    <span>Explore Fleet</span>
                     <ArrowRight className="w-4 h-4 arrow-icon" />
                   </Link>
 
                   <Link
                     href="/contact"
-                    className="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold text-decoration-none"
+                    className="d-inline-flex align-items-center gap-2 rounded-pill px-4 py-2.5 fw-bold text-decoration-none transition-all"
                     style={{
                       fontSize: "13px",
-                      borderColor: "#cbd5e1",
-                      color: "#090e1a",
-                      background: "#ffffff",
+                      background: "#090e1a",
+                      color: "#f7d58b",
+                      border: "1px solid rgba(197, 155, 39, 0.45)",
+                      boxShadow: "0 8px 20px rgba(9, 14, 26, 0.14)",
                     }}
                   >
-                    Contact Concierge
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>Contact Us</span>
                   </Link>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Standalone Luxury Gold-Framed Photo (Not Merged) */}
-            <div className="col-12 col-lg-6">
+            {/* Right Column: Full-Bleed Full-Height Luxury Image (Separated) */}
+            <div className="col-12 col-lg-6 d-flex">
               <div
-                className="modern-car-card p-2 p-sm-2.5 rounded-4"
+                className="w-100 rounded-4 overflow-hidden position-relative group"
                 style={{
-                  background: "linear-gradient(135deg, rgba(197, 155, 39, 0.28) 0%, rgba(9, 14, 26, 0.1) 100%)",
+                  minHeight: "340px",
                   border: "1px solid rgba(197, 155, 39, 0.42)",
-                  boxShadow: "0 22px 52px rgba(9, 14, 26, 0.14)",
+                  boxShadow: "0 22px 50px rgba(9, 14, 26, 0.14)",
+                  background: "#090e1a",
                 }}
               >
-                <div
-                  className="modern-car-img-box rounded-4 overflow-hidden bg-[#090e1a]"
-                  style={{ height: "clamp(280px, 36vw, 400px)" }}
-                >
-                  <img
-                    src={storyImg}
-                    alt={about.pageTitle || "PrimeRides Luxury Fleet"}
-                    className="modern-car-img w-100 h-100 d-block object-fit-cover"
-                  />
-                </div>
+                <img
+                  src={storyImg}
+                  alt={about.pageTitle || "PrimeRides Luxury Fleet"}
+                  className="w-100 h-100 d-block object-fit-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  style={{ minHeight: "340px" }}
+                />
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 2: Our Mission & Our Vision (2 Interactive Elevated Cards Only) */}
+      {/* Section 2: Our Mission & Our Vision (Unchanged) */}
       {(about.mission || about.vision) && (
         <section
           className="py-5"
@@ -249,17 +158,10 @@ export default function AboutStorySection({ about, locations = [] }: AboutStoryS
               {about.mission && (
                 <div className="col-12 col-lg-6">
                   <div
-                    onMouseEnter={() => setActiveCard("mission")}
-                    onMouseLeave={() => setActiveCard(null)}
                     className="h-100 p-4 p-md-5 rounded-4 position-relative overflow-hidden bg-white"
                     style={{
-                      border: activeCard === "mission" ? "1px solid #c59b27" : "1px solid #e6d7ad",
-                      boxShadow:
-                        activeCard === "mission"
-                          ? "0 20px 44px rgba(197, 155, 39, 0.14)"
-                          : "0 12px 32px rgba(9, 14, 26, 0.05)",
-                      transform: activeCard === "mission" ? "translateY(-4px)" : "translateY(0)",
-                      transition: "all 0.25s ease",
+                      border: "1px solid #e6d7ad",
+                      boxShadow: "0 12px 32px rgba(9, 14, 26, 0.05)",
                     }}
                   >
                     <div
@@ -318,18 +220,11 @@ export default function AboutStorySection({ about, locations = [] }: AboutStoryS
               {about.vision && (
                 <div className="col-12 col-lg-6">
                   <div
-                    onMouseEnter={() => setActiveCard("vision")}
-                    onMouseLeave={() => setActiveCard(null)}
                     className="h-100 p-4 p-md-5 rounded-4 position-relative overflow-hidden"
                     style={{
                       background: "linear-gradient(135deg, #090e1a 0%, #121c33 100%)",
-                      border: activeCard === "vision" ? "1px solid #f7d58b" : "1px solid rgba(197, 155, 39, 0.42)",
-                      boxShadow:
-                        activeCard === "vision"
-                          ? "0 22px 48px rgba(9, 14, 26, 0.24)"
-                          : "0 16px 40px rgba(9, 14, 26, 0.14)",
-                      transform: activeCard === "vision" ? "translateY(-4px)" : "translateY(0)",
-                      transition: "all 0.25s ease",
+                      border: "1px solid rgba(197, 155, 39, 0.42)",
+                      boxShadow: "0 16px 40px rgba(9, 14, 26, 0.14)",
                     }}
                   >
                     <div
