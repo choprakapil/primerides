@@ -271,11 +271,11 @@ export default function BookingsManager({
     const searchParam = params.get("search")?.trim();
     const selectedParam = params.get("selected")?.trim();
 
-    if (statusParam === "leads") {
+    if (statusParam === "leads" && canManageLeads) {
       setActiveTab("leads");
     } else if (
       statusParam &&
-      ["all", "pending", "confirmed", "active", "completed", "cancelled"].includes(statusParam)
+      ["all", "pending", "confirmed", "active", "completed", "cancelled", "expired"].includes(statusParam)
     ) {
       setStatusFilter(statusParam);
     }
@@ -315,6 +315,7 @@ export default function BookingsManager({
       setIsSearching(true);
       try {
         const params = new URLSearchParams();
+        params.set("limit", "250");
         if (searchQuery.trim()) params.set("search", searchQuery.trim());
         if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
         if (dateFrom) params.set("dateFrom", dateFrom);
@@ -339,6 +340,7 @@ export default function BookingsManager({
     setIsSearching(true);
     try {
       const params = new URLSearchParams();
+      params.set("limit", "250");
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
       if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
       if (dateFrom) params.set("dateFrom", dateFrom);
@@ -1578,20 +1580,26 @@ export default function BookingsManager({
                                   </span>
                                 )}
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingStatusBooking(b);
-                                    setSelectedNewStatus(b.status);
-                                    setStatusUpdateNote(b.admin_notes || "");
-                                  }}
-                                  className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-full cursor-pointer transition-all hover:scale-105 ${
-                                    getBookingStatusMeta(b.status).badgeClass
-                                  }`}
-                                  title="Click to edit reservation status"
-                                >
-                                  {getBookingStatusMeta(b.status).label}
-                                </button>
+                                {canManage ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openStatusModal(b)}
+                                    className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-full cursor-pointer transition-all hover:scale-105 ${
+                                      getBookingStatusMeta(b.status).badgeClass
+                                    }`}
+                                    title="Click to edit reservation status"
+                                  >
+                                    {getBookingStatusMeta(b.status).label}
+                                  </button>
+                                ) : (
+                                  <span
+                                    className={`px-2.5 py-0.5 text-[10px] font-bold uppercase border rounded-full ${
+                                      getBookingStatusMeta(b.status).badgeClass
+                                    }`}
+                                  >
+                                    {getBookingStatusMeta(b.status).label}
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -2442,6 +2450,21 @@ export default function BookingsManager({
               isLoading={Boolean(actionLoadingId)}
               onClick={async () => {
                 if (!editingStatusBooking || !selectedNewStatus) return;
+                if (selectedNewStatus === "active" && editingStatusBooking.status !== "active") {
+                  const target = editingStatusBooking;
+                  setEditingStatusBooking(null);
+                  setStatusUpdateError(null);
+                  setHandoverBooking(target);
+                  setHandoverOdometer("");
+                  setHandoverFuel("100% (Full)");
+                  setHandoverInspection("Vehicle exterior & interior inspected. Pristine condition, keys handed over.");
+                  const bal = Math.max(0, Number(target.total_amount || 0) - Number(target.totalPaid || 0));
+                  setHandoverPaymentAmount(bal > 0 ? String(bal) : "");
+                  setHandoverPaymentMethod("cash");
+                  setHandoverPaymentRef(bal > 0 ? `POS_RECEIPT_${Date.now().toString().slice(-6)}` : "");
+                  setHandoverError(null);
+                  return;
+                }
                 const cleanNote = statusUpdateNote.trim();
                 if (cleanNote.length < 10) {
                   setStatusUpdateError(
@@ -2460,7 +2483,9 @@ export default function BookingsManager({
                 }
               }}
             >
-              Save Status Change
+              {selectedNewStatus === "active" && editingStatusBooking?.status !== "active"
+                ? "Launch Handover Flow →"
+                : "Save Status Change"}
             </AdminButton>
           </div>
         }

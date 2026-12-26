@@ -110,6 +110,7 @@ export async function GET(req: NextRequest) {
           roadsideAssistancePhone: siteSettings.roadsideAssistancePhone,
           businessHours: siteSettings.businessHours,
           addresses: siteSettings.addresses,
+          socialLinks: siteSettings.socialLinks,
           gstRatePercentage: siteSettings.gstRatePercentage ?? 18,
           defaultChauffeurRatePerDay: siteSettings.defaultChauffeurRatePerDay ?? 1500,
         },

@@ -54,6 +54,7 @@ export default function PolicyDocumentView({ page, allPages }: PolicyDocumentVie
 
           {cleanHtml ? (
             <div
+              id="cancellation"
               className="seo-rich-html-body"
               dangerouslySetInnerHTML={{ __html: cleanHtml }}
             />

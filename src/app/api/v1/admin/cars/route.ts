@@ -13,6 +13,16 @@ export async function GET(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
+    if (
+      !hasAdminPermission(admin, [
+        ADMIN_PERMISSIONS.FLEET_MANAGE,
+        ADMIN_PERMISSIONS.BOOKINGS_VIEW,
+        ADMIN_PERMISSIONS.BOOKINGS_MANAGE,
+      ])
+    ) {
+      return apiError("Forbidden: Missing fleet permission.", 403);
+    }
+
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
@@ -24,7 +34,7 @@ export async function GET(req: NextRequest) {
         include: {
           category: true,
           location: true,
-          rental_plans: { orderBy: { free_km: "asc" } },
+          rental_plans: { where: { is_active: true }, orderBy: { free_km: "asc" } },
         },
         orderBy: { sort_order: "asc" },
         take: limit,

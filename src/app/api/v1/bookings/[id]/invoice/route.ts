@@ -64,8 +64,7 @@ export async function GET(
     if (!isAuthorized && customer) {
       const isOwner =
         bookingRecord.customer_id === customer.id ||
-        (customer.phone && bookingRecord.phone === customer.phone) ||
-        (customer.email && bookingRecord.email === customer.email);
+        (customer.phone && bookingRecord.phone === customer.phone);
       if (isOwner) {
         isAuthorized = true;
       }

@@ -151,6 +151,12 @@ export default function FleetSearchFilter({
     ];
   }, [dynamicBrands]);
 
+  const todayLocalDate = React.useMemo(() => {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  }, []);
+
   const hasActiveFilters =
     filters.location !== "all" ||
     filters.category !== "all" ||
@@ -159,7 +165,7 @@ export default function FleetSearchFilter({
     filters.seats !== "all" ||
     filters.brand !== "all" ||
     filters.minPrice > 1500 ||
-    filters.maxPrice < 15000 ||
+    filters.maxPrice < maxBudgetCeiling ||
     filters.startDate !== "" ||
     filters.endDate !== "" ||
     sortBy !== "popular";
@@ -276,6 +282,7 @@ export default function FleetSearchFilter({
                   aria-label="Rental pickup date"
                   type="date"
                   value={filters.startDate}
+                  min={todayLocalDate}
                   onChange={(e) => updateFilter("startDate", e.target.value)}
                   className="w-full min-w-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:border-[#c59b27] focus:outline-none transition-all shadow-2xs"
                 />

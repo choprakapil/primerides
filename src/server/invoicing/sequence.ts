@@ -88,11 +88,22 @@ export async function generateSequentialBookingCode(
       WHERE series_prefix = ${prefix}
     `;
   } else {
-    // First booking of this financial year — create the sequence row
-    nextNumber = 1;
+    // First booking of this financial year — safely guard concurrent FY initialization
     await (tx as any).$executeRaw`
-      INSERT INTO tbl_invoice_sequences (series_prefix, last_number, updated_at)
-      VALUES (${prefix}, ${nextNumber}, NOW())
+      INSERT IGNORE INTO tbl_invoice_sequences (series_prefix, last_number, updated_at)
+      VALUES (${prefix}, 0, NOW())
+    `;
+    const lockedRows = await (tx as any).$queryRaw`
+      SELECT id, last_number
+      FROM tbl_invoice_sequences
+      WHERE series_prefix = ${prefix}
+      FOR UPDATE
+    `;
+    nextNumber = (Array.isArray(lockedRows) && lockedRows[0] ? Number(lockedRows[0].last_number) : 0) + 1;
+    await (tx as any).$executeRaw`
+      UPDATE tbl_invoice_sequences
+      SET last_number = ${nextNumber}, updated_at = NOW()
+      WHERE series_prefix = ${prefix}
     `;
   }
 

@@ -89,10 +89,12 @@ export default function CustomerDashboardOverview({
                   </div>
                   <span
                     className={`badge rounded-pill px-2.5 py-1 text-xs fw-bold shrink-0 ${
-                      latestBooking.status === "confirmed"
+                      latestBooking.status === "confirmed" || latestBooking.status === "completed"
                         ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
                         : latestBooking.status === "active"
                         ? "bg-sky-50 text-sky-800 border border-sky-300"
+                        : latestBooking.status === "cancelled" || latestBooking.status === "expired"
+                        ? "bg-red-50 text-red-700 border border-red-200"
                         : "bg-amber-50 text-amber-900 border border-amber-300"
                     }`}
                   >
@@ -100,6 +102,12 @@ export default function CustomerDashboardOverview({
                       ? "Confirmed"
                       : latestBooking.status === "active"
                       ? "Active Trip"
+                      : latestBooking.status === "completed"
+                      ? "Completed"
+                      : latestBooking.status === "cancelled"
+                      ? "Cancelled"
+                      : latestBooking.status === "expired"
+                      ? "Expired"
                       : "Pending Settlement"}
                   </span>
                 </div>
@@ -166,16 +174,20 @@ export default function CustomerDashboardOverview({
 
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2.5 rounded-3 bg-light/70 border text-xs">
                     <div className="d-flex align-items-center gap-2">
-                      {latestBooking.status === "confirmed" || latestBooking.status === "active" ? (
+                      {latestBooking.status === "confirmed" || latestBooking.status === "active" || latestBooking.status === "completed" ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       ) : (
                         <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                       )}
                       <span className="fw-semibold text-dark">Rental Settlement &amp; Security Deposit</span>
                     </div>
-                    {latestBooking.status === "confirmed" || latestBooking.status === "active" ? (
+                    {latestBooking.status === "confirmed" || latestBooking.status === "active" || latestBooking.status === "completed" ? (
                       <span className="badge rounded-pill bg-emerald-50 text-emerald-800 border border-emerald-300">
-                        Settled
+                        {latestBooking.status === "completed" ? "Completed" : "Settled"}
+                      </span>
+                    ) : latestBooking.status === "cancelled" || latestBooking.status === "expired" ? (
+                      <span className="badge rounded-pill bg-red-50 text-red-700 border border-red-200">
+                        {latestBooking.status === "cancelled" ? "Cancelled" : "Expired"}
                       </span>
                     ) : (
                       <Link

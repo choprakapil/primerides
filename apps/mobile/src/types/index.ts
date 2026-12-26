@@ -100,7 +100,7 @@ export interface Booking {
   chauffeur_fee?: number | string;
   security_deposit?: number | string;
   total_amount?: number | string;
-  status: "pending" | "confirmed" | "active" | "completed" | "cancelled";
+  status: "pending" | "confirmed" | "active" | "completed" | "cancelled" | "expired";
   created_at: string;
 }
 

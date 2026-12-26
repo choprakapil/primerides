@@ -11,6 +11,7 @@ import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { calculateGst, SAC_CODE } from "@/server/invoicing/gst";
 import { generateSequentialBookingCode } from "@/server/invoicing/sequence";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
+import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
 import {
   calculateMonthlyBillingUnits,
   isMonthlyRentalPlan,
@@ -37,6 +38,7 @@ export interface CreateBookingInput {
   notes?: string;
   idempotencyKey?: string;
   couponCode?: string;
+  skipInitialNotification?: boolean;
 }
 
 export interface BookingResult {
@@ -491,20 +493,22 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
     }, { timeout: 15000, maxWait: 10000 });
 
     // Asynchronous notification dispatch (errors caught so user flow is uninterrupted)
-    notifyBookingConfirmed({
-      customerId: result.customer_id ?? customerId ?? undefined,
-      customerName: result.full_name || "Valued Customer",
-      customerEmail: result.email || null,
-      customerPhone: result.phone || "",
-      bookingCode: result.booking_code || "PR-PENDING",
-      carName: result.car_name || "Vehicle",
-      startDate: result.start_date,
-      endDate: result.end_date,
-      totalAmount: Number(result.total_amount || 0),
-      pickupLocation: result.pickup_location,
-      bookingStatus: result.status,
-      paymentStatus: result.status === "confirmed" ? "captured" : "pending",
-    }).catch((e) => console.error("[Notification:BookingConfirmed] Failed to dispatch:", e));
+    if (!input.skipInitialNotification) {
+      notifyBookingConfirmed({
+        customerId: result.customer_id ?? customerId ?? undefined,
+        customerName: result.full_name || "Valued Customer",
+        customerEmail: result.email || null,
+        customerPhone: result.phone || "",
+        bookingCode: result.booking_code || "PR-PENDING",
+        carName: result.car_name || "Vehicle",
+        startDate: result.start_date,
+        endDate: result.end_date,
+        totalAmount: Number(result.total_amount || 0),
+        pickupLocation: result.pickup_location,
+        bookingStatus: result.status,
+        paymentStatus: result.status === "confirmed" ? "captured" : "pending",
+      }).catch((e) => console.error("[Notification:BookingConfirmed] Failed to dispatch:", e));
+    }
 
     recordForensicEvent({
       category: "BOOKING",
@@ -1009,6 +1013,7 @@ export async function cancelBookingForCustomer(
         start_date: true,
         total_amount: true,
         security_deposit: true,
+        coupon_id: true,
         deleted_at: true,
         payments: {
           orderBy: { created_at: "asc" },
@@ -1093,6 +1098,13 @@ export async function cancelBookingForCustomer(
         where: { id: bookingId },
         data: { status: "cancelled" },
       });
+
+      if (booking.coupon_id) {
+        await tx.coupon.updateMany({
+          where: { id: booking.coupon_id, used_count: { gt: 0 } },
+          data: { used_count: { decrement: 1 } },
+        });
+      }
 
       await tx.cancellation.upsert({
         where: { booking_id: bookingId },
@@ -1334,6 +1346,13 @@ export async function cancelBookingForCustomer(
           data: { status: "cancelled" },
         });
 
+        if (booking.coupon_id) {
+          await tx.coupon.updateMany({
+            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            data: { used_count: { decrement: 1 } },
+          });
+        }
+
         await tx.cancellation.upsert({
           where: { booking_id: bookingId },
           create: {
@@ -1450,13 +1469,17 @@ export async function validateCoupon(
     return { valid: false, error: "This promo coupon has reached its maximum redemption limit." };
   }
 
+  const normalizedPhoneCandidates = context?.phone
+    ? getPhoneOrEmailCandidates(context.phone).phoneCandidates
+    : [];
+
   // 3. New users only check
-  if (couponData.new_users_only && (context?.customerId || context?.phone)) {
+  if (couponData.new_users_only && (context?.customerId || normalizedPhoneCandidates.length > 0)) {
     const priorCount = await prisma.booking.count({
       where: {
         OR: [
-          ...(context.customerId ? [{ customer_id: context.customerId }] : []),
-          ...(context.phone ? [{ phone: context.phone }] : []),
+          ...(context?.customerId ? [{ customer_id: context.customerId }] : []),
+          ...(normalizedPhoneCandidates.length > 0 ? [{ phone: { in: normalizedPhoneCandidates } }] : []),
         ],
         status: { notIn: ["cancelled", "expired"] },
       },
@@ -1467,13 +1490,13 @@ export async function validateCoupon(
   }
 
   // 4. Per-user limit check
-  if (couponData.per_user_limit && (context?.customerId || context?.phone)) {
+  if (couponData.per_user_limit && (context?.customerId || normalizedPhoneCandidates.length > 0)) {
     const userCount = await prisma.booking.count({
       where: {
         coupon_id: coupon.id,
         OR: [
-          ...(context.customerId ? [{ customer_id: context.customerId }] : []),
-          ...(context.phone ? [{ phone: context.phone }] : []),
+          ...(context?.customerId ? [{ customer_id: context.customerId }] : []),
+          ...(normalizedPhoneCandidates.length > 0 ? [{ phone: { in: normalizedPhoneCandidates } }] : []),
         ],
         status: { notIn: ["cancelled", "expired"] },
       },
@@ -1583,15 +1606,48 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
     };
   }
 
+  const siteSettings = await getSiteSettingsAsync().catch(() => getSiteSettings());
+  const configuredGstRate =
+    typeof siteSettings.gstRatePercentage === "number" ? siteSettings.gstRatePercentage : 18;
+  const globalChauffeurRate =
+    typeof (siteSettings as any).chauffeurDailyRate === "number"
+      ? Number((siteSettings as any).chauffeurDailyRate)
+      : 1500;
+
   // Concurrency-safe extension transaction
   try {
     const result = await prisma.$transaction(
       async (tx) => {
+        // 0. Lock the booking itself first so concurrent extensions cannot double-charge
+        await lockBookingForUpdate(tx, bookingId);
+        const freshBooking = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: {
+            car: true,
+            rental_plan: true,
+            price_snapshot: true,
+          },
+        });
+        if (!freshBooking || freshBooking.deleted_at) {
+          throw new Error("Booking not found.");
+        }
+        if (freshBooking.status !== "active" && freshBooking.status !== "confirmed") {
+          throw new Error(`Cannot extend booking with status "${freshBooking.status}".`);
+        }
+
+        const freshEndDate = new Date(freshBooking.end_date);
+        if (targetDate.getTime() <= freshEndDate.getTime()) {
+          throw Object.assign(
+            new Error(`New return date must be strictly after ${formatIstDateTime(freshEndDate)}.`),
+            { statusCode: 400 }
+          );
+        }
+
         // 1. Lock vehicle row to prevent concurrent booking race conditions
         const [lockedCar]: any[] = await tx.$queryRaw`
-          SELECT id, fleet_count, name, is_available, deleted_at 
+          SELECT id, fleet_count, name, is_available, deleted_at, chauffeur_rate_per_day 
           FROM tbl_cars 
-          WHERE id = ${booking.car_id} 
+          WHERE id = ${freshBooking.car_id} 
           FOR UPDATE
         `;
 
@@ -1599,16 +1655,16 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
           throw new Error("Vehicle associated with this booking is no longer available.");
         }
 
-        // 2. Count overlapping bookings during the extension window (currentEndDate to targetDate)
+        // 2. Count overlapping bookings during the extension window (freshEndDate to targetDate)
         const overlappingCount = await tx.booking.count({
           where: {
-            car_id: booking.car_id,
-            id: { not: booking.id },
+            car_id: freshBooking.car_id,
+            id: { not: freshBooking.id },
             deleted_at: null,
             status: { in: ["pending", "confirmed", "active"] },
             AND: [
               { start_date: { lt: targetDate } },
-              { end_date: { gt: currentEndDate } },
+              { end_date: { gt: freshEndDate } },
             ],
           },
         });
@@ -1622,33 +1678,77 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
           throw err;
         }
 
-        // 3. Compute extension charges
-        const extensionDurationMs = targetDate.getTime() - currentEndDate.getTime();
+        // 3. Compute extension charges using configured CMS GST & chauffeur rate
+        const extensionDurationMs = targetDate.getTime() - freshEndDate.getTime();
         const additionalDays = Math.max(1, Math.ceil(extensionDurationMs / (24 * 60 * 60 * 1000)));
 
         const dailyRate = Number(
-          booking.car?.price_per_day || (booking.rental_plan?.price ? Number(booking.rental_plan.price) : 2500)
+          freshBooking.car?.price_per_day ||
+            (freshBooking.rental_plan?.price ? Number(freshBooking.rental_plan.price) : 2500)
         );
+        const chauffeurRate = freshBooking.with_chauffeur
+          ? resolveEffectiveChauffeurRate(lockedCar.chauffeur_rate_per_day, globalChauffeurRate)
+          : 0;
         const additionalRental = dailyRate * additionalDays;
-        const additionalGst = Math.round(additionalRental * 0.18 * 100) / 100;
-        const additionalTotal = additionalRental + additionalGst;
+        const additionalChauffeur = chauffeurRate * additionalDays;
+        const additionalTaxable = additionalRental + additionalChauffeur;
+        const additionalGst = roundCurrency((additionalTaxable * configuredGstRate) / 100);
+        const additionalTotal = roundCurrency(additionalTaxable + additionalGst);
+        const nextTotalAmount = roundCurrency(Number(freshBooking.total_amount || 0) + additionalTotal);
 
-        // 4. Update booking
+        // 4. Update booking + keep PriceSnapshot mathematically consistent for invoices
         const updatedBooking = await tx.booking.update({
-          where: { id: booking.id },
+          where: { id: freshBooking.id },
           data: {
             end_date: targetDate,
-            total_amount: { increment: additionalTotal },
+            base_amount: { increment: additionalRental },
+            chauffeur_fee: { increment: additionalChauffeur },
+            total_amount: nextTotalAmount,
             updated_at: new Date(),
           },
         });
 
+        if (freshBooking.price_snapshot) {
+          const snapObj =
+            freshBooking.price_snapshot.snapshot_data &&
+            typeof freshBooking.price_snapshot.snapshot_data === "object"
+              ? { ...(freshBooking.price_snapshot.snapshot_data as Record<string, any>) }
+              : {};
+          const prevTaxable = Number(snapObj.taxableAmount ?? freshBooking.base_amount ?? 0);
+          const prevTotalGst = Number(freshBooking.price_snapshot.tax_amount ?? snapObj.totalGst ?? 0);
+          const isInterState = Boolean(snapObj.isInterState);
+          const nextTaxable = roundCurrency(prevTaxable + additionalTaxable);
+          const nextTotalGst = roundCurrency(prevTotalGst + additionalGst);
+          const nextCgst = isInterState ? 0 : roundCurrency(nextTotalGst / 2);
+          const nextSgst = isInterState ? 0 : roundCurrency(nextTotalGst - nextCgst);
+          const nextIgst = isInterState ? nextTotalGst : 0;
+
+          snapObj.taxableAmount = nextTaxable;
+          snapObj.totalGst = nextTotalGst;
+          snapObj.cgstAmount = nextCgst;
+          snapObj.sgstAmount = nextSgst;
+          snapObj.igstAmount = nextIgst;
+          snapObj.gstRate = configuredGstRate;
+          snapObj.chauffeurFee = roundCurrency(Number(snapObj.chauffeurFee || 0) + additionalChauffeur);
+          snapObj.grandTotal = nextTotalAmount;
+
+          await tx.priceSnapshot.update({
+            where: { id: freshBooking.price_snapshot.id },
+            data: {
+              calculated_days: (freshBooking.price_snapshot.calculated_days || 0) + additionalDays,
+              tax_amount: nextTotalGst,
+              total_calculated: nextTotalAmount,
+              snapshot_data: snapObj,
+            },
+          });
+        }
+
         // 5. Record booking status history
         await tx.bookingStatusHistory.create({
           data: {
-            booking_id: booking.id,
-            from_status: booking.status,
-            to_status: booking.status,
+            booking_id: freshBooking.id,
+            from_status: freshBooking.status,
+            to_status: freshBooking.status,
             changed_by_user_id: adminActor ? adminActor.id : customerId || null,
             changed_by_role: adminActor ? "admin" : "customer",
             reason: `Rental extended to ${formatIstDateTime(targetDate)} (+${additionalDays} day${additionalDays > 1 ? "s" : ""}). Additional fee: ₹${additionalTotal.toLocaleString("en-IN")}${reason ? ` (${reason})` : ""}`,
@@ -1662,9 +1762,9 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
               actor_id: adminActor.id,
               action: "EXTEND_BOOKING",
               entity: "Booking",
-              entity_id: booking.id,
+              entity_id: freshBooking.id,
               after_state: {
-                previousEndDate: currentEndDate.toISOString(),
+                previousEndDate: freshEndDate.toISOString(),
                 newEndDate: targetDate.toISOString(),
                 additionalDays,
                 additionalTotal,
@@ -1678,6 +1778,7 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
           booking: updatedBooking,
           additionalDays,
           additionalRental,
+          additionalChauffeur,
           additionalGst,
           additionalTotal,
           newEndDate: targetDate,

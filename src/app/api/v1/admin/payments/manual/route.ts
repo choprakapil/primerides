@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { computeBookingPaymentSummary, roundCurrency } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
@@ -56,8 +57,8 @@ export async function POST(req: NextRequest) {
     if (!booking) {
       return apiError(`Booking "${bookingCodeInput}" not found.`, 404);
     }
-    if (booking.status === "cancelled") {
-      return apiError("Cannot record payment on a cancelled booking.", 400);
+    if (booking.status === "cancelled" || booking.status === "expired") {
+      return apiError(`Cannot record payment on a ${booking.status} booking.`, 400);
     }
 
     const txRef = customRef || `${methodCfg.prefix}_${Date.now()}_${booking.id}`;
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
     }
 
     const txResult = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, booking.id);
       const createdPayment = await tx.payment.create({
         data: {
           booking_id: booking.id,

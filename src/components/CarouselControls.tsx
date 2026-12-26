@@ -32,10 +32,10 @@ export default function CarouselControls({
       <span className="fleet-carousel-progress" aria-hidden="true">
         <span style={{ width: `${((currentIndex + 1) / total) * 100}%` }} />
       </span>
-      <button type="button" onClick={onPrevious} className="carousel-arrow-btn" aria-label={previousLabel}>
+      <button type="button" onClick={onPrevious} disabled={maxIndex === 0} className="carousel-arrow-btn disabled:opacity-40" aria-label={previousLabel}>
         <i className="fa-solid fa-arrow-left" aria-hidden="true" />
       </button>
-      <button type="button" onClick={onNext} className="carousel-arrow-btn" aria-label={nextLabel}>
+      <button type="button" onClick={onNext} disabled={maxIndex === 0} className="carousel-arrow-btn disabled:opacity-40" aria-label={nextLabel}>
         <i className="fa-solid fa-arrow-right" aria-hidden="true" />
       </button>
     </div>

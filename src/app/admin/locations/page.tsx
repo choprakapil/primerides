@@ -16,7 +16,11 @@ export default async function AdminLocationsPage() {
   const admin = await getCurrentAdmin();
   if (
     !admin ||
-    !hasAdminPermission(admin, [ADMIN_PERMISSIONS.FLEET_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_VIEW])
+    !hasAdminPermission(admin, [
+      ADMIN_PERMISSIONS.FLEET_MANAGE,
+      ADMIN_PERMISSIONS.BOOKINGS_VIEW,
+      ADMIN_PERMISSIONS.CONTENT_MANAGE,
+    ])
   ) {
     return (
       <PageContainer>

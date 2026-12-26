@@ -62,6 +62,7 @@ interface AdminDoc {
 
 export default function AdminDocumentsReviewPage() {
   const [documents, setDocuments] = useState<AdminDoc[]>([]);
+  const [canManage, setCanManage] = useState<boolean>(true);
   const [filter, setFilter] = useState<string>("all");
   const [docPage, setDocPage] = useState(1);
   const DOCS_PAGE_SIZE = 9;
@@ -87,8 +88,9 @@ export default function AdminDocumentsReviewPage() {
     try {
       const res = await fetch(`/api/v1/admin/documents?customerId=${doc.customer_id}&status=all`);
       const data = await res.json();
-      if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setCustomerDocs(data.data);
+      const rows = Array.isArray(data.data) ? data.data : data.data?.documents;
+      if (data.success && Array.isArray(rows) && rows.length > 0) {
+        setCustomerDocs(rows);
       } else {
         setCustomerDocs([doc]);
       }
@@ -108,8 +110,12 @@ export default function AdminDocumentsReviewPage() {
       if (!res.ok || !data.success) {
         throw new Error(data.error || `Failed to load KYC documents (HTTP ${res.status})`);
       }
-      if (Array.isArray(data.data)) {
-        setDocuments(data.data);
+      const rows = Array.isArray(data.data) ? data.data : data.data?.documents;
+      if (typeof data.data?.canManage === "boolean") {
+        setCanManage(data.data.canManage);
+      }
+      if (Array.isArray(rows)) {
+        setDocuments(rows);
       }
     } catch (err: any) {
       console.error("Failed to fetch admin documents:", err);
@@ -417,34 +423,36 @@ export default function AdminDocumentsReviewPage() {
                       Inspect Full Document
                     </AdminButton>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <AdminButton
-                        variant="success"
-                        size="sm"
-                        className="w-full justify-center"
-                        disabled={isProcessing || doc.status === "verified"}
-                        isLoading={isProcessing}
-                        onClick={() => handleApprove(doc)}
-                        icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                      >
-                        {doc.status === "verified" ? "Verified" : "Approve"}
-                      </AdminButton>
+                    {canManage && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <AdminButton
+                          variant="success"
+                          size="sm"
+                          className="w-full justify-center"
+                          disabled={isProcessing || doc.status === "verified"}
+                          isLoading={isProcessing}
+                          onClick={() => handleApprove(doc)}
+                          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                        >
+                          {doc.status === "verified" ? "Verified" : "Approve"}
+                        </AdminButton>
 
-                      <AdminButton
-                        variant="danger"
-                        size="sm"
-                        className="w-full justify-center"
-                        disabled={isProcessing}
-                        onClick={() => {
-                          setRejectingDoc(doc);
-                          setRejectionReason(doc.rejection_reason || "");
-                          setRejectError(null);
-                        }}
-                        icon={<XCircle className="w-3.5 h-3.5" />}
-                      >
-                        Reject
-                      </AdminButton>
-                    </div>
+                        <AdminButton
+                          variant="danger"
+                          size="sm"
+                          className="w-full justify-center"
+                          disabled={isProcessing}
+                          onClick={() => {
+                            setRejectingDoc(doc);
+                            setRejectionReason(doc.rejection_reason || "");
+                            setRejectError(null);
+                          }}
+                          icon={<XCircle className="w-3.5 h-3.5" />}
+                        >
+                          Reject
+                        </AdminButton>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div></div>

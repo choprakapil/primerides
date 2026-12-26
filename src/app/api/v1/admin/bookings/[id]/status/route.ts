@@ -3,9 +3,10 @@ import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { isValidBookingStatus, ALL_BOOKING_STATUSES } from "@/shared/domain";
+import { isValidBookingStatus, ALL_BOOKING_STATUSES, canTransitionBooking, type BookingStatus } from "@/shared/domain";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { recordForensicEvent } from "@/server/logging/forensic";
 
 /**
@@ -66,7 +67,11 @@ export async function PATCH(
     });
     if (!booking) return apiError("Booking not found.", 404);
 
-    const oldStatus = booking.status;
+    const oldStatus = booking.status as BookingStatus;
+    const transitionCheck = canTransitionBooking(oldStatus, status as BookingStatus);
+    if (!transitionCheck.allowed) {
+      return apiError(transitionCheck.reason || `Cannot transition booking from "${oldStatus}" to "${status}".`, 400);
+    }
 
     // =========================================================================
     // ENFORCEMENT GATE: confirmed -> active (Vehicle Handover Execution)
@@ -142,18 +147,30 @@ export async function PATCH(
     }
 
     await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, bookingId);
+      const lockedBooking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: { payments: true },
+      });
+      if (!lockedBooking) {
+        throw new Error("Booking not found inside lock.");
+      }
+
       // 1. If handover with collected payment, record payment row
       if (status === "active") {
         const txPaymentSummary = computeBookingPaymentSummary(
-          booking.payments || [],
-          Number(booking.total_amount || 0)
+          lockedBooking.payments || [],
+          Number(lockedBooking.total_amount || 0)
         );
         const existingPaidAmount = txPaymentSummary.netPaid;
 
-        const requiredAmount = Number(booking.total_amount || 0);
+        const requiredAmount = txPaymentSummary.outstandingBalance;
         const isAlreadyPaid = txPaymentSummary.isFullyPaid;
 
         if (!isAlreadyPaid && paymentAmount && paymentRef) {
+          if (Number(paymentAmount) + 0.01 < requiredAmount) {
+            throw new Error(`Collected handover payment (₹${paymentAmount}) is less than remaining balance (₹${requiredAmount}).`);
+          }
           await tx.payment.create({
             data: {
               booking_id: bookingId,
@@ -200,8 +217,15 @@ export async function PATCH(
         },
       });
 
-      // 3b. If status transitioned to cancelled, ensure cancellation record exists
+      // 3b. If status transitioned to cancelled, ensure cancellation record exists & release coupon quota
       if (status === "cancelled") {
+        if (booking.coupon_id && oldStatus !== "cancelled") {
+          await tx.coupon.updateMany({
+            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            data: { used_count: { decrement: 1 } },
+          });
+        }
+
         await tx.cancellation.upsert({
           where: { booking_id: bookingId },
           create: {

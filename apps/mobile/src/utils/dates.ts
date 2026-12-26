@@ -58,6 +58,28 @@ export function formatIstDate(
 }
 
 /**
+ * Constructs a Date object anchored to an IST (+05:30) wall-clock day offset & hour,
+ * ensuring international travelers' phones don't shift rental dates across timezones.
+ */
+export function buildIstDate(dayOffset = 1, hour24 = 10): Date {
+  const safeOffset = Math.max(0, Math.floor(Number(dayOffset) || 0));
+  const safeHour = Math.max(0, Math.min(23, Math.floor(Number(hour24) || 0)));
+  const nowIst = new Date(Date.now() + IST_OFFSET_MINUTES * 60_000);
+  const target = new Date(
+    Date.UTC(
+      nowIst.getUTCFullYear(),
+      nowIst.getUTCMonth(),
+      nowIst.getUTCDate() + safeOffset,
+      safeHour,
+      0,
+      0,
+      0
+    ) - IST_OFFSET_MINUTES * 60_000
+  );
+  return target;
+}
+
+/**
  * Formats a date and time pinned to Indian Standard Time (e.g. "15 Oct 2026, 12:30 pm").
  */
 export function formatIstDateTime(

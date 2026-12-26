@@ -38,6 +38,13 @@ export default function EditProfileScreen() {
 
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [email, setEmail] = useState(user?.email || "");
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.fullName || "");
+      setEmail(user.email || "");
+    }
+  }, [user?.id, user?.fullName, user?.email]);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);

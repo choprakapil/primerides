@@ -43,7 +43,7 @@ export default function Navbar() {
 
   const isHome = pathname === "/";
 
-  const [navLinks, setNavLinks] = useState([
+  const [navLinks, setNavLinks] = useState<Array<{ label: string; href: string; isExternal?: boolean }>>([
     { label: "HOME", href: "/" },
     { label: "ABOUT US", href: "/about" },
     { label: "OUR FLEET", href: "/cars" },
@@ -157,7 +157,12 @@ export default function Navbar() {
             setNavLinks(
               cfg.menuItems
                 .filter((m: any) => m.isVisible)
-                .map((m: any) => ({ label: m.label, href: m.href }))
+                .sort((a: any, b: any) => Number(a?.order ?? 999) - Number(b?.order ?? 999))
+                .map((m: any) => ({
+                  label: m.label,
+                  href: m.href,
+                  isExternal: Boolean(m.isExternal),
+                }))
             );
           }
           if (cfg.buttons) {
@@ -684,18 +689,25 @@ export default function Navbar() {
                 style={{ padding: "8px 20px", fontSize: "13px", borderRadius: "30px" }}
               >
                 <SiteIcon icon={headerButtons.phoneButton.icon} fallback="fa-brands fa-whatsapp" size={15} className="navbar-whatsapp-icon" />
-                <span>WhatsApp</span>
+                <span>
+                  {headerButtons.phoneButton.label &&
+                  !/^\+?\d[\d\s-]{6,}$/.test(headerButtons.phoneButton.label.trim())
+                    ? headerButtons.phoneButton.label
+                    : "WhatsApp"}
+                </span>
             </a>
           )}
-          <a
-            href={`https://wa.me/${(headerButtons.whatsappButton.enabled ? headerButtons.whatsappButton.number : headerButtons.phoneButton.phoneNumber).replace(/[^0-9]/g, "")}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mobile-header-whatsapp"
-            aria-label="Chat with PrimeRides on WhatsApp"
-          >
-            <i className="fa-brands fa-whatsapp" aria-hidden="true" />
-          </a>
+          {(headerButtons.phoneButton.enabled || headerButtons.whatsappButton.enabled) && (
+            <a
+              href={`https://wa.me/${(headerButtons.whatsappButton.enabled ? headerButtons.whatsappButton.number : headerButtons.phoneButton.phoneNumber).replace(/[^0-9]/g, "")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mobile-header-whatsapp"
+              aria-label="Chat with PrimeRides on WhatsApp"
+            >
+              <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+            </a>
+          )}
           <button
             ref={navToggleRef}
             className={`nav-menu-toggle ${isMobileMenuOpen ? "is-open" : ""}`}
@@ -753,23 +765,43 @@ export default function Navbar() {
             };
             return (
               <li key={`${item.href}-${index}`}>
-                <Link
-                  className={`nav-drawer-link ${isActive ? "active" : ""}`}
-                  href={item.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  tabIndex={isMobileMenuOpen ? 0 : -1}
-                >
-                  <span className="nav-drawer-icon">
-                    <i className={`fa-solid ${iconByPath[item.href] || "fa-compass"}`} aria-hidden="true" />
-                  </span>
-                  <span className="nav-drawer-copy">
-                    <span className="nav-drawer-item-title">{item.label}</span>
-                    <span className="nav-drawer-description">
-                      {descriptionByPath[item.href] || "Explore more from PrimeRides"}
+                {item.isExternal ? (
+                  <a
+                    className="nav-drawer-link"
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    tabIndex={isMobileMenuOpen ? 0 : -1}
+                  >
+                    <span className="nav-drawer-icon">
+                      <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
                     </span>
-                  </span>
-                  <i className="fa-solid fa-chevron-right nav-drawer-chevron" aria-hidden="true" />
-                </Link>
+                    <span className="nav-drawer-copy">
+                      <span className="nav-drawer-item-title">{item.label}</span>
+                      <span className="nav-drawer-description">Opens external resource</span>
+                    </span>
+                    <i className="fa-solid fa-chevron-right nav-drawer-chevron" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <Link
+                    className={`nav-drawer-link ${isActive ? "active" : ""}`}
+                    href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    tabIndex={isMobileMenuOpen ? 0 : -1}
+                  >
+                    <span className="nav-drawer-icon">
+                      <i className={`fa-solid ${iconByPath[item.href] || "fa-compass"}`} aria-hidden="true" />
+                    </span>
+                    <span className="nav-drawer-copy">
+                      <span className="nav-drawer-item-title">{item.label}</span>
+                      <span className="nav-drawer-description">
+                        {descriptionByPath[item.href] || "Explore more from PrimeRides"}
+                      </span>
+                    </span>
+                    <i className="fa-solid fa-chevron-right nav-drawer-chevron" aria-hidden="true" />
+                  </Link>
+                )}
               </li>
             );
           })}

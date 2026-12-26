@@ -37,7 +37,7 @@ export async function POST(
       return apiError(result.error || "Extension failed", result.statusCode || 400);
     }
 
-    return apiSuccess(result.data, result.message, result.statusCode || 200);
+    return apiSuccess(result.data, result.message);
   } catch (err: any) {
     return apiError(err.message || "Failed to extend booking", 500);
   }

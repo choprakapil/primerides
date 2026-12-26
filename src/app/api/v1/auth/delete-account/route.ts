@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
+import { deletePrivateDocument } from "@/server/storage";
 import { apiSuccess, apiUnauthorized, apiError } from "@/server/utils/api-response";
 import { recordCriticalAuditDb, recordForensicEvent } from "@/server/logging/forensic";
 
@@ -31,6 +32,11 @@ async function handleDeleteAccount(req: NextRequest) {
     const anonymizedPhone = `${anonymizeSuffix}`.slice(0, 20);
     const anonymizedEmail = `${anonymizeSuffix}@deleted.primerides.local`;
 
+    const customerDocs = await prisma.identityDocument.findMany({
+      where: { customer_id: customer.id, deleted_at: null },
+      select: { id: true, storage_key: true },
+    });
+
     await prisma.$transaction(async (tx) => {
       // 1. Soft-delete & anonymize the customer user record so phone/email can be re-registered cleanly
       await tx.customerUser.update({
@@ -44,7 +50,15 @@ async function handleDeleteAccount(req: NextRequest) {
         },
       });
 
-      // 2. Revoke all active sessions for this customer
+      // 2. Soft-delete all customer KYC identity documents
+      if (customerDocs.length > 0) {
+        await tx.identityDocument.updateMany({
+          where: { customer_id: customer.id, deleted_at: null },
+          data: { deleted_at: now },
+        });
+      }
+
+      // 3. Revoke all active sessions for this customer
       await tx.session.updateMany({
         where: {
           user_id: customer.id,
@@ -55,7 +69,7 @@ async function handleDeleteAccount(req: NextRequest) {
         },
       });
 
-      // 3. Deactivate registered push devices
+      // 4. Deactivate registered push devices
       await tx.userDevice.updateMany({
         where: {
           user_id: customer.id,
@@ -65,6 +79,13 @@ async function handleDeleteAccount(req: NextRequest) {
         },
       });
     });
+
+    // 5. Remove private KYC files from storage asynchronously (best-effort cleanup)
+    for (const d of customerDocs) {
+      if (d.storage_key) {
+        await deletePrivateDocument(d.storage_key).catch(() => {});
+      }
+    }
 
     recordCriticalAuditDb({
       actorType: "customer",

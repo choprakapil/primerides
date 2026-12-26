@@ -9,6 +9,9 @@ import CarBookingCard from "@/components/CarBookingCard";
 import CarGallery from "@/components/fleet/CarGallery";
 import CarCard from "@/components/fleet/CarCard";
 import PageHeader from "@/components/PageHeader";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { formatCarDisplayName } from "@/components/fleet/types";
 import { serializeForClient } from "@/server/utils/serialize-for-client";
 import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
@@ -39,12 +42,17 @@ export async function generateMetadata({
 }) {
   const { slug } = await params;
   const car = await getCarBySlug(slug);
-  if (!car) return { title: "Vehicle Not Found - PrimeRides" };
+  if (!car || car.deleted_at || !car.is_available) {
+    return buildPageMetadata(`/cars/${slug}`, {
+      title: "Vehicle Not Found - PrimeRides",
+      description: "The requested self-drive vehicle is currently unavailable. Browse verified SUVs and luxury cars on PrimeRides.",
+    });
+  }
 
-  return {
+  return buildPageMetadata(`/cars/${slug}`, {
     title: `${car.name} Rental in ${car.location?.city || "Delhi NCR"} - PrimeRides Luxury Self Drive`,
     description: `Book the ${car.name} (${car.brand}) with KM packages in ${car.location?.city || "Delhi NCR"}. Starting at ₹${Number(car.price_per_day).toLocaleString("en-IN")}.`,
-  };
+  });
 }
 
 export default async function CarDetailPage({
@@ -53,7 +61,7 @@ export default async function CarDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [car, customer, siteSettings, contactCfg, activeLocations] = await Promise.all([
+  const [car, customer, siteSettings, contactCfg, activeLocations, seoMeta] = await Promise.all([
     getCarBySlug(slug),
     getCurrentCustomer(),
     // Same source the authoritative server booking calculation reads (R-01).
@@ -66,7 +74,26 @@ export default async function CarDetailPage({
         select: { id: true, name: true, city: true, address: true },
       })
       .catch(() => []),
+    getPageMeta(`/cars/${slug}`),
   ]);
+
+  if (!car || car.deleted_at || !car.is_available) {
+    notFound();
+  }
+
+  const carCityKey = (car.location?.city || "").trim().toLowerCase();
+  const cityMatchingLocations = carCityKey
+    ? activeLocations.filter((l) => {
+        const lCity = (l.city || "").trim().toLowerCase();
+        const lName = (l.name || "").trim().toLowerCase();
+        return lCity.includes(carCityKey) || carCityKey.includes(lCity) || lName.includes(carCityKey);
+      })
+    : activeLocations;
+  const cityMatchingOffices = (contactCfg?.offices || []).filter((o) => {
+    if (!carCityKey) return true;
+    const text = `${o.title || ""} ${o.address || ""}`.toLowerCase();
+    return text.includes(carCityKey) || (carCityKey.includes("delhi") && (text.includes("ncr") || text.includes("gurugram") || text.includes("noida")));
+  });
 
   const dynamicPickupHubs = Array.from(
     new Set(
@@ -78,10 +105,10 @@ export default async function CarDetailPage({
                 : car.location.name,
             ]
           : []),
-        ...activeLocations.map((l) =>
+        ...cityMatchingLocations.map((l) =>
           l.address ? `${l.name} (${l.address})` : l.name
         ),
-        ...(contactCfg?.offices || []).map((o) =>
+        ...cityMatchingOffices.map((o) =>
           o.address ? `${o.title}: ${o.address.split("\n")[0].trim()}` : o.title
         ),
       ].filter(Boolean)
@@ -91,10 +118,6 @@ export default async function CarDetailPage({
     typeof siteSettings.gstRatePercentage === "number" && Number.isFinite(siteSettings.gstRatePercentage)
       ? siteSettings.gstRatePercentage
       : undefined;
-
-  if (!car || car.deleted_at) {
-    notFound();
-  }
 
   const carRentalMode = normalizeRentalMode((car as any).rental_mode);
   const resolvedChauffeurRate = resolveEffectiveChauffeurRate(
@@ -119,7 +142,13 @@ export default async function CarDetailPage({
   );
 
   const pricePerDayNum = Number(car.price_per_day);
-  const securityDepositNum = car.security_deposit ? Number(car.security_deposit) : 5000;
+  const planDepositRaw = car.rental_plans?.[0]?.security_deposit;
+  const securityDepositNum =
+    planDepositRaw !== null && planDepositRaw !== undefined && Number(planDepositRaw) > 0
+      ? Number(planDepositRaw)
+      : car.security_deposit !== null && car.security_deposit !== undefined && Number(car.security_deposit) > 0
+      ? Number(car.security_deposit)
+      : Number(siteSettings.securityDepositDefault || 5000);
   const defaultExtraKmRate = car.rental_plans?.[0]?.extra_km_rate
     ? Number(car.rental_plans[0].extra_km_rate)
     : 7;
@@ -380,6 +409,8 @@ export default async function CarDetailPage({
           </div>
         )}
       </div>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </div>
   );
 }

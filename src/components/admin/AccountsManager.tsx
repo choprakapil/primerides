@@ -924,8 +924,21 @@ export default function AccountsManager({
               className="w-full h-9 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 focus:bg-white focus:border-[#c59b27] focus:outline-none"
             >
               <option value="all">All Locations</option>
-              <option value="delhi">Delhi NCR</option>
-              <option value="lucknow">Lucknow</option>
+              {Array.from(
+                new Map(
+                  payments
+                    .map((p) => p.booking?.location)
+                    .filter((l): l is { id: number; name: string; city: string } => Boolean(l?.city || l?.name))
+                    .map((l) => {
+                      const label = (l.city || l.name).replace(/^Self Drive Car Rental in /i, "").trim();
+                      return [label.toLowerCase(), label];
+                    })
+                ).entries()
+              ).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
         </div>

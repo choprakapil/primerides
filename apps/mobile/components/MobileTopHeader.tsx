@@ -16,7 +16,7 @@ export default function MobileTopHeader({ onOpenDrawer }: MobileTopHeaderProps) 
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated } = useAuthStore();
-  const { brandName, unreadNotifCount, setUnreadNotifCount } = useCmsStore();
+  const { brandName, tagline, unreadNotifCount, setUnreadNotifCount } = useCmsStore();
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -62,7 +62,7 @@ export default function MobileTopHeader({ onOpenDrawer }: MobileTopHeaderProps) 
             {brandName || "Prime Rides"}
           </Text>
           <Text style={styles.headerSub} numberOfLines={1}>
-            Delhi NCR &amp; Lucknow
+            {tagline || "Delhi NCR & Lucknow"}
           </Text>
         </View>
       </View>

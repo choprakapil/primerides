@@ -12,8 +12,8 @@ export async function GET(req: NextRequest) {
       return apiError("Unauthorized", 401);
     }
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_VIEW)) {
-      return apiError("Forbidden: You lack payments.view permission.", 403);
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.PAYMENTS_VIEW, ADMIN_PERMISSIONS.PAYMENTS_MANAGE])) {
+      return apiError("Forbidden: You lack payments permission.", 403);
     }
 
     // 1. Fetch settled payments (captured + successful; never pending/
@@ -48,17 +48,19 @@ export async function GET(req: NextRequest) {
       (b: any) => !b.deleted_at && b.status !== "cancelled"
     );
 
-    // Calculate dynamic 7D
+    // Calculate dynamic 7D using IST (+05:30) day boundaries
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
     const now = new Date();
+    const istNow = new Date(now.getTime() + IST_OFFSET_MS);
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const last7Days: { label: string; revenue: number; trips: number }[] = [];
 
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dayStart = new Date(d.setHours(0, 0, 0, 0));
-      const dayEnd = new Date(d.setHours(23, 59, 59, 999));
-      const label = dayNames[dayStart.getDay()];
+      const istDay = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate() - i));
+      const isoDate = istDay.toISOString().slice(0, 10);
+      const dayStart = new Date(`${isoDate}T00:00:00+05:30`);
+      const dayEnd = new Date(`${isoDate}T23:59:59.999+05:30`);
+      const label = dayNames[istDay.getUTCDay()];
 
       const dayPayments = payments.filter(
         (p) => p.created_at >= dayStart && p.created_at <= dayEnd
@@ -93,16 +95,19 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Calculate dynamic 12M (last 12 calendar months from records)
+    // Calculate dynamic 12M (last 12 IST calendar months)
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const months: { label: string; revenue: number; trips: number }[] = [];
     for (let i = 11; i >= 0; i--) {
-      const m = new Date();
-      m.setDate(1);
-      m.setMonth(m.getMonth() - i);
-      const label = monthNames[m.getMonth()];
-      const monthStart = new Date(m.getFullYear(), m.getMonth(), 1);
-      const monthEnd = new Date(m.getFullYear(), m.getMonth() + 1, 1);
+      const istMonthRef = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth() - i, 1));
+      const nextIstMonthRef = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth() - i + 1, 1));
+      const y1 = istMonthRef.getUTCFullYear();
+      const m1 = String(istMonthRef.getUTCMonth() + 1).padStart(2, "0");
+      const y2 = nextIstMonthRef.getUTCFullYear();
+      const m2 = String(nextIstMonthRef.getUTCMonth() + 1).padStart(2, "0");
+      const label = monthNames[istMonthRef.getUTCMonth()];
+      const monthStart = new Date(`${y1}-${m1}-01T00:00:00+05:30`);
+      const monthEnd = new Date(`${y2}-${m2}-01T00:00:00+05:30`);
       const monthPayments = payments.filter(
         (p) => p.created_at >= monthStart && p.created_at < monthEnd
       );

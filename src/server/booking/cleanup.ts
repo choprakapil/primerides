@@ -147,6 +147,7 @@ export async function expireStalePendingBookings(
       id: true,
       booking_code: true,
       customer_id: true,
+      coupon_id: true,
       car_name: true,
       created_at: true,
       payments: {
@@ -191,6 +192,14 @@ export async function expireStalePendingBookings(
           where: { id: booking.id },
           data: { status: "expired" },
         });
+
+        // A2. Release reserved coupon redemption quota if a coupon was applied
+        if (booking.coupon_id) {
+          await tx.coupon.updateMany({
+            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            data: { used_count: { decrement: 1 } },
+          });
+        }
 
         // B. Create cancellation record
         await tx.cancellation.upsert({

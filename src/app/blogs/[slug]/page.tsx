@@ -4,7 +4,11 @@ import { notFound } from "next/navigation";
 import { getBlogs, getBlogBySlug } from "@/server/cms";
 import { getFleetCars } from "@/server/fleet";
 import PageHeader from "@/components/PageHeader";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
 import { sanitizeRichHtml } from "@/lib/sanitizeHtml";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
+import { getSiteSettingsAsync } from "@/server/settings";
 import {
   Calendar,
   Clock,
@@ -33,14 +37,17 @@ export async function generateMetadata({
   const post = await getBlogBySlug(slug);
 
   if (!post) {
-    return { title: "Blog Article - PrimeRides" };
+    return buildPageMetadata(`/blogs/${slug}`, {
+      title: "Blog Article - PrimeRides",
+      description: "Travel guides, road trip itineraries, and luxury self-drive stories from PrimeRides.",
+    });
   }
 
-  return {
+  return buildPageMetadata(`/blogs/${slug}`, {
     title: `${post.title} | PrimeRides Travel Desk`,
     description:
       post.summary || `Read about ${post.title} on PrimeRides travel desk.`,
-  };
+  });
 }
 
 export default async function BlogPostPage({
@@ -49,15 +56,19 @@ export default async function BlogPostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [post, allBlogs, fleet] = await Promise.all([
+  const [post, allBlogs, fleet, siteSettings, seoMeta] = await Promise.all([
     getBlogBySlug(slug),
     getBlogs(),
     getFleetCars(),
+    getSiteSettingsAsync(),
+    getPageMeta(`/blogs/${slug}`),
   ]);
 
   if (!post) {
     notFound();
   }
+
+  const waDigits = (siteSettings.whatsappRaw || siteSettings.phoneRaw || "919045301702").replace(/[^0-9]/g, "") || "919045301702";
 
   // Related blogs
   const relatedBlogs = (allBlogs || [])
@@ -79,6 +90,7 @@ export default async function BlogPostPage({
 
   return (
     <div className="pr-blog-detail min-h-screen bg-[#fafbfc] text-slate-900 pt-20 sm:pt-28 pb-16 font-sans">
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <div className="container space-y-5 sm:space-y-6">
         {/* Breadcrumb Bar */}
         <PageHeader
@@ -188,72 +200,81 @@ export default async function BlogPostPage({
 
             {/* Main Article Body */}
             <article className="pr-blog-article bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-2xs p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-5">
-              <div className="prose prose-slate max-w-none space-y-4 text-slate-700 text-sm sm:text-[15px] leading-relaxed">
-                {(post.content || "").split("\n\n").map((block, idx) => {
-                  const trimmed = block.trim();
-                  if (!trimmed) return null;
+              {/<[a-z][\s\S]*>/i.test(post.content || "") ? (
+                <div
+                  className="seo-rich-html-body prose prose-slate max-w-none text-slate-700 text-sm sm:text-[15px] leading-relaxed"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeRichHtml(post.content || ""),
+                  }}
+                />
+              ) : (
+                <div className="prose prose-slate max-w-none space-y-4 text-slate-700 text-sm sm:text-[15px] leading-relaxed">
+                  {(post.content || "").split("\n\n").map((block, idx) => {
+                    const trimmed = block.trim();
+                    if (!trimmed) return null;
 
-                  // Heading 1/2/3/4
-                  if (/^#{1,4}\s+/.test(trimmed)) {
-                    const headingText = trimmed.replace(/^#{1,4}\s+/, "");
+                    // Heading 1/2/3/4
+                    if (/^#{1,4}\s+/.test(trimmed)) {
+                      const headingText = trimmed.replace(/^#{1,4}\s+/, "");
+                      return (
+                        <div key={idx} className="pt-3.5 border-t border-slate-100 first:pt-0 first:border-none">
+                          <h2 className="pr-blog-section-heading font-bold text-[#090e1a] tracking-tight flex items-center gap-2.5 m-0 font-heading">
+                            <span className="w-1 h-5 rounded-full bg-[#c59b27] inline-block shrink-0" />
+                            <span>{headingText}</span>
+                          </h2>
+                        </div>
+                      );
+                    }
+
+                    // Divider
+                    if (trimmed === "---") {
+                      return <hr key={idx} className="border-slate-200 my-4" />;
+                    }
+
+                    // Bullet points or list
+                    if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || /^\d+\.\s+/.test(trimmed)) {
+                      const lines = trimmed.split("\n");
+                      return (
+                        <div
+                          key={idx}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2"
+                        >
+                          {lines.map((line, lIdx) => (
+                            <div key={lIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <span
+                                dangerouslySetInnerHTML={{
+                                  __html: sanitizeRichHtml(
+                                    line
+                                      .replace(/^[-*]\s+|\d+\.\s+/, "")
+                                      .replace(/\*\*(.*?)\*\*/g, "<strong class='text-slate-900 font-bold'>$1</strong>")
+                                  ),
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }
+
+                    // Normal Paragraph
                     return (
-                      <div key={idx} className="pt-3.5 border-t border-slate-100 first:pt-0 first:border-none">
-                        <h2 className="pr-blog-section-heading font-bold text-[#090e1a] tracking-tight flex items-center gap-2.5 m-0 font-heading">
-                          <span className="w-1 h-5 rounded-full bg-[#c59b27] inline-block shrink-0" />
-                          <span>{headingText}</span>
-                        </h2>
-                      </div>
-                    );
-                  }
-
-                  // Divider
-                  if (trimmed === "---") {
-                    return <hr key={idx} className="border-slate-200 my-4" />;
-                  }
-
-                  // Bullet points or list
-                  if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || /^\d+\.\s+/.test(trimmed)) {
-                    const lines = trimmed.split("\n");
-                    return (
-                      <div
+                      <p
                         key={idx}
-                        className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2"
-                      >
-                        {lines.map((line, lIdx) => (
-                          <div key={lIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span
-                              dangerouslySetInnerHTML={{
-                                __html: sanitizeRichHtml(
-                                  line
-                                    .replace(/^[-*]\s+|\d+\.\s+/, "")
-                                    .replace(/\*\*(.*?)\*\*/g, "<strong class='text-slate-900 font-bold'>$1</strong>")
-                                ),
-                              }}
-                            />
-                          </div>
-                        ))}
-                      </div>
+                        className="leading-relaxed m-0 text-slate-700"
+                        dangerouslySetInnerHTML={{
+                          __html: sanitizeRichHtml(
+                            trimmed.replace(
+                              /\*\*(.*?)\*\*/g,
+                              "<strong class='text-slate-900 font-bold'>$1</strong>"
+                            )
+                          ),
+                        }}
+                      />
                     );
-                  }
-
-                  // Normal Paragraph
-                  return (
-                    <p
-                      key={idx}
-                      className="leading-relaxed m-0 text-slate-700"
-                      dangerouslySetInnerHTML={{
-                        __html: sanitizeRichHtml(
-                          trimmed.replace(
-                            /\*\*(.*?)\*\*/g,
-                            "<strong class='text-slate-900 font-bold'>$1</strong>"
-                          )
-                        ),
-                      }}
-                    />
-                  );
-                })}
-              </div>
+                  })}
+                </div>
+              )}
             </article>
           </div>
 
@@ -337,7 +358,7 @@ export default async function BlogPostPage({
                 <p className="mb-0 text-[11px] text-slate-500">Talk to our fleet travel concierge.</p>
               </div>
               <a
-                href="https://wa.me/919045301702?text=Hi%20PrimeRides,%20I%20am%20reading%20your%20travel%20guide%20and%20want%20to%20plan%20a%20trip."
+                href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi PrimeRides, I am reading "${post.title}" and want to plan a trip.`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors text-decoration-none"

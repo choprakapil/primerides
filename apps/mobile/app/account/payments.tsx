@@ -11,6 +11,8 @@ import {
   TextInput,
   RefreshControl,
   AppState,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
@@ -37,7 +39,7 @@ export default function MobilePaymentsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ bookingId?: string; autoPay?: string }>();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [data, setData] = useState<PaymentLedgerData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -71,12 +73,13 @@ export default function MobilePaymentsScreen() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       router.replace("/account/login" as any);
       return;
     }
     fetchPayments();
-  }, [isAuthenticated]);
+  }, [authLoading, isAuthenticated]);
 
   useFocusEffect(
     useCallback(() => {
@@ -277,16 +280,24 @@ export default function MobilePaymentsScreen() {
                 <Text style={styles.sectionTitle}>Pending Payment ({unpaidBookings.length})</Text>
               </View>
 
-              {unpaidBookings.map((b) => (
+              {unpaidBookings.map((b) => {
+                const totalAmt = Number(b.total_amount || 0);
+                const paidAmt = Number(b.totalPaid || 0);
+                const balanceDue = Math.max(0, totalAmt - paidAmt);
+                const hasPartial = paidAmt > 0 && balanceDue > 0;
+                return (
                 <View key={b.id} style={styles.unpaidCard}>
                   <View style={styles.unpaidTop}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.carName}>{b.car_name || b.car?.name || "Luxury Vehicle"}</Text>
-                      <Text style={styles.bookingCode}>Ref: #{b.booking_code}</Text>
+                      <Text style={styles.bookingCode}>
+                        Ref: #{b.booking_code}
+                        {hasPartial ? ` • Paid ₹${paidAmt.toLocaleString("en-IN")}` : ""}
+                      </Text>
                     </View>
                     <View style={styles.amountBadge}>
                       <Text style={styles.amountText}>
-                        ₹{Number(b.total_amount).toLocaleString("en-IN")}
+                        ₹{balanceDue.toLocaleString("en-IN")}
                       </Text>
                     </View>
                   </View>
@@ -296,7 +307,9 @@ export default function MobilePaymentsScreen() {
                       {formatIstDate(b.start_date, { month: "short", day: "numeric" })} →{" "}
                       {formatIstDate(b.end_date, { month: "short", day: "numeric" })}
                     </Text>
-                    <Text style={styles.planName}>{b.rental_plan?.name || "Rental Plan"}</Text>
+                    <Text style={styles.planName}>
+                      {hasPartial ? "Balance Due" : b.rental_plan?.name || "Rental Plan"}
+                    </Text>
                   </View>
 
                   <TouchableOpacity
@@ -307,10 +320,13 @@ export default function MobilePaymentsScreen() {
                     }}
                   >
                     <CreditCard size={15} color="#090e1a" />
-                    <Text style={styles.payNowBtnText}>Choose Payment Option →</Text>
+                    <Text style={styles.payNowBtnText}>
+                      {hasPartial ? "Pay Remaining Balance →" : "Choose Payment Option →"}
+                    </Text>
                   </TouchableOpacity>
                 </View>
-              ))}
+                );
+              })}
             </View>
           )}
 
@@ -395,7 +411,10 @@ export default function MobilePaymentsScreen() {
 
       {/* Checkout Modal */}
       <Modal visible={!!selectedBooking} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
             <View style={styles.modalHeader}>
               <View>
@@ -506,7 +525,7 @@ export default function MobilePaymentsScreen() {
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -1,6 +1,7 @@
 import { MetadataRoute } from "next";
 import { prisma } from "@/server/db/client";
 import { getPublicSiteUrl } from "@/lib/public-url";
+import { getPoliciesConfigAsync, getPolicyPageHref } from "@/server/settings";
 
 const BASE_URL = getPublicSiteUrl();
 
@@ -16,9 +17,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE_URL}/blogs`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
     { url: `${BASE_URL}/faq`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
-    { url: `${BASE_URL}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
-    { url: `${BASE_URL}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
   ];
+
+  // Dynamic Policy Pages (respect active flag and custom slugs)
+  let policyRoutes: MetadataRoute.Sitemap = [];
+  try {
+    const policies = await getPoliciesConfigAsync();
+    const seen = new Set<string>();
+    for (const p of policies.policyPages || []) {
+      if (p.isActive === false || !p.slug) continue;
+      const href = getPolicyPageHref(p.slug);
+      if (seen.has(href)) continue;
+      seen.add(href);
+      policyRoutes.push({
+        url: `${BASE_URL}${href}`,
+        lastModified: now,
+        changeFrequency: "yearly",
+        priority: 0.4,
+      });
+    }
+  } catch (err) {
+    console.error("[Sitemap Generator] Failed to query policy pages:", err);
+  }
 
   // Dynamic Car Fleet Routes
   let carRoutes: MetadataRoute.Sitemap = [];
@@ -58,5 +78,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("[Sitemap Generator] Failed to query dynamic blogs:", err);
   }
 
-  return [...staticRoutes, ...carRoutes, ...blogRoutes];
+  return [...staticRoutes, ...policyRoutes, ...carRoutes, ...blogRoutes];
 }

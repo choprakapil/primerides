@@ -40,7 +40,7 @@ export async function createRefreshTokenSession(params: {
 }
 
 /**
- * Validates and rotates a refresh token.
+ * Validates and atomically rotates a refresh token.
  */
 export async function rotateRefreshToken(
   refreshToken: string,
@@ -50,34 +50,86 @@ export async function rotateRefreshToken(
   const encoder = new TextEncoder();
   const hashBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(refreshToken + JWT_SECRET));
   const refreshTokenHash = Buffer.from(hashBuffer).toString("hex");
+  const now = new Date();
 
-  const session = await prisma.session.findFirst({
-    where: {
-      refresh_token_hash: refreshTokenHash,
-      is_revoked: false,
-      expires_at: { gt: new Date() },
+  const rotated = await prisma.$transaction(async (tx) => {
+    const session = await tx.session.findFirst({
+      where: {
+        refresh_token_hash: refreshTokenHash,
+        is_revoked: false,
+        expires_at: { gt: now },
+      },
+    });
+
+    if (!session) return null;
+
+    const claim = await tx.session.updateMany({
+      where: {
+        id: session.id,
+        is_revoked: false,
+      },
+      data: { is_revoked: true },
+    });
+    if (claim.count !== 1) return null;
+
+    let phone: string | undefined;
+    let name: string | undefined;
+    let role: string | undefined;
+
+    if (session.user_type === "customer") {
+      const cust = await tx.customerUser.findUnique({
+        where: { id: session.user_id, deleted_at: null },
+        select: { id: true, phone: true, full_name: true, is_verified: true },
+      });
+      if (!cust || !cust.is_verified) return null;
+      phone = cust.phone;
+      name = cust.full_name;
+    } else if (session.user_type === "admin") {
+      const adm = await tx.adminUser.findUnique({
+        where: { id: session.user_id, deleted_at: null },
+        select: { id: true, name: true, role: true, is_active: true },
+      });
+      if (!adm || !adm.is_active) return null;
+      name = adm.name;
+      role = adm.role;
+    }
+
+    const rawBytes = new Uint8Array(32);
+    crypto.getRandomValues(rawBytes);
+    const newRefreshToken = Buffer.from(rawBytes).toString("hex");
+    const nextHashBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(newRefreshToken + JWT_SECRET));
+    const nextRefreshTokenHash = Buffer.from(nextHashBuffer).toString("hex");
+    const nextExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    const newSession = await tx.session.create({
+      data: {
+        user_id: session.user_id,
+        user_type: session.user_type,
+        token_hash: "bearer_session",
+        refresh_token_hash: nextRefreshTokenHash,
+        ip_address: ipAddress,
+        user_agent: userAgent,
+        expires_at: nextExpiresAt,
+        is_revoked: false,
+      },
+    });
+
+    return { session, newSessionId: newSession.id, newRefreshToken, phone, name, role };
+  });
+
+  if (!rotated) return null;
+
+  const accessToken = await createAccessToken(
+    {
+      id: rotated.session.user_id,
+      type: rotated.session.user_type as "admin" | "customer",
+      sessionId: rotated.newSessionId,
+      ...(rotated.phone ? { phone: rotated.phone } : {}),
+      ...(rotated.name ? { name: rotated.name } : {}),
+      ...(rotated.role ? { role: rotated.role } : {}),
     },
-  });
+    900
+  );
 
-  if (!session) return null;
-
-  await prisma.session.update({
-    where: { id: session.id },
-    data: { is_revoked: true },
-  });
-
-  const newSession = await createRefreshTokenSession({
-    userId: session.user_id,
-    userType: session.user_type as "admin" | "customer",
-    ipAddress,
-    userAgent,
-  });
-
-  const accessToken = await createAccessToken({
-    id: session.user_id,
-    type: session.user_type as "admin" | "customer",
-    sessionId: newSession.sessionId,
-  }, 900); // 15 mins
-
-  return { accessToken, newRefreshToken: newSession.refreshToken };
+  return { accessToken, newRefreshToken: rotated.newRefreshToken };
 }

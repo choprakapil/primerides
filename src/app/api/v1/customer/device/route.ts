@@ -24,6 +24,16 @@ export async function POST(req: NextRequest) {
     const cleanToken = fcmToken.trim();
     const cleanType = (deviceType || "mobile").toLowerCase().slice(0, 20);
 
+    // Deactivate any prior binding of this push token to another user on a shared device
+    await prisma.userDevice.updateMany({
+      where: {
+        fcm_token: cleanToken,
+        user_id: { not: customer.id },
+        is_active: true,
+      },
+      data: { is_active: false },
+    });
+
     const existingDevice = await prisma.userDevice.findFirst({
       where: {
         user_id: customer.id,

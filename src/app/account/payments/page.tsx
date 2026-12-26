@@ -1,7 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
-import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
+import { getCustomerPaymentsPaginated, getCustomerUnpaidBookingsPaginated } from "@/server/booking";
 import { getPoliciesConfigAsync } from "@/server/settings";
 import PaymentsLedgerClient from "@/components/account/PaymentsLedgerClient";
 
@@ -15,15 +15,14 @@ export default async function CustomerPaymentsPage() {
     redirect("/account/login?callbackUrl=/account/payments");
   }
 
-  const [rawPayments, stats, rawUnpaidBookings, policies] = await Promise.all([
-    getCustomerPayments(customer.id),
-    getCustomerPortalStats(customer.id),
-    getCustomerUnpaidBookings(customer.id),
+  const [paymentsRes, unpaidRes, policies] = await Promise.all([
+    getCustomerPaymentsPaginated(customer.id, 1, 15),
+    getCustomerUnpaidBookingsPaginated(customer.id, 1, 10),
     getPoliciesConfigAsync(),
   ]);
 
-  const payments = JSON.parse(JSON.stringify(rawPayments));
-  const unpaidBookings = JSON.parse(JSON.stringify(rawUnpaidBookings));
+  const payments = JSON.parse(JSON.stringify(paymentsRes.payments));
+  const unpaidBookings = JSON.parse(JSON.stringify(unpaidRes.unpaidBookings));
 
   const totalCaptured = payments
     .filter((p: any) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
@@ -43,8 +42,7 @@ export default async function CustomerPaymentsPage() {
     .filter((p: any) => p.status === "authorized")
     .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
-  const pendingUnpaidTotal = unpaidBookings
-    .reduce((sum: number, b: any) => sum + (Number(b.total_amount || 0) - Number(b.totalPaid || 0)), 0);
+  const pendingUnpaidTotal = Number(unpaidRes.totalOutstandingBalance || 0);
 
   return (
     <div className="pt-2 pt-md-3 pb-3">
@@ -152,7 +150,7 @@ export default async function CustomerPaymentsPage() {
             <div className="card-body pt-3 px-4 pb-4">
               <p className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: "11px", letterSpacing: "0.5px" }}>Pending Payments</p>
               <h2 className="mb-0 fw-bold text-dark" style={{ fontVariantNumeric: "tabular-nums" }}>₹{pendingUnpaidTotal.toLocaleString("en-IN")}</h2>
-              <small className="text-muted d-block mt-1">{unpaidBookings.length} bookings awaiting settlement</small>
+              <small className="text-muted d-block mt-1">{unpaidRes.unpaidCount} bookings awaiting settlement</small>
             </div>
           </div>
         </div>
@@ -161,6 +159,9 @@ export default async function CustomerPaymentsPage() {
       <PaymentsLedgerClient
         initialPayments={payments}
         initialUnpaidBookings={unpaidBookings}
+        initialPaymentsPagination={paymentsRes.pagination}
+        initialUnpaidPagination={unpaidRes.pagination}
+        initialTotalOutstandingBalance={unpaidRes.totalOutstandingBalance}
         bookingPaymentConfig={policies.bookingPayment}
         customerEmail={customer.email || undefined}
         customerPhone={customer.phone}

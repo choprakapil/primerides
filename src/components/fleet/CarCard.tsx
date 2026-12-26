@@ -57,26 +57,8 @@ export default function CarCard({
     seatsText = car.seats.includes("Seats") ? car.seats : `${car.seats.split(" ")[0]} Seats`;
   }
 
-  // Normalize rental plans
-  const rawPlans = Array.isArray(car.rental_plans) && car.rental_plans.length > 0
-    ? car.rental_plans
-    : [
-        {
-          id: 101,
-          free_km: 300,
-          price: Number(car.priceRaw || car.price_per_day || (typeof car.price === "string" ? car.price.replace(/[^0-9]/g, "") : 3999)),
-        },
-        {
-          id: 102,
-          free_km: 450,
-          price: Math.round(Number(car.priceRaw || car.price_per_day || 3999) * 1.25),
-        },
-        {
-          id: 103,
-          free_km: 600,
-          price: Math.round(Number(car.priceRaw || car.price_per_day || 3999) * 1.5),
-        },
-      ];
+  // Normalize real DB rental plans (do not fabricate unpersisted fake IDs when plans are empty)
+  const rawPlans = Array.isArray(car.rental_plans) ? car.rental_plans : [];
 
   const resolvePlanIdForMode = (mode?: "daily" | "monthly") => {
     if (mode === "monthly") {

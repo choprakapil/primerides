@@ -106,6 +106,10 @@ export default function BookingsListClient({
   const [couponSuccesses, setCouponSuccesses] = useState<Record<number, string>>({});
 
   useEffect(() => {
+    setBookingsState(bookings);
+  }, [bookings]);
+
+  useEffect(() => {
     if (targetBookingId) {
       setExpandedId(targetBookingId);
     }

@@ -22,7 +22,10 @@ export default async function AdminDashboardPage() {
   if (!admin) {
     redirect("/admin/login");
   }
-  const canViewPayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_VIEW);
+  const canViewPayments = hasAdminPermission(admin, [
+    ADMIN_PERMISSIONS.PAYMENTS_VIEW,
+    ADMIN_PERMISSIONS.PAYMENTS_MANAGE,
+  ]);
 
   const now = new Date();
   const oneYearAgo = new Date(now);

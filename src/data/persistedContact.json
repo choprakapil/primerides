@@ -22,18 +22,21 @@
       "id": "office-delhi",
       "title": "Delhi Hub",
       "address": "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
+      "phones": [],
       "icon": "PlaneLanding"
     },
     {
       "id": "office-gurugram",
       "title": "Gurugram Hub",
       "address": "DLF Cyber City Building 10 Executive Center, Gurugram",
+      "phones": [],
       "icon": "Building2"
     },
     {
       "id": "office-lucknow",
       "title": "Lucknow Hub",
       "address": "Chaudhary Charan Singh International Airport & Gomti Nagar, Lucknow",
+      "phones": [],
       "icon": "MapPin"
     }
   ]

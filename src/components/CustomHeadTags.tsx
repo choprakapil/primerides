@@ -50,21 +50,40 @@ export default function CustomHeadTags({ html }: CustomHeadTagsProps) {
     };
   }, [html, scopeId]);
 
-  // Also SSR-hoist <meta> and <link> tags when parseable for crawlers/view-source
+  // Also SSR-hoist <meta>, <link>, and JSON-LD <script> tags when parseable for crawlers/view-source
   const raw = (html || "").trim();
   if (!raw) return null;
+
+  const parseAttrs = (rawAttrText: string) => {
+    const attrs: Record<string, string> = {};
+    const attrRegex = /([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let attrMatch: RegExpExecArray | null;
+    while ((attrMatch = attrRegex.exec(rawAttrText)) !== null) {
+      attrs[attrMatch[1].toLowerCase()] = attrMatch[2] ?? attrMatch[3] ?? "";
+    }
+    return attrs;
+  };
 
   const metaTags: Array<Record<string, string>> = [];
   const metaRegex = /<meta\s+([^>]*?)\s*\/?>/gi;
   let match: RegExpExecArray | null;
   while ((match = metaRegex.exec(raw)) !== null) {
-    const attrs: Record<string, string> = {};
-    const attrRegex = /([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-    let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = attrRegex.exec(match[1])) !== null) {
-      attrs[attrMatch[1].toLowerCase()] = attrMatch[2] ?? attrMatch[3] ?? "";
-    }
+    const attrs = parseAttrs(match[1]);
     if (Object.keys(attrs).length > 0) metaTags.push(attrs);
+  }
+
+  const linkTags: Array<Record<string, string>> = [];
+  const linkRegex = /<link\s+([^>]*?)\s*\/?>/gi;
+  while ((match = linkRegex.exec(raw)) !== null) {
+    const attrs = parseAttrs(match[1]);
+    if (attrs.rel && attrs.href) linkTags.push(attrs);
+  }
+
+  const jsonLdScripts: string[] = [];
+  const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  while ((match = ldRegex.exec(raw)) !== null) {
+    const body = (match[1] || "").trim();
+    if (body) jsonLdScripts.push(body);
   }
 
   return (
@@ -76,6 +95,21 @@ export default function CustomHeadTags({ html }: CustomHeadTagsProps) {
           {...(attrs.property ? { property: attrs.property } : {})}
           {...(attrs["http-equiv"] ? { httpEquiv: attrs["http-equiv"] } : {})}
           {...(attrs.content !== undefined ? { content: attrs.content } : {})}
+        />
+      ))}
+      {linkTags.map((attrs, idx) => (
+        <link
+          key={`seo-link-${idx}`}
+          rel={attrs.rel}
+          href={attrs.href}
+          {...(attrs.hreflang ? { hrefLang: attrs.hreflang } : {})}
+        />
+      ))}
+      {jsonLdScripts.map((json, idx) => (
+        <script
+          key={`seo-ld-${idx}`}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: json }}
         />
       ))}
     </>

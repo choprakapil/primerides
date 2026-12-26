@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS, ALL_PERMISSIONS } from "@/server/auth/rbac";
 import { hashPassword } from "@/server/auth/passwords";
 import { apiCreated, apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
@@ -69,6 +69,10 @@ export async function POST(req: NextRequest) {
       return apiError("Name, email, username, and temporary password are required.", 400);
     }
 
+    if (typeof password !== "string" || password.length < 8) {
+      return apiError("Temporary password must be at least 8 characters long.", 400);
+    }
+
     const cleanUsername = username.trim().toLowerCase();
     const cleanEmail = email.trim().toLowerCase();
 
@@ -91,7 +95,10 @@ export async function POST(req: NextRequest) {
 
     // Hash with Argon2id
     const hashedPassword = await hashPassword(password);
-    const validPermissions = Array.isArray(permissions) ? permissions : [];
+    const allowedPermissionSet = new Set<string>(ALL_PERMISSIONS.map((p) => p.key));
+    const validPermissions = Array.isArray(permissions)
+      ? Array.from(new Set(permissions.filter((p): p is string => typeof p === "string" && allowedPermissionSet.has(p))))
+      : [];
 
     const newStaff = await prisma.$transaction(async (tx) => {
       const created = await tx.adminUser.create({

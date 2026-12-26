@@ -25,6 +25,10 @@ export default async function AdminBookingsPage() {
     );
   }
 
+  const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE);
+  const canManagePayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_MANAGE);
+  const canManageLeads = hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE);
+
   const [bookings, leads, verifiedCustomerDocs, availableCars, availableLocations, siteSettings] = await Promise.all([
     prisma.booking.findMany({
       where: { deleted_at: null },
@@ -37,10 +41,12 @@ export default async function AdminBookingsPage() {
       },
       orderBy: { created_at: "desc" },
     }),
-    prisma.contactLead.findMany({
-      where: { deleted_at: null },
-      orderBy: { created_at: "desc" },
-    }),
+    canManageLeads
+      ? prisma.contactLead.findMany({
+          where: { deleted_at: null },
+          orderBy: { created_at: "desc" },
+        })
+      : Promise.resolve([]),
     prisma.identityDocument.findMany({
       where: {
         status: "verified",
@@ -203,10 +209,6 @@ export default async function AdminBookingsPage() {
     status: l.status,
     created_at: l.created_at.toISOString(),
   }));
-
-  const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE);
-  const canManagePayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_MANAGE);
-  const canManageLeads = hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE);
 
   return (
     <BookingsManager

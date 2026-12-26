@@ -328,7 +328,7 @@ export default function LoginScreen() {
               </>
             )}
           </View>
-        ) : (
+        ) : mode === "password" ? (
           <View style={styles.formCard}>
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Phone Number or Email</Text>
@@ -385,7 +385,7 @@ export default function LoginScreen() {
               <Text style={styles.resendText}>Forgot Password? Reset via OTP</Text>
             </TouchableOpacity>
           </View>
-        )}
+        ) : null}
 
         {mode === "reset" && (
           <View style={[styles.formCard, { marginTop: 10 }]}>

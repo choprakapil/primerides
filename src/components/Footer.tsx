@@ -12,6 +12,13 @@ export default function Footer() {
     whatsappRaw: string;
     email: string;
     addresses?: { delhi?: string; gurgaon?: string; lucknow?: string; noida?: string };
+    socialLinks?: {
+      facebook?: string;
+      instagram?: string;
+      youtube?: string;
+      linkedin?: string;
+      twitter?: string;
+    };
   }>({
     phone: SITE_CONFIG.phone,
     phoneRaw: SITE_CONFIG.phoneRaw,
@@ -102,14 +109,14 @@ export default function Footer() {
   const fbUrl =
     footer.socialLinks?.facebook !== undefined
       ? footer.socialLinks.facebook.trim()
-      : "https://facebook.com/primerides";
+      : settings.socialLinks?.facebook?.trim() || "https://facebook.com/primerides";
   const igUrl =
     footer.socialLinks?.instagram !== undefined
       ? footer.socialLinks.instagram.trim()
-      : "https://instagram.com/primerides.in";
-  const ytUrl = footer.socialLinks?.youtube?.trim() || "";
-  const liUrl = footer.socialLinks?.linkedin?.trim() || "";
-  const twUrl = footer.socialLinks?.twitter?.trim() || "";
+      : settings.socialLinks?.instagram?.trim() || "https://instagram.com/primerides.in";
+  const ytUrl = footer.socialLinks?.youtube?.trim() || settings.socialLinks?.youtube?.trim() || "";
+  const liUrl = footer.socialLinks?.linkedin?.trim() || settings.socialLinks?.linkedin?.trim() || "";
+  const twUrl = footer.socialLinks?.twitter?.trim() || settings.socialLinks?.twitter?.trim() || "";
   const waDigits = (
     footer.socialLinks?.whatsappNumber ||
     settings.whatsappRaw ||

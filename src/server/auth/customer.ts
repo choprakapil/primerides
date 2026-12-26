@@ -65,6 +65,22 @@ export async function getCurrentCustomer(
     const payload = await verifyAccessToken(token);
     if (!payload || payload.type !== "customer") return null;
 
+    if (payload.sessionId) {
+      const session = await prisma.session.findUnique({
+        where: { id: payload.sessionId },
+        select: { is_revoked: true, expires_at: true, user_id: true, user_type: true },
+      });
+      if (
+        !session ||
+        session.is_revoked ||
+        session.expires_at <= new Date() ||
+        session.user_id !== payload.id ||
+        session.user_type !== "customer"
+      ) {
+        return null;
+      }
+    }
+
     const customer = await prisma.customerUser.findUnique({
       where: { id: payload.id, deleted_at: null },
       select: {

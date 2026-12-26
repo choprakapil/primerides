@@ -182,6 +182,7 @@ export default function ProfileSecurityClient({ customer }: ProfileSecurityClien
       const formData = new FormData();
       formData.append("currentPassword", currentPassword);
       formData.append("newPassword", newPassword);
+      formData.append("confirmPassword", confirmPassword);
 
       const res = await updateCustomerPasswordAction(formData);
       if (res.success) {

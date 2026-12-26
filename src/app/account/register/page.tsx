@@ -55,7 +55,6 @@ export default async function CustomerRegisterPage({
 
   return (
     <>
-      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <div
       className="customer-auth-page"
       style={{

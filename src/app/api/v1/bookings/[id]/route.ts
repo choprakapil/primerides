@@ -137,6 +137,21 @@ export async function PATCH(
         );
         const adjustedGrandTotal = Math.round((gstBreakdown.grandTotal + existingExtraChargesTotal) * 100) / 100;
 
+        const existingPayments = await tx.payment.findMany({
+          where: {
+            booking_id: bookingId,
+            payment_method: { not: "refund" },
+            status: { in: ["successful", "captured", "authorized", "pending_verification"] },
+          },
+          select: { amount: true },
+        });
+        const settledOrPendingSum = existingPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+        if (settledOrPendingSum > adjustedGrandTotal + 0.01) {
+          throw new Error(
+            `Cannot apply this promo discount after ₹${settledOrPendingSum.toLocaleString("en-IN")} has already been paid or submitted for this booking.`
+          );
+        }
+
         const b = await tx.booking.update({
           where: { id: bookingId },
           data: {

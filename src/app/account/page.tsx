@@ -67,6 +67,7 @@ export default async function AccountDashboardPage() {
     id: b.id,
     booking_code: b.booking_code,
     total_amount: Number(b.total_amount),
+    pricing_tier_name: (b as any).rental_plan?.name || undefined,
     status: b.status,
     start_date: b.start_date.toISOString(),
     end_date: b.end_date.toISOString(),
@@ -85,6 +86,8 @@ export default async function AccountDashboardPage() {
   const sanitizedActiveBooking = activeBooking ? {
     id: activeBooking.id,
     booking_code: activeBooking.booking_code,
+    total_amount: Number(activeBooking.total_amount),
+    pricing_tier_name: (activeBooking as any).rental_plan?.name || undefined,
     status: activeBooking.status,
     start_date: activeBooking.start_date.toISOString(),
     end_date: activeBooking.end_date.toISOString(),

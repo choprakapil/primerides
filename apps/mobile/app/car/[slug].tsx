@@ -13,6 +13,8 @@ import {
   Modal,
   Linking,
   Dimensions,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -42,7 +44,7 @@ import {
   Heart,
   Maximize2,
 } from "lucide-react-native";
-import { formatIstDate } from "../../src/utils/dates";
+import { buildIstDate, formatIstDate } from "../../src/utils/dates";
 
 const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const LIGHTBOX_W = Dimensions.get("window").width;
@@ -64,6 +66,7 @@ export default function CarDetailScreen() {
   const { isAuthenticated } = useAuthStore();
 
   const [car, setCar] = useState<Car | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeImage, setActiveImage] = useState<string>("");
   const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -152,10 +155,12 @@ export default function CarDetailScreen() {
     }
   }, [cmsChauffeur, car?.chauffeur_rate_per_day]);
 
-  useEffect(() => {
+  const loadCarDetails = async () => {
     if (!slug) return;
     setIsLoading(true);
-    api.fleet.getCarBySlug(slug).then((res) => {
+    setLoadError(null);
+    try {
+      const res = await api.fleet.getCarBySlug(slug);
       if (res.success && res.data) {
         setCar(res.data);
         setActiveImage(res.data.primary_image || "");
@@ -185,9 +190,19 @@ export default function CarDetailScreen() {
           setPickupLocation(`${res.data.location.name} Hub`);
           setDropLocation(`${res.data.location.name} Hub`);
         }
+      } else {
+        setLoadError(res.error || "Vehicle not found or currently unavailable.");
       }
+    } catch {
+      setLoadError("Unable to load vehicle details right now.");
+    } finally {
       setIsLoading(false);
-    });
+    }
+  };
+
+  useEffect(() => {
+    loadCarDetails();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
   const galleryList = useMemo(() => {
@@ -220,9 +235,7 @@ export default function CarDetailScreen() {
   }, [selectedPlan, isSelectedMonthly, monthlyCount, customDurationDays]);
 
   const { startDate, endDate, startFormatted, endFormatted } = useMemo(() => {
-    const start = new Date();
-    start.setDate(start.getDate() + pickupDayOffset);
-    start.setHours(pickupHour, 0, 0, 0);
+    const start = buildIstDate(pickupDayOffset, pickupHour);
     const end = new Date(start.getTime() + 86400000 * effectiveDurationDays);
     return {
       startDate: start.toISOString(),
@@ -239,12 +252,20 @@ export default function CarDetailScreen() {
     const chauffeur = withChauffeur ? chauffeurRatePerDay * effectiveDurationDays : 0;
     const taxable = Math.max(0, base + chauffeur - couponDiscount);
     const gst = Math.round((taxable * gstRatePct) / 100);
-    const deposit = Number(selectedPlan.security_deposit || 5000);
+    const rawPlanDeposit = selectedPlan.security_deposit;
+    const rawCarDeposit = car?.security_deposit;
+    const deposit =
+      rawPlanDeposit !== null && rawPlanDeposit !== undefined
+        ? Number(rawPlanDeposit)
+        : rawCarDeposit !== null && rawCarDeposit !== undefined
+        ? Number(rawCarDeposit)
+        : 5000;
     const total = taxable + gst + deposit;
     const freeKm = Number(selectedPlan.free_km || 0) * units;
     return { base, chauffeur, gst, deposit, discount: couponDiscount, total, freeKm };
   }, [
     selectedPlan,
+    car?.security_deposit,
     isSelectedMonthly,
     monthlyCount,
     effectiveDurationDays,
@@ -340,7 +361,7 @@ export default function CarDetailScreen() {
     return `${API_BASE_URL}${path}`;
   };
 
-  if (isLoading || !car) {
+  if (isLoading) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.navBar}>
@@ -357,8 +378,36 @@ export default function CarDetailScreen() {
     );
   }
 
+  if (!car) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.navBar}>
+          <TouchableOpacity onPress={() => safeBack(router)} style={styles.navBackBtn}>
+            <ChevronLeft size={20} color="#090e1a" />
+            <Text style={styles.navBackText}>Fleet</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={[styles.centerContainer, { paddingHorizontal: 28 }]}>
+          <AlertTriangle size={34} color="#c59b27" />
+          <Text style={[styles.loadingText, { color: "#090e1a", fontSize: 16, fontWeight: "800", textAlign: "center" }]}>
+            {loadError || "Vehicle Unavailable"}
+          </Text>
+          <TouchableOpacity
+            onPress={loadCarDetails}
+            style={[styles.stickySubmitBtn, { marginTop: 14, paddingHorizontal: 22 }]}
+          >
+            <Text style={styles.stickySubmitText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       {/* Sticky Top Back & Concierge Header */}
       <View style={[styles.navBar, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity onPress={() => safeBack(router)} style={styles.navBackBtn}>
@@ -494,7 +543,7 @@ export default function CarDetailScreen() {
             <View style={styles.specBox}>
               <ShieldCheck size={16} color="#16a34a" />
               <Text style={styles.specValue}>
-                ₹{Number(selectedPlan?.security_deposit || 5000).toLocaleString("en-IN")}
+                ₹{Number(selectedPlan?.security_deposit ?? car.security_deposit ?? 5000).toLocaleString("en-IN")}
               </Text>
               <Text style={styles.specLabel}>Deposit</Text>
             </View>
@@ -573,6 +622,14 @@ export default function CarDetailScreen() {
 
               {/* Rental Plans */}
               <View style={styles.plansContainer}>
+                {(!car.rental_plans || car.rental_plans.length === 0) ? (
+                  <View style={styles.conflictBanner}>
+                    <AlertTriangle size={16} color="#9a7514" style={{ marginRight: 6 }} />
+                    <Text style={[styles.conflictText, { color: "#854d0e" }]}>
+                      No rental packages are configured for this vehicle yet. Chat with WhatsApp concierge to book.
+                    </Text>
+                  </View>
+                ) : null}
                 {car.rental_plans?.map((plan) => {
                   const isSelected = selectedPlan?.id === plan.id;
                   return (
@@ -1026,16 +1083,20 @@ export default function CarDetailScreen() {
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.stickySubmitBtn, isSubmitting && { opacity: 0.7 }]}
+            style={[styles.stickySubmitBtn, (isSubmitting || !selectedPlan) && { opacity: 0.55 }]}
             onPress={handleBookingSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !selectedPlan}
             activeOpacity={0.88}
           >
             {isSubmitting ? (
               <ActivityIndicator color="#090e1a" />
             ) : (
               <Text style={styles.stickySubmitText}>
-                {isAuthenticated ? "Confirm & Reserve →" : "Sign In to Book →"}
+                {!selectedPlan
+                  ? "No Plans Configured"
+                  : isAuthenticated
+                    ? "Confirm & Reserve →"
+                    : "Sign In to Book →"}
               </Text>
             )}
           </TouchableOpacity>
@@ -1105,7 +1166,7 @@ export default function CarDetailScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

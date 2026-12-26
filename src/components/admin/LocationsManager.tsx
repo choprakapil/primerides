@@ -185,7 +185,7 @@ export default function LocationsManager({
     setIsLoading(true);
     try {
       const [locRes, cmsRes] = await Promise.all([
-        fetch("/api/v1/admin/locations"),
+        fetch("/api/v1/admin/locations?limit=100"),
         fetch("/api/v1/admin/locations/page-config"),
       ]);
       const locJson = await locRes.json();
@@ -204,7 +204,7 @@ export default function LocationsManager({
     }
   };
 
-  const persistCmsConfig = async (nextConfig: LocationsPageCmsConfig) => {
+  const persistCmsConfig = async (nextConfig: LocationsPageCmsConfig): Promise<boolean> => {
     setIsSavingCms(true);
     setCmsSaved(false);
     setCmsError(null);
@@ -221,8 +221,11 @@ export default function LocationsManager({
       setCmsConfig(json.data);
       setCmsSaved(true);
       setTimeout(() => setCmsSaved(false), 3000);
+      return true;
     } catch (err: any) {
-      setCmsError(err.message || "Error saving /locations configuration.");
+      const msg = err.message || "Error saving /locations configuration.";
+      setCmsError(msg);
+      return false;
     } finally {
       setIsSavingCms(false);
     }
@@ -364,7 +367,11 @@ export default function LocationsManager({
         },
       };
 
-      await persistCmsConfig(nextCmsConfig);
+      const cmsSavedOk = await persistCmsConfig(nextCmsConfig);
+      if (!cmsSavedOk) {
+        setFormError("Hub saved in database, but /locations card design save failed. Please try saving again.");
+        return;
+      }
       await refreshList();
       setIsModalOpen(false);
     } catch (err: any) {
@@ -621,8 +628,11 @@ export default function LocationsManager({
 
                     <button
                       type="button"
+                      disabled={!canManage}
                       onClick={() => handleToggleActive(hub)}
-                      className={`position-absolute bottom-2 start-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shadow-sm cursor-pointer ${
+                      className={`position-absolute bottom-2 start-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shadow-sm ${
+                        canManage ? "cursor-pointer" : "cursor-default opacity-80"
+                      } ${
                         hub.is_active
                           ? "bg-emerald-950/90 text-emerald-300 border-emerald-500/50"
                           : "bg-slate-900/90 text-slate-300 border-slate-600"
@@ -774,40 +784,45 @@ export default function LocationsManager({
               <label className="text-[11px] font-bold text-slate-600 uppercase block mb-1">Eyebrow Badge</label>
               <input
                 type="text"
+                disabled={!canManage}
                 value={assist.badge}
                 onChange={(e) => updateAssist({ badge: e.target.value })}
-                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl"
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl disabled:bg-slate-50"
               />
             </div>
             <div>
               <label className="text-[11px] font-bold text-slate-600 uppercase block mb-1">Section Title</label>
               <input
                 type="text"
+                disabled={!canManage}
                 value={assist.title}
                 onChange={(e) => updateAssist({ title: e.target.value })}
-                className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl"
+                className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl disabled:bg-slate-50"
               />
             </div>
             <div>
               <label className="text-[11px] font-bold text-slate-600 uppercase block mb-1">Description</label>
               <textarea
                 rows={3}
+                disabled={!canManage}
                 value={assist.description}
                 onChange={(e) => updateAssist({ description: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl disabled:bg-slate-50"
               />
             </div>
 
             <div className="pt-2 space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-bold text-slate-700 uppercase">Checkmark Highlights ({assist.bullets.length})</label>
-                <button
-                  type="button"
-                  onClick={() => updateAssist({ bullets: [...assist.bullets, "New delivery assurance point"] })}
-                  className="text-xs font-bold text-[#c59b27] inline-flex items-center gap-1 cursor-pointer bg-transparent border-0"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add
-                </button>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => updateAssist({ bullets: [...assist.bullets, "New delivery assurance point"] })}
+                    className="text-xs font-bold text-[#c59b27] inline-flex items-center gap-1 cursor-pointer bg-transparent border-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                )}
               </div>
               {assist.bullets.map((b, bIdx) => (
                 <div key={bIdx} className="flex items-center gap-2">
@@ -816,21 +831,24 @@ export default function LocationsManager({
                   </span>
                   <input
                     type="text"
+                    disabled={!canManage}
                     value={b}
                     onChange={(e) => {
                       const next = [...assist.bullets];
                       next[bIdx] = e.target.value;
                       updateAssist({ bullets: next });
                     }}
-                    className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-lg disabled:bg-slate-50"
                   />
-                  <button
-                    type="button"
-                    onClick={() => updateAssist({ bullets: assist.bullets.filter((_, i) => i !== bIdx) })}
-                    className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer bg-transparent border-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => updateAssist({ bullets: assist.bullets.filter((_, i) => i !== bIdx) })}
+                      className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer bg-transparent border-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -842,20 +860,22 @@ export default function LocationsManager({
               <label className="text-[11px] font-bold text-slate-700 uppercase">
                 Right-Side Q&amp;A Highlight Cards ({assist.faqCards.length})
               </label>
-              <button
-                type="button"
-                onClick={() =>
-                  updateAssist({
-                    faqCards: [
-                      ...assist.faqCards,
-                      { question: "New Pickup Question?", answer: "Clear operational explanation for travelers." },
-                    ],
-                  })
-                }
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[#9a7514] text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add Q&amp;A Card
-              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAssist({
+                      faqCards: [
+                        ...assist.faqCards,
+                        { question: "New Pickup Question?", answer: "Clear operational explanation for travelers." },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[#9a7514] text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add Q&amp;A Card
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -866,19 +886,22 @@ export default function LocationsManager({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase text-slate-400">Card #{cIdx + 1}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateAssist({ faqCards: assist.faqCards.filter((_, i) => i !== cIdx) })
-                      }
-                      className="text-slate-400 hover:text-red-600 cursor-pointer bg-transparent border-0 p-0"
-                      title="Delete Card"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateAssist({ faqCards: assist.faqCards.filter((_, i) => i !== cIdx) })
+                        }
+                        className="text-slate-400 hover:text-red-600 cursor-pointer bg-transparent border-0 p-0"
+                        title="Delete Card"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   <input
                     type="text"
+                    disabled={!canManage}
                     value={card.question}
                     onChange={(e) => {
                       const next = [...assist.faqCards];

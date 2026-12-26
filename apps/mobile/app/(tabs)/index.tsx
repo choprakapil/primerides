@@ -18,7 +18,7 @@ import { api, API_BASE_URL } from "../../src/services/api";
 import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car as CarType, Category, Location as LocationType, RentalPlan } from "../../src/types";
 import { FleetSkeletonList, ScalePressable } from "../../components/LuxuryMotion";
-import { formatIstDate } from "../../src/utils/dates";
+import { buildIstDate, formatIstDate } from "../../src/utils/dates";
 import {
   Users,
   Fuel,
@@ -64,6 +64,7 @@ export default function FleetBrowseScreen() {
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Micro-animations
   const heroFade = useRef(new Animated.Value(0)).current;
@@ -108,9 +109,7 @@ export default function FleetBrowseScreen() {
 
   const computedDateWindow = useMemo(() => {
     if (!tripDateFilter.enabled) return null;
-    const start = new Date();
-    start.setDate(start.getDate() + tripDateFilter.pickupOffset);
-    start.setHours(10, 0, 0, 0);
+    const start = buildIstDate(tripDateFilter.pickupOffset, 10);
     const end = new Date(start.getTime() + 86400000 * Math.max(1, tripDateFilter.durationDays));
     return {
       startIso: start.toISOString(),
@@ -143,9 +142,12 @@ export default function FleetBrowseScreen() {
       });
       if (res.success && res.data) {
         setCars(res.data);
+        setFetchError(null);
+      } else {
+        setFetchError(res.error || "Unable to load fleet inventory.");
       }
     } catch {
-      // Keep previous list on transient network glitch
+      setFetchError("Unable to connect to PrimeRides server.");
     } finally {
       setIsLoading(false);
       setRefreshing(false);
@@ -773,6 +775,21 @@ export default function FleetBrowseScreen() {
         ListEmptyComponent={
           isLoading ? (
             <FleetSkeletonList />
+          ) : fetchError ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>Connection Issue</Text>
+              <Text style={styles.emptySub}>{fetchError}</Text>
+              <TouchableOpacity
+                style={styles.resetFiltersBtn}
+                onPress={() => {
+                  setIsLoading(true);
+                  loadMetadata();
+                  fetchCars();
+                }}
+              >
+                <Text style={styles.resetFiltersText}>Retry Loading Fleet</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>No matching vehicles found</Text>

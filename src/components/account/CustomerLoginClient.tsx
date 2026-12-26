@@ -12,6 +12,7 @@ import CustomerOtpAuthBox from "@/components/account/CustomerOtpAuthBox";
 
 interface CustomerLoginClientProps {
   error?: string;
+  success?: string;
   callbackUrl: string;
   registered?: boolean;
   initialIdentifier?: string;
@@ -20,6 +21,7 @@ interface CustomerLoginClientProps {
 
 export default function CustomerLoginClient({
   error,
+  success,
   callbackUrl,
   registered = false,
   initialIdentifier = "",
@@ -321,6 +323,27 @@ export default function CustomerLoginClient({
 
   return (
     <div>
+      {success && !error && (
+        <div
+          style={{
+            padding: "10px 14px",
+            borderRadius: "12px",
+            marginBottom: "18px",
+            backgroundColor: "#ecfdf5",
+            border: "1px solid #a7f3d0",
+            color: "#065f46",
+            fontSize: "13px",
+            fontWeight: 500,
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+          }}
+        >
+          <CheckCircle2 size={16} color="#059669" style={{ flexShrink: 0 }} />
+          <span>{success}</span>
+        </div>
+      )}
+
       {registered && !error && (
         <div
           style={{

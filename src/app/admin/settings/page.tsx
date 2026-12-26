@@ -60,44 +60,48 @@ export default function AdminSettingsPage() {
   });
 
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchSettings() {
+      setLoadError(null);
       try {
         const res = await fetch("/api/v1/admin/settings");
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.data) {
-            const incoming = json.data;
-            setSettings((prev) => ({
-              ...prev,
-              brandName: incoming.brandName || incoming.siteName || prev.brandName,
-              tagline: incoming.tagline ?? prev.tagline,
-              phone: incoming.phone ?? prev.phone,
-              email: incoming.email ?? prev.email,
-              supportEmail: incoming.supportEmail ?? prev.supportEmail,
-              businessHours: incoming.businessHours ?? prev.businessHours,
-              defaultChauffeurRatePerDay:
-                incoming.defaultChauffeurRatePerDay ?? prev.defaultChauffeurRatePerDay,
-              gstNumber: incoming.gstNumber ?? prev.gstNumber,
-              legalCorporateName: incoming.legalCorporateName ?? prev.legalCorporateName,
-              sacCode: incoming.sacCode ?? prev.sacCode,
-              gstRatePercentage: incoming.gstRatePercentage ?? prev.gstRatePercentage,
-              cgstRatePercentage: incoming.cgstRatePercentage ?? prev.cgstRatePercentage,
-              sgstRatePercentage: incoming.sgstRatePercentage ?? prev.sgstRatePercentage,
-              igstRatePercentage: incoming.igstRatePercentage ?? prev.igstRatePercentage,
-              taxInvoiceAddress: incoming.taxInvoiceAddress ?? prev.taxInvoiceAddress,
-              taxInvoiceState: incoming.taxInvoiceState ?? prev.taxInvoiceState,
-              addresses: { ...prev.addresses, ...(incoming.addresses || {}) },
-              socialLinks: { ...prev.socialLinks, ...(incoming.socialLinks || {}) },
-            }));
-          }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setLoadError(json.error || `Access denied or unable to load settings (HTTP ${res.status}).`);
+          return;
         }
-      } catch {
-        // Use default fallback settings
+        if (json.success && json.data) {
+          const incoming = json.data;
+          setSettings((prev) => ({
+            ...prev,
+            brandName: incoming.brandName || incoming.siteName || prev.brandName,
+            tagline: incoming.tagline ?? prev.tagline,
+            phone: incoming.phone ?? prev.phone,
+            email: incoming.email ?? prev.email,
+            supportEmail: incoming.supportEmail ?? prev.supportEmail,
+            businessHours: incoming.businessHours ?? prev.businessHours,
+            defaultChauffeurRatePerDay:
+              incoming.defaultChauffeurRatePerDay ?? prev.defaultChauffeurRatePerDay,
+            gstNumber: incoming.gstNumber ?? prev.gstNumber,
+            legalCorporateName: incoming.legalCorporateName ?? prev.legalCorporateName,
+            sacCode: incoming.sacCode ?? prev.sacCode,
+            gstRatePercentage: incoming.gstRatePercentage ?? prev.gstRatePercentage,
+            cgstRatePercentage: incoming.cgstRatePercentage ?? prev.cgstRatePercentage,
+            sgstRatePercentage: incoming.sgstRatePercentage ?? prev.sgstRatePercentage,
+            igstRatePercentage: incoming.igstRatePercentage ?? prev.igstRatePercentage,
+            taxInvoiceAddress: incoming.taxInvoiceAddress ?? prev.taxInvoiceAddress,
+            taxInvoiceState: incoming.taxInvoiceState ?? prev.taxInvoiceState,
+            addresses: { ...prev.addresses, ...(incoming.addresses || {}) },
+            socialLinks: { ...prev.socialLinks, ...(incoming.socialLinks || {}) },
+          }));
+        }
+      } catch (err: any) {
+        setLoadError(err?.message || "Network error loading global settings.");
       } finally {
         setIsLoading(false);
       }
@@ -168,7 +172,7 @@ export default function AdminSettingsPage() {
             <AdminButton
               variant="primary"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || Boolean(loadError)}
               icon={<Save className="w-4 h-4" />}
             >
               {isSaving ? "Saving..." : "Save Configuration"}
@@ -176,6 +180,12 @@ export default function AdminSettingsPage() {
           </div>
         }
       />
+
+      {loadError && (
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold">
+          {loadError}
+        </div>
+      )}
 
       {saveError && (
         <div className="alert alert-danger rounded-4 d-flex align-items-center justify-content-between mb-4 shadow-2xs">
@@ -808,6 +818,29 @@ export default function AdminSettingsPage() {
                     }
                     className="form-control"
                     placeholder="https://youtube.com/@primerides"
+                  />
+                </div>
+              </div>
+
+              <div className="col-12 col-md-6">
+                <label className="form-label fw-bold small text-dark mb-1">
+                  LinkedIn Company URL
+                </label>
+                <div className="input-group input-group-sm">
+                  <span className="input-group-text bg-light border-end-0">
+                    <Globe className="w-3.5 h-3.5 text-primary" />
+                  </span>
+                  <input
+                    type="url"
+                    value={settings.socialLinks.linkedin}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        socialLinks: { ...settings.socialLinks, linkedin: e.target.value },
+                      })
+                    }
+                    className="form-control"
+                    placeholder="https://linkedin.com/company/primerides"
                   />
                 </div>
               </div>

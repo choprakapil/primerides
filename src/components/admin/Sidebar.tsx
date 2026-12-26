@@ -49,7 +49,7 @@ const navItems: NavItem[] = [
   { name: "Reservations",         href: "/admin/bookings",     domain: "bookings",  icon: CalendarCheck,   iconBg: "bg-rose-100",    iconColor: "text-rose-600",    permissions: ["bookings.view", "bookings.manage"] },
   { name: "Accounts & Reports",   href: "/admin/accounts",     domain: "accounts",  icon: Receipt,         iconBg: "bg-amber-100",   iconColor: "text-amber-600",   permissions: ["payments.view", "payments.manage", "bookings.view", "bookings.manage"] },
   { name: "Coupons & Offers",     href: "/admin/coupons",      domain: "coupons",   icon: BadgePercent,    iconBg: "bg-orange-100",  iconColor: "text-orange-700",  permissions: ["coupons.view", "coupons.manage", "pricing.manage"] },
-  { name: "Customers",            href: "/admin/customers",    domain: "customers", icon: Users,           iconBg: "bg-sky-100",     iconColor: "text-sky-700",     permissions: ["customers.view", "customers.manage"] },
+  { name: "Customers",            href: "/admin/customers",    domain: "customers", icon: Users,           iconBg: "bg-sky-100",     iconColor: "text-sky-700",     permissions: ["customers.view", "bookings.view", "bookings.manage"] },
   { name: "KYC Documents",        href: "/admin/documents",    domain: "kyc",       icon: ShieldCheck,     iconBg: "bg-teal-100",    iconColor: "text-teal-600",    permissions: ["documents.manage"] },
   { name: "Leads & CRM",          href: "/admin/leads",        domain: "leads",     icon: MessageSquare,   iconBg: "bg-cyan-100",    iconColor: "text-cyan-600",    permissions: ["leads.manage"] },
   {
@@ -80,7 +80,7 @@ interface SidebarAdminProfile {
 }
 
 function hasAnyPerm(profile: SidebarAdminProfile | null | undefined, required?: string[]): boolean {
-  if (!profile) return true;
+  if (!profile) return false;
   if (profile.role === "superadmin" || profile.permissions.includes("*")) return true;
   if (!required || required.length === 0) return true;
   return required.some((p) => profile.permissions.includes(p));

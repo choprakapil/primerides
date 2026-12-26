@@ -120,12 +120,15 @@ export async function GET(req: NextRequest) {
         });
         const json = await res.json();
         if (res.ok && json.success) {
-          msgEl.textContent = "Payment verified! You can now close this window and return to the PrimeRides app.";
+          msgEl.textContent = "Payment verified! Returning to the PrimeRides app...";
           statusEl.style.color = "#34d399";
           statusEl.textContent = "✓ Transaction Captured";
           payBtn.textContent = "Return to PrimeRides App";
           payBtn.disabled = false;
           payBtn.onclick = function() { window.location.href = "primerides://account/payments"; };
+          setTimeout(function() {
+            window.location.href = "primerides://account/payments";
+          }, 900);
         } else {
           throw new Error(json.error || "Payment verification failed.");
         }

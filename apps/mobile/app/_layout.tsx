@@ -60,11 +60,17 @@ export default function RootLayout() {
     });
   }, [restoreSession, loadCms, fadeAnim]);
 
-  // Tap-to-navigate listener for incoming OS push notifications
+  // Tap-to-navigate listener for incoming & cold-start OS push notifications
   useEffect(() => {
     let sub: { remove: () => void } | null = null;
     import("expo-notifications")
-      .then((Notifications) => {
+      .then(async (Notifications) => {
+        const lastResponse = await Notifications.getLastNotificationResponseAsync().catch(() => null);
+        const initialRoute = lastResponse?.notification?.request?.content?.data?.route;
+        if (typeof initialRoute === "string" && initialRoute.startsWith("/")) {
+          router.push(initialRoute as any);
+        }
+
         sub = Notifications.addNotificationResponseReceivedListener((response) => {
           const route = response?.notification?.request?.content?.data?.route;
           if (typeof route === "string" && route.startsWith("/")) {
@@ -108,13 +114,6 @@ export default function RootLayout() {
           <Stack.Screen name="car/[slug]" options={{ headerShown: false }} />
           <Stack.Screen
             name="account/login"
-            options={{
-              presentation: "modal",
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="account/register"
             options={{
               presentation: "modal",
               headerShown: false,

@@ -69,6 +69,7 @@ function cleanWaDigits(raw?: string | null, fallback = "918800003301"): string {
 
 interface CmsState {
   loaded: boolean;
+  cmsError: string | null;
   brandName: string;
   tagline: string;
   phone: string;
@@ -124,6 +125,7 @@ interface CmsState {
 
 export const useCmsStore = create<CmsState>((set, get) => ({
   loaded: false,
+  cmsError: null,
   brandName: "Prime Rides",
   tagline: "Delhi NCR & Lucknow Fleet",
   phone: "+91 88000 03301",
@@ -188,7 +190,10 @@ export const useCmsStore = create<CmsState>((set, get) => ({
         api.cms.getTestimonials(),
       ]);
 
-      const updates: Partial<CmsState> = { loaded: true };
+      const updates: Partial<CmsState> = {
+        loaded: true,
+        cmsError: settingsRes.success ? null : settingsRes.error || "Unable to refresh live settings",
+      };
 
       if (settingsRes.success && settingsRes.data) {
         const d = settingsRes.data;
@@ -251,7 +256,7 @@ export const useCmsStore = create<CmsState>((set, get) => ({
 
       set(updates);
     } catch {
-      set({ loaded: true });
+      set({ loaded: true, cmsError: "Unable to connect to PrimeRides server." });
     }
   },
 }));

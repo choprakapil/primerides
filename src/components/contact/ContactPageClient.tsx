@@ -115,14 +115,13 @@ export default function ContactPageClient({
     for (const off of offices) {
       if (off.title?.trim()) items.push(off.title.trim());
     }
-    items.push(
-      "Delhi - IGI Airport Terminal 3",
-      "Delhi - IGI Airport Terminal 1 & 2",
-      "Gurugram - Cyber City Hub",
-      "Noida - Sector 18",
-      "Lucknow - CCS Airport",
-      "Lucknow - Gomti Nagar Hub"
-    );
+    if (items.length === 0) {
+      items.push(
+        "Delhi - IGI Airport Terminal 3",
+        "Gurugram - Cyber City Hub",
+        "Lucknow - CCS Airport"
+      );
+    }
     return Array.from(new Set(items));
   }, [hubLocations, offices]);
 
@@ -142,6 +141,7 @@ export default function ContactPageClient({
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
+    email: "",
     carType: initialVehicles[0] || "Any Available Car / Need Recommendation",
     pickupCity: pickupStationOptions[0] || "Delhi - IGI Airport Terminal 3",
     deliveryAddress: "",
@@ -149,12 +149,14 @@ export default function ContactPageClient({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [submitWhatsAppUrl, setSubmitWhatsAppUrl] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setSubmitSuccess(null);
+    setSubmitWhatsAppUrl(null);
     setSubmitError(null);
 
     try {
@@ -166,6 +168,7 @@ export default function ContactPageClient({
       const payload = {
         name: formData.name,
         phone: formData.phone,
+        email: formData.email.trim() || undefined,
         carType: formData.carType,
         pickupCity: handoverMode === "delivery" ? "Doorstep Delivery" : formData.pickupCity,
         message: `[Handover: ${receiveDetails}] ${formData.message}`.trim(),
@@ -183,20 +186,21 @@ export default function ContactPageClient({
         throw new Error(data.error || "Failed to submit inquiry.");
       }
 
-      setSubmitSuccess(
-        "Your inquiry has been successfully sent to our Priority Concierge! Opening WhatsApp..."
-      );
-
-      const text = `*New Car Rental Inquiry*\n• *Customer:* ${formData.name}\n• *Phone:* ${formData.phone}\n• *Vehicle:* ${formData.carType}\n• *Receive Mode:* ${handoverMode === "delivery" ? "Doorstep Delivery" : "Hub Self-Pickup"}\n• *Location / Hub:* ${handoverMode === "delivery" ? formData.deliveryAddress : formData.pickupCity}\n• *Trip Notes:* ${formData.message || "Ready for instant booking quote"}`;
+      const text = `*New Car Rental Inquiry*\n• *Customer:* ${formData.name}\n• *Phone:* ${formData.phone}${formData.email.trim() ? `\n• *Email:* ${formData.email.trim()}` : ""}\n• *Vehicle:* ${formData.carType}\n• *Receive Mode:* ${handoverMode === "delivery" ? "Doorstep Delivery" : "Hub Self-Pickup"}\n• *Location / Hub:* ${handoverMode === "delivery" ? formData.deliveryAddress : formData.pickupCity}\n• *Trip Notes:* ${formData.message || "Ready for instant booking quote"}`;
       const waDigits = (settings.whatsappRaw || contactCfg.whatsapp || "919045301702").replace(/[^0-9]/g, "");
       const url = `https://api.whatsapp.com/send?phone=${waDigits}&text=${encodeURIComponent(text)}`;
-      window.open(url, "_blank");
+      setSubmitWhatsAppUrl(url);
+      setSubmitSuccess(
+        "Your inquiry has been saved for our Priority Concierge."
+      );
+      window.open(url, "_blank", "noopener,noreferrer");
 
       setFormData({
         name: "",
         phone: "",
+        email: "",
         carType: resolvedVehicleOptions[0] || "Any Available Car / Need Recommendation",
-        pickupCity: pickupStationOptions[0] || "Delhi - IGI Airport T3 Valet",
+        pickupCity: pickupStationOptions[0] || "Delhi - IGI Airport Terminal 3",
         deliveryAddress: "",
         message: "",
       });
@@ -402,14 +406,27 @@ export default function ContactPageClient({
 
                 {submitSuccess && (
                   <div
-                    className="alert alert-success d-flex align-items-center gap-3 mb-3 rounded-3 p-3 border-0"
+                    className="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 rounded-3 p-3 border-0"
                     style={{ background: "#dcfce7", color: "#166534" }}
                   >
-                    <i className="fa-solid fa-circle-check fs-5 text-success"></i>
-                    <div>
-                      <strong className="d-block">Inquiry Sent!</strong>
-                      <span style={{ fontSize: "0.83rem" }}>{submitSuccess}</span>
+                    <div className="d-flex align-items-center gap-3">
+                      <i className="fa-solid fa-circle-check fs-5 text-success"></i>
+                      <div>
+                        <strong className="d-block">Inquiry Sent!</strong>
+                        <span style={{ fontSize: "0.83rem" }}>{submitSuccess}</span>
+                      </div>
                     </div>
+                    {submitWhatsAppUrl && (
+                      <a
+                        href={submitWhatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-sm fw-bold rounded-pill px-3"
+                        style={{ background: "#15803d", color: "#ffffff", fontSize: "0.78rem" }}
+                      >
+                        Open WhatsApp Chat
+                      </a>
+                    )}
                   </div>
                 )}
 
@@ -469,6 +486,21 @@ export default function ContactPageClient({
                         placeholder="+91 98765 43210"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                        style={{ padding: "10px 12px", borderRadius: "10px", borderColor: "#cbd5e1", fontSize: "0.875rem" }}
+                      />
+                    </div>
+
+                    <div className="col-12">
+                      <label htmlFor="contact-email" className="form-label mb-1" style={{ fontSize: "0.78rem", fontWeight: 700, color: "#1e293b" }}>
+                        Email Address <span className="fw-normal text-muted">(optional, for quote confirmation)</span>
+                      </label>
+                      <input
+                        id="contact-email"
+                        type="email"
+                        className="form-control"
+                        placeholder="you@example.com"
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         style={{ padding: "10px 12px", borderRadius: "10px", borderColor: "#cbd5e1", fontSize: "0.875rem" }}
                       />
                     </div>

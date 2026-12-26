@@ -67,8 +67,14 @@ export default function FleetSearchResults({
 
   // Initialize filters from URL parameters if available (supporting canonical category as well as legacy filter and type)
   const initialLocation = normalizeLocationParam(searchParams?.get("location") || searchParams?.get("city"));
-  const initialStartDate = searchParams?.get("startDate") || "";
-  const initialEndDate = searchParams?.get("endDate") || "";
+  const toDateInputValue = (raw?: string | null) => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return "";
+    const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : "";
+  };
+  const initialStartDate = toDateInputValue(searchParams?.get("startDate"));
+  const initialEndDate = toDateInputValue(searchParams?.get("endDate"));
   const initialPlanMode: "daily" | "monthly" =
     searchParams?.get("plan") === "monthly" ? "monthly" : "daily";
   const initialMonthsNum = (() => {
@@ -119,6 +125,15 @@ export default function FleetSearchResults({
     return Math.max(15000, Math.ceil(highest / 1000) * 1000);
   }, [initialCars, cars]);
 
+  const didMountFetchRef = useRef(false);
+  useEffect(() => {
+    setFilters((prev) =>
+      prev.maxPrice >= 15000 && prev.maxPrice < maxFleetBudget
+        ? { ...prev, maxPrice: maxFleetBudget }
+        : prev
+    );
+  }, [maxFleetBudget]);
+
   useEffect(() => {
     if (initialCategories.length > 0) {
       setDynamicCategories(initialCategories);
@@ -164,8 +179,8 @@ export default function FleetSearchResults({
     const rawCat = searchParams?.get("category") || searchParams?.get("filter") || searchParams?.get("type");
     const nextCat = normalizeCategoryParam(rawCat);
     const nextLocation = normalizeLocationParam(searchParams?.get("location") || searchParams?.get("city"));
-    const nextStartDate = searchParams?.get("startDate") || "";
-    const nextEndDate = searchParams?.get("endDate") || "";
+    const nextStartDate = toDateInputValue(searchParams?.get("startDate"));
+    const nextEndDate = toDateInputValue(searchParams?.get("endDate"));
 
     setFilters((prev) => ({
       ...prev,
@@ -179,8 +194,23 @@ export default function FleetSearchResults({
     setMonthsCount(Number.isFinite(m) && m > 0 ? Math.min(60, Math.floor(m)) : 1);
   }, [searchParams, searchParamsKey]);
 
-  // Fetch cars when key query parameters change
+  // Fetch cars when key query parameters change (skip redundant initial SSR fetch when already hydrated)
   useEffect(() => {
+    if (!didMountFetchRef.current) {
+      didMountFetchRef.current = true;
+      const hasClientOnlyFilter =
+        Boolean(filters.startDate) ||
+        Boolean(filters.endDate) ||
+        filters.transmission !== "all" ||
+        filters.fuelType !== "all" ||
+        filters.seats !== "all" ||
+        filters.brand !== "all" ||
+        filters.maxPrice < maxFleetBudget;
+      if (initialCars.length > 0 && !hasClientOnlyFilter) {
+        return;
+      }
+    }
+
     let isCancelled = false;
 
     async function fetchFilteredCars() {
@@ -211,7 +241,7 @@ export default function FleetSearchResults({
         if (filters.brand && filters.brand !== "all") {
           query.set("brand", filters.brand);
         }
-        if (filters.maxPrice < 15000) {
+        if (filters.maxPrice < maxFleetBudget) {
           query.set("maxPrice", filters.maxPrice.toString());
         }
 
@@ -247,6 +277,8 @@ export default function FleetSearchResults({
     filters.seats,
     filters.brand,
     filters.maxPrice,
+    maxFleetBudget,
+    initialCars.length,
   ]);
 
   const handleReset = () => {
@@ -258,7 +290,7 @@ export default function FleetSearchResults({
       endDate: "",
       endTime: "10:00",
       minPrice: 1500,
-      maxPrice: 15000,
+      maxPrice: maxFleetBudget,
       category: "all",
       transmission: "all",
       fuelType: "all",
@@ -276,10 +308,10 @@ export default function FleetSearchResults({
     if (filters.fuelType !== "all") count++;
     if (filters.seats !== "all") count++;
     if (filters.brand !== "all") count++;
-    if (filters.maxPrice < 15000) count++;
+    if (filters.maxPrice < maxFleetBudget) count++;
     if (filters.startDate !== "") count++;
     return count;
-  }, [filters]);
+  }, [filters, maxFleetBudget]);
 
   const sortedCars = useMemo(() => {
     return [...cars].sort((a, b) => {
@@ -306,12 +338,21 @@ export default function FleetSearchResults({
   }, [cars, sortBy]);
 
   const isAllCities = filters.location === "all" || !filters.location;
-  const activeCityName =
-    filters.location === "delhi-ncr"
-      ? "Delhi NCR"
-      : filters.location === "lucknow"
-      ? "Lucknow"
-      : "All Cities";
+  const matchedLocation = dynamicLocations.find(
+    (loc) =>
+      loc.slug === filters.location ||
+      loc.city?.toLowerCase() === filters.location.toLowerCase() ||
+      loc.name?.toLowerCase() === filters.location.toLowerCase()
+  );
+  const activeCityName = isAllCities
+    ? "All Cities"
+    : matchedLocation?.city ||
+      matchedLocation?.name ||
+      (filters.location === "delhi-ncr"
+        ? "Delhi NCR"
+        : filters.location === "lucknow"
+        ? "Lucknow"
+        : filters.location.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()));
 
   return (
     <div className="container pt-2.5 pb-12 md:pt-4 md:pb-16">

@@ -43,11 +43,12 @@ import TrendArrowBadge from "@/components/admin/ui/TrendArrowBadge";
 import { DEFAULT_HEADER_CONFIG, HeaderConfig, HeaderMenuItem } from "@/types/siteSettings";
 
 const QUICK_PRESET_LINKS = [
-  { label: "OFFERS & PROMOS", href: "/offers" },
-  { label: "TARIFF & KM PLANS", href: "/tariffs" },
+  { label: "OUR FLEET", href: "/cars" },
   { label: "AIRPORT HUBS", href: "/locations" },
+  { label: "TRAVEL BLOGS", href: "/blogs" },
   { label: "FAQS & POLICIES", href: "/faq" },
-  { label: "REVIEWS", href: "/testimonials" },
+  { label: "ABOUT US", href: "/about" },
+  { label: "CONTACT", href: "/contact" },
 ];
 
 export default function AdminCmsHeaderPage() {

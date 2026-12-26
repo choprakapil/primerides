@@ -275,14 +275,12 @@ export async function customerResetPasswordAction(formData: FormData) {
     redirect("/account/forgot-password?error=Password+reset+token+is+missing+or+invalid.");
   }
 
-  // WS6.1: never reflect the token in redirect URLs. Validation errors
-  // send the user back to request a fresh link via the secure channel.
-  if (!password || password.length < 6) {
-    redirect("/account/forgot-password?error=Password+must+be+at+least+6+characters+long.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
+  if (!password || password.length < 8) {
+    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Password+must+be+at+least+8+characters+long.`);
   }
 
   if (password !== confirmPassword) {
-    redirect("/account/forgot-password?error=Passwords+do+not+match.+Please+use+the+reset+link+from+your+email+or+SMS+again.");
+    redirect(`/account/reset-password?token=${encodeURIComponent(token)}&error=Passwords+do+not+match.`);
   }
 
   try {

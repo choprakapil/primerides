@@ -3,7 +3,7 @@ import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
-import { verifyPaymentSignature } from "@/server/payments/razorpay";
+import { verifyGatewayPaymentWithRazorpay, verifyPaymentSignature } from "@/server/payments/razorpay";
 import { verifyMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
 import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
@@ -46,31 +46,11 @@ export async function POST(req: NextRequest) {
     }
 
     const bId = parseInt(String(bookingId), 10);
-
-    // 1. Verify Cryptographic Signature
-    const isValid = verifyPaymentSignature({
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-      signature: razorpay_signature || "",
-    });
-
-    if (!isValid) {
-      // Record failed attempt in payment record if exists
-      await prisma.payment.updateMany({
-        where: { transaction_ref: razorpay_order_id },
-        data: {
-          status: "failed",
-          metadata: {
-            failedReason: "Invalid cryptographic signature",
-            attemptedAt: new Date().toISOString(),
-          },
-        },
-      });
-
-      return apiError("Payment signature verification failed. Transaction was not captured.", 400);
+    if (isNaN(bId) || bId <= 0) {
+      return apiError("Invalid booking ID.", 400);
     }
 
-    // 2. Fetch booking and confirm existence + ownership
+    // 1. Fetch booking & verify existence + ownership BEFORE mutating any payment state
     const booking = await prisma.booking.findUnique({
       where: { id: bId },
       include: { customer: true, car: true },
@@ -80,10 +60,6 @@ export async function POST(req: NextRequest) {
       return apiError("Booking reservation not found.", 404);
     }
 
-    if (booking.status === "cancelled" || booking.status === "expired") {
-      return apiError(`Cannot verify payment for a ${booking.status} reservation.`, 400);
-    }
-
     if (customer && !admin && booking.customer_id !== customer.id) {
       return apiError("Unauthorized: You do not own this reservation.", 403);
     }
@@ -91,71 +67,129 @@ export async function POST(req: NextRequest) {
       return apiError("Unauthorized: Checkout token does not match reservation owner.", 403);
     }
 
-    const existingCaptured = await prisma.payment.findUnique({
-      where: { transaction_ref: razorpay_payment_id },
-    });
-    if (existingCaptured && (existingCaptured.status === "successful" || existingCaptured.status === "captured")) {
-      return apiSuccess(
-        {
-          paymentId: existingCaptured.id,
-          transactionRef: existingCaptured.transaction_ref,
-          bookingId: booking.id,
-          bookingCode: booking.booking_code,
-          bookingStatus: booking.status,
-          amount: Number(existingCaptured.amount),
-        },
-        "Payment already verified."
-      );
+    if (booking.status === "cancelled" || booking.status === "expired") {
+      return apiError(`Cannot verify payment for a ${booking.status} reservation.`, 400);
     }
 
-    // 3. Atomically update Payment record and Booking status
-    const result = await prisma.$transaction(async (tx) => {
-      await lockBookingForUpdate(tx, booking.id);
+    // 2. Verify Cryptographic Signature
+    const isValid = verifyPaymentSignature({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature || "",
+    });
 
-      // Find the existing pending payment for this order
-      const existingPayment = await tx.payment.findFirst({
-        where: {
-          booking_id: booking.id,
-          transaction_ref: razorpay_order_id,
-        },
+    if (!isValid) {
+      // Only mark the payment belonging to THIS booking + order as failed, preserving metadata
+      const matchingOrderPayment = await prisma.payment.findFirst({
+        where: { booking_id: booking.id, transaction_ref: razorpay_order_id },
       });
-
-      let updatedPayment;
-      if (existingPayment) {
-        updatedPayment = await tx.payment.update({
-          where: { id: existingPayment.id },
+      if (matchingOrderPayment && matchingOrderPayment.status === "pending") {
+        const prevMeta =
+          matchingOrderPayment.metadata && typeof matchingOrderPayment.metadata === "object"
+            ? (matchingOrderPayment.metadata as Record<string, any>)
+            : {};
+        await prisma.payment.update({
+          where: { id: matchingOrderPayment.id },
           data: {
-            transaction_ref: razorpay_payment_id,
-            status: "successful",
-            payment_method: "online_gateway",
+            status: "failed",
             metadata: {
-              ...(existingPayment.metadata as object),
-              razorpay_order_id,
-              razorpay_payment_id,
-              razorpay_signature,
-              verifiedAt: new Date().toISOString(),
-            },
-          },
-        });
-      } else {
-        updatedPayment = await tx.payment.create({
-          data: {
-            booking_id: booking.id,
-            transaction_ref: razorpay_payment_id,
-            gateway: "razorpay",
-            amount: booking.total_amount || 0,
-            currency: "INR",
-            status: "successful",
-            payment_method: "online_gateway",
-            metadata: {
-              razorpay_order_id,
-              razorpay_payment_id,
-              razorpay_signature,
-              verifiedAt: new Date().toISOString(),
+              ...prevMeta,
+              failedReason: "Invalid cryptographic signature",
+              attemptedAt: new Date().toISOString(),
             },
           },
         });
       }
+
+      return apiError("Payment signature verification failed. Transaction was not captured.", 400);
+    }
+
+    const existingCaptured = await prisma.payment.findUnique({
+      where: { transaction_ref: razorpay_payment_id },
+    });
+    if (existingCaptured) {
+      if (existingCaptured.booking_id !== booking.id) {
+        return apiError("Payment reference belongs to a different reservation.", 403);
+      }
+      if (existingCaptured.status === "successful" || existingCaptured.status === "captured") {
+        return apiSuccess(
+          {
+            paymentId: existingCaptured.id,
+            transactionRef: existingCaptured.transaction_ref,
+            bookingId: booking.id,
+            bookingCode: booking.booking_code,
+            bookingStatus: booking.status,
+            amount: Number(existingCaptured.amount),
+          },
+          "Payment already verified."
+        );
+      }
+    }
+
+    // 3. Require a server-issued pending order row belonging strictly to THIS booking (blocks cross-booking replay)
+    const orderPaymentRecord = await prisma.payment.findFirst({
+      where: {
+        booking_id: booking.id,
+        transaction_ref: razorpay_order_id,
+      },
+    });
+    if (!orderPaymentRecord) {
+      return apiError("Razorpay order reference does not match this reservation.", 400);
+    }
+
+    // 4. Verify captured status, order_id binding, and exact amount against Razorpay gateway API
+    const expectedAmountPaise = Math.round(Number(orderPaymentRecord.amount || 0) * 100);
+    const gatewayVerify = await verifyGatewayPaymentWithRazorpay({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      expectedAmountPaise,
+      expectedCurrency: orderPaymentRecord.currency || "INR",
+    });
+
+    if (!gatewayVerify.verified) {
+      return apiError(gatewayVerify.reason || "Payment could not be verified with Razorpay gateway.", 400);
+    }
+
+    // 5. Atomically update Payment record and Booking status under row lock
+    const result = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, booking.id);
+
+      const lockedCaptured = await tx.payment.findUnique({
+        where: { transaction_ref: razorpay_payment_id },
+      });
+      if (
+        lockedCaptured &&
+        lockedCaptured.booking_id === booking.id &&
+        (lockedCaptured.status === "successful" || lockedCaptured.status === "captured")
+      ) {
+        const allBookingPayments = await tx.payment.findMany({ where: { booking_id: booking.id } });
+        const paymentSummary = computeBookingPaymentSummary(allBookingPayments, Number(booking.total_amount || 0));
+        return { payment: lockedCaptured, booking, paymentSummary, becameConfirmed: false };
+      }
+
+      const existingPayment = await tx.payment.findUnique({
+        where: { id: orderPaymentRecord.id },
+      });
+      if (!existingPayment) {
+        throw new Error("Associated order record no longer exists.");
+      }
+
+      const updatedPayment = await tx.payment.update({
+        where: { id: existingPayment.id },
+        data: {
+          transaction_ref: razorpay_payment_id,
+          status: "successful",
+          payment_method: gatewayVerify.method || "online_gateway",
+          metadata: {
+            ...(existingPayment.metadata as object),
+            razorpay_order_id,
+            razorpay_payment_id,
+            razorpay_signature,
+            gatewayStatus: gatewayVerify.status,
+            verifiedAt: new Date().toISOString(),
+          },
+        },
+      });
 
       const allBookingPayments = await tx.payment.findMany({
         where: { booking_id: booking.id },

@@ -1179,6 +1179,11 @@ export default function CmsManager({
         size="lg"
       >
         <form onSubmit={handleCreateFaq} className="space-y-4">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              {errorMsg}
+            </div>
+          )}
           <AdminInput
             label="Question *"
             required
@@ -1240,6 +1245,11 @@ export default function CmsManager({
         size="lg"
       >
         <form onSubmit={handleCreateBlog} className="space-y-4">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              {errorMsg}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <AdminInput
               label="Article Title"
@@ -1248,11 +1258,15 @@ export default function CmsManager({
               value={newBlog.title}
               onChange={(e) => {
                 const title = e.target.value;
-                const slug = title
-                  .toLowerCase()
-                  .replace(/[^a-z0-9]+/g, "-")
-                  .replace(/(^-|-$)+/g, "");
-                setNewBlog((prev) => ({ ...prev, title, slug }));
+                if (editingBlogId === null) {
+                  const slug = title
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, "-")
+                    .replace(/(^-|-$)+/g, "");
+                  setNewBlog((prev) => ({ ...prev, title, slug }));
+                } else {
+                  setNewBlog((prev) => ({ ...prev, title }));
+                }
               }}
             />
             <AdminInput

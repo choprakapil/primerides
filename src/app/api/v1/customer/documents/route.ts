@@ -101,41 +101,46 @@ export async function POST(req: NextRequest) {
     });
 
     let doc;
-    if (existingDoc) {
-      const oldStorageKey = existingDoc.storage_key;
+    try {
+      if (existingDoc) {
+        const oldStorageKey = existingDoc.storage_key;
 
-      doc = await prisma.identityDocument.update({
-        where: { id: existingDoc.id },
-        data: {
-          storage_key: saveResult.storageKey,
-          file_name: saveResult.fileName,
-          mime_type: saveResult.mimeType,
-          file_size: saveResult.fileSize,
-          status: "pending", // Reset to pending for admin re-verification
-          rejection_reason: null,
-          verified_at: null,
-          verified_by: null,
-        },
-      });
+        doc = await prisma.identityDocument.update({
+          where: { id: existingDoc.id },
+          data: {
+            storage_key: saveResult.storageKey,
+            file_name: saveResult.fileName,
+            mime_type: saveResult.mimeType,
+            file_size: saveResult.fileSize,
+            status: "pending", // Reset to pending for admin re-verification
+            rejection_reason: null,
+            verified_at: null,
+            verified_by: null,
+          },
+        });
 
-      // Prune orphaned previous file from storage (e.g. previously rejected or replaced document)
-      if (oldStorageKey && oldStorageKey !== saveResult.storageKey) {
-        await deletePrivateDocument(oldStorageKey).catch((delErr) => {
-          console.warn("[Documents] Could not prune old document file:", oldStorageKey, delErr);
+        // Prune orphaned previous file from storage (e.g. previously rejected or replaced document)
+        if (oldStorageKey && oldStorageKey !== saveResult.storageKey) {
+          await deletePrivateDocument(oldStorageKey).catch((delErr) => {
+            console.warn("[Documents] Could not prune old document file:", oldStorageKey, delErr);
+          });
+        }
+      } else {
+        doc = await prisma.identityDocument.create({
+          data: {
+            customer_id: customer.id,
+            type,
+            storage_key: saveResult.storageKey,
+            file_name: saveResult.fileName,
+            mime_type: saveResult.mimeType,
+            file_size: saveResult.fileSize,
+            status: "pending",
+          },
         });
       }
-    } else {
-      doc = await prisma.identityDocument.create({
-        data: {
-          customer_id: customer.id,
-          type,
-          storage_key: saveResult.storageKey,
-          file_name: saveResult.fileName,
-          mime_type: saveResult.mimeType,
-          file_size: saveResult.fileSize,
-          status: "pending",
-        },
-      });
+    } catch (dbErr) {
+      await deletePrivateDocument(saveResult.storageKey).catch(() => {});
+      throw dbErr;
     }
 
     dispatchNotificationSafe("notifyKycSubmitted", {

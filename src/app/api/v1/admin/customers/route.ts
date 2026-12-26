@@ -202,8 +202,14 @@ interface CustomerQueryResult {
     return apiSuccess(
       {
         customers: filteredCustomers,
+        pagination: {
+          page,
+          limit,
+          totalCount: total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
         telemetry: {
-          totalCustomers,
+          totalCustomers: total,
           verifiedKycCount,
           pendingKycCount,
           activeRentersCount,

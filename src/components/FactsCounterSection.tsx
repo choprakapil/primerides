@@ -24,7 +24,18 @@ export default function FactsCounterSection({
   embedded = false,
   facts,
 }: FactsCounterSectionProps) {
-  const stats = Array.isArray(facts) ? facts : DEFAULT_FACTS;
+  const stats = Array.isArray(facts)
+    ? facts.map((item) => {
+        const lower = (item.label || "").toLowerCase();
+        if (item.value === 0 && lower.includes("fleet") && fleetCount > 0) {
+          return { ...item, value: fleetCount };
+        }
+        if (item.value === 0 && (lower.includes("hub") || lower.includes("cit")) && cityCount > 0) {
+          return { ...item, value: cityCount };
+        }
+        return item;
+      })
+    : DEFAULT_FACTS;
   const sectionRef = useRef<HTMLElement>(null);
   const [started, setStarted] = useState(false);
   const [values, setValues] = useState<number[]>(() => stats.map(() => 0));

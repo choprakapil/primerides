@@ -73,6 +73,50 @@ interface CarBookingCardProps {
   pickupHubs?: string[];
 }
 
+function toLocalDateTimeInputValue(d: Date): string {
+  const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+  return localD.toISOString().slice(0, 16);
+}
+
+function resolveInitialStartDateTime(qStart?: string | null): string {
+  const trimmed = qStart?.trim();
+  if (trimmed) {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) return trimmed.slice(0, 16);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return `${trimmed}T10:00`;
+    const parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) return toLocalDateTimeInputValue(parsed);
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(10, 0, 0, 0);
+  return toLocalDateTimeInputValue(d);
+}
+
+function resolveInitialEndDateTime(
+  qEnd: string | null | undefined,
+  startIsoLocal: string,
+  durationDays: number,
+  requestedMonths: number
+): string {
+  const trimmed = qEnd?.trim();
+  if (trimmed) {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) return trimmed.slice(0, 16);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return `${trimmed}T10:00`;
+    const parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) return toLocalDateTimeInputValue(parsed);
+  }
+  const addDays = requestedMonths > 0 ? requestedMonths * 30 : durationDays || 1;
+  const base = new Date(startIsoLocal);
+  if (!isNaN(base.getTime())) {
+    base.setDate(base.getDate() + addDays);
+    return toLocalDateTimeInputValue(base);
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + 1 + addDays);
+  d.setHours(10, 0, 0, 0);
+  return toLocalDateTimeInputValue(d);
+}
+
 export default function CarBookingCard({
   car,
   customer,
@@ -81,17 +125,19 @@ export default function CarBookingCard({
   pickupHubs = [],
 }: CarBookingCardProps) {
   const router = useRouter();
-
-  // Safely read searchParams for server rendering / test environments
-  let searchParams: any = null;
-  try {
-    searchParams = useSearchParams();
-  } catch {}
+  const searchParams = useSearchParams();
 
   const plans = car.rentalPlans || [];
-  const requestedPlanParam = searchParams?.get?.("plan") || "";
-  const requestedPlanIdParam = Number(searchParams?.get?.("planId") || 0);
-  const initialPlanId = useMemo(() => {
+  const requestedPlanParam = searchParams?.get("plan") || "";
+  const requestedPlanIdParam = Number(searchParams?.get("planId") || 0);
+  const qStartParam = searchParams?.get("startDate");
+  const qEndParam = searchParams?.get("endDate");
+  const qMonthsParam = Number(searchParams?.get("months") || 0);
+  const qHandoverParam = searchParams?.get("handover") === "delivery" ? "delivery" : "hub";
+  const qHubParam = searchParams?.get("hub") || "";
+  const qAddressParam = searchParams?.get("address") || "";
+
+  const initialPlanId = (() => {
     if (requestedPlanIdParam > 0 && plans.some((p) => p.id === requestedPlanIdParam)) {
       return requestedPlanIdParam;
     }
@@ -100,59 +146,21 @@ export default function CarBookingCard({
       if (monthlyMatch) return monthlyMatch.id;
     }
     return plans[0]?.id || 1;
-  }, [plans, requestedPlanParam, requestedPlanIdParam]);
+  })();
   const [selectedPlanId, setSelectedPlanId] = useState<number>(initialPlanId);
 
-  const selectedPlan = useMemo(() => {
-    return plans.find((p) => p.id === selectedPlanId) || plans[0];
-  }, [plans, selectedPlanId]);
+  const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
 
-  const requestedMonths = useMemo(() => {
-    const m = Number(searchParams?.get?.("months") || 0);
-    return Number.isFinite(m) && m > 0 ? Math.min(60, Math.floor(m)) : 0;
-  }, [searchParams]);
+  const requestedMonths =
+    Number.isFinite(qMonthsParam) && qMonthsParam > 0 ? Math.min(60, Math.floor(qMonthsParam)) : 0;
 
-  // Read dates from query params if available, else default to tomorrow 10:00 AM
-  const defaultStart = useMemo(() => {
-    const qStart = searchParams?.get?.("startDate")?.trim();
-    if (qStart) {
-      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(qStart)) return qStart.slice(0, 16);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(qStart)) return `${qStart}T10:00`;
-      try {
-        const d = new Date(qStart);
-        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 16);
-      } catch {}
-    }
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(10, 0, 0, 0);
-    const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
-    return localD.toISOString().slice(0, 16);
-  }, [searchParams]);
-
-  const defaultEnd = useMemo(() => {
-    const qEnd = searchParams?.get?.("endDate")?.trim();
-    if (qEnd) {
-      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(qEnd)) return qEnd.slice(0, 16);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(qEnd)) return `${qEnd}T10:00`;
-      try {
-        const d = new Date(qEnd);
-        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 16);
-      } catch {}
-    }
-    const addDays = requestedMonths > 0 ? requestedMonths * 30 : selectedPlan?.duration_days || 1;
-    const base = new Date(defaultStart);
-    if (!isNaN(base.getTime())) {
-      base.setDate(base.getDate() + addDays);
-      const localD = new Date(base.getTime() - base.getTimezoneOffset() * 60_000);
-      return localD.toISOString().slice(0, 16);
-    }
-    const d = new Date();
-    d.setDate(d.getDate() + 1 + addDays);
-    d.setHours(10, 0, 0, 0);
-    const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
-    return localD.toISOString().slice(0, 16);
-  }, [selectedPlan, searchParams, requestedMonths, defaultStart]);
+  const defaultStart = resolveInitialStartDateTime(qStartParam);
+  const defaultEnd = resolveInitialEndDateTime(
+    qEndParam,
+    defaultStart,
+    selectedPlan?.duration_days || 1,
+    requestedMonths
+  );
 
   const rentalMode = normalizeRentalMode(car.rentalMode);
   const resolvedChauffeurRate = resolveEffectiveChauffeurRate(car.chauffeurRatePerDay);
@@ -163,7 +171,7 @@ export default function CarBookingCard({
   const [notes, setNotes] = useState("");
 
   // Handover Mode: Delivery vs Hub Pickup
-  const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">("hub");
+  const [handoverMode, setHandoverMode] = useState<"hub" | "delivery">(qHandoverParam);
   const hubSelectOptions = useMemo(() => {
     if (pickupHubs.length > 0) return pickupHubs;
     const items: string[] = [];
@@ -176,9 +184,11 @@ export default function CarBookingCard({
     }
     if (items.length === 0) items.push("Delhi NCR Hub - IGI T3 Valet Station");
     return items;
-  }, [pickupHubs, car.location?.name, car.location?.address]);
-  const [selectedHub, setSelectedHub] = useState(hubSelectOptions[0]);
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  }, [pickupHubs, car.location]);
+  const [selectedHub, setSelectedHub] = useState(
+    qHubParam && hubSelectOptions.includes(qHubParam) ? qHubParam : hubSelectOptions[0]
+  );
+  const [deliveryAddress, setDeliveryAddress] = useState(qAddressParam);
 
   const effectivePickupLocation = useMemo(() => {
     if (handoverMode === "delivery") {
@@ -216,18 +226,24 @@ export default function CarBookingCard({
 
   // Prevent background page scrolling and enable Escape key close when modal is open
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!isModalOpen && !isCommercialModalOpen) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsModalOpen(false);
+      if (e.key === "Escape") {
+        if (isCommercialModalOpen) {
+          setIsCommercialModalOpen(false);
+        } else {
+          setIsModalOpen(false);
+        }
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.body.style.overflow = originalOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isModalOpen]);
+  }, [isModalOpen, isCommercialModalOpen]);
 
   // Promo Coupon State
   const [couponInput, setCouponInput] = useState("");
@@ -320,6 +336,13 @@ export default function CarBookingCard({
     cbParams.set("plan", isSelectedMonthly ? "monthly" : "daily");
     cbParams.set("startDate", startDate);
     cbParams.set("endDate", endDate);
+    cbParams.set("handover", handoverMode);
+    if (handoverMode === "hub" && selectedHub) {
+      cbParams.set("hub", selectedHub);
+    }
+    if (handoverMode === "delivery" && deliveryAddress.trim()) {
+      cbParams.set("address", deliveryAddress.trim());
+    }
     if (isSelectedMonthly) {
       cbParams.set("months", String(billingMonths));
     }
@@ -419,17 +442,29 @@ export default function CarBookingCard({
       return;
     }
 
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (!startDate || !endDate || isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+      setErrorMessage("Return date and time must be later than the pickup date and time.");
+      setIsModalOpen(true);
+      return;
+    }
+
+    if (handoverMode === "delivery" && !deliveryAddress.trim()) {
+      setErrorMessage("Please enter your doorstep delivery address before confirming.");
+      setIsModalOpen(true);
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
     setIsConflictError(false);
 
     try {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-
       const handoverNote =
         handoverMode === "delivery"
-          ? `[RECEIVE MODE: Doorstep Delivery to ${deliveryAddress.trim() || car.location?.city || "Customer Address"}]`
+          ? `[RECEIVE MODE: Doorstep Delivery to ${deliveryAddress.trim()}]`
           : `[RECEIVE MODE: Hub Self-Pickup at ${selectedHub}]`;
 
       const res = await fetch("/api/v1/bookings", {
@@ -693,7 +728,7 @@ export default function CarBookingCard({
                           aria-label="Pickup Date and Time"
                           type="datetime-local"
                           value={startDate}
-                          min={new Date().toISOString().slice(0, 16)}
+                          min={toLocalDateTimeInputValue(new Date())}
                           onChange={(e) => {
                             const val = e.target.value;
                             setStartDate(val);
@@ -768,15 +803,24 @@ export default function CarBookingCard({
                       <Tag className="w-3.5 h-3.5 text-amber-700" />
                       <span>Enter promo or coupon code</span>
                     </label>
-                    <input
-                      id="booking-promo-code"
-                      aria-label="Enter promo or coupon code"
-                      type="text"
-                      placeholder="e.g. WELCOME10, FLAT500"
-                      value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold bg-white text-xs"
-                    />
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                      <input
+                        id="booking-promo-code"
+                        aria-label="Enter promo or coupon code"
+                        type="text"
+                        placeholder="e.g. WELCOME10, FLAT500"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-slate-800 uppercase tracking-wider font-semibold bg-white text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => router.push(buildLoginHref())}
+                        className="shrink-0 px-4 py-2 rounded-full bg-[#090e1a] text-[#f7d58b] text-[11px] font-bold hover:brightness-110 cursor-pointer border-0 whitespace-nowrap"
+                      >
+                        Sign In to Apply
+                      </button>
+                    </div>
                   </div>
 
                   {/* Key Commercial Terms Click-to-Read Row (Visitor Preview) */}
@@ -1211,7 +1255,7 @@ export default function CarBookingCard({
                         aria-label="Pickup Date and Time"
                         type="datetime-local"
                         value={startDate}
-                        min={new Date().toISOString().slice(0, 16)}
+                        min={toLocalDateTimeInputValue(new Date())}
                         onChange={(e) => {
                           const val = e.target.value;
                           setStartDate(val);
@@ -1500,6 +1544,7 @@ export default function CarBookingCard({
               </div>
               <button
                 type="button"
+                aria-label="Close commercial terms"
                 onClick={() => setIsCommercialModalOpen(false)}
                 className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
               >

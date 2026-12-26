@@ -175,6 +175,22 @@ export async function getCurrentAdmin(
     const payload = await verifyAccessToken(token);
     if (!payload || payload.type !== "admin") return null;
 
+    if (payload.sessionId) {
+      const session = await prisma.session.findUnique({
+        where: { id: payload.sessionId },
+        select: { is_revoked: true, expires_at: true, user_id: true, user_type: true },
+      });
+      if (
+        !session ||
+        session.is_revoked ||
+        session.expires_at <= new Date() ||
+        session.user_id !== payload.id ||
+        session.user_type !== "admin"
+      ) {
+        return null;
+      }
+    }
+
     const admin = await prisma.adminUser.findUnique({
       where: { id: payload.id, deleted_at: null },
       select: {

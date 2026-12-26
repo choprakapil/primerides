@@ -8,6 +8,7 @@ import {
   roundCurrency,
 } from "@/server/payments/accounting";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { recordForensicEvent } from "@/server/logging/forensic";
 
@@ -50,87 +51,167 @@ export async function POST(
 
     const cleanReason = String(reason || "").trim() || "Admin triggered refund";
 
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: {
-        payments: {
-          orderBy: { created_at: "asc" },
-        },
-      },
+    // Phase 1: Acquire booking row lock, validate live balance, and create durable refund reservation rows
+    const reservation = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, bookingId);
+
+      const lockedBooking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: { payments: { orderBy: { created_at: "asc" } } },
+      });
+
+      if (!lockedBooking || lockedBooking.deleted_at) {
+        return { error: "Booking not found.", statusCode: 404 as const };
+      }
+
+      const inFlightRefund = (lockedBooking.payments || []).some(
+        (p) => p.payment_method === "refund" && p.status === "pending"
+      );
+      if (inFlightRefund) {
+        return {
+          error: "A refund is already in progress for this reservation. Wait for completion or refresh.",
+          statusCode: 409 as const,
+        };
+      }
+
+      const paymentSummary = computeBookingPaymentSummary(
+        lockedBooking.payments || [],
+        Number(lockedBooking.total_amount || 0)
+      );
+      const refundableBalance = roundCurrency(paymentSummary.remainingRefundableBalance);
+
+      if (paymentSummary.grossCaptured <= 0) {
+        return {
+          error: "Cannot issue refund: No captured payments found for this reservation.",
+          statusCode: 400 as const,
+        };
+      }
+
+      if (refundableBalance <= 0) {
+        return {
+          error: `Cannot issue refund: All captured funds (₹${paymentSummary.grossCaptured.toLocaleString("en-IN")}) have already been refunded.`,
+          statusCode: 400 as const,
+        };
+      }
+
+      const parsedInput =
+        inputRefundAmount !== undefined && inputRefundAmount !== null && inputRefundAmount !== ""
+          ? roundCurrency(Number(inputRefundAmount))
+          : refundableBalance;
+
+      if (!Number.isFinite(parsedInput) || parsedInput <= 0) {
+        return { error: "Refund amount must be a positive number.", statusCode: 400 as const };
+      }
+
+      if (parsedInput > roundCurrency(refundableBalance + 0.01)) {
+        return {
+          error: `Refund amount (₹${parsedInput.toLocaleString("en-IN")}) exceeds available refundable balance of ₹${refundableBalance.toLocaleString("en-IN")}.`,
+          statusCode: 400 as const,
+        };
+      }
+
+      const refundAmount = Math.min(parsedInput, refundableBalance);
+      const allocationResult = allocateRefundAcrossCapturedPayments(
+        lockedBooking.payments || [],
+        refundAmount
+      );
+
+      if (!allocationResult.ok) {
+        return { error: allocationResult.error, statusCode: 400 as const };
+      }
+
+      const remainingBalance = Math.max(0, roundCurrency(refundableBalance - refundAmount));
+      const reservedChunks: Array<{
+        lockPaymentId: number;
+        amount: number;
+        gateway: string;
+        originalPaymentId: number;
+        originalPaymentRef: string;
+        mode: "razorpay" | "offline";
+      }> = [];
+
+      const ts = Date.now();
+      for (let i = 0; i < allocationResult.allocations.length; i++) {
+        const chunk = allocationResult.allocations[i];
+        const ref = chunk.originalPaymentRef.trim();
+        const gw = chunk.gateway.trim().toLowerCase();
+        const isRealRazorpayPayment =
+          refundChannel !== "offline" &&
+          gw === "razorpay" &&
+          ref.startsWith("pay_") &&
+          !ref.startsWith("pay_sim_") &&
+          !ref.startsWith("pay_test_");
+
+        const offlineGateway = gw === "cash" || gw === "admin_pos" || gw === "upi" ? gw : "offline";
+        const lockRef = isRealRazorpayPayment
+          ? `rfnd_adm_${bookingId}_${i}_${ts}_${Math.random().toString(36).slice(2, 6)}`
+          : `RFND_OFF_${ts}_${chunk.capturedPaymentId}_${i}`;
+
+        const lockRow = await tx.payment.create({
+          data: {
+            booking_id: bookingId,
+            amount: chunk.amount,
+            currency: "INR",
+            status: "pending",
+            gateway: isRealRazorpayPayment ? "razorpay" : refundChannel === "offline" ? "offline" : offlineGateway,
+            transaction_ref: lockRef,
+            payment_method: "refund",
+            metadata: {
+              initiated_by: "admin",
+              admin_username: admin.username,
+              admin_id: admin.id,
+              reason: cleanReason,
+              refund_mode: isRealRazorpayPayment ? "razorpay" : "offline",
+              original_payment_id: chunk.capturedPaymentId,
+              original_payment_ref: ref,
+              internalRefundRef: lockRef,
+              lock_created_at: new Date().toISOString(),
+            },
+          },
+        });
+
+        reservedChunks.push({
+          lockPaymentId: lockRow.id,
+          amount: chunk.amount,
+          gateway: isRealRazorpayPayment ? "razorpay" : refundChannel === "offline" ? "offline" : offlineGateway,
+          originalPaymentId: chunk.capturedPaymentId,
+          originalPaymentRef: ref,
+          mode: isRealRazorpayPayment ? "razorpay" : "offline",
+        });
+      }
+
+      return {
+        error: null as null,
+        booking: lockedBooking,
+        paymentSummary,
+        refundableBalance,
+        refundAmount,
+        remainingBalance,
+        reservedChunks,
+      };
     });
 
-    if (!booking || booking.deleted_at) {
-      return apiError("Booking not found.", 404);
+    if (reservation.error !== null) {
+      return apiError(reservation.error, reservation.statusCode);
     }
 
-    const paymentSummary = computeBookingPaymentSummary(
-      booking.payments || [],
-      Number(booking.total_amount || 0)
-    );
-    const refundableBalance = roundCurrency(paymentSummary.remainingRefundableBalance);
+    const { booking, paymentSummary, refundableBalance, refundAmount, remainingBalance, reservedChunks } = reservation;
 
-    if (paymentSummary.grossCaptured <= 0) {
-      return apiError("Cannot issue refund: No captured payments found for this reservation.", 400);
-    }
-
-    if (refundableBalance <= 0) {
-      return apiError(
-        `Cannot issue refund: All captured funds (₹${paymentSummary.grossCaptured.toLocaleString("en-IN")}) have already been refunded.`,
-        400
-      );
-    }
-
-    const parsedInput =
-      inputRefundAmount !== undefined && inputRefundAmount !== null && inputRefundAmount !== ""
-        ? roundCurrency(Number(inputRefundAmount))
-        : refundableBalance;
-
-    if (!Number.isFinite(parsedInput) || parsedInput <= 0) {
-      return apiError("Refund amount must be a positive number.", 400);
-    }
-
-    // Tolerate 1-paisa IEEE rounding variance
-    if (parsedInput > roundCurrency(refundableBalance + 0.01)) {
-      return apiError(
-        `Refund amount (₹${parsedInput.toLocaleString("en-IN")}) exceeds available refundable balance of ₹${refundableBalance.toLocaleString("en-IN")}.`,
-        400
-      );
-    }
-
-    const refundAmount = Math.min(parsedInput, refundableBalance);
-
-    const allocationResult = allocateRefundAcrossCapturedPayments(
-      booking.payments || [],
-      refundAmount
-    );
-
-    if (!allocationResult.ok) {
-      return apiError(allocationResult.error, 400);
-    }
-
-    const processedChunks: Array<{
-      refundId: string;
-      amount: number;
-      gateway: string;
-      originalPaymentId: number;
-      originalPaymentRef: string;
-      mode: "razorpay" | "offline";
+    // Phase 2: Execute external Razorpay refund calls OUTSIDE database lock
+    const outcomes: Array<{
+      chunk: (typeof reservedChunks)[number];
+      ok: boolean;
+      refundId?: string;
+      mappedStatus?: "refunded" | "pending" | "failed";
+      rawStatus?: string;
+      errorDetail?: string;
     }> = [];
 
-    for (const chunk of allocationResult.allocations) {
-      const ref = chunk.originalPaymentRef.trim();
-      const gw = chunk.gateway.trim().toLowerCase();
-      const isRealRazorpayPayment =
-        refundChannel !== "offline" &&
-        gw === "razorpay" &&
-        ref.startsWith("pay_") &&
-        !ref.startsWith("pay_sim_") &&
-        !ref.startsWith("pay_test_");
-
-      if (isRealRazorpayPayment) {
+    for (const chunk of reservedChunks) {
+      if (chunk.mode === "razorpay") {
         try {
           const gatewayRefund = await createRazorpayRefund({
-            paymentId: ref,
+            paymentId: chunk.originalPaymentRef,
             amountInRupees: chunk.amount,
             notes: {
               bookingCode: booking.booking_code,
@@ -140,14 +221,13 @@ export async function POST(
               reason: cleanReason,
             },
           });
-
-          processedChunks.push({
+          outcomes.push({
+            chunk,
+            ok: gatewayRefund.mappedStatus !== "failed",
             refundId: gatewayRefund.id,
-            amount: chunk.amount,
-            gateway: "razorpay",
-            originalPaymentId: chunk.capturedPaymentId,
-            originalPaymentRef: ref,
-            mode: "razorpay",
+            mappedStatus: gatewayRefund.mappedStatus,
+            rawStatus: gatewayRefund.status,
+            errorDetail: gatewayRefund.mappedStatus === "failed" ? "Razorpay marked refund as failed." : undefined,
           });
         } catch (gatewayErr: any) {
           console.error("[AdminRefund:GatewayError] Razorpay refund failed:", gatewayErr);
@@ -155,56 +235,65 @@ export async function POST(
             gatewayErr?.error?.description ||
             gatewayErr?.message ||
             "Unknown error from Razorpay gateway";
-          return apiError(
-            `Razorpay refund failed for payment ${ref} (₹${chunk.amount.toLocaleString("en-IN")}): ${detail}. You can switch to Manual / Offline Refund if this amount was returned directly via bank transfer/cash.`,
-            502
-          );
+          outcomes.push({
+            chunk,
+            ok: false,
+            errorDetail: detail,
+          });
         }
       } else {
-        const offlineGateway =
-          gw === "cash" || gw === "admin_pos" || gw === "upi" ? gw : "offline";
-        const offlineRefundId = `RFND_OFF_${Date.now()}_${chunk.capturedPaymentId}`;
-
-        processedChunks.push({
-          refundId: offlineRefundId,
-          amount: chunk.amount,
-          gateway: refundChannel === "offline" ? "offline" : offlineGateway,
-          originalPaymentId: chunk.capturedPaymentId,
-          originalPaymentRef: ref,
-          mode: "offline",
+        outcomes.push({
+          chunk,
+          ok: true,
+          refundId: undefined, // Keep durable RFND_OFF_* lockRef
+          mappedStatus: "refunded",
+          rawStatus: "processed",
         });
       }
     }
 
-    const remainingBalance = Math.max(0, roundCurrency(refundableBalance - refundAmount));
-    const shouldCancel = Boolean(cancelBooking);
-    const primaryRefundId = processedChunks.map((c) => c.refundId).join(", ");
+    const firstFailed = outcomes.find((o) => !o.ok);
+    const shouldCancel = Boolean(cancelBooking) && !firstFailed;
 
+    // Phase 3: Finalize lock rows atomically (preserving any successful chunks even if another failed)
+    const finalizedRefs: string[] = [];
     await prisma.$transaction(async (tx) => {
-      for (const chunk of processedChunks) {
-        await tx.payment.create({
-          data: {
-            booking_id: bookingId,
-            amount: chunk.amount,
-            currency: "INR",
-            status: "refunded",
-            gateway: chunk.gateway,
-            transaction_ref: chunk.refundId,
-            payment_method: "refund",
-            metadata: {
-              initiated_by: "admin",
-              admin_username: admin.username,
-              admin_id: admin.id,
-              reason: cleanReason,
-              refund_mode: chunk.mode,
-              original_payment_id: chunk.originalPaymentId,
-              original_payment_ref: chunk.originalPaymentRef,
-              gatewayRefundId: chunk.refundId,
-              remaining_refundable_balance: remainingBalance,
-              refunded_at: new Date().toISOString(),
+      await lockBookingForUpdate(tx, bookingId);
+
+      for (const out of outcomes) {
+        const existingLock = await tx.payment.findUnique({ where: { id: out.chunk.lockPaymentId } });
+        const prevMeta = (existingLock?.metadata && typeof existingLock.metadata === "object" ? existingLock.metadata : {}) as Record<string, any>;
+
+        if (!out.ok) {
+          await tx.payment.update({
+            where: { id: out.chunk.lockPaymentId },
+            data: {
+              status: "failed",
+              metadata: {
+                ...prevMeta,
+                failed_error: out.errorDetail,
+                failed_at: new Date().toISOString(),
+              },
             },
-          },
-        });
+          });
+        } else {
+          const finalRef = out.refundId || existingLock?.transaction_ref || `RFND_${out.chunk.lockPaymentId}`;
+          finalizedRefs.push(finalRef);
+          await tx.payment.update({
+            where: { id: out.chunk.lockPaymentId },
+            data: {
+              status: out.mappedStatus || "refunded",
+              transaction_ref: finalRef,
+              metadata: {
+                ...prevMeta,
+                gatewayRefundId: finalRef,
+                gateway_refund_status: out.rawStatus,
+                remaining_refundable_balance: remainingBalance,
+                ...(out.mappedStatus === "refunded" ? { refunded_at: new Date().toISOString() } : {}),
+              },
+            },
+          });
+        }
       }
 
       if (shouldCancel && booking.status !== "cancelled") {
@@ -212,6 +301,13 @@ export async function POST(
           where: { id: bookingId },
           data: { status: "cancelled" },
         });
+
+        if (booking.coupon_id) {
+          await tx.coupon.updateMany({
+            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            data: { used_count: { decrement: 1 } },
+          });
+        }
 
         await tx.cancellation.upsert({
           where: { booking_id: bookingId },
@@ -240,9 +336,9 @@ export async function POST(
           to_status: shouldCancel ? "cancelled" : booking.status,
           changed_by_user_id: admin.id,
           changed_by_role: `admin (${admin.username})`,
-          reason: `Admin refund of ₹${refundAmount.toLocaleString("en-IN")} processed (${primaryRefundId}). ${
-            shouldCancel ? "Reservation cancelled. " : ""
-          }Reason: ${cleanReason}`,
+          reason: firstFailed
+            ? `Partial/failed admin refund (${finalizedRefs.join(", ") || "none succeeded"}): ${firstFailed.errorDetail}`
+            : `Admin refund of ₹${refundAmount.toLocaleString("en-IN")} processed (${finalizedRefs.join(", ")}). ${shouldCancel ? "Reservation cancelled. " : ""}Reason: ${cleanReason}`,
         },
       });
 
@@ -250,24 +346,30 @@ export async function POST(
         data: {
           actor_id: admin.id,
           actor_type: "admin",
-          action: "ADMIN_REFUND_PROCESSED",
+          action: firstFailed ? "ADMIN_REFUND_FAILED" : "ADMIN_REFUND_PROCESSED",
           entity: "Booking",
           entity_id: bookingId,
-          before_state: {
-            status: booking.status,
-            refundableBalance,
-          },
+          before_state: { status: booking.status, refundableBalance },
           after_state: {
             status: shouldCancel ? "cancelled" : booking.status,
-            refundAmount,
+            refundAmount: firstFailed ? 0 : refundAmount,
             remainingBalance,
-            refundRefs: processedChunks.map((c) => c.refundId),
-            refundModes: processedChunks.map((c) => c.mode),
+            refundRefs: finalizedRefs,
             reason: cleanReason,
+            error: firstFailed?.errorDetail || null,
           },
         },
       });
     });
+
+    if (firstFailed) {
+      return apiError(
+        `Razorpay refund failed for payment ${firstFailed.chunk.originalPaymentRef} (₹${firstFailed.chunk.amount.toLocaleString("en-IN")}): ${firstFailed.errorDetail}. You can switch to Manual / Offline Refund if this amount was returned directly via bank transfer/cash.`,
+        502
+      );
+    }
+
+    const primaryRefundId = finalizedRefs.join(", ");
 
     recordForensicEvent({
       category: "PAYMENT",

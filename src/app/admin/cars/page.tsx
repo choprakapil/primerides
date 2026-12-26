@@ -26,7 +26,7 @@ export default async function AdminCarsPage() {
       include: {
         category: true,
         location: true,
-        rental_plans: { orderBy: { free_km: "asc" } },
+        rental_plans: { where: { is_active: true }, orderBy: { free_km: "asc" } },
       },
       orderBy: { sort_order: "asc" },
     }),

@@ -130,6 +130,17 @@ function buildCityGroups(
     }
   }
 
+  for (const [slug, cfg] of Object.entries(configuredStops)) {
+    if (!byKey.has(slug) && ((cfg.pickup?.length || 0) > 0 || (cfg.drop?.length || 0) > 0)) {
+      byKey.set(slug, {
+        slug,
+        label: cfg.cityLabel || slug.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+        pickup: [...(cfg.pickup || [])],
+        drop: [...(cfg.drop || [])],
+      });
+    }
+  }
+
   return Array.from(byKey.values());
 }
 
@@ -696,7 +707,12 @@ export default function HeroSection({ heroData, initialLocations }: HeroSectionP
                           aria-label="Number of months"
                         />
                         <span className="turbo-month-unit">
-                          {numericMonths === 1 ? "Month" : "Months"}
+                          {monthlyDurationOptions
+                            .find((d) => Number(d.months) === numericMonths)
+                            ?.label?.replace(/^\d+\s*/, "") ||
+                            (numericMonths === 1
+                              ? heroData?.monthlyPlanValueText?.replace(/^\d+\s*/, "") || "Month"
+                              : "Months")}
                         </span>
                       </div>
                       <button

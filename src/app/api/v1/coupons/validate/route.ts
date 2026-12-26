@@ -11,7 +11,7 @@ import { apiError, apiSuccess } from "@/server/utils/api-response";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { code, amount, customerId, phone, platform: bodyPlatform } = body;
+    const { code, amount, platform: bodyPlatform } = body;
 
     if (!code || typeof code !== "string" || !code.trim()) {
       return apiError("Please enter a promo code.", 400);
@@ -27,8 +27,8 @@ export async function POST(req: NextRequest) {
     const targetPlatform = String(bodyPlatform || headerPlatform || "web").trim().toLowerCase();
 
     const result = await validateCoupon(code.trim(), grossAmount, {
-      customerId: sessionCustomer?.id ?? (customerId ? Number(customerId) : undefined),
-      phone: sessionCustomer?.phone ?? (phone ? String(phone).trim() : undefined),
+      customerId: sessionCustomer?.id,
+      phone: sessionCustomer?.phone,
       platform: targetPlatform,
     });
 

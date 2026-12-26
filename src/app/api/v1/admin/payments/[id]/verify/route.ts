@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 
@@ -54,6 +55,10 @@ export async function POST(
       return apiError("Payment record not found.", 404);
     }
 
+    if (payment.booking.status === "cancelled" || payment.booking.status === "expired") {
+      return apiError(`Cannot verify payment for a ${payment.booking.status} booking.`, 400);
+    }
+
     if (payment.status !== "pending_verification") {
       return apiError(`Payment #${paymentId} is already marked "${payment.status}".`, 400);
     }
@@ -62,18 +67,23 @@ export async function POST(
       return apiError("Bank evidence reference must come from your bank statement, not merely repeat the customer UTR.", 400);
     }
 
-    const prevMeta =
-      payment.metadata && typeof payment.metadata === "object" && !Array.isArray(payment.metadata)
-        ? (payment.metadata as Record<string, unknown>)
-        : {};
-
     const txResult = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, payment.booking_id);
+      const lockedPayment = await tx.payment.findUnique({ where: { id: paymentId } });
+      if (!lockedPayment || lockedPayment.status !== "pending_verification") {
+        throw Object.assign(new Error(`Payment #${paymentId} is already marked "${lockedPayment?.status || "unknown"}".`), { statusCode: 400 });
+      }
+      const lockedMeta =
+        lockedPayment.metadata && typeof lockedPayment.metadata === "object" && !Array.isArray(lockedPayment.metadata)
+          ? (lockedPayment.metadata as Record<string, unknown>)
+          : {};
+
       const updatedPayment = await tx.payment.update({
         where: { id: paymentId },
         data: {
           status: decision === "approve" ? "captured" : "failed",
           metadata: {
-            ...prevMeta,
+            ...lockedMeta,
             verified_by_admin_id: admin.id,
             verified_by_username: admin.username,
             verification_decision: decision,
@@ -164,10 +174,21 @@ export async function POST(
           pickupLocation: payment.booking.pickup_location,
           bookingStatus: txResult.nextBookingStatus,
           paymentStatus: "captured",
-          method: payment.payment_method,
+        method: payment.payment_method,
           transactionRef: payment.transaction_ref,
         });
       }
+    } else {
+      dispatchNotificationSafe("notifyPaymentFailed", {
+        customerId: payment.booking.customer_id ?? undefined,
+        customerName: payment.booking.full_name || payment.booking.customer?.full_name || "Customer",
+        customerEmail: payment.booking.email || payment.booking.customer?.email,
+        customerPhone: payment.booking.phone || payment.booking.customer?.phone || "",
+        bookingCode: payment.booking.booking_code,
+        carName: payment.booking.car_name || "Vehicle",
+        amount: Number(payment.amount || 0),
+        reason: notes || `UTR ${payment.transaction_ref} verification rejected by operations.`,
+      });
     }
 
     return apiSuccess(
@@ -185,6 +206,6 @@ export async function POST(
     );
   } catch (err: any) {
     console.error("[AdminVerifyPayment:POST]", err);
-    return apiError(err?.message || "Failed to process payment verification.", 500);
+    return apiError(err?.message || "Failed to process payment verification.", err?.statusCode || 500);
   }
 }

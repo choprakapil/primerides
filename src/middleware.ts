@@ -16,9 +16,9 @@ const ALLOWED_ORIGIN_PATTERNS = [
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGIN_PATTERNS.includes(origin)) return true;
-  // Allow mobile client schemes or local network IPs during development/LAN testing
-  if (origin.startsWith("primerides://") || origin.startsWith("exp://")) return true;
-  if (process.env.NODE_ENV !== "production" && /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/.test(origin)) return true;
+  // Allow mobile client custom scheme and local dev bundlers/LAN only outside production for exp://
+  if (origin.startsWith("primerides://")) return true;
+  if (process.env.NODE_ENV !== "production" && (origin.startsWith("exp://") || /^http:\/\/192\.168\.\d+\.\d+(:\d+)?$/.test(origin))) return true;
   return false;
 }
 

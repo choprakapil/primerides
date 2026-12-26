@@ -201,27 +201,38 @@ export default function Testimonials({ initialTestimonials, sectionConfig }: Tes
                     </div>
                   </div>
 
-                  {/* 5 Google Stars */}
-                  <div className="mb-2 d-flex align-items-center gap-1" style={{ color: "#f59e0b", fontSize: "14px" }}>
-                    {[...Array(5)].map((_, i) => (
-                      <i key={i} className="fa-solid fa-star"></i>
-                    ))}
-                    <span className="ms-1 fw-bold text-dark" style={{ fontSize: "12.5px" }}>
-                      5.0
-                    </span>
-                  </div>
+                  {/* Google Rating Stars */}
+                  {(() => {
+                    const numericRating = Math.max(1, Math.min(5, Number(t.rating || 5)));
+                    const starCount = Math.round(numericRating);
+                    return (
+                      <div className="mb-2 d-flex align-items-center gap-1" style={{ color: "#f59e0b", fontSize: "14px" }}>
+                        {[...Array(5)].map((_, i) => (
+                          <i
+                            key={i}
+                            className={`fa-solid fa-star${i < starCount ? "" : " opacity-25"}`}
+                          ></i>
+                        ))}
+                        <span className="ms-1 fw-bold text-dark" style={{ fontSize: "12.5px" }}>
+                          {numericRating.toFixed(1)}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   {/* Review Text */}
                   <p className="google-review-text mb-3" style={{ color: "#475569", fontSize: "13.5px", lineHeight: 1.65 }}>
                     &ldquo;{t.text}&rdquo;
                   </p>
 
-                  {/* Card Footer: Vehicle Rented */}
-                  <div className="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
-                    <span className="badge bg-light text-dark border px-2.5 py-1.5 rounded-2" style={{ fontSize: "11.5px" }}>
-                      <i className="fa-solid fa-car me-1 text-gold"></i> {t.car}
-                    </span>
-                  </div>
+                  {/* Card Footer: Vehicle Rented (only when present) */}
+                  {t.car?.trim() ? (
+                    <div className="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
+                      <span className="badge bg-light text-dark border px-2.5 py-1.5 rounded-2" style={{ fontSize: "11.5px" }}>
+                        <i className="fa-solid fa-car me-1 text-gold"></i> {t.car}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}

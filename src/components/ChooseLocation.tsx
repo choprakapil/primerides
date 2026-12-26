@@ -18,52 +18,75 @@ interface ChooseLocationProps {
   };
 }
 
-export default function ChooseLocation({ initialLocations, sectionConfig }: ChooseLocationProps) {
-  const locationsList = React.useMemo(() => {
-    if (Array.isArray(sectionConfig?.hubs)) {
-      return sectionConfig.hubs.map((hub) => ({
-        id: hub.id || hub.city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-        city: hub.city,
-        highlight: hub.tag || "Operating Hub",
-        badgeIcon: hub.badgeIcon || "PlaneLanding",
-        fleetCount: hub.fleetCount || "Verified Fleet",
-        desc: hub.desc || "",
-        img: hub.img || "/assets/img/locations/delhi.jpg",
-        href: hub.href || `/cars?location=${encodeURIComponent(hub.city)}`,
-        whatsappEnabled: hub.whatsappEnabled !== false,
-        whatsappLabel: hub.whatsappLabel || "WhatsApp",
-        whatsappNumber: hub.whatsappNumber || "+919045301702",
-        whatsappMessage:
-          hub.whatsappMessage ||
-          `Hi PrimeRides ${hub.city} Hub, I would like to book a self-drive car.`,
-      }));
-    }
-
-    if (Array.isArray(initialLocations)) {
-      return initialLocations.map((loc) => {
-        const city = loc.city || loc.name || "";
+function buildHomepageHubCards(
+  hubs?: HomepageHubItem[],
+  initialLocations?: any[]
+) {
+  const configuredList = Array.isArray(hubs)
+    ? hubs.map((hub) => {
+        const city = hub.city || "";
         const isLucknow = city.toLowerCase().includes("luck");
         return {
-          id: loc.slug || city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+          id: hub.id || city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
           city,
-          desc:
-            loc.address ||
-            `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${city}.`,
-          img: `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`,
-          fleetCount: "Verified Fleet",
-          highlight: isLucknow ? "Express Delivery" : "Airport Terminal 3 Hub",
-          badgeIcon: isLucknow ? "MapPin" : "PlaneLanding",
-          href: `/cars?location=${encodeURIComponent(city)}`,
-          whatsappEnabled: true,
-          whatsappLabel: "WhatsApp",
-          whatsappNumber: "+919045301702",
-          whatsappMessage: `Hi PrimeRides ${city} Hub, I would like to book a self-drive car.`,
+          highlight: hub.tag || "Operating Hub",
+          badgeIcon: hub.badgeIcon || (isLucknow ? "MapPin" : "PlaneLanding"),
+          fleetCount: hub.fleetCount || "Verified Fleet",
+          desc: hub.desc || "",
+          img: hub.img || `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`,
+          href: hub.href || `/cars?location=${encodeURIComponent(city)}`,
+          whatsappEnabled: hub.whatsappEnabled === true && Boolean(hub.whatsappNumber?.trim()),
+          whatsappLabel: hub.whatsappLabel || "WhatsApp",
+          whatsappNumber: hub.whatsappNumber?.trim() || "",
+          whatsappMessage:
+            hub.whatsappMessage ||
+            `Hi PrimeRides ${city} Hub, I would like to book a self-drive car.`,
         };
-      });
-    }
+      })
+    : [];
 
-    return [];
-  }, [sectionConfig?.hubs, initialLocations]);
+  if (!Array.isArray(initialLocations) || initialLocations.length === 0) {
+    return configuredList;
+  }
+
+  const seenKeys = new Set(
+    configuredList.map((item) => item.city.trim().toLowerCase())
+  );
+  const extraDbHubs = initialLocations
+    .filter((loc) => {
+      const city = String(loc.city || loc.name || "").trim().toLowerCase();
+      if (!city) return false;
+      for (const existing of seenKeys) {
+        if (existing.includes(city) || city.includes(existing)) return false;
+      }
+      return true;
+    })
+    .map((loc) => {
+      const city = String(loc.city || loc.name || "").trim();
+      const isLucknow = city.toLowerCase().includes("luck");
+      return {
+        id: loc.slug || city.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        city,
+        desc:
+          loc.address ||
+          `Express curbside airport delivery and 24/7 doorstep vehicle handover across ${city}.`,
+        img: `/assets/img/locations/${isLucknow ? "lucknow" : "delhi"}.jpg`,
+        fleetCount: "Verified Fleet",
+        highlight: isLucknow ? "Express Delivery" : "Operating Hub",
+        badgeIcon: isLucknow ? "MapPin" : "PlaneLanding",
+        href: `/cars?location=${encodeURIComponent(loc.slug || city)}`,
+        whatsappEnabled: false,
+        whatsappLabel: "WhatsApp",
+        whatsappNumber: "",
+        whatsappMessage: `Hi PrimeRides ${city} Hub, I would like to book a self-drive car.`,
+      };
+    });
+
+  return [...configuredList, ...extraDbHubs];
+}
+
+export default function ChooseLocation({ initialLocations, sectionConfig }: ChooseLocationProps) {
+  const locationsList = buildHomepageHubCards(sectionConfig?.hubs, initialLocations);
 
   if (locationsList.length === 0) return null;
 

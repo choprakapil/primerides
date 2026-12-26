@@ -64,7 +64,7 @@ export async function PATCH(req: NextRequest) {
       typeof prisma.contactLead.findUnique === "function"
         ? await prisma.contactLead.findUnique({ where: { id: leadId } })
         : null;
-    if (existing && existing.deleted_at) {
+    if (!existing || existing.deleted_at) {
       return apiError("Lead not found.", 404);
     }
 

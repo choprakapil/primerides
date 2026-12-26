@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
+import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized, apiCreated } from "@/server/utils/api-response";
 import { createBookingSafe } from "@/server/booking";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
@@ -62,15 +64,12 @@ export async function GET(req: NextRequest) {
     if (dateFrom || dateTo) {
       where.start_date = {};
       if (dateFrom) {
-        where.start_date.gte = new Date(dateFrom);
+        where.start_date.gte =
+          dateFrom.length <= 10 ? new Date(`${dateFrom}T00:00:00+05:30`) : new Date(dateFrom);
       }
       if (dateTo) {
-        // Set to end of day if YYYY-MM-DD
-        const toDate = new Date(dateTo);
-        if (dateTo.length <= 10) {
-          toDate.setHours(23, 59, 59, 999);
-        }
-        where.start_date.lte = toDate;
+        where.start_date.lte =
+          dateTo.length <= 10 ? new Date(`${dateTo}T23:59:59.999+05:30`) : new Date(dateTo);
       }
     }
 
@@ -243,9 +242,13 @@ export async function POST(req: NextRequest) {
       targetPlanId = defaultPlan.id;
     }
 
-    // Look up or create CustomerUser profile by phone so walk-in bookings link to KYC documents and history
+    // Look up or create CustomerUser profile by normalized phone candidates so walk-in bookings link to KYC documents and history
+    const { phoneCandidates } = getPhoneOrEmailCandidates(phone.trim());
     let customer = await prisma.customerUser.findFirst({
-      where: { phone: phone.trim(), deleted_at: null },
+      where: {
+        OR: phoneCandidates.map((p) => ({ phone: p })),
+        deleted_at: null,
+      },
     });
 
     if (!customer) {
@@ -262,6 +265,36 @@ export async function POST(req: NextRequest) {
         where: { id: customer.id },
         data: { email: email.trim() },
       });
+    }
+
+    const hasUpfrontPayment = Boolean(
+      initialPayment && initialPayment.amount && Number(initialPayment.amount) > 0
+    );
+    const paymentRefCandidate = hasUpfrontPayment
+      ? String(initialPayment.reference || `WALKIN-${Date.now()}`).trim()
+      : null;
+
+    if (paymentRefCandidate) {
+      const dupPay = await prisma.payment.findUnique({
+        where: { transaction_ref: paymentRefCandidate },
+        select: { id: true },
+      });
+      if (dupPay) {
+        return apiError(`Payment reference "${paymentRefCandidate}" is already recorded.`, 409);
+      }
+    }
+
+    if (requestedStatus === "active") {
+      const hasDL =
+        verifyDlInPerson ||
+        Boolean(drivingLicenseNumber) ||
+        (await hasVerifiedDrivingLicense(customer.id));
+      if (!hasDL) {
+        return apiError(
+          "Walk-in booking cannot start directly as 'active' without verified Driving License details.",
+          400
+        );
+      }
     }
 
     // Create booking safely via booking engine (ensures row-locking, multi-unit availability, GST, sequential code)
@@ -281,6 +314,7 @@ export async function POST(req: NextRequest) {
       couponCode: couponCode ? String(couponCode).trim() : undefined,
       source: "office_walkin",
       platform: "web",
+      skipInitialNotification: hasUpfrontPayment,
       notes: notes || `Walk-in / Office reservation created by ${admin.name} (${admin.username})`,
     });
 
@@ -291,10 +325,19 @@ export async function POST(req: NextRequest) {
     const createdBooking = bookingResult.booking;
 
     // Record initial offline payment if collected at reservation time (Cash, POS card, UPI)
-    if (initialPayment && initialPayment.amount && Number(initialPayment.amount) > 0) {
+    if (hasUpfrontPayment) {
       const paymentAmount = Number(initialPayment.amount);
       const paymentMethod = initialPayment.method || "cash";
-      const paymentRef = initialPayment.reference || `WALKIN-${Date.now()}`;
+      const paymentRef = paymentRefCandidate || `WALKIN-${Date.now()}`;
+      const isSettled = paymentAmount + 0.01 >= Number(createdBooking.total_amount || 0);
+      const safeStatus =
+        requestedStatus === "active"
+          ? isSettled
+            ? "active"
+            : "pending"
+          : isSettled
+            ? requestedStatus
+            : "pending";
 
       await prisma.payment.create({
         data: {
@@ -311,14 +354,15 @@ export async function POST(req: NextRequest) {
       await prisma.booking.update({
         where: { id: createdBooking.id },
         data: {
-          status: requestedStatus,
+          status: safeStatus,
           admin_notes: `Initial payment of ₹${paymentAmount.toLocaleString("en-IN")} collected via ${paymentMethod.toUpperCase()} (${paymentRef}) by ${admin.name}`,
         },
       });
     } else if (requestedStatus && requestedStatus !== "pending") {
+      const fallbackStatus = requestedStatus === "active" ? "confirmed" : requestedStatus;
       await prisma.booking.update({
         where: { id: createdBooking.id },
-        data: { status: requestedStatus },
+        data: { status: fallbackStatus },
       });
     }
 

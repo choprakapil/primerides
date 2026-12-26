@@ -3,6 +3,7 @@ import { prisma } from "@/server/db/client";
 import { apiCreated, apiError } from "@/server/utils/api-response";
 import { contactRateLimiter } from "@/lib/rateLimit";
 import { sendEmail, notifyNewLead } from "@/server/notifications";
+import { getSiteSettingsAsync } from "@/server/settings";
 
 export async function POST(req: NextRequest) {
   // Apply rate limiting (5 submissions per hour per IP)
@@ -41,10 +42,12 @@ export async function POST(req: NextRequest) {
 
     // Send automated luxury branded acknowledgement email
     if (cleanEmail) {
+      const siteSettings = await getSiteSettingsAsync().catch(() => null);
+      const conciergeWa = siteSettings?.whatsapp || siteSettings?.phone || "+91 90453 01702";
       sendEmail({
         to: cleanEmail,
         subject: "We have received your PrimeRides luxury inquiry",
-        body: `Dear ${cleanName},\n\nThank you for reaching out to PrimeRides Luxury Mobility. Our 24/7 reservations concierge has received your request${cleanCar ? ` regarding ${cleanCar}` : ""}.\n\nOur team is checking vehicle availability and will contact you shortly.\n\nFor immediate assistance, chat with our concierge desk on WhatsApp: +91-90453-01702.\n\nWarm regards,\nPrimeRides Concierge Team`,
+        body: `Dear ${cleanName},\n\nThank you for reaching out to PrimeRides Luxury Mobility. Our 24/7 reservations concierge has received your request${cleanCar ? ` regarding ${cleanCar}` : ""}.\n\nOur team is checking vehicle availability and will contact you shortly.\n\nFor immediate assistance, chat with our concierge desk on WhatsApp: ${conciergeWa}.\n\nWarm regards,\nPrimeRides Concierge Team`,
       }).catch((err) => console.error("[ContactLead] Auto-reply email failed:", err));
     }
 

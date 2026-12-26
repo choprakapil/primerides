@@ -23,7 +23,13 @@ describe("Mobile Cold-Start Silent Refresh Workflow (PROJECT_CHECKLIST Line 101)
           phone: "9876543210",
           full_name: "Cold Start Test User",
           email: "coldstart@test.com",
+          is_verified: true,
         },
+      });
+    } else if (!testCustomer.is_verified || testCustomer.deleted_at) {
+      testCustomer = await prisma.customerUser.update({
+        where: { id: testCustomer.id },
+        data: { is_verified: true, deleted_at: null },
       });
     }
   });

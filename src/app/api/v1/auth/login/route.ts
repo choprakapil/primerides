@@ -41,6 +41,13 @@ export async function POST(req: NextRequest) {
       return apiError("Invalid credentials.", 401);
     }
 
+    if (!customer.is_verified) {
+      return apiError(
+        "Your mobile number is not verified yet. Please verify once using Mobile OTP.",
+        403
+      );
+    }
+
     // Record or update user device
     if (fcmToken) {
       const existingDevice = await prisma.userDevice.findFirst({

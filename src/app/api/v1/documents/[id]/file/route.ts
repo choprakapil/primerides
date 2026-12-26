@@ -62,12 +62,14 @@ export async function GET(
       return new NextResponse("Document file missing from storage", { status: 404 });
     }
 
+    const safeFileName = (doc.file_name || "document.jpg").replace(/[\r\n"\\/;]/g, "_");
+
     return new Response(new Uint8Array(fileData.buffer), {
       status: 200,
       headers: {
         "Content-Type": doc.mime_type || fileData.mimeType,
         "Cache-Control": "private, no-transform, max-age=3600",
-        "Content-Disposition": `inline; filename="${doc.file_name || "document.jpg"}"`,
+        "Content-Disposition": `inline; filename="${safeFileName}"`,
       },
     });
   } catch (err: any) {

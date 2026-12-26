@@ -21,8 +21,9 @@ export async function GET(req: NextRequest) {
     const customerIdParam = url.searchParams.get("customerId");
     const customerId = customerIdParam ? parseInt(customerIdParam, 10) : undefined;
 
+    const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.DOCUMENTS_MANAGE);
     const documents = await getAdminDocumentsWithSignedUrls(status, customerId);
-    return apiSuccess(documents, "Admin documents retrieved successfully.");
+    return apiSuccess({ documents, canManage }, "Admin documents retrieved successfully.");
   } catch (err: any) {
     return apiError(err.message || "Failed to retrieve documents for admin review", 500);
   }

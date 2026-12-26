@@ -654,6 +654,54 @@ export default function AdminNotificationsPage() {
                 className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
               />
             </AdminCard>
+
+            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="font-bold text-xs text-slate-900">3. KYC Rejected (Re-upload Alert)</span>
+                <AdminBadge variant="neutral" className="text-[10px]">WhatsApp &amp; SMS</AdminBadge>
+              </div>
+              <textarea
+                rows={3}
+                value={data.templates.kycRejected.whatsapp}
+                onChange={(e) =>
+                  setData({
+                    ...data,
+                    templates: {
+                      ...data.templates,
+                      kycRejected: {
+                        ...data.templates.kycRejected,
+                        whatsapp: e.target.value,
+                      },
+                    },
+                  })
+                }
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
+              />
+            </AdminCard>
+
+            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="font-bold text-xs text-slate-900">4. Trip Handover Reminder</span>
+                <AdminBadge variant="neutral" className="text-[10px]">WhatsApp &amp; SMS</AdminBadge>
+              </div>
+              <textarea
+                rows={3}
+                value={data.templates.tripReminder.whatsapp}
+                onChange={(e) =>
+                  setData({
+                    ...data,
+                    templates: {
+                      ...data.templates,
+                      tripReminder: {
+                        ...data.templates.tripReminder,
+                        whatsapp: e.target.value,
+                      },
+                    },
+                  })
+                }
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
+              />
+            </AdminCard>
           </div>
         </div>
 

@@ -128,7 +128,7 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
       min_booking_amount: Number(coupon.min_booking_amount || 0),
       max_discount_amount: coupon.max_discount_amount ? Number(coupon.max_discount_amount) : 0,
       usage_limit: coupon.usage_limit ? Number(coupon.usage_limit) : 0,
-      per_user_limit: coupon.per_user_limit ? Number(coupon.per_user_limit) : 1,
+      per_user_limit: coupon.per_user_limit ? Number(coupon.per_user_limit) : 0,
       new_users_only: Boolean(coupon.new_users_only),
       applicable_platforms: coupon.applicable_platforms
         ? coupon.applicable_platforms.split(",").map((p) => p.trim()).filter(Boolean)
@@ -199,10 +199,10 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
           prev.map((c) => (c.id === coupon.id ? { ...c, is_active: !coupon.is_active } : c))
         );
       } else {
-        alert(data.error || "Failed to update coupon status");
+        setActionError(data.error || "Failed to update coupon status");
       }
     } catch (err: any) {
-      alert(err.message || "Network error");
+      setActionError(err.message || "Network error");
     }
   };
 
@@ -221,10 +221,10 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
       if (data.success) {
         setCoupons((prev) => prev.filter((c) => c.id !== coupon.id));
       } else {
-        alert(data.error || "Failed to delete coupon");
+        setActionError(data.error || "Failed to delete coupon");
       }
     } catch (err: any) {
-      alert(err.message || "Network error");
+      setActionError(err.message || "Network error");
     }
   };
 
@@ -919,13 +919,13 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
               </label>
               <input
                 type="number"
-                min={1}
-                placeholder="e.g. 1 (Default)"
+                min={0}
+                placeholder="0 = Unlimited"
                 value={formData.per_user_limit || ""}
-                onChange={(e) => setFormData({ ...formData, per_user_limit: e.target.value ? Number(e.target.value) : 1 })}
+                onChange={(e) => setFormData({ ...formData, per_user_limit: e.target.value ? Number(e.target.value) : 0 })}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#C5A880]/50 focus:outline-none"
               />
-              <p className="text-[11px] text-gray-400 mt-0.5">Prevents a customer from redeeming multiple times</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">Set 0 or leave blank for unlimited per-user redemptions</p>
             </div>
 
             <div>

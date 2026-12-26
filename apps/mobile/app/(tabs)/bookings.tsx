@@ -71,13 +71,6 @@ export default function BookingsScreen() {
     }
   }, [isAuthenticated]);
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      setIsLoading(true);
-    }
-    fetchBookings();
-  }, [isAuthenticated, fetchBookings]);
-
   useFocusEffect(
     useCallback(() => {
       fetchBookings();

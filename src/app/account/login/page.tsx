@@ -26,6 +26,7 @@ export default async function CustomerLoginPage({
 }: {
   searchParams: Promise<{
     error?: string;
+    success?: string;
     callbackUrl?: string;
     registered?: string;
     identifier?: string;
@@ -50,7 +51,6 @@ export default async function CustomerLoginPage({
 
   return (
     <>
-      <CustomHeadTags html={seoMeta?.custom_head_html} />
       <div
         className="customer-auth-page"
       style={{
@@ -125,6 +125,7 @@ export default async function CustomerLoginPage({
 
           <CustomerLoginClient
             error={params.error}
+            success={params.success}
             callbackUrl={callbackUrl}
             registered={params.registered === "1"}
             initialIdentifier={params.identifier || ""}

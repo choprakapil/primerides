@@ -83,26 +83,11 @@ export function createRateLimiter(config: RateLimitConfig) {
  * Uses IP address or authenticated user ID
  */
 function getClientIdentifier(req: NextRequest): string {
-  // Try to get IP from various headers (for proxy/CDN scenarios)
+  // Rely only on proxy-resolved client IP headers (never incorporate unverified Bearer header bytes)
+  const realIp = req.headers.get('x-real-ip')?.trim();
   const forwarded = req.headers.get('x-forwarded-for');
-  const realIp = req.headers.get('x-real-ip');
-  const ip = forwarded?.split(',')[0] || realIp || 'unknown';
-  
-  // For authenticated requests, use user ID from token if available
-  const authHeader = req.headers.get('authorization');
-  if (authHeader) {
-    try {
-      // Extract user info from JWT (simplified - actual implementation in auth routes)
-      const token = authHeader.replace('Bearer ', '');
-      // In production, decode JWT and get user ID
-      // For now, use combination of IP + token hash
-      const tokenHash = Buffer.from(token).toString('base64').substring(0, 10);
-      return `auth:${ip}:${tokenHash}`;
-    } catch {
-      // If token parsing fails, fall back to IP
-    }
-  }
-  
+  const forwardedFirst = forwarded?.split(',')[0]?.trim();
+  const ip = realIp || forwardedFirst || 'unknown';
   return `ip:${ip}`;
 }
 

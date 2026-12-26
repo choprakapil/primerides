@@ -24,7 +24,17 @@ export default async function CarsPage({
 } = {}) {
   const resolvedParams = searchParams ? await searchParams : {};
   const category = resolvedParams.category || resolvedParams.filter;
-  const location = resolvedParams.location;
+  const rawLocation = resolvedParams.location;
+  const normalizedLocation = (() => {
+    if (!rawLocation) return undefined;
+    const lower = rawLocation.trim().toLowerCase();
+    if (!lower || lower === "all") return undefined;
+    if (lower.includes("delhi") || lower.includes("gurugram") || lower.includes("gurgaon") || lower.includes("noida") || lower.includes("ncr")) {
+      return "delhi-ncr";
+    }
+    if (lower.includes("lucknow")) return "lucknow";
+    return rawLocation.trim();
+  })();
 
   let initialCars: any[] = [];
   let initialCategories: Array<{ id: number; name: string; slug: string }> = [];
@@ -35,7 +45,7 @@ export default async function CarsPage({
     const [rawCars, rawCategories, rawLocations] = await Promise.all([
       getFleetCarsWithAvailability({
         categorySlug: category && category !== "all" ? category : undefined,
-        locationSlug: location && location !== "all" ? location : undefined,
+        locationSlug: normalizedLocation,
       }),
       getPublicCategories(),
       prisma.location

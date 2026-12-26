@@ -49,7 +49,7 @@ const SLOTS = [
 export default function MobileDocumentsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [documents, setDocuments] = useState<IdentityDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
@@ -69,12 +69,13 @@ export default function MobileDocumentsScreen() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       router.replace("/account/login" as any);
       return;
     }
     fetchDocs();
-  }, [isAuthenticated]);
+  }, [authLoading, isAuthenticated]);
 
   const handlePickAndUpload = async (slotType: string, source: "camera" | "library") => {
     try {

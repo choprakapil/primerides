@@ -1618,21 +1618,6 @@ export const DEFAULT_CONTACT_CONFIG: ContactConfig = {
   ],
 };
 
-export interface FleetCmsConfig {
-  eyebrowIcon?: string;
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-}
-
-export const DEFAULT_FLEET_CMS_CONFIG: FleetCmsConfig = {
-  eyebrowIcon: "Car",
-  eyebrow: "PREMIUM SELF-DRIVE COLLECTION",
-  title: "Verified Car Rental Fleet",
-  subtitle:
-    "From mountain-dominating 4x4 SUVs to executive long-wheelbase sedans, choose your ideal drive with unlimited kilometers and zero security deposit.",
-};
-
 export interface LocationCardVisualConfig {
   image?: string;
   tagLabel?: string;

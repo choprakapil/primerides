@@ -60,10 +60,7 @@ export default function CarsCategory({ initialCars, sectionConfig }: CarsCategor
   }, []);
 
   const maxIndex = Math.max(0, cars.length - visibleCount);
-
-  useEffect(() => {
-    setCurrentIndex((index) => Math.min(index, maxIndex));
-  }, [maxIndex]);
+  const clampedIndex = Math.min(currentIndex, maxIndex);
 
   useEffect(() => {
     if (isPaused || maxIndex === 0) return;
@@ -129,7 +126,7 @@ export default function CarsCategory({ initialCars, sectionConfig }: CarsCategor
 
           {/* Top-Right Slider Controls */}
           <CarouselControls
-            currentIndex={currentIndex}
+            currentIndex={clampedIndex}
             maxIndex={maxIndex}
             onPrevious={handlePrev}
             onNext={handleNext}
@@ -151,7 +148,7 @@ export default function CarsCategory({ initialCars, sectionConfig }: CarsCategor
             className="d-flex"
             style={{
               gap: `${gap}px`,
-              transform: `translateX(calc(-${currentIndex} * ((100% - ${(visibleCount - 1) * gap}px) / ${visibleCount} + ${gap}px)))`,
+              transform: `translateX(calc(-${clampedIndex} * ((100% - ${(visibleCount - 1) * gap}px) / ${visibleCount} + ${gap}px)))`,
               transition: "transform 0.45s cubic-bezier(0.25, 1, 0.5, 1)",
               willChange: "transform",
             }}
@@ -170,7 +167,7 @@ export default function CarsCategory({ initialCars, sectionConfig }: CarsCategor
           </div>
         </div>
         <CarouselControls
-          currentIndex={currentIndex}
+          currentIndex={clampedIndex}
           maxIndex={maxIndex}
           onPrevious={handlePrev}
           onNext={handleNext}

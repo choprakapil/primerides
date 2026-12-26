@@ -37,6 +37,8 @@ interface ContactLead {
 export default function AdminLeadsPage() {
   const [leads, setLeads] = useState<ContactLead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [leadsPage, setLeadsPage] = useState(1);
@@ -45,17 +47,22 @@ export default function AdminLeadsPage() {
 
   const fetchLeads = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/v1/admin/leads?limit=100");
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || `Unable to load leads (HTTP ${res.status})`);
+      }
       const rows = Array.isArray(json.data)
         ? json.data
         : Array.isArray(json.data?.leads)
         ? json.data.leads
         : [];
       setLeads(rows);
-    } catch (err) {
-      console.error("Failed to load leads:", err);
+    } catch (err: any) {
+      setLoadError(err.message || "Failed to load inquiries.");
+      setLeads([]);
     } finally {
       setIsLoading(false);
     }
@@ -67,19 +74,22 @@ export default function AdminLeadsPage() {
 
   const handleStatusChange = async (leadId: number, newStatus: string) => {
     setUpdatingId(leadId);
+    setActionError(null);
     try {
       const res = await fetch("/api/v1/admin/leads", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: leadId, status: newStatus }),
       });
-      if (res.ok) {
-        setLeads((prev) =>
-          prev.map((l) => (l.id === leadId ? { ...l, status: newStatus } : l))
-        );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to update lead status.");
       }
-    } catch (err) {
-      console.error("Failed to update lead status:", err);
+      setLeads((prev) =>
+        prev.map((l) => (l.id === leadId ? { ...l, status: newStatus } : l))
+      );
+    } catch (err: any) {
+      setActionError(err.message || "Failed to update lead status.");
     } finally {
       setUpdatingId(null);
     }
@@ -88,13 +98,16 @@ export default function AdminLeadsPage() {
   const handleDeleteLead = async (leadId: number) => {
     if (!confirm("Delete this inquiry lead?")) return;
     setUpdatingId(leadId);
+    setActionError(null);
     try {
       const res = await fetch(`/api/v1/admin/leads?id=${leadId}`, { method: "DELETE" });
-      if (res.ok) {
-        setLeads((prev) => prev.filter((l) => l.id !== leadId));
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to delete lead.");
       }
-    } catch (err) {
-      console.error("Failed to delete lead:", err);
+      setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    } catch (err: any) {
+      setActionError(err.message || "Failed to delete lead.");
     } finally {
       setUpdatingId(null);
     }
@@ -140,6 +153,16 @@ export default function AdminLeadsPage() {
           </AdminButton>
         }
       />
+
+      {/* Error Banner */}
+      {(loadError || actionError) && (
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{loadError || actionError}</span>
+          <AdminButton variant="secondary" size="sm" onClick={fetchLeads}>
+            Retry
+          </AdminButton>
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

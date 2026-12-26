@@ -12,7 +12,6 @@ import {
   PoliciesConfig,
   PolicyPageItem,
   ContactConfig,
-  FleetCmsConfig,
   LocationsPageCmsConfig,
   FaqChatbotConfig,
   DEFAULT_SITE_SETTINGS,
@@ -23,7 +22,6 @@ import {
   DEFAULT_ABOUT_CONFIG,
   DEFAULT_POLICIES_CONFIG,
   DEFAULT_CONTACT_CONFIG,
-  DEFAULT_FLEET_CMS_CONFIG,
   DEFAULT_LOCATIONS_PAGE_CMS_CONFIG,
   DEFAULT_FAQ_CHATBOT_CONFIG,
   normalizePolicySlug,
@@ -40,7 +38,6 @@ const HOMEPAGE_FILE = path.join(process.cwd(), "src/data/persistedHomepage.json"
 const ABOUT_FILE = path.join(process.cwd(), "src/data/persistedAbout.json");
 const POLICIES_FILE = path.join(process.cwd(), "src/data/persistedPolicies.json");
 const CONTACT_FILE = path.join(process.cwd(), "src/data/persistedContact.json");
-const FLEET_FILE = path.join(process.cwd(), "src/data/persistedFleet.json");
 const LOCATIONS_CMS_FILE = path.join(process.cwd(), "src/data/persistedLocationsCms.json");
 const CHATBOT_FILE = path.join(process.cwd(), "src/data/persistedFaqChatbot.json");
 
@@ -142,8 +139,10 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
       const header = getHeaderConfig();
       if (header.buttons) {
         if (header.buttons.phoneButton) {
-          header.buttons.phoneButton.label = phone;
           header.buttons.phoneButton.phoneNumber = phoneRaw;
+          if (/^\+?\d[\d\s-]{6,}$/.test((header.buttons.phoneButton.label || "").trim())) {
+            header.buttons.phoneButton.label = phone;
+          }
         }
         if (header.buttons.whatsappButton) {
           header.buttons.whatsappButton.number = whatsappRaw;
@@ -164,6 +163,21 @@ export function saveSiteSettings(data: Partial<ExtendedSiteSettings> & { siteNam
       fs.writeFileSync(FOOTER_FILE, JSON.stringify(footer, null, 2), "utf8");
     } catch (fErr) {
       console.error("Error syncing footer with site settings:", fErr);
+    }
+
+    // Synchronize Contact Concierge Config
+    try {
+      const contact = getContactConfig();
+      const syncedContact: ContactConfig = {
+        ...contact,
+        phone,
+        whatsapp,
+        ...(data.email ? { email: data.email } : {}),
+        ...(data.supportEmail ? { supportEmail: data.supportEmail } : {}),
+      };
+      fs.writeFileSync(CONTACT_FILE, JSON.stringify(syncedContact, null, 2), "utf8");
+    } catch (cErr) {
+      console.error("Error syncing contact config with site settings:", cErr);
     }
 
     // Synchronize Notification alerts (only fill empty values; preserve custom admin WhatsApp/alert phones)
@@ -658,16 +672,6 @@ export const saveContactConfigAsync = async (data: Partial<ContactConfig>): Prom
   const normalized = normalizeContactConfig({ ...current, ...data });
   return writeConfigFileAndDbAsync<ContactConfig>("contact", CONTACT_FILE, normalized, current);
 };
-
-// Fleet
-export const getFleetConfigAsync = (): Promise<FleetCmsConfig> =>
-  readConfigDbOrFile<FleetCmsConfig>("fleet", FLEET_FILE, DEFAULT_FLEET_CMS_CONFIG);
-export const getFleetConfig = (): FleetCmsConfig =>
-  readConfigFile<FleetCmsConfig>(FLEET_FILE, DEFAULT_FLEET_CMS_CONFIG);
-export const saveFleetConfig = (data: Partial<FleetCmsConfig>): FleetCmsConfig =>
-  writeConfigFileAndDb<FleetCmsConfig>("fleet", FLEET_FILE, data, getFleetConfig());
-export const saveFleetConfigAsync = async (data: Partial<FleetCmsConfig>): Promise<FleetCmsConfig> =>
-  writeConfigFileAndDbAsync<FleetCmsConfig>("fleet", FLEET_FILE, data, await getFleetConfigAsync());
 
 // Locations Page Frontend CMS (/locations)
 function normalizeLocationsPageCmsConfig(

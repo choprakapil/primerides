@@ -83,7 +83,9 @@ export default function OffersSection({ initialOffers, sectionConfig }: OffersSe
   if (offers.length === 0) return null;
 
   const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
     setCopiedCode(code);
     setTimeout(() => {
       setCopiedCode(null);

@@ -172,6 +172,15 @@ interface EmailTemplateOptions {
   footerNote?: string;
 }
 
+function escapeEmailHtml(val: unknown): string {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
   const badgeColors = {
     gold: { bg: "rgba(197, 155, 39, 0.15)", text: "#f7d58b", border: "rgba(197, 155, 39, 0.4)" },
@@ -188,8 +197,8 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
         <tbody>
           ${opts.items.map((item, idx) => `
             <tr style="${idx > 0 ? "border-top:1px solid #1e293b;" : ""}">
-              <td style="padding:12px 18px;color:#94a3b8;font-size:13px;width:38%">${item.label}</td>
-              <td style="padding:12px 18px;color:${item.isHighlight ? "#f7d58b" : "#f8fafc"};font-size:${item.isHighlight ? "16px" : "14px"};font-weight:${item.isHighlight ? "700" : "500"};text-align:right">${item.value}</td>
+              <td style="padding:12px 18px;color:#94a3b8;font-size:13px;width:38%">${escapeEmailHtml(item.label)}</td>
+              <td style="padding:12px 18px;color:${item.isHighlight ? "#f7d58b" : "#f8fafc"};font-size:${item.isHighlight ? "16px" : "14px"};font-weight:${item.isHighlight ? "700" : "500"};text-align:right">${escapeEmailHtml(item.value)}</td>
             </tr>
           `).join("")}
         </tbody>
@@ -200,8 +209,8 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
   const ctaHtml = opts.ctaUrl && opts.ctaText
     ? `
       <div style="text-align:center;margin:28px 0 16px 0">
-        <a href="${opts.ctaUrl}" style="display:inline-block;background:linear-gradient(135deg, #f7d58b 0%, #c59b27 100%);color:#090e1a;font-weight:700;font-size:14px;text-decoration:none;padding:12px 32px;border-radius:9999px;letter-spacing:0.5px;box-shadow:0 4px 14px rgba(197, 155, 39, 0.25)">
-          ${opts.ctaText} →
+        <a href="${escapeEmailHtml(opts.ctaUrl)}" style="display:inline-block;background:linear-gradient(135deg, #f7d58b 0%, #c59b27 100%);color:#090e1a;font-weight:700;font-size:14px;text-decoration:none;padding:12px 32px;border-radius:9999px;letter-spacing:0.5px;box-shadow:0 4px 14px rgba(197, 155, 39, 0.25)">
+          ${escapeEmailHtml(opts.ctaText)} →
         </a>
       </div>
     `
@@ -210,7 +219,7 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
   const warningHtml = opts.warningText
     ? `
       <div style="background:rgba(239, 68, 68, 0.1);border-left:3px solid #ef4444;padding:12px 16px;border-radius:4px;margin:20px 0;color:#fca5a5;font-size:13px;line-height:1.5">
-        ${opts.warningText}
+        ${escapeEmailHtml(opts.warningText)}
       </div>
     `
     : "";
@@ -221,7 +230,7 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${opts.title}</title>
+  <title>${escapeEmailHtml(opts.title)}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#060a12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased">
   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#060a12;padding:40px 16px">
@@ -243,14 +252,14 @@ function renderBrandEmailTemplate(opts: EmailTemplateOptions): string {
               ${opts.badgeText ? `
                 <div style="margin-bottom:16px">
                   <span style="display:inline-block;background:${badgeStyle.bg};color:${badgeStyle.text};border:1px solid ${badgeStyle.border};font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;padding:4px 12px;border-radius:9999px">
-                    ${opts.badgeText}
+                    ${escapeEmailHtml(opts.badgeText)}
                   </span>
                 </div>
               ` : ""}
 
-              <h1 style="color:#f8fafc;font-size:22px;font-weight:700;margin:0 0 16px 0;letter-spacing:-0.3px">${opts.title}</h1>
-              <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 16px 0">Dear <strong>${opts.recipientName}</strong>,</p>
-              <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 20px 0">${opts.introText}</p>
+              <h1 style="color:#f8fafc;font-size:22px;font-weight:700;margin:0 0 16px 0;letter-spacing:-0.3px">${escapeEmailHtml(opts.title)}</h1>
+              <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 16px 0">Dear <strong>${escapeEmailHtml(opts.recipientName)}</strong>,</p>
+              <p style="color:#cbd5e1;font-size:14px;line-height:1.6;margin:0 0 20px 0">${escapeEmailHtml(opts.introText)}</p>
 
               ${itemsHtml}
               ${warningHtml}
@@ -806,20 +815,7 @@ export async function notifyBookingConfirmed(ctx: BookingNotificationContext): P
                 amountText,
               ],
             }
-          : bookingConfirmedTpl && isPendingPayment
-            ? {
-                name: bookingConfirmedTpl,
-                language: tplLang,
-                bodyParams: [
-                  ctx.customerName,
-                  ctx.bookingCode,
-                  `${ctx.carName} (Payment Pending)`,
-                  startFormatted,
-                  endFormatted,
-                  amountText,
-                ],
-              }
-            : undefined
+          : undefined
       )
     );
   }

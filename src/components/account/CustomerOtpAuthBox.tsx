@@ -323,6 +323,21 @@ export default function CustomerOtpAuthBox({
         </form>
       ) : (
         <form onSubmit={handleVerifyOtp}>
+          {purpose === "login" && isNewAccount && (
+            <div style={{ marginBottom: "14px" }}>
+              <label style={labelStyle}>Your Full Name</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Aarav Sharma"
+                style={inputStyle}
+              />
+            </div>
+          )}
+
           <div style={{ marginBottom: "14px" }}>
             <label style={labelStyle}>
               Enter 6-Digit OTP sent to <span style={{ color: "#8d6910" }}>{phone}</span>

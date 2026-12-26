@@ -663,7 +663,7 @@ export default function CustomerDirectory({
                             {formatCurrency(Number(booking.total_amount || 0))}
                           </p>
                           <Link
-                            href="/admin/bookings"
+                            href={`/admin/bookings?selected=${booking.id}`}
                             className="text-[11px] text-amber-600 hover:text-amber-700 font-semibold inline-flex items-center gap-0.5 mt-0.5"
                           >
                             <span>Manage</span>

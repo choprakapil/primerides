@@ -3,37 +3,49 @@ import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
-import { getCustomerPayments, getCustomerPortalStats, getCustomerUnpaidBookings } from "@/server/booking";
+import {
+  getCustomerPaymentsPaginated,
+  getCustomerPortalStats,
+  getCustomerUnpaidBookingsPaginated,
+} from "@/server/booking";
 import { getPoliciesConfigAsync } from "@/server/settings";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
+import { paymentRateLimiter } from "@/lib/rateLimit";
 import { isPaymentSimulationAllowed, isRazorpayConfigured } from "@/server/payments/razorpay";
 
 /**
  * GET /api/v1/customer/payments
- * Fetches transaction ledger history, unpaid bookings, and financial metric aggregates for the authenticated customer.
+ * Fetches paginated transaction ledger history, unpaid bookings, and financial metric aggregates for the authenticated customer.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Authentication required. Please log in.");
     }
 
-    const [rawPayments, rawUnpaidBookings, stats] = await Promise.all([
-      getCustomerPayments(customer.id),
-      getCustomerUnpaidBookings(customer.id),
+    const { searchParams } = new URL(req.url);
+    const paymentsPage = Math.max(1, parseInt(searchParams.get("paymentsPage") || "1", 10) || 1);
+    const paymentsLimit = Math.min(50, Math.max(1, parseInt(searchParams.get("paymentsLimit") || "15", 10) || 15));
+    const unpaidPage = Math.max(1, parseInt(searchParams.get("unpaidPage") || "1", 10) || 1);
+    const unpaidLimit = Math.min(50, Math.max(1, parseInt(searchParams.get("unpaidLimit") || "10", 10) || 10));
+
+    const [paymentsRes, unpaidRes, stats] = await Promise.all([
+      getCustomerPaymentsPaginated(customer.id, paymentsPage, paymentsLimit),
+      getCustomerUnpaidBookingsPaginated(customer.id, unpaidPage, unpaidLimit),
       getCustomerPortalStats(customer.id),
     ]);
 
-    const payments = JSON.parse(JSON.stringify(rawPayments));
-    const unpaidBookings = JSON.parse(JSON.stringify(rawUnpaidBookings));
+    const payments = JSON.parse(JSON.stringify(paymentsRes.payments));
+    const unpaidBookings = JSON.parse(JSON.stringify(unpaidRes.unpaidBookings));
 
     const totalCaptured = payments
-      .filter((p: any) => p.status === "captured" || p.status === "successful")
+      .filter((p: any) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
       .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
     const totalAuthorized = payments
-      .filter((p: any) => p.status === "authorized")
+      .filter((p: any) => p.status === "authorized" && p.payment_method !== "refund")
       .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
 
     const totalRefunded = payments
@@ -43,11 +55,14 @@ export async function GET() {
     return apiSuccess({
       payments,
       unpaidBookings,
+      paymentsPagination: paymentsRes.pagination,
+      unpaidPagination: unpaidRes.pagination,
+      totalOutstandingBalance: unpaidRes.totalOutstandingBalance,
       stats: {
         totalCaptured,
         totalAuthorized,
         totalRefunded,
-        totalTransactions: payments.length,
+        totalTransactions: paymentsRes.pagination.totalCount || payments.length,
         totalTrips: stats.totalTrips,
         activeBookings: stats.activeBookings,
         hasVerifiedDL: stats.hasVerifiedDL,
@@ -67,6 +82,9 @@ export async function GET() {
  */
 
 export async function POST(req: NextRequest) {
+  const rateLimitResult = await paymentRateLimiter(req);
+  if (rateLimitResult) return rateLimitResult;
+
   try {
     const customer = await getCurrentCustomer();
     if (!customer) {
@@ -174,12 +192,19 @@ export async function POST(req: NextRequest) {
       existingRef &&
       (existingRef.booking_id !== booking.id ||
         existingRef.status === "captured" ||
-        existingRef.status === "successful")
+        existingRef.status === "successful" ||
+        existingRef.status === "failed")
     ) {
-      return apiError("This transaction reference has already been settled.", 409);
+      return apiError(
+        existingRef.status === "failed"
+          ? "This UTR reference was previously rejected. Please submit a new valid UTR."
+          : "This transaction reference has already been settled.",
+        409
+      );
     }
 
     const paymentOutcome = await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, booking.id);
       const paymentMetadata = {
         ...((existingRef?.metadata && typeof existingRef.metadata === "object"
           ? existingRef.metadata

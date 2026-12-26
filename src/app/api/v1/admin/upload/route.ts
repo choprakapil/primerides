@@ -52,12 +52,27 @@ function sanitizeUploadedSvg(buffer: Buffer): string | null {
   const raw = buffer.toString("utf8").trim();
   if (!raw.startsWith("<svg") && !raw.startsWith("<?xml")) return null;
   if (!/<svg[\s>]/i.test(raw)) return null;
-  // Strip unsafe executable blocks / inline handlers
-  const cleaned = raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript:/gi, "");
+
+  let cleaned = raw;
+  let prev = "";
+  let guard = 0;
+  while (cleaned !== prev && guard < 6) {
+    prev = cleaned;
+    guard += 1;
+    cleaned = cleaned
+      .replace(/<!DOCTYPE[\s\S]*?>/gi, "")
+      .replace(/<!ENTITY[\s\S]*?>/gi, "")
+      .replace(/<(script|foreignObject|iframe|object|embed|handler|listener|set|animate|animateTransform|animateMotion)\b[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<\/?(?:script|foreignObject|iframe|object|embed|handler|listener|set|animate|animateTransform|animateMotion)\b[^>]*>/gi, "")
+      .replace(/<use\b[^>]*>/gi, "")
+      .replace(/([\s/])on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "$1")
+      .replace(/([\s/])(?:href|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, (m, pfx) =>
+        /(?:javascript|vbscript|data\s*:|https?:)/i.test(m.replace(/&#(\d+);?/g, (_, d) => String.fromCharCode(Number(d) || 0)))
+          ? pfx
+          : m
+      )
+      .replace(/(?:javascript|vbscript)\s*:/gi, "");
+  }
   return cleaned;
 }
 

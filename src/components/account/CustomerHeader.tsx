@@ -26,7 +26,7 @@ export default function CustomerHeader({
           className={`app-toggler ${isSidebarOpen ? "active" : ""}`}
           type="button"
           onClick={onToggleSidebar}
-          aria-controls="customer-portal-sidebar"
+          aria-controls="appMenubar"
           aria-expanded={isSidebarOpen}
           aria-label={isSidebarOpen ? "Close account navigation" : "Open account navigation"}
         >

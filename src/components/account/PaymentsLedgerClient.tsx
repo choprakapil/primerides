@@ -89,6 +89,7 @@ interface PaymentsLedgerClientProps {
   initialPaymentsPagination?: PaginationMeta;
   initialUnpaidBookings: UnpaidBookingRecord[];
   initialUnpaidPagination?: PaginationMeta;
+  initialTotalOutstandingBalance?: number;
   manualUpiConfig?: ManualUpiConfig | null;
   bookingPaymentConfig?: BookingPaymentConfig;
   customerEmail?: string;
@@ -122,6 +123,7 @@ export default function PaymentsLedgerClient({
   initialPaymentsPagination,
   initialUnpaidBookings,
   initialUnpaidPagination,
+  initialTotalOutstandingBalance,
   manualUpiConfig = null,
   bookingPaymentConfig,
   customerEmail = "customer@primerides.in",
@@ -153,6 +155,14 @@ export default function PaymentsLedgerClient({
       totalCount: initialUnpaidBookings.length,
       totalPages: 1,
     }
+  );
+  const [totalOutstandingBalance, setTotalOutstandingBalance] = useState<number>(
+    Number.isFinite(Number(initialTotalOutstandingBalance))
+      ? Number(initialTotalOutstandingBalance)
+      : initialUnpaidBookings.reduce(
+          (acc, b) => acc + Math.max(0, Number(b.total_amount || 0) - Number(b.totalPaid || 0)),
+          0
+        )
   );
   const [filter, setFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -209,6 +219,9 @@ export default function PaymentsLedgerClient({
             }
             if (ledgerJson.data.unpaidPagination) {
               setUnpaidPagination(ledgerJson.data.unpaidPagination);
+            }
+            if (typeof ledgerJson.data.totalOutstandingBalance === "number") {
+              setTotalOutstandingBalance(ledgerJson.data.totalOutstandingBalance);
             }
           }
         }
@@ -469,7 +482,7 @@ export default function PaymentsLedgerClient({
               <h6 className="fw-bold text-dark mb-0">Reservations Awaiting Settlement</h6>
             </div>
             <span className="badge px-2.5 py-1 rounded-pill" style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", fontWeight: 700 }}>
-              {unpaidPagination.totalCount} Pending (Page {unpaidPagination.page} of {unpaidPagination.totalPages})
+              {unpaidPagination.totalCount} Pending • ₹{totalOutstandingBalance.toLocaleString("en-IN")} Due (Page {unpaidPagination.page} of {unpaidPagination.totalPages})
             </span>
           </div>
 
