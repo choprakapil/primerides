@@ -329,9 +329,9 @@ export default function FleetBrowseScreen() {
               resizeMode="contain"
             />
           </View>
-          <View>
-            <Text style={styles.headerBrandName}>Prime Rides</Text>
-            <Text style={styles.headerSub}>Delhi NCR &amp; Lucknow</Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.headerBrandName} numberOfLines={1}>Prime Rides</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>Delhi NCR &amp; Lucknow</Text>
           </View>
         </View>
 
@@ -344,15 +344,6 @@ export default function FleetBrowseScreen() {
           >
             <Bell size={18} color="#090e1a" />
             {unreadNotifCount > 0 ? <View style={styles.bellUnreadDot} /> : null}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.headerWaPill}
-            onPress={() => openWhatsApp()}
-            activeOpacity={0.85}
-          >
-            <MessageCircle size={14} color="#ffffff" />
-            <Text style={styles.headerWaText}>WhatsApp</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -718,9 +709,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   brandLockup: {
+    flex: 1,
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 9,
+    marginRight: 8,
   },
   menuBtn: {
     width: 36,
@@ -782,20 +776,6 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: "#c59b27",
-  },
-  headerWaPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#16a34a",
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  headerWaText: {
-    color: "#ffffff",
-    fontSize: 11.5,
-    fontWeight: "700",
   },
   profileIconBtn: {
     width: 38,
