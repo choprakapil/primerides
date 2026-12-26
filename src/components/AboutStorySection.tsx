@@ -80,28 +80,10 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
             />
 
             <div className="row g-0 align-items-stretch position-relative">
-              {/* Left Column: Brand Story + Mission & Vision Frosted Cards */}
+              {/* Left Column: Brand Story Heading, Paragraph + Mission & Vision Frosted Cards */}
               <div className="col-lg-7 p-4 p-md-5 d-flex flex-column justify-content-center">
-                <div className="mb-3">
-                  <span
-                    className="d-inline-flex align-items-center gap-2 text-uppercase fw-bold"
-                    style={{
-                      fontSize: "11px",
-                      letterSpacing: "1.4px",
-                      padding: "6px 14px",
-                      borderRadius: "999px",
-                      color: "#f7d58b",
-                      background: "rgba(197, 155, 39, 0.14)",
-                      border: "1px solid rgba(197, 155, 39, 0.38)",
-                    }}
-                  >
-                    <SiteIcon icon={about.eyebrowIcon} fallback="Sparkles" size={14} className="text-gold" />
-                    <span>{about.eyebrow || "ABOUT PRIMERIDES"}</span>
-                  </span>
-                </div>
-
                 <h2
-                  className="fw-bold mb-2"
+                  className="fw-bold mb-3"
                   style={{
                     fontSize: "clamp(1.6rem, 2.8vw, 2.35rem)",
                     color: "#ffffff",

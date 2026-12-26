@@ -227,25 +227,8 @@ export default function AdminCmsAboutPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <AdminIconPicker
-                    label="Eyebrow Icon"
-                    value={aboutData.eyebrowIcon || "Sparkles"}
-                    onChange={(val) => setAboutData({ ...aboutData, eyebrowIcon: val })}
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">Eyebrow Tag</label>
-                  <input
-                    type="text"
-                    value={aboutData.eyebrow || ""}
-                    onChange={(e) => setAboutData({ ...aboutData, eyebrow: e.target.value })}
-                    placeholder="ABOUT PRIMERIDES"
-                    className="w-full px-3.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="space-y-1.5 md:col-span-2">
                   <label className="text-xs font-bold text-slate-700">Main Heading</label>
                   <input
                     type="text"
@@ -255,8 +238,8 @@ export default function AdminCmsAboutPage() {
                     className="w-full px-3.5 py-2 text-sm font-bold border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Introductory Subtitle</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">Introductory Paragraph</label>
                   <textarea
                     rows={3}
                     value={aboutData.subtitle || ""}
