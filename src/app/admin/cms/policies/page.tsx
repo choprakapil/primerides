@@ -14,7 +14,6 @@ import {
   ExternalLink,
   FileText,
   Percent,
-  Upload,
   Eye,
   EyeOff,
   Copy,
@@ -48,7 +47,6 @@ export default function AdminPoliciesCmsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
-  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -166,36 +164,6 @@ export default function AdminPoliciesCmsPage() {
     navigator.clipboard?.writeText(pathStr);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
-  };
-
-  const handleCommercialPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setIsUploadingPdf(true);
-    setErrorMsg(null);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "documents");
-      const res = await fetch("/api/v1/admin/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      const uploadedUrl = json?.url || json?.data?.url;
-      if (!res.ok || !uploadedUrl) {
-        throw new Error(json.error || "PDF upload failed");
-      }
-      setPolicies((prev) => ({
-        ...prev,
-        commercialTerms: {
-          ...(prev.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!),
-          pdfUrl: uploadedUrl,
-        },
-      }));
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to upload PDF");
-    } finally {
-      setIsUploadingPdf(false);
-      e.target.value = "";
-    }
   };
 
   const comm = policies.commercialTerms || DEFAULT_POLICIES_CONFIG.commercialTerms!;
@@ -556,7 +524,7 @@ export default function AdminPoliciesCmsPage() {
                   className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
                 />
               </div>
-              <div>
+              <div className="md:col-span-2">
                 <label className="text-xs font-bold text-slate-700 block mb-1">Popup Modal Heading</label>
                 <input
                   type="text"
@@ -565,30 +533,6 @@ export default function AdminPoliciesCmsPage() {
                   placeholder="Key Commercial Points"
                   className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
                 />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Optional Policy Document URL (PDF Upload / Link)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={comm.pdfUrl || ""}
-                    onChange={(e) => updateComm({ pdfUrl: e.target.value })}
-                    placeholder="Optional document URL"
-                    className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-                  />
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5 text-[#c59b27]" />
-                    <span>{isUploadingPdf ? "Uploading..." : "Upload"}</span>
-                    <input
-                      type="file"
-                      accept=".pdf,application/pdf"
-                      className="hidden"
-                      onChange={handleCommercialPdfUpload}
-                    />
-                  </label>
-                </div>
               </div>
             </div>
 

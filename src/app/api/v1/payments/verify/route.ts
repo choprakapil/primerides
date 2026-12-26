@@ -4,6 +4,7 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { verifyPaymentSignature } from "@/server/payments/razorpay";
+import { verifyMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
 import { notifyBookingConfirmed, notifyPaymentPending } from "@/server/notifications";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import { paymentRateLimiter } from "@/lib/rateLimit";
@@ -20,15 +21,23 @@ export async function POST(req: NextRequest) {
     const customer = await getCurrentCustomer();
     const admin = await getCurrentAdmin();
 
-    if (!customer && !admin) {
-      return apiUnauthorized("Authentication required. Please log in.");
-    }
-
     const body = await req.json().catch(() => ({}));
     const bookingId = body.bookingId;
     const razorpay_order_id = body.razorpay_order_id || body.razorpayOrderId;
     const razorpay_payment_id = body.razorpay_payment_id || body.razorpayPaymentId;
     const razorpay_signature = body.razorpay_signature || body.razorpaySignature;
+    const checkoutTokenPayload = verifyMobileCheckoutToken(body.checkoutToken);
+
+    const hasValidCheckoutToken = Boolean(
+      checkoutTokenPayload &&
+        bookingId &&
+        checkoutTokenPayload.bookingId === parseInt(String(bookingId), 10) &&
+        checkoutTokenPayload.orderId === razorpay_order_id
+    );
+
+    if (!customer && !admin && !hasValidCheckoutToken) {
+      return apiUnauthorized("Authentication required. Please log in.");
+    }
 
     if (!bookingId || !razorpay_order_id || !razorpay_payment_id) {
       return apiError("Missing required payment verification fields.", 400);
@@ -71,6 +80,9 @@ export async function POST(req: NextRequest) {
 
     if (customer && !admin && booking.customer_id !== customer.id) {
       return apiError("Unauthorized: You do not own this reservation.", 403);
+    }
+    if (!customer && !admin && checkoutTokenPayload && booking.customer_id !== checkoutTokenPayload.customerId) {
+      return apiError("Unauthorized: Checkout token does not match reservation owner.", 403);
     }
 
     const existingCaptured = await prisma.payment.findUnique({

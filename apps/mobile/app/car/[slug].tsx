@@ -52,6 +52,7 @@ export default function CarDetailScreen() {
   const [pickupDayOffset, setPickupDayOffset] = useState(1);
   const [pickupHour, setPickupHour] = useState(10);
   const [customDurationDays, setCustomDurationDays] = useState<number | null>(null);
+  const [monthlyCount, setMonthlyCount] = useState(1);
   const [couponCode, setCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
@@ -100,11 +101,21 @@ export default function CarDetailScreen() {
     return car.rental_plans.find((p) => p.id === selectedPlanId) || car.rental_plans[0];
   }, [car, selectedPlanId]);
 
+  const isSelectedMonthly = useMemo(() => {
+    if (!selectedPlan) return false;
+    const pt = String(selectedPlan.plan_type || "").toLowerCase();
+    const nm = String(selectedPlan.name || "").toLowerCase();
+    return pt.includes("month") || nm.includes("month") || Number(selectedPlan.duration_days || 0) >= 28;
+  }, [selectedPlan]);
+
   const effectiveDurationDays = useMemo(() => {
+    if (isSelectedMonthly) {
+      return Math.max(1, monthlyCount) * 30;
+    }
     const minPlanDays = selectedPlan?.duration_days || 1;
     if (customDurationDays && customDurationDays >= minPlanDays) return customDurationDays;
     return minPlanDays;
-  }, [selectedPlan, customDurationDays]);
+  }, [selectedPlan, isSelectedMonthly, monthlyCount, customDurationDays]);
 
   // Dynamic Date calculation using selected Pickup Day, Hourly Slot & Duration
   const { startDate, endDate, startFormatted, endFormatted } = useMemo(() => {
@@ -120,18 +131,19 @@ export default function CarDetailScreen() {
     };
   }, [effectiveDurationDays, pickupDayOffset, pickupHour]);
 
-  // Live Display-Only Price Estimate (Server recalculates authoritatively)
+  // Live Display-Only Price Estimate (Mirrors server createBookingSafe billing parity)
   const priceEstimate = useMemo(() => {
-    if (!selectedPlan) return { base: 0, chauffeur: 0, gst: 0, deposit: 0, discount: 0, total: 0 };
-    const planDays = Math.max(1, selectedPlan.duration_days || 1);
-    const base = Math.round(Number(selectedPlan.price) * (effectiveDurationDays / planDays));
+    if (!selectedPlan) return { base: 0, chauffeur: 0, gst: 0, deposit: 0, discount: 0, total: 0, freeKm: 0 };
+    const units = isSelectedMonthly ? Math.max(1, monthlyCount) : 1;
+    const base = Math.round(Number(selectedPlan.price) * units);
     const chauffeur = withChauffeur ? chauffeurRatePerDay * effectiveDurationDays : 0;
     const taxable = Math.max(0, base + chauffeur - couponDiscount);
     const gst = Math.round((taxable * gstRatePct) / 100);
     const deposit = Number(selectedPlan.security_deposit || 5000);
     const total = taxable + gst + deposit;
-    return { base, chauffeur, gst, deposit, discount: couponDiscount, total };
-  }, [selectedPlan, effectiveDurationDays, withChauffeur, chauffeurRatePerDay, couponDiscount, gstRatePct]);
+    const freeKm = Number(selectedPlan.free_km || 0) * units;
+    return { base, chauffeur, gst, deposit, discount: couponDiscount, total, freeKm };
+  }, [selectedPlan, isSelectedMonthly, monthlyCount, effectiveDurationDays, withChauffeur, chauffeurRatePerDay, couponDiscount, gstRatePct]);
 
   const handleApplyCoupon = async () => {
     const clean = couponCode.trim().toUpperCase();
@@ -281,13 +293,14 @@ export default function CarDetailScreen() {
           </View>
         </View>
 
-        {/* Success Confirmation Card */}
+        {/* Confirmation / Pending Payment Card */}
         {bookingSuccessCode ? (
           <View style={styles.successCard}>
-            <CheckCircle size={40} color="#10b981" style={{ marginBottom: 8 }} />
-            <Text style={styles.successTitle}>Reservation Confirmed!</Text>
+            <CheckCircle size={40} color="#f59e0b" style={{ marginBottom: 8 }} />
+            <Text style={styles.successTitle}>Reservation Created!</Text>
             <Text style={styles.successSub}>
-              Booking reference: <Text style={styles.codeHighlight}>{bookingSuccessCode}</Text>
+              Pending payment — complete your 20% advance or full payment to confirm booking{" "}
+              <Text style={styles.codeHighlight}>{bookingSuccessCode}</Text>.
             </Text>
 
             {bookingSuccessAmount ? (
@@ -448,27 +461,55 @@ export default function CarDetailScreen() {
                 ))}
               </View>
 
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                {[1, 2, 3, 5, 7, 30].map((days) => (
-                  <TouchableOpacity
-                    key={days}
-                    onPress={() => setCustomDurationDays(days)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 7,
-                      borderRadius: 8,
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: effectiveDurationDays === days ? "#f59e0b" : "#262626",
-                      backgroundColor: effectiveDurationDays === days ? "rgba(245,158,11,0.16)" : "#141414",
-                    }}
-                  >
-                    <Text style={{ color: effectiveDurationDays === days ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
-                      {days === 30 ? "1 Mo" : `${days}D`}
+              {isSelectedMonthly ? (
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#141414", borderWidth: 1, borderColor: "rgba(245,158,11,0.35)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <View>
+                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>Subscription Duration</Text>
+                    <Text style={{ color: "#a3a3a3", fontSize: 11 }}>{priceEstimate.freeKm.toLocaleString("en-IN")} KM included • {monthlyCount * 30} days</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <TouchableOpacity
+                      onPress={() => setMonthlyCount((m) => Math.max(1, m - 1))}
+                      disabled={monthlyCount <= 1}
+                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "#262626", alignItems: "center", justifyContent: "center", opacity: monthlyCount <= 1 ? 0.4 : 1 }}
+                    >
+                      <Text style={{ color: "#f59e0b", fontSize: 16, fontWeight: "800" }}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={{ color: "#f59e0b", fontSize: 13, fontWeight: "800", minWidth: 66, textAlign: "center" }}>
+                      {monthlyCount} {monthlyCount === 1 ? "Month" : "Months"}
                     </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+                    <TouchableOpacity
+                      onPress={() => setMonthlyCount((m) => Math.min(60, m + 1))}
+                      disabled={monthlyCount >= 60}
+                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "#262626", alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Text style={{ color: "#f59e0b", fontSize: 16, fontWeight: "800" }}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {[1, 2, 3, 5, 7].map((days) => (
+                    <TouchableOpacity
+                      key={days}
+                      onPress={() => setCustomDurationDays(days)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        alignItems: "center",
+                        borderWidth: 1,
+                        borderColor: effectiveDurationDays === days ? "#f59e0b" : "#262626",
+                        backgroundColor: effectiveDurationDays === days ? "rgba(245,158,11,0.16)" : "#141414",
+                      }}
+                    >
+                      <Text style={{ color: effectiveDurationDays === days ? "#f59e0b" : "#a3a3a3", fontSize: 11, fontWeight: "700" }}>
+                        {days} {days === 1 ? "Day" : "Days"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
 
             {/* Selected Plan Dates Summary */}

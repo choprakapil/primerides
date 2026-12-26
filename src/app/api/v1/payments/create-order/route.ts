@@ -4,6 +4,7 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCurrentAdmin } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { createRazorpayOrder } from "@/server/payments/razorpay";
+import { createMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
 import { getPoliciesConfigAsync } from "@/server/settings";
 import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 import { paymentRateLimiter } from "@/lib/rateLimit";
@@ -133,6 +134,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const checkoutToken =
+      !order.isMock && (booking.customer_id || customer?.id)
+        ? createMobileCheckoutToken({
+            orderId: order.id,
+            bookingId: booking.id,
+            customerId: Number(booking.customer_id || customer?.id),
+          })
+        : undefined;
+
     return apiSuccess(
       {
         orderId: order.id,
@@ -146,6 +156,10 @@ export async function POST(req: NextRequest) {
         customerPhone,
         customerEmail,
         isMock: order.isMock,
+        checkoutToken,
+        checkoutUrl: checkoutToken
+          ? `/api/v1/payments/mobile-checkout?token=${encodeURIComponent(checkoutToken)}`
+          : undefined,
       },
       "Razorpay payment order generated successfully."
     );

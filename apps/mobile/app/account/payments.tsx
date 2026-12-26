@@ -132,10 +132,10 @@ export default function MobilePaymentsScreen() {
           return;
         }
         if (!orderRes.data.isMock) {
-          // Live Razorpay gateway: open authenticated web checkout sheet to complete cryptographic signature verification
-          await WebBrowser.openBrowserAsync(
-            `${API_BASE_URL}/account/payments?bookingId=${selectedBooking.id}&checkout=1`
-          );
+          const checkoutUrl = orderRes.data.checkoutUrl
+            ? `${API_BASE_URL}${orderRes.data.checkoutUrl}`
+            : `${API_BASE_URL}/account/payments?bookingId=${selectedBooking.id}&checkout=1`;
+          await WebBrowser.openBrowserAsync(checkoutUrl);
           setSelectedBooking(null);
           fetchPayments();
           return;

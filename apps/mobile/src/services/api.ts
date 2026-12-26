@@ -346,6 +346,8 @@ export const api = {
         currency: string;
         keyId: string;
         isMock: boolean;
+        checkoutToken?: string;
+        checkoutUrl?: string;
       }>("/api/v1/payments/create-order", {
         method: "POST",
         body: JSON.stringify({ ...data, currency: "INR" }),

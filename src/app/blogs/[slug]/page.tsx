@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getBlogs, getBlogBySlug } from "@/server/cms";
 import { getFleetCars } from "@/server/fleet";
 import PageHeader from "@/components/PageHeader";
+import { sanitizeRichHtml } from "@/lib/sanitizeHtml";
 import {
   Calendar,
   Clock,
@@ -223,9 +224,11 @@ export default async function BlogPostPage({
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                             <span
                               dangerouslySetInnerHTML={{
-                                __html: line
-                                  .replace(/^[-*]\s+|\d+\.\s+/, "")
-                                  .replace(/\*\*(.*?)\*\*/g, "<strong class='text-slate-900 font-bold'>$1</strong>"),
+                                __html: sanitizeRichHtml(
+                                  line
+                                    .replace(/^[-*]\s+|\d+\.\s+/, "")
+                                    .replace(/\*\*(.*?)\*\*/g, "<strong class='text-slate-900 font-bold'>$1</strong>")
+                                ),
                               }}
                             />
                           </div>
@@ -240,9 +243,11 @@ export default async function BlogPostPage({
                       key={idx}
                       className="leading-relaxed m-0 text-slate-700"
                       dangerouslySetInnerHTML={{
-                        __html: trimmed.replace(
-                          /\*\*(.*?)\*\*/g,
-                          "<strong class='text-slate-900 font-bold'>$1</strong>"
+                        __html: sanitizeRichHtml(
+                          trimmed.replace(
+                            /\*\*(.*?)\*\*/g,
+                            "<strong class='text-slate-900 font-bold'>$1</strong>"
+                          )
                         ),
                       }}
                     />
