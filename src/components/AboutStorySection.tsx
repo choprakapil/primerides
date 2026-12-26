@@ -100,12 +100,21 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
                   )}
                 </div>
 
-                {/* Bottom Action Buttons */}
+                {/* Bottom Action Buttons (Exact Same Height & Width) */}
                 <div className="d-flex flex-wrap align-items-center gap-3 pt-2">
                   <Link
                     href="/cars"
-                    className="modern-card-btn d-inline-flex align-items-center gap-2 text-decoration-none px-4"
-                    style={{ width: "auto" }}
+                    className="modern-card-btn d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none"
+                    style={{
+                      minWidth: "172px",
+                      height: "44px",
+                      padding: "0 22px",
+                      fontSize: "13.5px",
+                      fontWeight: 700,
+                      borderRadius: "999px",
+                      lineHeight: 1,
+                      boxSizing: "border-box",
+                    }}
                   >
                     <span>Explore Fleet</span>
                     <ArrowRight className="w-4 h-4 arrow-icon" />
@@ -113,13 +122,20 @@ export default function AboutStorySection({ about }: AboutStorySectionProps) {
 
                   <Link
                     href="/contact"
-                    className="d-inline-flex align-items-center gap-2 rounded-pill px-4 py-2.5 fw-bold text-decoration-none transition-all"
+                    className="d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none transition-all"
                     style={{
-                      fontSize: "13px",
+                      minWidth: "172px",
+                      height: "44px",
+                      padding: "0 22px",
+                      fontSize: "13.5px",
+                      fontWeight: 700,
+                      borderRadius: "999px",
+                      lineHeight: 1,
+                      boxSizing: "border-box",
                       background: "#090e1a",
                       color: "#f7d58b",
                       border: "1px solid rgba(197, 155, 39, 0.45)",
-                      boxShadow: "0 8px 20px rgba(9, 14, 26, 0.14)",
+                      boxShadow: "0 4px 14px rgba(9, 14, 26, 0.18)",
                     }}
                   >
                     <Phone className="w-3.5 h-3.5" />
