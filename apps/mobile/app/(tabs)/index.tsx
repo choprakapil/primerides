@@ -13,13 +13,10 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { api, API_BASE_URL } from "../../src/services/api";
-import { useAuthStore } from "../../src/stores/authStore";
 import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { Car as CarType, Category, Location as LocationType } from "../../src/types";
-import LuxuryDrawer from "../../components/LuxuryDrawer";
 import {
   Users,
   Fuel,
@@ -36,15 +33,10 @@ import {
   SlidersHorizontal,
   Tag,
   Crown,
-  Menu,
-  CircleUserRound,
-  Bell,
 } from "lucide-react-native";
 
 export default function FleetBrowseScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { user, isAuthenticated } = useAuthStore();
 
   const [cars, setCars] = useState<CarType[]>([]);
   const [locations, setLocations] = useState<LocationType[]>([]);
@@ -58,7 +50,6 @@ export default function FleetBrowseScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const heroFade = useRef(new Animated.Value(0)).current;
   const heroShift = useRef(new Animated.Value(10)).current;
@@ -74,25 +65,8 @@ export default function FleetBrowseScreen() {
     whatsappDigits,
     promotions,
     weddingChauffeur,
-    unreadNotifCount,
-    setUnreadNotifCount,
     loadCms,
   } = useCmsStore();
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setUnreadNotifCount(0);
-      return;
-    }
-    api.customer
-      .getNotifications()
-      .then((res) => {
-        if (res.success && res.data) {
-          setUnreadNotifCount(res.data.unreadCount || 0);
-        }
-      })
-      .catch(() => {});
-  }, [isAuthenticated, setUnreadNotifCount]);
 
   const loadMetadata = useCallback(async () => {
     try {
@@ -303,67 +277,8 @@ export default function FleetBrowseScreen() {
     );
   };
 
-  const avatarUri = user?.avatarUrl
-    ? user.avatarUrl.startsWith("http")
-      ? user.avatarUrl
-      : `${API_BASE_URL}${user.avatarUrl}`
-    : null;
-
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top Official Brand Navbar with Drawer Trigger & Profile Icon */}
-      <View style={styles.topHeader}>
-        <View style={styles.brandLockup}>
-          <TouchableOpacity
-            style={styles.menuBtn}
-            onPress={() => setDrawerOpen(true)}
-            activeOpacity={0.8}
-            accessibilityLabel="Open navigation menu"
-          >
-            <Menu size={19} color="#090e1a" />
-          </TouchableOpacity>
-          <View style={styles.logoFrame}>
-            <Image
-              source={require("../../assets/images/pr-logo.png")}
-              style={styles.logoImg}
-              resizeMode="contain"
-            />
-          </View>
-          <View style={{ flexShrink: 1 }}>
-            <Text style={styles.headerBrandName} numberOfLines={1}>Prime Rides</Text>
-            <Text style={styles.headerSub} numberOfLines={1}>Delhi NCR &amp; Lucknow</Text>
-          </View>
-        </View>
-
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.bellIconBtn}
-            onPress={() => router.push("/account/notifications" as any)}
-            activeOpacity={0.85}
-            accessibilityLabel="Notifications"
-          >
-            <Bell size={18} color="#090e1a" />
-            {unreadNotifCount > 0 ? <View style={styles.bellUnreadDot} /> : null}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.profileIconBtn}
-            onPress={() =>
-              router.push(isAuthenticated ? "/(tabs)/profile" : ("/account/login" as any))
-            }
-            activeOpacity={0.85}
-            accessibilityLabel={isAuthenticated ? "Open My Account" : "Sign In"}
-          >
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.profileIconImg} />
-            ) : (
-              <CircleUserRound size={22} color={isAuthenticated ? "#e2b444" : "#ffffff"} />
-            )}
-            {isAuthenticated ? <View style={styles.profileOnlineDot} /> : null}
-          </TouchableOpacity>
-        </View>
-      </View>
-
+    <View style={styles.container}>
       <FlatList
         data={filteredCars}
         keyExtractor={(item) => String(item.id)}
@@ -683,12 +598,6 @@ export default function FleetBrowseScreen() {
           )
         }
       />
-
-      <LuxuryDrawer
-        visible={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        onSelectPlanMode={(mode) => setPlanFilter(mode)}
-      />
     </View>
   );
 }
@@ -697,112 +606,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f8fafc",
-  },
-  topHeader: {
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  brandLockup: {
-    flex: 1,
-    flexShrink: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    marginRight: 8,
-  },
-  menuBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoFrame: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#090e1a",
-    borderWidth: 1.5,
-    borderColor: "#c59b27",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 4,
-  },
-  logoImg: {
-    width: 26,
-    height: 26,
-  },
-  headerBrandName: {
-    fontSize: 15.5,
-    fontWeight: "800",
-    color: "#090e1a",
-    letterSpacing: -0.2,
-  },
-  headerSub: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#64748b",
-  },
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  bellIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  bellUnreadDot: {
-    position: "absolute",
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#c59b27",
-  },
-  profileIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "#090e1a",
-    borderWidth: 1.5,
-    borderColor: "#c59b27",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  profileIconImg: {
-    width: 35,
-    height: 35,
-    borderRadius: 18,
-  },
-  profileOnlineDot: {
-    position: "absolute",
-    right: -1,
-    bottom: -1,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: "#22c55e",
-    borderWidth: 2,
-    borderColor: "#ffffff",
   },
   listContent: {
     paddingHorizontal: 16,

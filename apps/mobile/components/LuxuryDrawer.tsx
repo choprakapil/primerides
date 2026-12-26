@@ -19,17 +19,12 @@ import { useAuthStore } from "../src/stores/authStore";
 import { useCmsStore, openWhatsappChat } from "../src/stores/cmsStore";
 import {
   X,
-  CarFront,
-  CalendarCheck2,
   CreditCard,
   ShieldCheck,
-  Headphones,
   Crown,
   PhoneCall,
   MessageCircle,
   ChevronRight,
-  Clock,
-  Calendar,
   Pencil,
   UserRound,
   Bell,
@@ -40,13 +35,11 @@ const DRAWER_WIDTH = Math.min(315, Math.round(Dimensions.get("window").width * 0
 interface LuxuryDrawerProps {
   visible: boolean;
   onClose: () => void;
-  onSelectPlanMode?: (mode: "all" | "daily" | "monthly") => void;
 }
 
 export default function LuxuryDrawer({
   visible,
   onClose,
-  onSelectPlanMode,
 }: LuxuryDrawerProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -100,47 +93,6 @@ export default function LuxuryDrawer({
 
   const menuItems = [
     {
-      label: "All Luxury Fleet",
-      sub: "Browse SUVs, Sedans & Hatchbacks",
-      icon: CarFront,
-      color: "#9a7514",
-      bg: "#fffbeb",
-      onPress: () =>
-        closeWithAnim(() => {
-          onSelectPlanMode?.("all");
-        }),
-    },
-    {
-      label: "Daily KM Plans",
-      sub: "300 / 450 / 600 KM & Unlimited packages",
-      icon: Clock,
-      color: "#2563eb",
-      bg: "#eff6ff",
-      onPress: () =>
-        closeWithAnim(() => {
-          onSelectPlanMode?.("daily");
-        }),
-    },
-    {
-      label: "Monthly Subscriptions",
-      sub: "1 to 60 months flexible plans",
-      icon: Calendar,
-      color: "#7c3aed",
-      bg: "#f5f3ff",
-      onPress: () =>
-        closeWithAnim(() => {
-          onSelectPlanMode?.("monthly");
-        }),
-    },
-    {
-      label: "My Rides & Invoices",
-      sub: "Track active bookings, extend or cancel",
-      icon: CalendarCheck2,
-      color: "#059669",
-      bg: "#ecfdf5",
-      onPress: () => navigateTo("/(tabs)/bookings"),
-    },
-    {
       label: "Payments & Ledger",
       sub: "20% advance, Razorpay & refund status",
       icon: CreditCard,
@@ -163,14 +115,6 @@ export default function LuxuryDrawer({
       color: "#c59b27",
       bg: "#fffbeb",
       onPress: () => navigateTo("/account/notifications"),
-    },
-    {
-      label: "Hubs, FAQs & Policies",
-      sub: "Quick FAQ answers, blogs & reviews",
-      icon: Headphones,
-      color: "#090e1a",
-      bg: "#f1f5f9",
-      onPress: () => navigateTo("/(tabs)/concierge"),
     },
   ];
 

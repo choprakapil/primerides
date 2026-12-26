@@ -169,26 +169,9 @@ export default function BookingsScreen() {
     }
   };
 
-  const Header = (
-    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-      <View>
-        <Text style={styles.headerEyebrow}>RESERVATIONS</Text>
-        <Text style={styles.headerTitle}>My Rides &amp; Trips</Text>
-      </View>
-      <TouchableOpacity
-        style={styles.ledgerChip}
-        onPress={() => router.push("/account/payments" as any)}
-      >
-        <CreditCard size={14} color="#9a7514" />
-        <Text style={styles.ledgerChipText}>Payments</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  if (!isAuthenticated) {
-    return (
-      <View style={styles.container}>
-        {Header}
+  return (
+    <View style={styles.container}>
+      {!isAuthenticated ? (
         <View style={styles.centerContainer}>
           <View style={styles.emptyIconCircle}>
             <CalendarCheck size={34} color="#c59b27" />
@@ -204,9 +187,9 @@ export default function BookingsScreen() {
             <Text style={styles.signInBtnText}>Sign In with Mobile OTP</Text>
           </TouchableOpacity>
         </View>
-      </View>
-    );
-  }
+      ) : null}
+    </View>
+  );
 
   const renderBookingCard = ({ item }: { item: Booking }) => {
     const statusStyle = getStatusStyle(item.status);
@@ -389,7 +372,6 @@ export default function BookingsScreen() {
 
   return (
     <View style={styles.container}>
-      {Header}
       {isLoading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#c59b27" />
@@ -402,6 +384,21 @@ export default function BookingsScreen() {
           renderItem={renderBookingCard}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <View style={styles.sectionTitleRow}>
+              <View>
+                <Text style={styles.headerEyebrow}>RESERVATIONS</Text>
+                <Text style={styles.headerTitle}>My Rides &amp; Trips</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.ledgerChip}
+                onPress={() => router.push("/account/payments" as any)}
+              >
+                <CreditCard size={14} color="#9a7514" />
+                <Text style={styles.ledgerChipText}>Payments</Text>
+              </TouchableOpacity>
+            </View>
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -510,15 +507,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#f8fafc",
   },
-  header: {
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    paddingHorizontal: 18,
-    paddingBottom: 14,
+  sectionTitleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginBottom: 14,
   },
   headerEyebrow: {
     fontSize: 10,

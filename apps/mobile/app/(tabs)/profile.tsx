@@ -10,10 +10,8 @@ import {
   ScrollView,
   Linking,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
-import { useCmsStore, openWhatsappChat } from "../../src/stores/cmsStore";
 import { api, API_BASE_URL } from "../../src/services/api";
 import {
   Phone,
@@ -23,18 +21,14 @@ import {
   ChevronRight,
   CreditCard,
   FileText,
-  Receipt,
   Trash2,
-  MessageCircle,
   Bell,
   Pencil,
 } from "lucide-react-native";
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { user, isAuthenticated, logout, deleteAccount } = useAuthStore();
-  const whatsappDigits = useCmsStore((s) => s.whatsappDigits);
   const [isDeleting, setIsDeleting] = useState(false);
   const [notifChannel, setNotifChannel] = useState<"whatsapp" | "sms" | "both">("both");
   const [savingChannel, setSavingChannel] = useState(false);
@@ -94,26 +88,9 @@ export default function ProfileScreen() {
     );
   };
 
-  const Header = (
-    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-      <View>
-        <Text style={styles.headerEyebrow}>MEMBER PORTAL</Text>
-        <Text style={styles.headerTitle}>My Account</Text>
-      </View>
-      <TouchableOpacity
-        style={styles.waPill}
-        onPress={() => openWhatsappChat(whatsappDigits, "Hi PrimeRides Support")}
-      >
-        <MessageCircle size={14} color="#ffffff" />
-        <Text style={styles.waPillText}>Support</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   if (!isAuthenticated || !user) {
     return (
       <View style={styles.container}>
-        {Header}
         <View style={styles.centerContainer}>
           <View style={styles.guestLogoWrap}>
             <Image
@@ -139,7 +116,6 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.container}>
-      {Header}
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Member Card */}
         <View style={styles.profileHeader}>
@@ -215,20 +191,6 @@ export default function ProfileScreen() {
             <View style={styles.menuContent}>
               <Text style={styles.menuTitle}>Identity Documents &amp; KYC</Text>
               <Text style={styles.menuSub}>Driving License, Aadhaar &amp; verification</Text>
-            </View>
-            <ChevronRight size={17} color="#94a3b8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, styles.rowBorder]}
-            onPress={() => router.push("/(tabs)/bookings" as any)}
-          >
-            <View style={[styles.menuIconWrap, { backgroundColor: "#eff6ff" }]}>
-              <Receipt size={18} color="#2563eb" />
-            </View>
-            <View style={styles.menuContent}>
-              <Text style={styles.menuTitle}>My Reservations</Text>
-              <Text style={styles.menuSub}>Active bookings, extensions &amp; dates</Text>
             </View>
             <ChevronRight size={17} color="#94a3b8" />
           </TouchableOpacity>
@@ -316,41 +278,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f8fafc",
-  },
-  header: {
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    paddingHorizontal: 18,
-    paddingBottom: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  headerEyebrow: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#9a7514",
-    letterSpacing: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#090e1a",
-  },
-  waPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#16a34a",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  waPillText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "700",
   },
   scrollContent: {
     padding: 16,

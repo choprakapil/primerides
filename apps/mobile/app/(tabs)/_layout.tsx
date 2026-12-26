@@ -1,8 +1,10 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CarFront, CalendarCheck2, Headphones, CircleUserRound } from "lucide-react-native";
+import MobileTopHeader from "../../components/MobileTopHeader";
+import LuxuryDrawer from "../../components/LuxuryDrawer";
 
 const TAB_CONFIG: Record<string, { label: string; icon: React.ComponentType<any> }> = {
   index: { label: "Fleet", icon: CarFront },
@@ -130,16 +132,24 @@ function LuxuryTabBar({ state, emitter, navigateToTab, navigation }: TabBarLikeP
 }
 
 export default function TabLayout() {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   return (
-    <Tabs
-      tabBar={(props) => <LuxuryTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
-      <Tabs.Screen name="index" options={{ title: "Fleet" }} />
-      <Tabs.Screen name="bookings" options={{ title: "My Rides" }} />
-      <Tabs.Screen name="concierge" options={{ title: "Help" }} />
-      <Tabs.Screen name="profile" options={{ title: "Account" }} />
-    </Tabs>
+    <View style={{ flex: 1, backgroundColor: "#f8fafc" }}>
+      <MobileTopHeader onOpenDrawer={() => setDrawerOpen(true)} />
+      <View style={{ flex: 1 }}>
+        <Tabs
+          tabBar={(props) => <LuxuryTabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+        >
+          <Tabs.Screen name="index" options={{ title: "Fleet" }} />
+          <Tabs.Screen name="bookings" options={{ title: "My Rides" }} />
+          <Tabs.Screen name="concierge" options={{ title: "Help" }} />
+          <Tabs.Screen name="profile" options={{ title: "Account" }} />
+        </Tabs>
+      </View>
+      <LuxuryDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
+    </View>
   );
 }
 
