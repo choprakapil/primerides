@@ -2215,23 +2215,9 @@ export default function BookingsManager({
             )}
 
             {refundError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-2">
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{refundError}</span>
-                </div>
-                {refundChannel === "auto" && /razorpay|balance|gateway/i.test(refundError) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRefundChannel("offline");
-                      setRefundError(null);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090e1a] text-[#f7d58b] font-bold text-[11px] border-0 cursor-pointer"
-                  >
-                    Switch to Manual / Offline Refund Channel &rarr;
-                  </button>
-                )}
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{refundError}</span>
               </div>
             )}
 

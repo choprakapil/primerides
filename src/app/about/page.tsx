@@ -1,5 +1,6 @@
 import React from "react";
 import PageHeader from "@/components/PageHeader";
+import AboutStorySection from "@/components/AboutStorySection";
 import AboutSection from "@/components/AboutSection";
 import VideoBanner from "@/components/VideoBanner";
 import Testimonials from "@/components/Testimonials";
@@ -40,6 +41,8 @@ export default async function AboutPage() {
         breadcrumb={seoMeta?.breadcrumb_label?.trim() || "About Us"}
         containerClassName="pt-20 md:pt-28 pb-2"
       />
+
+      <AboutStorySection about={about} />
 
       <AboutSection
         fleetCount={fleetCount}
