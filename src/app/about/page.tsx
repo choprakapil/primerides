@@ -22,15 +22,22 @@ export async function generateMetadata() {
 }
 
 export default async function AboutPage() {
-  const [about, homepage, liveTestimonials, seoMeta, fleetCount, cityCount] = await Promise.all([
+  const [about, homepage, liveTestimonials, seoMeta, fleetCount, activeLocations] = await Promise.all([
     getAboutConfigAsync(),
     getHomepageConfigAsync(),
     getTestimonials(10).catch(() => []),
     getPageMeta("/about"),
     prisma.car.count({ where: { deleted_at: null, is_available: true } }).catch(() => 21),
-    prisma.location.count({ where: { deleted_at: null, is_active: true } }).catch(() => 2),
+    prisma.location
+      .findMany({
+        where: { deleted_at: null, is_active: true },
+        orderBy: { id: "asc" },
+        select: { id: true, slug: true, city: true, name: true },
+      })
+      .catch(() => []),
   ]);
 
+  const cityCount = activeLocations.length || 2;
   const vb = about.videoBanner;
 
   return (
@@ -42,7 +49,7 @@ export default async function AboutPage() {
         containerClassName="pt-20 md:pt-28 pb-2"
       />
 
-      <AboutStorySection about={about} />
+      <AboutStorySection about={about} locations={activeLocations} />
 
       <AboutSection
         fleetCount={fleetCount}
