@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { validateCoupon } from "@/server/booking";
 import { getCurrentCustomer } from "@/server/auth/customer";
+import { publicApiRateLimiter } from "@/lib/rateLimit";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
 /**
@@ -9,6 +10,8 @@ import { apiError, apiSuccess } from "@/server/utils/api-response";
  * Returns discount calculations and coupon details.
  */
 export async function POST(req: NextRequest) {
+  const rateLimitResult = await publicApiRateLimiter(req);
+  if (rateLimitResult) return rateLimitResult;
   try {
     const body = await req.json().catch(() => ({}));
     const { code, amount, platform: bodyPlatform } = body;

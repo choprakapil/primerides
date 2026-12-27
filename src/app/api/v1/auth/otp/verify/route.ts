@@ -95,8 +95,8 @@ export async function POST(req: NextRequest) {
         "both"
       );
 
-      if (fullName.length < 2 || password.length < 6) {
-        return apiError("Full name and password (min 6 chars) are required.", 400);
+      if (fullName.length < 2 || password.length < 8) {
+        return apiError("Full name and password (min 8 chars) are required.", 400);
       }
 
       const check = await verifyOtpChallenge({ phone: rawPhone, purpose, otp: rawOtp });

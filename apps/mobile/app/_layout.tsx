@@ -126,7 +126,16 @@ export default function RootLayout() {
         </Stack>
 
         {( !showBrandSplash && (showMaintenance || (needsForceUpdate && Boolean(storeUrl)) || (hasOptionalUpdate && !dismissedUpdatePrompt))) && (
-          <Modal visible transparent animationType="fade">
+          <Modal
+            visible
+            transparent
+            animationType="fade"
+            onRequestClose={() => {
+              if (!showMaintenance && !needsForceUpdate) {
+                setDismissedUpdatePrompt(true);
+              }
+            }}
+          >
             <View style={styles.gateOverlay}>
               <View style={styles.gateCard}>
                 <Image

@@ -503,7 +503,7 @@ export default function AdminNotificationsPage() {
       <form onSubmit={handleSave} className="space-y-5">
         {/* TAB 1: VEBLIKA WHATSAPP TEMPLATES */}
         {activeTab === "templates" && (
-          <AdminCard className="admin-data-card p-6 space-y-5">
+          <AdminCard className="admin-data-card admin-section-pad space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
@@ -559,17 +559,21 @@ export default function AdminNotificationsPage() {
         {activeTab === "routing" && (
           <div className="space-y-5">
             {/* Operations Staff Contacts */}
-            <AdminCard className="admin-data-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <AdminCard className="admin-data-card admin-section-pad space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
                     Operations Contacts &amp; Channel Matrix
                   </h2>
                   <p className="text-xs text-slate-500 mb-0">
-                    Set admin WhatsApp, SMS, and Email recipients and pick which events fire each channel.
+                    Set admin WhatsApp, SMS, and Email recipients and toggle which events trigger each channel.
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+                <label
+                  className={`admin-channel-pill ${
+                    data.adminAlerts.newBookingSms ? "is-checked" : ""
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={data.adminAlerts.newBookingSms}
@@ -579,15 +583,14 @@ export default function AdminNotificationsPage() {
                         adminAlerts: { ...data.adminAlerts, newBookingSms: e.target.checked },
                       })
                     }
-                    className="w-4 h-4 accent-[#c59b27]"
                   />
                   <span>Enable Operations Booking Alerts</span>
                 </label>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                     Admin WhatsApp Number
                   </label>
                   <input
@@ -600,11 +603,11 @@ export default function AdminNotificationsPage() {
                       })
                     }
                     placeholder="+918800003301"
-                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                     Operations SMS Mobile
                   </label>
                   <input
@@ -617,11 +620,11 @@ export default function AdminNotificationsPage() {
                       })
                     }
                     placeholder="+918800003301"
-                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                     Operations Alert Email
                   </label>
                   <input
@@ -633,12 +636,13 @@ export default function AdminNotificationsPage() {
                         adminAlerts: { ...data.adminAlerts, alertEmail: e.target.value },
                       })
                     }
-                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    placeholder="support@primerides.in"
+                    className="w-full h-9 px-3 text-xs border border-slate-200 rounded-xl bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
                 {ADMIN_EVENT_ROWS.map((row) => {
                   const rule = data.adminAlerts.events?.[row.key] || {
                     whatsapp: true,
@@ -661,25 +665,30 @@ export default function AdminNotificationsPage() {
                     });
                   };
                   return (
-                    <div
-                      key={row.key}
-                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex flex-col justify-between gap-2.5"
-                    >
+                    <div key={row.key} className="admin-matrix-card">
                       <div>
-                        <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                        <div className="font-bold text-[12.5px] text-[#090e1a] leading-snug">
+                          {row.label}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                          {row.hint}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                      <div className="admin-channel-row">
                         {(["whatsapp", "sms", "email"] as const).map((ch) => (
-                          <label key={ch} className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                          <label
+                            key={ch}
+                            className={`admin-channel-pill ${rule[ch] ? "is-checked" : ""}`}
+                          >
                             <input
                               type="checkbox"
                               checked={rule[ch]}
                               onChange={(e) => toggle(ch, e.target.checked)}
                               aria-label={`${row.label} Admin ${ch}`}
-                              className="w-4 h-4 accent-[#c59b27] cursor-pointer"
                             />
-                            <span className="capitalize">{ch === "whatsapp" ? "WhatsApp" : ch === "sms" ? "SMS" : "Email"}</span>
+                            <span>
+                              {ch === "whatsapp" ? "WhatsApp" : ch === "sms" ? "SMS" : "Email"}
+                            </span>
                           </label>
                         ))}
                       </div>
@@ -690,18 +699,22 @@ export default function AdminNotificationsPage() {
             </AdminCard>
 
             {/* Customer Routing Matrix */}
-            <AdminCard className="admin-data-card p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <AdminCard className="admin-data-card admin-section-pad space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div>
-                  <h3 className="text-sm font-extrabold text-[#090e1a] mb-0.5">
+                  <h3 className="text-base font-extrabold text-[#090e1a] mb-0.5">
                     Customer Delivery Policy (WhatsApp / SMS / Email)
                   </h3>
                   <p className="text-xs text-slate-500 mb-0">
                     Configure customer channel preference options and per-event permitted channels.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 font-semibold text-slate-700 cursor-pointer">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <label
+                    className={`admin-channel-pill ${
+                      data.customerRouting?.allowCustomerChannelChoice !== false ? "is-checked" : ""
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       checked={data.customerRouting?.allowCustomerChannelChoice !== false}
@@ -714,7 +727,6 @@ export default function AdminNotificationsPage() {
                           },
                         })
                       }
-                      className="w-4 h-4 accent-[#c59b27]"
                     />
                     <span>Allow Customer Preference</span>
                   </label>
@@ -729,7 +741,7 @@ export default function AdminNotificationsPage() {
                         },
                       })
                     }
-                    className="h-9 px-3 border border-slate-200 rounded-xl bg-white text-xs font-semibold text-slate-800"
+                    className="h-8 px-3 border border-slate-200 rounded-full bg-white text-xs font-semibold text-slate-800"
                   >
                     <option value="both">Default: Both WA &amp; SMS</option>
                     <option value="whatsapp">Default: WhatsApp Only</option>
@@ -738,7 +750,7 @@ export default function AdminNotificationsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {CUSTOMER_USECASE_ROWS.map((row) => {
                   const routing =
                     data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!;
@@ -763,42 +775,46 @@ export default function AdminNotificationsPage() {
                     });
                   };
                   return (
-                    <div
-                      key={row.key}
-                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex flex-col justify-between gap-2.5"
-                    >
+                    <div key={row.key} className="admin-matrix-card">
                       <div>
-                        <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                        <div className="font-bold text-[12.5px] text-[#090e1a] leading-snug">
+                          {row.label}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                          {row.hint}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
-                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                      <div className="admin-channel-row">
+                        <label
+                          className={`admin-channel-pill ${rule.allowWhatsapp ? "is-checked" : ""}`}
+                        >
                           <input
                             type="checkbox"
                             checked={rule.allowWhatsapp}
                             onChange={(e) => toggle("allowWhatsapp", e.target.checked)}
                             aria-label={`${row.label} Customer WhatsApp`}
-                            className="w-4 h-4 accent-[#c59b27]"
                           />
                           <span>WhatsApp</span>
                         </label>
-                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                        <label
+                          className={`admin-channel-pill ${rule.allowSms ? "is-checked" : ""}`}
+                        >
                           <input
                             type="checkbox"
                             checked={rule.allowSms}
                             onChange={(e) => toggle("allowSms", e.target.checked)}
                             aria-label={`${row.label} Customer SMS`}
-                            className="w-4 h-4 accent-[#c59b27]"
                           />
                           <span>SMS</span>
                         </label>
-                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                        <label
+                          className={`admin-channel-pill ${rule.sendEmail ? "is-checked" : ""}`}
+                        >
                           <input
                             type="checkbox"
                             checked={rule.sendEmail}
                             onChange={(e) => toggle("sendEmail", e.target.checked)}
                             aria-label={`${row.label} Customer Email`}
-                            className="w-4 h-4 accent-[#c59b27]"
                           />
                           <span>Email</span>
                         </label>
@@ -810,7 +826,7 @@ export default function AdminNotificationsPage() {
             </AdminCard>
 
             {/* 24-Hour Session & SMS Fallback Text */}
-            <AdminCard className="admin-data-card p-6 space-y-4">
+            <AdminCard className="admin-data-card admin-section-pad space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <h3 className="text-sm font-extrabold text-[#090e1a] mb-0">
                   24-Hour Session &amp; SMS Fallback Message Copy
@@ -855,8 +871,8 @@ export default function AdminNotificationsPage() {
 
         {/* TAB 3: MOBILE PUSH & APP SETTINGS */}
         {activeTab === "push" && (
-          <AdminCard className="admin-data-card p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <AdminCard className="admin-data-card admin-section-pad space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
                   Android &amp; iOS Push Triggers &amp; App Controls
@@ -865,7 +881,7 @@ export default function AdminNotificationsPage() {
                   Control automated mobile push categories, app store URLs, minimum supported version, and maintenance banner.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <AdminBadge variant="neutral">Devices: {deviceStats.totalActive}</AdminBadge>
                 <AdminBadge variant={deviceStats.expoReady > 0 ? "success" : "warning"}>
                   Expo Tokens: {deviceStats.expoReady}
@@ -873,35 +889,78 @@ export default function AdminNotificationsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {(
                 [
-                  { key: "enabled", label: "Master Mobile Push Enabled" },
-                  { key: "sendOnBooking", label: "Booking Created / Confirmed / Cancelled" },
-                  { key: "sendOnPayment", label: "Payment Alerts & Reminders" },
-                  { key: "sendOnKyc", label: "KYC Approved / Rejected" },
-                  { key: "sendOnStatusUpdate", label: "Trip Status Updates" },
-                  { key: "sendOnRefund", label: "Refund Initiated / Settled" },
+                  {
+                    key: "enabled",
+                    label: "Master Mobile Push",
+                    desc: "Global switch for all automated customer device notifications",
+                  },
+                  {
+                    key: "sendOnBooking",
+                    label: "Booking Lifecycle",
+                    desc: "Triggered on reservation creation, confirmation & cancellation",
+                  },
+                  {
+                    key: "sendOnPayment",
+                    label: "Payments & Dues",
+                    desc: "Payment receipts, UTR decisions & pending reminders",
+                  },
+                  {
+                    key: "sendOnKyc",
+                    label: "KYC Compliance",
+                    desc: "Instant push when DL / Aadhaar / Passport is verified or rejected",
+                  },
+                  {
+                    key: "sendOnStatusUpdate",
+                    label: "Trip Handover Status",
+                    desc: "Vehicle dispatch, active trip & closure alerts",
+                  },
+                  {
+                    key: "sendOnRefund",
+                    label: "Refund Alerts",
+                    desc: "Refund initiated & settlement confirmation notices",
+                  },
                 ] as const
               ).map((opt) => {
                 const mp = data.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!;
+                const checked = Boolean(mp[opt.key]);
                 return (
                   <label
                     key={opt.key}
-                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center gap-2.5 cursor-pointer font-semibold text-slate-800"
+                    className={`admin-push-tile ${checked ? "is-active" : ""}`}
                   >
+                    <div className="min-w-0 pr-2">
+                      <div className="text-xs font-bold text-[#090e1a]">{opt.label}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        {opt.desc}
+                      </div>
+                    </div>
                     <input
                       type="checkbox"
-                      checked={Boolean(mp[opt.key])}
+                      checked={checked}
                       onChange={(e) =>
                         setData({
                           ...data,
                           mobilePush: { ...mp, [opt.key]: e.target.checked },
                         })
                       }
-                      className="w-4 h-4 accent-[#c59b27]"
+                      aria-label={opt.label}
+                      className="sr-only"
                     />
-                    <span>{opt.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-10 h-5.5 rounded-full relative inline-flex items-center shrink-0 transition-colors ${
+                        checked ? "bg-[#c59b27]" : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                          checked ? "translate-x-5" : "translate-x-0.5"
+                        }`}
+                      />
+                    </span>
                   </label>
                 );
               })}
@@ -912,8 +971,10 @@ export default function AdminNotificationsPage() {
                 App Store URLs, Versioning &amp; Maintenance
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Google Play Store URL</label>
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Google Play Store URL
+                  </label>
                   <input
                     type="text"
                     value={data.mobileApp?.androidStoreUrl || ""}
@@ -927,11 +988,13 @@ export default function AdminNotificationsPage() {
                       })
                     }
                     placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
-                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 border border-slate-200 rounded-xl bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Apple App Store URL</label>
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Apple App Store URL
+                  </label>
                   <input
                     type="text"
                     value={data.mobileApp?.iosStoreUrl || ""}
@@ -945,11 +1008,13 @@ export default function AdminNotificationsPage() {
                       })
                     }
                     placeholder="https://apps.apple.com/app/primerides/id..."
-                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 border border-slate-200 rounded-xl bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Minimum Supported Version</label>
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Minimum Supported Version
+                  </label>
                   <input
                     type="text"
                     value={data.mobileApp?.minSupportedVersion || "1.0.0"}
@@ -962,11 +1027,13 @@ export default function AdminNotificationsPage() {
                         },
                       })
                     }
-                    className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 border border-slate-200 rounded-xl font-mono bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Latest Published Version</label>
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Latest Published Version
+                  </label>
                   <input
                     type="text"
                     value={data.mobileApp?.latestVersion || "1.0.0"}
@@ -979,13 +1046,23 @@ export default function AdminNotificationsPage() {
                         },
                       })
                     }
-                    className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                    className="w-full h-9 px-3 border border-slate-200 rounded-xl font-mono bg-white focus:border-[#c59b27] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-6 pt-1">
-                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
+                <label
+                  className={`admin-push-tile ${
+                    data.mobileApp?.forceUpdate ? "is-active" : ""
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-bold text-[#090e1a]">Force / Prompt App Update</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Show update banner to devices below Latest Version
+                    </div>
+                  </div>
                   <input
                     type="checkbox"
                     checked={Boolean(data.mobileApp?.forceUpdate)}
@@ -998,11 +1075,21 @@ export default function AdminNotificationsPage() {
                         },
                       })
                     }
-                    className="w-4 h-4 accent-[#c59b27]"
+                    className="w-4 h-4 shrink-0"
                   />
-                  <span>Prompt Users Below Latest Version to Update</span>
                 </label>
-                <label className="inline-flex items-center gap-2 font-semibold text-rose-700 cursor-pointer">
+
+                <label
+                  className={`admin-push-tile ${
+                    data.mobileApp?.maintenanceMode ? "border-rose-300 bg-rose-50/50" : ""
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-bold text-rose-800">Mobile Maintenance Banner</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Display scheduled maintenance advisory inside Android &amp; iOS apps
+                    </div>
+                  </div>
                   <input
                     type="checkbox"
                     checked={Boolean(data.mobileApp?.maintenanceMode)}
@@ -1015,15 +1102,16 @@ export default function AdminNotificationsPage() {
                         },
                       })
                     }
-                    className="w-4 h-4 accent-rose-600"
+                    className="w-4 h-4 shrink-0 accent-rose-600"
                   />
-                  <span>Enable Mobile App Maintenance Notice</span>
                 </label>
               </div>
 
               {data.mobileApp?.maintenanceMode && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Maintenance Notice Message</label>
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Maintenance Notice Message
+                  </label>
                   <input
                     type="text"
                     value={data.mobileApp?.maintenanceMessage || ""}
@@ -1046,7 +1134,7 @@ export default function AdminNotificationsPage() {
 
         {/* TAB 4: WEBSITE TOP ANNOUNCEMENT BAR */}
         {activeTab === "banner" && (
-          <AdminCard className="admin-data-card p-6 space-y-5">
+          <AdminCard className="admin-data-card admin-section-pad space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
@@ -1158,7 +1246,7 @@ export default function AdminNotificationsPage() {
       {/* TEST & BROADCAST TOOLS ON THEIR RESPECTIVE TABS */}
       {activeTab === "templates" && (
         <form onSubmit={handleTestVeblika} className="mt-5">
-          <AdminCard className="admin-data-card p-6 border-[#e6d7ad] space-y-4">
+          <AdminCard className="admin-data-card admin-section-pad border-[#e6d7ad] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Send className="w-4 h-4 text-[#c59b27]" />
@@ -1258,7 +1346,7 @@ export default function AdminNotificationsPage() {
 
       {activeTab === "push" && (
         <form onSubmit={handleSendPushBroadcast} className="mt-5">
-          <AdminCard className="admin-data-card p-6 border-[#e6d7ad] space-y-4">
+          <AdminCard className="admin-data-card admin-section-pad border-[#e6d7ad] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <BellRing className="w-4 h-4 text-[#c59b27]" />

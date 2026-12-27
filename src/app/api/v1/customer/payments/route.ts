@@ -208,8 +208,16 @@ export async function POST(req: NextRequest) {
       where: { transaction_ref: generatedRef },
     });
 
+    const isPendingSandboxGateway = Boolean(
+      existingRef &&
+        !isUpiManual &&
+        existingRef.booking_id === booking.id &&
+        existingRef.status === "pending"
+    );
+
     if (
       existingRef &&
+      !isPendingSandboxGateway &&
       (!isUpiManual ||
         existingRef.booking_id !== booking.id ||
         existingRef.payment_method !== "upi" ||
@@ -247,9 +255,10 @@ export async function POST(req: NextRequest) {
         ...(isUpiManual ? { submittedAt: new Date().toISOString() } : { settledAt: new Date().toISOString() }),
       };
 
-      const createdPayment = existingRef
+      const canReuseExisting = Boolean(existingRef && (isUpiManual || isPendingSandboxGateway));
+      const createdPayment = canReuseExisting
         ? await tx.payment.update({
-            where: { id: existingRef.id },
+            where: { id: existingRef!.id },
             data: {
               gateway,
               amount: payableAmount,

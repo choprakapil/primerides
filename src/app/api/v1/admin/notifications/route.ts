@@ -72,7 +72,10 @@ export async function PUT(req: NextRequest) {
     const rawBody = await req.json().catch(() => ({}));
     const payload: Record<string, any> = {};
     if (rawBody && typeof rawBody === "object") {
-      if (rawBody.banner !== undefined) payload.banner = rawBody.banner;
+      if (rawBody.announcementBar !== undefined) payload.announcementBar = rawBody.announcementBar;
+      else if (rawBody.banner !== undefined) payload.announcementBar = rawBody.banner;
+      if (rawBody.mobilePush !== undefined) payload.mobilePush = rawBody.mobilePush;
+      if (rawBody.mobileApp !== undefined) payload.mobileApp = rawBody.mobileApp;
       if (rawBody.adminAlerts !== undefined) payload.adminAlerts = rawBody.adminAlerts;
       if (rawBody.customerRouting !== undefined) payload.customerRouting = rawBody.customerRouting;
       if (rawBody.veblikaTemplates !== undefined) payload.veblikaTemplates = rawBody.veblikaTemplates;

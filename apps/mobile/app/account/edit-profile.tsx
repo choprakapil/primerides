@@ -216,6 +216,8 @@ export default function EditProfileScreen() {
     setUploadingAvatar(false);
     if (res.success) {
       updateUser({ avatarUrl: null });
+    } else {
+      Alert.alert("Remove Failed", res.error || "Could not remove profile photo.");
     }
   };
 
@@ -237,9 +239,13 @@ export default function EditProfileScreen() {
     setSavingPassword(false);
 
     if (res.success) {
+      const targetPhone = user?.phone;
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      if (targetPhone) {
+        await useAuthStore.getState().login(targetPhone, newPassword).catch(() => false);
+      }
       Alert.alert("Password Updated", "Your new password is active.");
     } else {
       Alert.alert("Error", res.error || "Could not update password.");

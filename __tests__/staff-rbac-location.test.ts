@@ -18,6 +18,9 @@ import { PUT as updateCar } from "@/app/api/v1/admin/cars/[id]/route";
 import { PATCH as updateBookingStatus } from "@/app/api/v1/admin/bookings/[id]/status/route";
 import { PATCH as updateLocation } from "@/app/api/v1/admin/locations/[id]/route";
 import { POST as createStaff } from "@/app/api/v1/admin/staff/route";
+import { PATCH as patchStaff, DELETE as deleteStaff } from "@/app/api/v1/admin/staff/[id]/route";
+import { GET as getNotifications, PUT as putNotifications } from "@/app/api/v1/admin/notifications/route";
+import { getNotificationSettingsAsync, saveNotificationSettingsAsync } from "@/server/settings";
 
 describe("Admin RBAC & Location-Wise Hub Scope Enforcement", () => {
   const createdAdminIds: number[] = [];
@@ -25,6 +28,8 @@ describe("Admin RBAC & Location-Wise Hub Scope Enforcement", () => {
   let hubB: { id: number; name: string; city: string };
   let scopedCarB: { id: number; location_id: number | null } | null = null;
   let scopedBookingB: { id: number; location_id: number | null } | null = null;
+  let scopedStaffId: number;
+  let multiAdminId: number;
   let scopedStaffToken: string;
   let multiAdminToken: string;
 
@@ -71,6 +76,7 @@ describe("Admin RBAC & Location-Wise Hub Scope Enforcement", () => {
       },
     });
     createdAdminIds.push(scopedStaff.id);
+    scopedStaffId = scopedStaff.id;
     scopedStaffToken = await createAccessToken({
       id: scopedStaff.id,
       username: scopedStaff.username,
@@ -94,6 +100,7 @@ describe("Admin RBAC & Location-Wise Hub Scope Enforcement", () => {
       },
     });
     createdAdminIds.push(multiAdmin.id);
+    multiAdminId = multiAdmin.id;
     multiAdminToken = await createAccessToken({
       id: multiAdmin.id,
       username: multiAdmin.username,
@@ -237,5 +244,78 @@ describe("Admin RBAC & Location-Wise Hub Scope Enforcement", () => {
     });
     const resNoPerm = await createStaff(reqNoPerm);
     expect(resNoPerm.status).toBe(403);
+  });
+
+  it("blocks scoped staff managers from editing/deleting global/external-hub staff or elevating own permissions", async () => {
+    const reqEditGlobal = new NextRequest(`http://localhost:3000/api/v1/admin/staff/${multiAdminId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${scopedStaffToken}` },
+      body: JSON.stringify({ name: "Cross Hub Tamper" }),
+    });
+    const resEditGlobal = await patchStaff(reqEditGlobal, {
+      params: Promise.resolve({ id: String(multiAdminId) }),
+    });
+    expect(resEditGlobal.status).toBe(403);
+
+    const reqDelGlobal = new NextRequest(`http://localhost:3000/api/v1/admin/staff/${multiAdminId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${scopedStaffToken}` },
+    });
+    const resDelGlobal = await deleteStaff(reqDelGlobal, {
+      params: Promise.resolve({ id: String(multiAdminId) }),
+    });
+    expect(resDelGlobal.status).toBe(403);
+
+    const reqSelfPerms = new NextRequest(`http://localhost:3000/api/v1/admin/staff/${scopedStaffId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${scopedStaffToken}` },
+      body: JSON.stringify({
+        permissions: [ADMIN_PERMISSIONS.ADMINS_MANAGE, ADMIN_PERMISSIONS.PAYMENTS_MANAGE],
+      }),
+    });
+    const resSelfPerms = await patchStaff(reqSelfPerms, {
+      params: Promise.resolve({ id: String(scopedStaffId) }),
+    });
+    expect(resSelfPerms.status).toBe(403);
+  });
+
+  it("persists announcementBar, mobilePush, and mobileApp cleanly in Notifications API", async () => {
+    const before = await getNotificationSettingsAsync();
+    try {
+      const reqGet = new NextRequest("http://localhost:3000/api/v1/admin/notifications", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${multiAdminToken}` },
+      });
+      const resGet = await getNotifications(reqGet);
+      expect(resGet.status).toBe(200);
+
+      const reqPut = new NextRequest("http://localhost:3000/api/v1/admin/notifications", {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${multiAdminToken}` },
+        body: JSON.stringify({
+          announcementBar: {
+            ...before.announcementBar,
+            badgeText: "VERIFIED_BADGE_TEST",
+          },
+          mobilePush: {
+            ...(before.mobilePush || {}),
+            enabled: false,
+            sendOnRefund: true,
+          },
+          mobileApp: {
+            ...(before.mobileApp || {}),
+            latestVersion: "1.2.3",
+          },
+        }),
+      });
+      const resPut = await putNotifications(reqPut);
+      expect(resPut.status).toBe(200);
+      const payload = await resPut.json();
+      expect(payload.data?.announcementBar?.badgeText).toBe("VERIFIED_BADGE_TEST");
+      expect(payload.data?.mobilePush?.enabled).toBe(false);
+      expect(payload.data?.mobileApp?.latestVersion).toBe("1.2.3");
+    } finally {
+      await saveNotificationSettingsAsync(before);
+    }
   });
 });

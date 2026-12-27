@@ -188,7 +188,7 @@
     // WhatsApp link
     var waMsg = encodeURIComponent('Hello Primerides! I would like to reserve the ' + carName.split('(')[0].trim() + ' for ' + days + ' days from Delhi NCR. Estimated Quote: ₹' + finalTotal.toLocaleString('en-IN') + '. Please confirm availability!');
     var waBtn = document.getElementById('calcWhatsAppBtn');
-    if (waBtn) waBtn.href = 'https://api.whatsapp.com/send?phone=919045301702&text=' + waMsg;
+    if (waBtn) waBtn.href = 'https://api.whatsapp.com/send?phone=918800003301&text=' + waMsg;
   }
 
   var calcCarSelect = document.getElementById('calcCarSelect');

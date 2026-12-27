@@ -73,8 +73,29 @@ export default function FleetSearchResults({
     const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
     return match ? match[1] : "";
   };
+  const toTimeInputValue = (raw?: string | null) => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return "10:00";
+    const isoLocal = trimmed.match(/^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})/);
+    if (isoLocal) return isoLocal[1];
+    const parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(parsed);
+      const hh = parts.find((p) => p.type === "hour")?.value || "10";
+      const mm = parts.find((p) => p.type === "minute")?.value || "00";
+      return `${hh === "24" ? "00" : hh}:${mm}`;
+    }
+    return "10:00";
+  };
   const initialStartDate = toDateInputValue(searchParams?.get("startDate"));
   const initialEndDate = toDateInputValue(searchParams?.get("endDate"));
+  const initialStartTime = toTimeInputValue(searchParams?.get("startDate"));
+  const initialEndTime = toTimeInputValue(searchParams?.get("endDate"));
   const initialPlanMode: "daily" | "monthly" =
     searchParams?.get("plan") === "monthly" ? "monthly" : "daily";
   const initialMonthsNum = (() => {
@@ -89,9 +110,9 @@ export default function FleetSearchResults({
   const [filters, setFilters] = useState<FilterState>({
     location: initialLocation,
     startDate: initialStartDate,
-    startTime: "10:00",
+    startTime: initialStartTime,
     endDate: initialEndDate,
-    endTime: "10:00",
+    endTime: initialEndTime,
     minPrice: 1500,
     maxPrice: 15000,
     category: initialCategory,

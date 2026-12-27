@@ -490,6 +490,19 @@ export default function LoginScreen() {
                     <Text style={styles.submitBtnText}>Verify OTP &amp; Reset Password</Text>
                   )}
                 </TouchableOpacity>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", paddingTop: 4 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setResetStep("request");
+                      setResetOtp("");
+                    }}
+                  >
+                    <Text style={styles.resendText}>Change Mobile Number</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity disabled={resetBusy} onPress={handleSendResetOtp}>
+                    <Text style={styles.resendText}>Resend OTP</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
             <TouchableOpacity

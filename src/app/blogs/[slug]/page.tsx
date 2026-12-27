@@ -41,6 +41,7 @@ export async function generateMetadata({
     title: `${post.title} | PrimeRides Travel Desk`,
     description:
       post.summary || `Read about ${post.title} on PrimeRides travel desk.`,
+    ogImage: post.featuredImage || undefined,
   });
 }
 

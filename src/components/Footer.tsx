@@ -113,7 +113,9 @@ export default function Footer() {
   const igUrl =
     footer.socialLinks?.instagram !== undefined
       ? footer.socialLinks.instagram.trim()
-      : settings.socialLinks?.instagram?.trim() || SITE_CONFIG.socialLinks.instagram;
+      : settings.socialLinks?.instagram !== undefined
+      ? settings.socialLinks.instagram.trim()
+      : SITE_CONFIG.socialLinks.instagram;
   const ytUrl = footer.socialLinks?.youtube?.trim() || settings.socialLinks?.youtube?.trim() || "";
   const liUrl = footer.socialLinks?.linkedin?.trim() || settings.socialLinks?.linkedin?.trim() || "";
   const twUrl = footer.socialLinks?.twitter?.trim() || settings.socialLinks?.twitter?.trim() || "";

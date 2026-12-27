@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
-    const [rawStaffList, total] = await Promise.all([
+    const [rawStaffList] = await Promise.all([
       prisma.adminUser.findMany({
         where: { deleted_at: null },
         select: {
@@ -40,18 +40,29 @@ export async function GET(req: NextRequest) {
           updated_at: true,
         },
         orderBy: { created_at: "desc" },
-        take: limit,
-        skip,
       }),
-      prisma.adminUser.count({ where: { deleted_at: null } }),
     ]);
 
-    const staffList = rawStaffList.map((u) => ({
+    const staffListAll = rawStaffList.map((u) => ({
       ...u,
       allowed_location_ids: normalizeAllowedLocationIds(u.allowed_location_ids, u.role),
     }));
 
-    return apiSuccess({ staffList, pagination: { total, page, limit, pages: Math.ceil(total / limit) } }, "Staff accounts retrieved successfully.");
+    const scopedStaffList =
+      admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)
+        ? staffListAll.filter(
+            (u) =>
+              u.role !== "superadmin" &&
+              Array.isArray(u.allowed_location_ids) &&
+              u.allowed_location_ids.length > 0 &&
+              u.allowed_location_ids.every((id) => admin.allowedLocationIds!.includes(id))
+          )
+        : staffListAll;
+
+    const total = scopedStaffList.length;
+    const pagedStaff = scopedStaffList.slice(skip, skip + limit);
+
+    return apiSuccess({ staffList: pagedStaff, pagination: { total, page, limit, pages: Math.ceil(total / limit) } }, "Staff accounts retrieved successfully.");
   } catch (err: any) {
     return apiError(err.message || "Failed to fetch staff accounts", 500);
   }

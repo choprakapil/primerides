@@ -98,6 +98,7 @@ export async function GET(req: NextRequest) {
     const verifiedDocs = pageCustomerIds.length > 0
       ? await prisma.identityDocument.findMany({
           where: {
+            deleted_at: null,
             customer_id: { in: pageCustomerIds },
             status: "verified",
             type: { in: ["driving_license_front", "driving_license_back"] },
@@ -232,11 +233,16 @@ export async function POST(req: NextRequest) {
 
     const walkinCar = await prisma.car.findUnique({
       where: { id: Number(carId) },
-      select: { location_id: true },
+      select: { location_id: true, deleted_at: true },
     });
-    const effectiveLocationId = locationId ? Number(locationId) : walkinCar?.location_id;
-    if (!hasLocationAccess(admin, effectiveLocationId)) {
-      return apiError("Forbidden: Walk-in vehicle/hub is outside your assigned location scope.", 403);
+    if (!walkinCar || walkinCar.deleted_at) {
+      return apiError("Selected vehicle not found.", 404);
+    }
+    if (!hasLocationAccess(admin, walkinCar.location_id)) {
+      return apiError("Forbidden: Walk-in vehicle is outside your assigned location scope.", 403);
+    }
+    if (locationId && !hasLocationAccess(admin, Number(locationId))) {
+      return apiError("Forbidden: Walk-in hub is outside your assigned location scope.", 403);
     }
 
     // Resolve rental plan if not provided: pick first active plan for car

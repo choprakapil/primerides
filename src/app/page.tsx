@@ -11,6 +11,7 @@ import BlogSection from "@/components/BlogSection";
 import FaqSection from "@/components/FaqSection";
 import SeoContentSection from "@/components/SeoContentSection";
 import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
 import { getHomepageConfigAsync, getSiteSettingsAsync } from "@/server/settings";
 import { getFleetCars } from "@/server/fleet";
 import { prisma } from "@/server/db/client";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
   return buildPageMetadata("/", {
-    title: "PrimeRides — Self-Drive & Chauffeur Car Rental in Delhi NCR & Lucknow",
+    title: "PrimeRides — Luxury Self-Drive Car Rental in Delhi NCR & Lucknow",
     description:
       "Rent luxury self-drive SUVs, 4x4 Thar, Fortuner, Innova Crysta & sedans in Delhi NCR and Lucknow with unlimited KMs & 24/7 airport handover.",
   });
@@ -122,6 +123,7 @@ export default async function HomePage() {
         seoGuide={config.seoGuide}
         sectionConfig={config.sections?.seoSection}
       />
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </>
   );
 }

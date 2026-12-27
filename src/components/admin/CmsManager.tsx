@@ -850,7 +850,7 @@ export default function CmsManager({
                       onChange={(e) =>
                         setChatbotCfg((prev) => ({ ...prev, enabled: e.target.checked }))
                       }
-                      className="form-check-input"
+                      className="w-4 h-4 shrink-0 accent-[#c59b27] rounded cursor-pointer"
                     />
                     <span className="text-xs font-bold text-slate-700">
                       {chatbotCfg.enabled ? "Enabled" : "Disabled"}

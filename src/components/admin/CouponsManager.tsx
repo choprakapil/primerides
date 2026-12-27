@@ -983,22 +983,22 @@ export default function CouponsManager({ initialCoupons, canManage }: CouponsMan
 
           {/* Promotion Options: New Users Only & Show in Slider */}
           <div className="space-y-2 pt-1 border-t border-gray-100">
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+            <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-gray-700 py-1">
               <input
                 type="checkbox"
                 checked={formData.new_users_only}
                 onChange={(e) => setFormData({ ...formData, new_users_only: e.target.checked })}
-                className="rounded border-gray-300 text-[#C5A880] focus:ring-[#C5A880]"
+                className="w-4 h-4 shrink-0 accent-[#c59b27] rounded border-gray-300"
               />
               <span>Restrict to First-Time Customers Only (0 prior completed bookings)</span>
             </label>
 
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+            <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-gray-700 py-1">
               <input
                 type="checkbox"
                 checked={formData.show_in_slider}
                 onChange={(e) => setFormData({ ...formData, show_in_slider: e.target.checked })}
-                className="rounded border-gray-300 text-[#C5A880] focus:ring-[#C5A880]"
+                className="w-4 h-4 shrink-0 accent-[#c59b27] rounded border-gray-300"
               />
               <span>🌟 Show this coupon in Homepage Slider &amp; Promotional Offers Banner</span>
             </label>

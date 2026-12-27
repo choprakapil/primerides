@@ -18,16 +18,20 @@ export async function POST(req: NextRequest) {
       return apiError("Please provide a valid full name (at least 2 characters).", 400);
     }
 
-    if (!phone || typeof phone !== "string" || phone.trim().length < 10) {
+    if (!phone || typeof phone !== "string" || phone.replace(/[^0-9]/g, "").length < 10) {
       return apiError("Please provide a valid 10-digit mobile phone number.", 400);
     }
 
-    const cleanPhone = phone.trim();
-    const cleanName = name.trim();
-    const cleanEmail = email && typeof email === "string" ? email.trim() : null;
-    const cleanCar = carType && typeof carType === "string" ? carType.trim() : null;
-    const cleanCity = pickupCity && typeof pickupCity === "string" ? pickupCity.trim() : null;
-    const cleanMessage = message && typeof message === "string" ? message.trim() : "";
+    const cleanPhone = phone.trim().slice(0, 30);
+    const cleanName = name.trim().slice(0, 120);
+    const rawEmail = email && typeof email === "string" ? email.trim().slice(0, 160) : null;
+    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return apiError("Please provide a valid email address.", 400);
+    }
+    const cleanEmail = rawEmail;
+    const cleanCar = carType && typeof carType === "string" ? carType.trim().slice(0, 120) : null;
+    const cleanCity = pickupCity && typeof pickupCity === "string" ? pickupCity.trim().slice(0, 120) : null;
+    const cleanMessage = message && typeof message === "string" ? message.trim().slice(0, 1000) : "";
 
     const lead = await prisma.contactLead.create({
       data: {

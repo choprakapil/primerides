@@ -146,6 +146,13 @@ export default function ConciergeAndFaqsScreen() {
       .replace(/<[^>]+>/g, "")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&rsquo;|&lsquo;/g, "'")
+      .replace(/&ldquo;|&rdquo;/g, '"')
+      .replace(/&ndash;/g, "–")
+      .replace(/&mdash;/g, "—")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
@@ -427,7 +434,12 @@ export default function ConciergeAndFaqsScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={!!activePolicy} transparent animationType="slide">
+      <Modal
+        visible={!!activePolicy}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActivePolicy(null)}
+      >
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
             <View style={styles.modalTopRow}>
@@ -446,7 +458,12 @@ export default function ConciergeAndFaqsScreen() {
         </View>
       </Modal>
 
-      <Modal visible={!!activeBlog} transparent animationType="slide">
+      <Modal
+        visible={!!activeBlog}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActiveBlog(null)}
+      >
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 20) + 10 }]}>
             <View style={styles.modalTopRow}>

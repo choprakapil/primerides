@@ -2,6 +2,16 @@ import React from "react";
 import Link from "next/link";
 import { ShieldCheck, CheckCircle2, ArrowLeft } from "lucide-react";
 import CustomerForgotPasswordClient from "@/components/account/CustomerForgotPasswordClient";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
+
+export async function generateMetadata() {
+  return buildPageMetadata("/account/forgot-password", {
+    title: "Forgot Password — PrimeRides Customer Portal",
+    description: "Reset your PrimeRides account password securely using verified recovery links or mobile OTP.",
+  });
+}
 
 export default async function CustomerForgotPasswordPage({
   searchParams,
@@ -10,9 +20,12 @@ export default async function CustomerForgotPasswordPage({
 }) {
   const params = await searchParams;
   const isSent = params?.sent === "true";
+  const seoMeta = await getPageMeta("/account/forgot-password");
 
   return (
-    <div
+    <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
+      <div
       className="customer-auth-page"
       style={{
         minHeight: "100vh",
@@ -190,5 +203,7 @@ export default async function CustomerForgotPasswordPage({
         </div>
       </div>
     </div>
+    <BottomSeoSection html={seoMeta?.bottom_seo_html} />
+  </>
   );
 }

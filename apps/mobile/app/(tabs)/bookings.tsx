@@ -34,12 +34,12 @@ import {
   Navigation,
   Share2,
 } from "lucide-react-native";
-import { buildIstDate, formatIstDate, parseDate } from "../../src/utils/dates";
+import { formatIstDate, parseDate } from "../../src/utils/dates";
 
 export default function BookingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const whatsappDigits = useCmsStore((s) => s.whatsappDigits);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,6 +51,7 @@ export default function BookingsScreen() {
   const [invoiceData, setInvoiceData] = useState<any | null>(null);
 
   const fetchBookings = useCallback(async () => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       setBookings([]);
       setIsLoading(false);
@@ -69,7 +70,7 @@ export default function BookingsScreen() {
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [isAuthenticated]);
+  }, [authLoading, isAuthenticated]);
 
   useFocusEffect(
     useCallback(() => {
@@ -554,7 +555,12 @@ export default function BookingsScreen() {
       )}
 
       {/* GST Tax Invoice Modal */}
-      <Modal visible={!!invoiceData} transparent animationType="slide">
+      <Modal
+        visible={!!invoiceData}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setInvoiceData(null)}
+      >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
             <View style={styles.modalHeader}>

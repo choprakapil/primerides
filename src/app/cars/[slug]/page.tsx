@@ -14,7 +14,6 @@ import BottomSeoSection from "@/components/BottomSeoSection";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { formatCarDisplayName } from "@/components/fleet/types";
 import { serializeForClient } from "@/server/utils/serialize-for-client";
-import { normalizeRentalMode, resolveEffectiveChauffeurRate } from "@/lib/pricing";
 import {
   ChevronLeft,
   Fuel,
@@ -52,6 +51,7 @@ export async function generateMetadata({
   return buildPageMetadata(`/cars/${slug}`, {
     title: `${car.name} Rental in ${car.location?.city || "Delhi NCR"} - PrimeRides Luxury Self Drive`,
     description: `Book the ${car.name} (${car.brand}) with KM packages in ${car.location?.city || "Delhi NCR"}. Starting at ₹${Number(car.price_per_day).toLocaleString("en-IN")}.`,
+    ogImage: car.primary_image || undefined,
   });
 }
 
@@ -119,17 +119,9 @@ export default async function CarDetailPage({
       ? siteSettings.gstRatePercentage
       : undefined;
 
-  const carRentalMode = normalizeRentalMode((car as any).rental_mode);
-  const resolvedChauffeurRate = resolveEffectiveChauffeurRate(
-    (car as any).chauffeur_rate_per_day != null ? Number((car as any).chauffeur_rate_per_day) : null,
-    siteSettings.defaultChauffeurRatePerDay
-  );
-  const rentalModeLabel =
-    carRentalMode === "self_drive"
-      ? "Self-Drive Luxury Car Rental"
-      : carRentalMode === "chauffeur"
-      ? "Chauffeur-Driven Luxury Car Rental"
-      : "Self-Drive or Chauffeur-Driven Luxury Car Rental";
+  const carRentalMode = "self_drive" as const;
+  const resolvedChauffeurRate = 0;
+  const rentalModeLabel = "Self-Drive Luxury Car Rental";
 
   // Fetch similar cars in same location for recommendations
   const relatedCars = await getFleetCars({
@@ -143,12 +135,18 @@ export default async function CarDetailPage({
 
   const pricePerDayNum = Number(car.price_per_day);
   const planDepositRaw = car.rental_plans?.[0]?.security_deposit;
+  const defaultSiteDeposit =
+    siteSettings.securityDepositDefault !== null &&
+    siteSettings.securityDepositDefault !== undefined &&
+    Number.isFinite(Number(siteSettings.securityDepositDefault))
+      ? Number(siteSettings.securityDepositDefault)
+      : 5000;
   const securityDepositNum =
-    planDepositRaw !== null && planDepositRaw !== undefined && Number(planDepositRaw) > 0
+    planDepositRaw !== null && planDepositRaw !== undefined
       ? Number(planDepositRaw)
-      : car.security_deposit !== null && car.security_deposit !== undefined && Number(car.security_deposit) > 0
+      : car.security_deposit !== null && car.security_deposit !== undefined
       ? Number(car.security_deposit)
-      : Number(siteSettings.securityDepositDefault || 5000);
+      : defaultSiteDeposit;
   const defaultExtraKmRate = car.rental_plans?.[0]?.extra_km_rate
     ? Number(car.rental_plans[0].extra_km_rate)
     : 7;
@@ -359,7 +357,7 @@ export default async function CarDetailPage({
                   <div>
                     <span className="text-[#0b0f19] font-bold block">100% Refundable Deposit</span>
                     <p className="text-xs text-slate-600 mt-1 mb-0 leading-relaxed">
-                      ₹{securityDepositNum.toLocaleString("en-IN")} released within 24-48 hrs post-trip.
+                      ₹{securityDepositNum.toLocaleString("en-IN")} released within 48–72 hours post-trip inspection.
                     </p>
                   </div>
                   <div>

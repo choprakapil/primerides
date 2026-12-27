@@ -59,6 +59,7 @@ export default async function AdminBookingsPage() {
       : Promise.resolve([]),
     prisma.identityDocument.findMany({
       where: {
+        deleted_at: null,
         status: "verified",
         type: { in: ["driving_license_front", "driving_license_back"] },
       },

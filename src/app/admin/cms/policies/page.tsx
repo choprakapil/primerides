@@ -492,12 +492,12 @@ export default function AdminPoliciesCmsPage() {
                   Travelers open the Key Commercial Terms popup inside &quot;Trip Schedule &amp; Reservation Details&quot; and can click Read before proceeding directly to payment.
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={comm.enabled !== false}
                   onChange={(e) => updateComm({ enabled: e.target.checked })}
-                  className="rounded border-slate-300 text-[#c59b27]"
+                  className="w-4 h-4 shrink-0 accent-[#c59b27] rounded border-slate-300"
                 />
                 <span>Enable Notice in Booking Modal</span>
               </label>

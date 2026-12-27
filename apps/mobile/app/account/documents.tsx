@@ -297,7 +297,12 @@ export default function MobileDocumentsScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={!!previewDoc} transparent animationType="fade">
+      <Modal
+        visible={!!previewDoc}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewDoc(null)}
+      >
         <View style={styles.previewBackdrop}>
           <View style={styles.previewCard}>
             <View style={styles.previewHeader}>

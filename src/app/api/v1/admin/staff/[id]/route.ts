@@ -53,6 +53,25 @@ export async function PATCH(
       return apiError("Forbidden: Only a Superadmin can modify another Superadmin account.", 403);
     }
 
+    const targetLocations = normalizeAllowedLocationIds((target as any).allowed_location_ids, target.role);
+    if (admin.role !== "superadmin" && admin.allowedLocationIds !== null) {
+      if (
+        !Array.isArray(targetLocations) ||
+        targetLocations.length === 0 ||
+        targetLocations.some((id) => !admin.allowedLocationIds!.includes(id))
+      ) {
+        return apiError("Forbidden: You cannot modify staff assigned to hubs outside your location scope.", 403);
+      }
+    }
+
+    if (
+      target.id === admin.id &&
+      admin.role !== "superadmin" &&
+      (permissions !== undefined || allowedLocationIds !== undefined)
+    ) {
+      return apiError("Forbidden: Staff managers cannot modify their own permissions or hub scope.", 403);
+    }
+
     const updateData: Record<string, any> = {};
 
     if (name !== undefined) {
@@ -262,6 +281,17 @@ export async function DELETE(
 
     if (target.role === "superadmin" && admin.role !== "superadmin") {
       return apiError("Forbidden: Only a Superadmin can remove another Superadmin account.", 403);
+    }
+
+    const targetLocationsDel = normalizeAllowedLocationIds((target as any).allowed_location_ids, target.role);
+    if (admin.role !== "superadmin" && admin.allowedLocationIds !== null) {
+      if (
+        !Array.isArray(targetLocationsDel) ||
+        targetLocationsDel.length === 0 ||
+        targetLocationsDel.some((id) => !admin.allowedLocationIds!.includes(id))
+      ) {
+        return apiError("Forbidden: You cannot delete staff assigned to hubs outside your location scope.", 403);
+      }
     }
 
     await prisma.$transaction(async (tx) => {

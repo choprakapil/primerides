@@ -341,11 +341,25 @@ export default function CustomerDashboardOverview({
             Pending Payment
           </span>
         );
+      case "completed":
+        return (
+          <span className="badge rounded-pill bg-emerald-50 text-emerald-800 border border-emerald-300 d-inline-flex align-items-center gap-1 px-2.5 py-1 text-xs fw-semibold">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+            Completed
+          </span>
+        );
       case "cancelled":
         return (
           <span className="badge rounded-pill bg-rose-50 text-rose-800 border border-rose-300 d-inline-flex align-items-center gap-1 px-2.5 py-1 text-xs fw-semibold">
             <XCircle className="w-3 h-3 text-rose-600" />
             Cancelled
+          </span>
+        );
+      case "expired":
+        return (
+          <span className="badge rounded-pill bg-slate-100 text-slate-600 border border-slate-300 d-inline-flex align-items-center gap-1 px-2.5 py-1 text-xs fw-semibold">
+            <Clock className="w-3 h-3 text-slate-500" />
+            Expired
           </span>
         );
       default:

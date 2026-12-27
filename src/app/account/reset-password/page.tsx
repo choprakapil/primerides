@@ -3,8 +3,18 @@ import Link from "next/link";
 import { customerResetPasswordAction } from "@/server/actions/customer-auth";
 import { validatePasswordResetToken } from "@/server/auth/password-reset";
 import { Lock, ArrowRight, ShieldCheck, AlertCircle } from "lucide-react";
+import CustomHeadTags from "@/components/CustomHeadTags";
+import BottomSeoSection from "@/components/BottomSeoSection";
+import { buildPageMetadata, getPageMeta } from "@/server/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  return buildPageMetadata("/account/reset-password", {
+    title: "Reset Password — PrimeRides Customer Portal",
+    description: "Choose a new strong password for your PrimeRides self-drive rental account.",
+  });
+}
 
 export default async function CustomerResetPasswordPage({
   searchParams,
@@ -14,9 +24,14 @@ export default async function CustomerResetPasswordPage({
   const params = await searchParams;
   const token = params?.token?.trim();
 
-  const tokenValidation = token
-    ? await validatePasswordResetToken(token)
-    : { valid: false, error: "No recovery token was provided." };
+  const [rawTokenValidation, seoMeta] = await Promise.all([
+    token ? validatePasswordResetToken(token) : Promise.resolve(null),
+    getPageMeta("/account/reset-password"),
+  ]);
+  const tokenValidation = rawTokenValidation || {
+    valid: false,
+    error: "No recovery token was provided.",
+  };
 
   const inputStyle: React.CSSProperties = {
     width: "100%",
@@ -31,7 +46,9 @@ export default async function CustomerResetPasswordPage({
   };
 
   return (
-    <div
+    <>
+      <CustomHeadTags html={seoMeta?.custom_head_html} />
+      <div
       className="customer-auth-page"
       style={{
         minHeight: "100vh",
@@ -263,5 +280,7 @@ export default async function CustomerResetPasswordPage({
         </div>
       </div>
     </div>
+    <BottomSeoSection html={seoMeta?.bottom_seo_html} />
+  </>
   );
 }

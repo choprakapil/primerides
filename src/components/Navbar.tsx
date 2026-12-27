@@ -864,7 +864,7 @@ export default function Navbar() {
         <i className="fa-solid fa-car-side" aria-hidden="true" />
         <span>Fleet</span>
       </Link>
-      <a href={`tel:${headerButtons.phoneButton.phoneNumber}`} className="mobile-bottom-item mobile-bottom-call">
+      <a href={`tel:${headerButtons.phoneButton.phoneNumber.replace(/[^0-9+]/g, "") || SITE_CONFIG.phoneRaw}`} className="mobile-bottom-item mobile-bottom-call">
         <span className="mobile-bottom-call-icon"><i className="fa-solid fa-phone" aria-hidden="true" /></span>
         <span>Call</span>
       </a>

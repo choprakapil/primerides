@@ -267,6 +267,17 @@ export async function getFleetCarsWithAvailability(options?: GetCarsWithAvailabi
     if (options?.startDate && options?.endDate) {
       const start = new Date(options.startDate);
       const end = new Date(options.endDate);
+      if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+        return cars.map((c) => {
+          const fleetCount = (c as any).fleet_count ?? 1;
+          return {
+            ...c,
+            fleet_count: fleetCount,
+            available_units: c.is_available ? fleetCount : 0,
+            is_sold_out: !c.is_available,
+          };
+        });
+      }
 
       const activeBookings = await prisma.booking.findMany({
         where: {

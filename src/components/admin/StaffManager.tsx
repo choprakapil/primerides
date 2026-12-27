@@ -95,6 +95,12 @@ export default function StaffManager({
     setStaff(staffList);
   }, [staffList]);
 
+  useEffect(() => {
+    if (paramsError || paramsSuccess) {
+      setIsSubmitting(false);
+    }
+  }, [paramsError, paramsSuccess]);
+
   const [activeTab, setActiveTab] = useState<"directory" | "provision" | "matrix" | "security">("directory");
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "superadmin" | "staff">("all");

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
-import { getCurrentAdmin } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { createRazorpayOrder } from "@/server/payments/razorpay";
 import { createMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
@@ -19,8 +19,8 @@ export async function POST(req: NextRequest) {
   const rateLimitResult = await paymentRateLimiter(req);
   if (rateLimitResult) return rateLimitResult;
   try {
-    const customer = await getCurrentCustomer();
-    const admin = await getCurrentAdmin();
+    const customer = await getCurrentCustomer(req);
+    const admin = await getCurrentAdmin(req);
 
     if (!customer && !admin) {
       return apiUnauthorized("Authentication required. Please log in to process payment.");
@@ -52,8 +52,14 @@ export async function POST(req: NextRequest) {
       return apiError("Booking reservation not found.", 404);
     }
 
-    // Ownership check: Customer must own the booking, unless admin
-    if (customer && !admin && booking.customer_id !== customer.id) {
+    // Ownership / Admin RBAC & hub scope check
+    const isOwner = Boolean(customer && booking.customer_id === customer.id);
+    const isAuthorizedAdmin = Boolean(
+      admin &&
+        hasAdminPermission(admin, [ADMIN_PERMISSIONS.PAYMENTS_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_MANAGE]) &&
+        hasLocationAccess(admin, booking.location_id ?? booking.car?.location_id)
+    );
+    if (!isOwner && !isAuthorizedAdmin) {
       return apiError("Unauthorized: You do not have permission to pay for this reservation.", 403);
     }
 

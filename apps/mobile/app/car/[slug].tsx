@@ -298,9 +298,25 @@ export default function CarDetailScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPlanId, customDurationDays, monthlyCount, pickupDayOffset]);
 
-  const handleApplyCoupon = async () => {
-    const clean = couponCode.trim().toUpperCase();
+  useEffect(() => {
+    if (pickupDayOffset === 0) {
+      const currentIstHr = getIstCurrentHour();
+      if (pickupHour <= currentIstHr) {
+        if (currentIstHr >= 23) {
+          setPickupDayOffset(1);
+        } else {
+          const nextHr = currentIstHr + 1;
+          setPickupHour(nextHr);
+          setHourPeriod(nextHr >= 12 ? "PM" : "AM");
+        }
+      }
+    }
+  }, [pickupDayOffset, pickupHour]);
+
+  const applyPromoCode = async (rawCode: string, silentInvalid = false) => {
+    const clean = rawCode.trim().toUpperCase();
     if (!clean) return;
+    setCouponCode(clean);
     const res = await api.coupons.validate({
       code: clean,
       amount: priceEstimate.base,
@@ -308,12 +324,21 @@ export default function CarDetailScreen() {
     if (res.success && res.data) {
       setAppliedCouponCode(res.data.code);
       setCouponDiscount(Number(res.data.discountAmount || 0));
-      Alert.alert("Promo Applied", `Saved ₹${Number(res.data.discountAmount || 0).toLocaleString("en-IN")} with ${res.data.code}!`);
-    } else {
+      if (!silentInvalid) {
+        Alert.alert(
+          "Promo Applied",
+          `Saved ₹${Number(res.data.discountAmount || 0).toLocaleString("en-IN")} with ${res.data.code}!`
+        );
+      }
+    } else if (!silentInvalid) {
       setAppliedCouponCode(null);
       setCouponDiscount(0);
       Alert.alert("Invalid Code", res.error || "Coupon could not be applied.");
     }
+  };
+
+  const handleApplyCoupon = async () => {
+    await applyPromoCode(couponCode);
   };
 
   const handleBookingSubmit = async () => {
@@ -875,7 +900,7 @@ export default function CarDetailScreen() {
                     {promotions.map((p) => (
                       <TouchableOpacity
                         key={p.id}
-                        onPress={() => setCouponCode(p.code)}
+                        onPress={() => applyPromoCode(p.code)}
                         style={{
                           paddingHorizontal: 10,
                           paddingVertical: 5,
@@ -1131,7 +1156,12 @@ export default function CarDetailScreen() {
       </Modal>
 
       {/* Key Commercial Terms Modal */}
-      <Modal visible={showTermsModal} transparent animationType="fade">
+      <Modal
+        visible={showTermsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowTermsModal(false)}
+      >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalBox}>
             <View style={styles.modalHeaderRow}>

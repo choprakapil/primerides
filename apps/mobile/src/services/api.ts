@@ -288,7 +288,10 @@ export const api = {
       if (storedRefreshToken) {
         await apiRequest("/api/v1/auth/logout", {
           method: "POST",
-          body: JSON.stringify({ refreshToken: storedRefreshToken }),
+          body: JSON.stringify({
+            refreshToken: storedRefreshToken,
+            deactivateAllDevices: true,
+          }),
         }).catch(() => {});
       }
       await clearTokens();

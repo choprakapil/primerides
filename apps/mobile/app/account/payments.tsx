@@ -98,6 +98,17 @@ export default function MobilePaymentsScreen() {
   }, [isAuthenticated]);
 
   useEffect(() => {
+    hasHandledAutoPayRef.current = false;
+  }, [params.bookingId, params.autoPay]);
+
+  useEffect(() => {
+    if (selectedBooking) {
+      setPaymentOption("advance");
+      setUtrNumber("");
+    }
+  }, [selectedBooking?.id]);
+
+  useEffect(() => {
     if (hasHandledAutoPayRef.current) return;
     const bookings = data?.unpaidBookings;
     if (bookings && bookings.length > 0) {
@@ -174,9 +185,11 @@ export default function MobilePaymentsScreen() {
           notes: `Mobile Sandbox Payment (${effectiveOption})`,
         });
         if (simRes.success) {
-          Alert.alert("Payment Captured", "Sandbox payment captured successfully!", [
-            { text: "OK", onPress: () => setSelectedBooking(null) },
-          ]);
+          Alert.alert(
+            "Payment Captured",
+            simRes.message || "Sandbox payment captured successfully!",
+            [{ text: "OK", onPress: () => setSelectedBooking(null) }]
+          );
           fetchPayments();
         } else {
           Alert.alert("Payment Failed", simRes.error || "Unable to complete transaction.");
@@ -439,7 +452,12 @@ export default function MobilePaymentsScreen() {
       )}
 
       {/* Checkout Modal */}
-      <Modal visible={!!selectedBooking} transparent animationType="slide">
+      <Modal
+        visible={!!selectedBooking}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedBooking(null)}
+      >
         <KeyboardAvoidingView
           style={styles.modalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : "height"}

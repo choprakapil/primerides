@@ -8,74 +8,74 @@
   },
   "templates": {
     "bookingConfirmed": {
-      "whatsapp": "Dear {customer_name}, your PrimeRides self-drive reservation #{booking_id} for {car_name} is CONFIRMED! Pickup: {pickup_location} on {pickup_date}.",
-      "sms": "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: +918800003301"
+      "sms": "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: 9045301702",
+      "whatsapp": "Dear {customer_name}, your PrimeRides self-drive reservation #{booking_id} for {car_name} is CONFIRMED! Pickup: {pickup_location} on {pickup_date}."
     },
     "kycApproved": {
-      "whatsapp": "Hello {customer_name}, your Driving License & ID have been VERIFIED successfully. You are ready for vehicle handover!",
-      "sms": "PrimeRides: Your KYC documents are verified! Handover ready for booking #{booking_id}."
+      "sms": "PrimeRides: Your KYC documents are verified! Handover ready for booking #{booking_id}.",
+      "whatsapp": "Hello {customer_name}, your Driving License & ID have been VERIFIED successfully. You are ready for vehicle handover!"
     },
     "kycRejected": {
-      "whatsapp": "Hello {customer_name}, your KYC document verification requires attention: {reason}. Please re-upload via your account portal.",
-      "sms": "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: +918800003301"
+      "sms": "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: 9045301702",
+      "whatsapp": "Hello {customer_name}, your KYC document verification requires attention: {reason}. Please re-upload via your account portal."
     },
     "tripReminder": {
-      "whatsapp": "Reminder: Your PrimeRides trip starts tomorrow at {pickup_time}. Our concierge will meet you at {pickup_location}.",
-      "sms": "PrimeRides: Trip reminder for tomorrow at {pickup_time} ({pickup_location}). Have a great drive!"
+      "sms": "PrimeRides: Trip reminder for tomorrow at {pickup_time} ({pickup_location}). Have a great drive!",
+      "whatsapp": "Reminder: Your PrimeRides trip starts tomorrow at {pickup_time}. Our concierge will meet you at {pickup_location}."
     }
   },
   "adminAlerts": {
     "newBookingSms": true,
     "newBookingEmail": true,
     "newKycAlert": true,
-    "alertEmail": "support@primerides.in",
+    "alertEmail": "concierge@primerides.in",
     "alertPhone": "+917015312155",
     "alertWhatsappPhone": "+917015312155",
     "events": {
       "newBookingPending": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "paymentPending": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "paymentDone": {
-        "whatsapp": true,
         "sms": true,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "paymentFailed": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "bookingStatusChange": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "refundUpdate": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "kycSubmitted": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       },
       "kycDecision": {
-        "whatsapp": false,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": false
       },
       "newLead": {
-        "whatsapp": true,
         "sms": false,
-        "email": true
+        "email": true,
+        "whatsapp": true
       }
     }
   },
@@ -84,49 +84,49 @@
     "defaultChannel": "both",
     "events": {
       "otp": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": false
+        "sendEmail": false,
+        "allowWhatsapp": true
       },
       "bookingPending": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "paymentPending": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "paymentDone": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "paymentFailed": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "bookingStatusChange": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "refundUpdate": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "kycDecision": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       },
       "passwordReset": {
-        "allowWhatsapp": true,
         "allowSms": true,
-        "sendEmail": true
+        "sendEmail": true,
+        "allowWhatsapp": true
       }
     }
   },

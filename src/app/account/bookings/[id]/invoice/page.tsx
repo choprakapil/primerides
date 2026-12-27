@@ -58,7 +58,7 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
   if (!isAuthorized && customer) {
     const isOwner =
       booking.customer_id === customer.id ||
-      (customer.phone && booking.phone === customer.phone);
+      (booking.customer_id === null && customer.phone && booking.phone === customer.phone);
     if (isOwner) isAuthorized = true;
   }
 

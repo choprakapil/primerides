@@ -315,6 +315,14 @@ function mergeNotificationSettings(raw: Partial<NotificationSettings> | null | u
       ...DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!,
       ...(input.veblikaTemplates || {}),
     },
+    mobilePush: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.mobilePush!,
+      ...(input.mobilePush || {}),
+    },
+    mobileApp: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.mobileApp!,
+      ...(input.mobileApp || {}),
+    },
   };
 }
 
@@ -332,40 +340,14 @@ export const getNotificationSettings = (): NotificationSettings => {
   return mergeNotificationSettings(loaded);
 };
 export const saveNotificationSettings = (data: Partial<NotificationSettings>): NotificationSettings => {
-  const merged = mergeNotificationSettings({
-    ...getNotificationSettings(),
-    ...data,
-    adminAlerts: {
-      ...getNotificationSettings().adminAlerts,
-      ...(data.adminAlerts || {}),
-      events: {
-        ...(getNotificationSettings().adminAlerts.events || ({} as any)),
-        ...(data.adminAlerts?.events || {}),
-      },
-    },
-    customerRouting: {
-      ...(getNotificationSettings().customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
-      ...(data.customerRouting || {}),
-      events: {
-        ...(getNotificationSettings().customerRouting?.events || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!.events),
-        ...(data.customerRouting?.events || {}),
-      },
-    },
-    veblikaTemplates: {
-      ...(getNotificationSettings().veblikaTemplates || DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!),
-      ...(data.veblikaTemplates || {}),
-    },
-  });
-  return writeConfigFileAndDb<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, getNotificationSettings());
-};
-
-export const saveNotificationSettingsAsync = async (
-  data: Partial<NotificationSettings>
-): Promise<NotificationSettings> => {
-  const current = await getNotificationSettingsAsync();
+  const current = getNotificationSettings();
   const merged = mergeNotificationSettings({
     ...current,
     ...data,
+    announcementBar: {
+      ...current.announcementBar,
+      ...(data.announcementBar || {}),
+    },
     adminAlerts: {
       ...current.adminAlerts,
       ...(data.adminAlerts || {}),
@@ -385,6 +367,57 @@ export const saveNotificationSettingsAsync = async (
     veblikaTemplates: {
       ...(current.veblikaTemplates || DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!),
       ...(data.veblikaTemplates || {}),
+    },
+    mobilePush: {
+      ...(current.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!),
+      ...(data.mobilePush || {}),
+    },
+    mobileApp: {
+      ...(current.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+      ...(data.mobileApp || {}),
+    },
+  });
+  return writeConfigFileAndDb<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, current);
+};
+
+export const saveNotificationSettingsAsync = async (
+  data: Partial<NotificationSettings>
+): Promise<NotificationSettings> => {
+  const current = await getNotificationSettingsAsync();
+  const merged = mergeNotificationSettings({
+    ...current,
+    ...data,
+    announcementBar: {
+      ...current.announcementBar,
+      ...(data.announcementBar || {}),
+    },
+    adminAlerts: {
+      ...current.adminAlerts,
+      ...(data.adminAlerts || {}),
+      events: {
+        ...(current.adminAlerts.events || ({} as any)),
+        ...(data.adminAlerts?.events || {}),
+      },
+    },
+    customerRouting: {
+      ...(current.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
+      ...(data.customerRouting || {}),
+      events: {
+        ...(current.customerRouting?.events || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!.events),
+        ...(data.customerRouting?.events || {}),
+      },
+    },
+    veblikaTemplates: {
+      ...(current.veblikaTemplates || DEFAULT_NOTIFICATION_SETTINGS.veblikaTemplates!),
+      ...(data.veblikaTemplates || {}),
+    },
+    mobilePush: {
+      ...(current.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!),
+      ...(data.mobilePush || {}),
+    },
+    mobileApp: {
+      ...(current.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+      ...(data.mobileApp || {}),
     },
   });
   return writeConfigFileAndDbAsync<NotificationSettings>("notifications", NOTIFICATIONS_FILE, merged, current);

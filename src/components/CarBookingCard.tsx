@@ -25,8 +25,6 @@ import {
   calculateBookingTariff,
   DEFAULT_GST_RATE_PERCENTAGE,
   isMonthlyRentalPlan,
-  normalizeRentalMode,
-  resolveEffectiveChauffeurRate,
 } from "@/lib/pricing";
 import PackageSelector from "@/components/fleet/PackageSelector";
 import HandoverModeSelector from "@/components/fleet/HandoverModeSelector";
@@ -174,12 +172,10 @@ export default function CarBookingCard({
     requestedMonths
   );
 
-  const rentalMode = normalizeRentalMode(car.rentalMode);
-  const resolvedChauffeurRate = resolveEffectiveChauffeurRate(car.chauffeurRatePerDay);
+  const rentalMode = "self_drive" as const;
 
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);
-  const [withChauffeur, setWithChauffeur] = useState(rentalMode === "chauffeur");
   const [notes, setNotes] = useState("");
 
   // Handover Mode: Delivery vs Hub Pickup
@@ -293,15 +289,11 @@ export default function CarBookingCard({
   useEffect(() => {
     setAppliedCoupon((prev) => (prev ? null : prev));
     setCouponSuccess(null);
-  }, [selectedPlanId, startDate, endDate, withChauffeur]);
+  }, [selectedPlanId, startDate, endDate]);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConflictError, setIsConflictError] = useState(false);
-
-  // Standardized Canonical Price calculations
-  const effectiveWithChauffeur =
-    rentalMode === "chauffeur" ? true : rentalMode === "self_drive" ? false : withChauffeur;
 
   const isSelectedMonthly = isMonthlyRentalPlan(selectedPlan);
 
@@ -311,8 +303,8 @@ export default function CarBookingCard({
       endDate,
       planPrice: Number(selectedPlan?.price || car.pricePerDay || 3999),
       securityDeposit: Number(selectedPlan?.security_deposit ?? (car.securityDeposit || 5000)),
-      withChauffeur: effectiveWithChauffeur,
-      chauffeurRatePerDay: resolvedChauffeurRate,
+      withChauffeur: false,
+      chauffeurRatePerDay: 0,
       discountAmount: appliedCoupon ? appliedCoupon.discountAmount : 0,
       gstRatePercentage: gstRatePercentageProp,
       isMonthlyPlan: isSelectedMonthly,
@@ -323,8 +315,6 @@ export default function CarBookingCard({
     endDate,
     selectedPlan,
     car,
-    effectiveWithChauffeur,
-    resolvedChauffeurRate,
     appliedCoupon,
     gstRatePercentageProp,
     isSelectedMonthly,
@@ -382,7 +372,6 @@ export default function CarBookingCard({
     return `/account/login?callbackUrl=${encodeURIComponent(`/cars/${slug}?${cbParams.toString()}`)}`;
   };
 
-  const chauffeurFee = tariff.chauffeurFee;
   const netTotalAmount = tariff.taxableAmount;
   const discountAmount = tariff.discountAmount;
   // WS7.1: authoritative payable mirrors the server grand total
@@ -513,7 +502,7 @@ export default function CarBookingCard({
           endDate: end.toISOString(),
           pickupLocation: effectivePickupLocation,
           dropLocation: effectivePickupLocation,
-          withChauffeur: effectiveWithChauffeur,
+          withChauffeur: false,
           notes: [notes, handoverNote].filter(Boolean).join(" | "),
           couponCode: appliedCoupon ? appliedCoupon.code : undefined,
           platform: "web",
@@ -1013,51 +1002,6 @@ export default function CarBookingCard({
           discountAmount={appliedCoupon?.discountAmount}
         />
 
-        {/* Driving / Chauffeur Mode Section (Dynamic per car.rentalMode) */}
-        {rentalMode === "self_drive" ? (
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
-            <span className="font-bold text-slate-800">Self-Drive Rental Only</span>
-            <span className="text-[11px] font-semibold text-slate-500">Customer Drives</span>
-          </div>
-        ) : rentalMode === "chauffeur" ? (
-          <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-[#fffdf7] border border-[#e6d7ad] text-xs">
-            <div>
-              <span className="block font-bold text-[#090e1a]">Chauffeur-Driven Included</span>
-              <span className="block text-[10.5px] text-slate-500">
-                Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
-              </span>
-            </div>
-            <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 tabular-nums">
-              +₹{chauffeurFee.toLocaleString("en-IN")}
-            </span>
-          </div>
-        ) : (
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="chauffeurToggle"
-                  checked={withChauffeur}
-                  onChange={(e) => setWithChauffeur(e.target.checked)}
-                  className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
-                />
-                <label htmlFor="chauffeurToggle" className="text-xs text-slate-800 font-bold cursor-pointer">
-                  Add Professional Chauffeur
-                  <span className="block text-[10.5px] text-slate-500 font-normal">
-                    Uniformed, verified driver (+₹{resolvedChauffeurRate.toLocaleString("en-IN")}/day)
-                  </span>
-                </label>
-              </div>
-              {effectiveWithChauffeur && (
-                <span className="text-xs font-bold text-[#936e16] bg-amber-50 px-2 py-0.5 rounded border border-amber-200 tabular-nums">
-                  +₹{chauffeurFee.toLocaleString("en-IN")}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Live Price Breakdown Card */}
         <div className="p-4 rounded-2xl bg-[#fcfbf9] border border-[#e6d7ad]/80 space-y-2.5 text-xs shadow-2xs">
           <div className="flex items-baseline justify-between gap-3 text-slate-600">
@@ -1069,14 +1013,6 @@ export default function CarBookingCard({
               ₹{planPrice.toLocaleString("en-IN")}
             </span>
           </div>
-          {effectiveWithChauffeur && (
-            <div className="flex items-baseline justify-between gap-3 text-slate-600">
-              <span className="min-w-0">Chauffeur Service:</span>
-              <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
-                +₹{chauffeurFee.toLocaleString("en-IN")}
-              </span>
-            </div>
-          )}
           {appliedCoupon && (
             <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
               <span className="flex items-center gap-1 min-w-0">
@@ -1470,14 +1406,6 @@ export default function CarBookingCard({
                       ₹{planPrice.toLocaleString("en-IN")}
                     </span>
                   </div>
-                  {effectiveWithChauffeur && (
-                    <div className="flex items-baseline justify-between gap-3 text-slate-600">
-                      <span className="min-w-0">Chauffeur Service:</span>
-                      <span className="text-[#090e1a] font-bold tabular-nums whitespace-nowrap shrink-0">
-                        +₹{chauffeurFee.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
                   {appliedCoupon && (
                     <div className="flex items-baseline justify-between gap-3 text-emerald-700 font-bold">
                       <span className="min-w-0">Promo Discount ({appliedCoupon.code}):</span>

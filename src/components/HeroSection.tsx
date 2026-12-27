@@ -121,11 +121,11 @@ function buildCityGroups(
           ],
         });
       }
-    } else if (!preset) {
+    } else {
       const existing = byKey.get(slug)!;
-      if (loc.name && !existing.pickup.some((p) => p.label === loc.name)) {
-        existing.pickup.unshift({ value: `${loc.name}${loc.address ? ` (${loc.address})` : ""}`, label: loc.name });
-        existing.drop.unshift({ value: loc.name, label: loc.name });
+      if (loc.name && !existing.pickup.some((p) => p.label === loc.name || p.value === loc.name)) {
+        existing.pickup.push({ value: `${loc.name}${loc.address ? ` (${loc.address})` : ""}`, label: loc.name });
+        existing.drop.push({ value: loc.name, label: loc.name });
       }
     }
   }

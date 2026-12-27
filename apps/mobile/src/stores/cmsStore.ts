@@ -215,12 +215,17 @@ export const useCmsStore = create<CmsState>((set, get) => ({
           updates.minAdvancePercentage = d.bookingPayment.minAdvancePercentage;
         }
         if (d.commercialTerms) {
+          const prevTerms = get().commercialTerms;
           updates.commercialTerms = {
-            title: d.commercialTerms.hoverTitle || d.commercialTerms.linkLabel || "Key Commercial Terms",
+            title:
+              d.commercialTerms.hoverTitle ||
+              d.commercialTerms.linkLabel ||
+              prevTerms.title ||
+              "Key Commercial Terms",
             points:
               Array.isArray(d.commercialTerms.points) && d.commercialTerms.points.length > 0
                 ? d.commercialTerms.points
-                : [],
+                : prevTerms.points,
           };
         }
         if (d.faqChatbot) updates.faqChatbot = d.faqChatbot;

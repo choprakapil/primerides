@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
+import { PENDING_VERIFY_COOKIE_NAME } from "@/server/auth/otp";
 import { deletePrivateDocument } from "@/server/storage";
 import { apiSuccess, apiUnauthorized, apiError } from "@/server/utils/api-response";
 import { recordCriticalAuditDb, recordForensicEvent } from "@/server/logging/forensic";
@@ -47,6 +48,7 @@ async function handleDeleteAccount(req: NextRequest) {
           email: anonymizedEmail,
           full_name: "Deleted User",
           password: null,
+          avatar_url: null,
         },
       });
 
@@ -118,6 +120,7 @@ async function handleDeleteAccount(req: NextRequest) {
     const cookieStore = await cookies();
     cookieStore.delete("primerides_customer_token");
     cookieStore.delete("primerides_customer_refresh");
+    cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
 
     return apiSuccess(
       { deleted: true },

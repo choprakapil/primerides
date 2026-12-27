@@ -30,6 +30,11 @@ export async function GET(req: NextRequest) {
     const q = searchParams.get("q")?.trim();
     const statusFilter = searchParams.get("status")?.trim()?.toLowerCase(); // 'all' | 'verified' | 'pending' | 'unverified'
 
+    const hubLocWhere =
+      admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)
+        ? { location_id: { in: admin.allowedLocationIds } }
+        : {};
+
     const baseWhere: any = {
       deleted_at: null,
       ...(admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)
@@ -37,7 +42,7 @@ export async function GET(req: NextRequest) {
             bookings: {
               some: {
                 deleted_at: null,
-                location_id: { in: admin.allowedLocationIds },
+                ...hubLocWhere,
               },
             },
           }
@@ -103,7 +108,7 @@ export async function GET(req: NextRequest) {
           created_at: true,
           updated_at: true,
           bookings: {
-            where: { deleted_at: null },
+            where: { deleted_at: null, ...hubLocWhere },
             select: {
               id: true,
               booking_code: true,
@@ -176,7 +181,7 @@ export async function GET(req: NextRequest) {
       prisma.customerUser.count({
         where: {
           ...baseWhere,
-          bookings: { some: { deleted_at: null, status: { in: ["active", "confirmed"] } } },
+          bookings: { some: { deleted_at: null, status: { in: ["active", "confirmed"] }, ...hubLocWhere } },
         },
       }),
     ]);

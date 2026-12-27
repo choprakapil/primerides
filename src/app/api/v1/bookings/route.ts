@@ -63,6 +63,13 @@ export async function POST(req: NextRequest) {
     const parsedPlanId = rentalPlanId ? (typeof rentalPlanId === "string" ? parseInt(rentalPlanId, 10) : rentalPlanId) : undefined;
     const parsedLocationId = locationId ? (typeof locationId === "string" ? parseInt(locationId, 10) : locationId) : undefined;
 
+    const cleanPickupLocation =
+      typeof pickupLocation === "string" ? pickupLocation.trim().slice(0, 250) : undefined;
+    const cleanDropLocation =
+      typeof dropLocation === "string" ? dropLocation.trim().slice(0, 250) : undefined;
+    const cleanNotes =
+      typeof notes === "string" ? notes.trim().slice(0, 500) : undefined;
+
     // 3. Execute Atomic Booking Engine (Identity strictly locked to session)
     const result = await createBookingSafe({
       customerId: customer.id,
@@ -74,13 +81,13 @@ export async function POST(req: NextRequest) {
       locationId: parsedLocationId,
       startDate,
       endDate,
-      pickupLocation,
-      dropLocation,
-      withChauffeur: !!withChauffeur,
-      couponCode: typeof couponCode === "string" ? couponCode.trim() : undefined,
+      pickupLocation: cleanPickupLocation,
+      dropLocation: cleanDropLocation,
+      withChauffeur: false,
+      couponCode: typeof couponCode === "string" ? couponCode.trim().slice(0, 64) : undefined,
       source: resolvedPlatform === "web" ? "web_customer_portal" : `${resolvedPlatform}_app`,
       platform: resolvedPlatform,
-      notes,
+      notes: cleanNotes,
       idempotencyKey,
     });
 

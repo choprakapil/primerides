@@ -45,7 +45,7 @@ export default async function AdminStaffPage({
     }),
   ]);
 
-  const sanitizedStaff = staffList.map((u) => ({
+  const sanitizedStaffAll = staffList.map((u) => ({
     id: u.id,
     name: u.name,
     username: u.username,
@@ -56,6 +56,17 @@ export default async function AdminStaffPage({
     is_active: u.is_active,
     created_at: u.created_at.toISOString(),
   }));
+
+  const sanitizedStaff =
+    admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)
+      ? sanitizedStaffAll.filter(
+          (u) =>
+            u.role !== "superadmin" &&
+            Array.isArray(u.allowed_location_ids) &&
+            u.allowed_location_ids.length > 0 &&
+            u.allowed_location_ids.every((id) => admin.allowedLocationIds!.includes(id))
+        )
+      : sanitizedStaffAll;
 
   const serializedPermissions = ALL_PERMISSIONS.map((p) => ({
     key: p.key,

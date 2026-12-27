@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentCustomer } from "@/server/auth/customer";
-import { getCurrentAdmin } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { verifyGatewayPaymentWithRazorpay, verifyPaymentSignature } from "@/server/payments/razorpay";
 import { verifyMobileCheckoutToken } from "@/server/payments/mobile-checkout-token";
@@ -20,8 +20,8 @@ export async function POST(req: NextRequest) {
   const rateLimitResult = await paymentRateLimiter(req);
   if (rateLimitResult) return rateLimitResult;
   try {
-    const customer = await getCurrentCustomer();
-    const admin = await getCurrentAdmin();
+    const customer = await getCurrentCustomer(req);
+    const admin = await getCurrentAdmin(req);
 
     const body = await req.json().catch(() => ({}));
     const bookingId = body.bookingId;
@@ -60,11 +60,17 @@ export async function POST(req: NextRequest) {
       return apiError("Booking reservation not found.", 404);
     }
 
-    if (customer && !admin && booking.customer_id !== customer.id) {
-      return apiError("Unauthorized: You do not own this reservation.", 403);
-    }
-    if (!customer && !admin && checkoutTokenPayload && booking.customer_id !== checkoutTokenPayload.customerId) {
-      return apiError("Unauthorized: Checkout token does not match reservation owner.", 403);
+    const isOwner = Boolean(customer && booking.customer_id === customer.id);
+    const isTokenOwner = Boolean(
+      !customer && !admin && checkoutTokenPayload && booking.customer_id === checkoutTokenPayload.customerId
+    );
+    const isAuthorizedAdmin = Boolean(
+      admin &&
+        hasAdminPermission(admin, [ADMIN_PERMISSIONS.PAYMENTS_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_MANAGE]) &&
+        hasLocationAccess(admin, booking.location_id ?? booking.car?.location_id)
+    );
+    if (!isOwner && !isTokenOwner && !isAuthorizedAdmin) {
+      return apiError("Unauthorized: You do not have permission to verify this reservation payment.", 403);
     }
 
     if (booking.status === "cancelled" || booking.status === "expired") {

@@ -2273,12 +2273,12 @@ export default function BookingsManager({
 
             {/* Cancel Booking Checkbox */}
             {refundingBooking.status !== "cancelled" && (
-              <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer pt-1">
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 font-medium cursor-pointer pt-1.5">
                 <input
                   type="checkbox"
                   checked={refundCancelBooking}
                   onChange={(e) => setRefundCancelBooking(e.target.checked)}
-                  className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                  className="w-4 h-4 shrink-0 accent-[#c59b27] rounded border-slate-300"
                 />
                 <span>Also transition booking status to <strong>Cancelled</strong> and release fleet dates</span>
               </label>
