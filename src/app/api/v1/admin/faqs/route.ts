@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { authorizeAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiSuccess, apiCreated, apiError } from "@/server/utils/api-response";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
@@ -24,9 +25,6 @@ export async function GET(req: NextRequest) {
 
     return apiSuccess({ faqs, pagination: { total, page, limit, pages: Math.ceil(total / limit) } }, "Admin FAQs retrieved.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     console.error("Admin FAQ fetch error:", error);
     return apiError("Internal server error.", 500);
   }
@@ -34,7 +32,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const admin = await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { admin, errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
     const body = await req.json();
 
     const { question, answer, category, sort_order } = body;
@@ -66,9 +65,6 @@ export async function POST(req: NextRequest) {
 
     return apiCreated(faq, "FAQ created successfully.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     console.error("Admin FAQ create error:", error);
     return apiError("Failed to create FAQ.", 500);
   }
@@ -76,7 +72,8 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const admin = await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { admin, errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
     const body = await req.json();
     const { id, is_active, question, answer, category, sort_order } = body;
 
@@ -114,9 +111,6 @@ export async function PATCH(req: NextRequest) {
 
     return apiSuccess(updated, "FAQ updated successfully.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     console.error("Admin FAQ update error:", error);
     return apiError("Failed to update FAQ.", 500);
   }
@@ -124,7 +118,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const admin = await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { admin, errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
     const { searchParams } = new URL(req.url);
     const id = parseInt(searchParams.get("id") || "", 10);
 
@@ -155,9 +150,6 @@ export async function DELETE(req: NextRequest) {
 
     return apiSuccess({ id }, "FAQ deleted successfully.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     console.error("Admin FAQ delete error:", error);
     return apiError("Failed to delete FAQ.", 500);
   }

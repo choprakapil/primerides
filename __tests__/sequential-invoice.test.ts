@@ -54,12 +54,13 @@ describe("Issue #6: Sequential Invoice Numbering (GST Rule 46)", () => {
       return;
     }
 
-    // Create 3 bookings in sequence with non-overlapping dates
+    // Create 3 bookings in sequence within the same Financial Year (avoiding Apr 1 boundary splits)
+    const baseOffsetDays = 110;
     const codes: string[] = [];
 
     for (let i = 0; i < 3; i++) {
-      const futureStart = new Date(Date.now() + 86400000 * (90 + i * 5));
-      const futureEnd = new Date(Date.now() + 86400000 * (92 + i * 5));
+      const futureStart = new Date(Date.now() + 86400000 * (baseOffsetDays + i * 5));
+      const futureEnd = new Date(Date.now() + 86400000 * (baseOffsetDays + 2 + i * 5));
 
       const result = await createBookingSafe({
         fullName: `Sequential Test User ${i + 1}`,

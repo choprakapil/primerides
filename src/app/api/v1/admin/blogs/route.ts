@@ -1,12 +1,13 @@
 import { NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/client";
-import { requireAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { authorizeAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiSuccess, apiCreated, apiError } from "@/server/utils/api-response";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
@@ -26,9 +27,6 @@ export async function GET(req: NextRequest) {
 
     return apiSuccess({ blogs, pagination: { total, page, limit, pages: Math.ceil(total / limit) } }, "Admin blogs retrieved.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     console.error("Admin blogs fetch error:", error);
     return apiError("Internal server error.", 500);
   }
@@ -36,7 +34,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const admin = await requireAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE);
+    const { admin, errorResponse } = await authorizeAdminPermission(ADMIN_PERMISSIONS.CONTENT_MANAGE, req);
+    if (errorResponse) return errorResponse;
     const body = await req.json();
 
     const {
@@ -115,9 +114,6 @@ export async function POST(req: NextRequest) {
 
     return apiCreated(blog, "Blog article published successfully.");
   } catch (error: any) {
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Forbidden")) {
-      return apiError(error.message, 403);
-    }
     if (error.code === "P2002") {
       return apiError("A blog post with this title / slug already exists.", 409);
     }

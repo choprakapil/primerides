@@ -680,8 +680,8 @@ export function normalizePolicySlug(rawSlug: string, fallback = "policy"): strin
 
 export function getPolicyPageHref(slug: string): string {
   const clean = normalizePolicySlug(slug, "terms");
-  if (clean === "terms") return "/terms";
-  if (clean === "privacy") return "/privacy";
+  if (clean === "terms" || clean === "terms-and-conditions") return "/terms";
+  if (clean === "privacy" || clean === "privacy-policy") return "/privacy";
   return `/policy/${clean}`;
 }
 

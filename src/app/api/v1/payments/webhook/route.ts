@@ -464,7 +464,7 @@ export async function POST(req: NextRequest) {
                     processed_at: new Date(),
                   },
                 });
-              } else if (targetBooking.status === "cancelled") {
+              } else {
                 await tx.cancellation.create({
                   data: {
                     booking_id: targetBookingId!,
@@ -524,7 +524,7 @@ export async function POST(req: NextRequest) {
             const freshRefund = await tx.payment.findUnique({
               where: { id: existingRefund.id },
             });
-            if (!freshRefund || freshRefund.status === "refunded" || freshRefund.status === "failed") {
+            if (!freshRefund || freshRefund.status === "failed") {
               return;
             }
 

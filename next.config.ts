@@ -3,6 +3,21 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: "/privacy-policy", destination: "/privacy", permanent: true },
+      { source: "/policy/privacy-policy", destination: "/privacy", permanent: true },
+      { source: "/policy/privacy", destination: "/privacy", permanent: true },
+      { source: "/terms-and-conditions", destination: "/terms", permanent: true },
+      { source: "/policy/terms-and-conditions", destination: "/terms", permanent: true },
+      { source: "/policy/terms", destination: "/terms", permanent: true },
+      {
+        source: "/refund-cancellation-policy",
+        destination: "/policy/refund-cancellation-policy",
+        permanent: true,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

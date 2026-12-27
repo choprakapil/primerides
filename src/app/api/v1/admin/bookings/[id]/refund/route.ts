@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
-import { createRazorpayRefund } from "@/server/payments/razorpay";
+import { createRazorpayRefund, isGatewayRefundEligible } from "@/server/payments/razorpay";
 import {
   allocateRefundAcrossCapturedPayments,
   computeBookingPaymentSummary,
@@ -143,11 +143,7 @@ export async function POST(
         const ref = chunk.originalPaymentRef.trim();
         const gw = chunk.gateway.trim().toLowerCase();
         const isRealRazorpayPayment =
-          refundChannel !== "offline" &&
-          gw === "razorpay" &&
-          ref.startsWith("pay_") &&
-          !ref.startsWith("pay_sim_") &&
-          !ref.startsWith("pay_test_");
+          refundChannel !== "offline" && isGatewayRefundEligible(gw, ref);
 
         const offlineGateway = gw === "cash" || gw === "admin_pos" || gw === "upi" ? gw : "offline";
         const lockRef = isRealRazorpayPayment

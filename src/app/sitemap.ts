@@ -40,8 +40,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   } catch (err) {
     console.error("[Sitemap Generator] Failed to query policy pages:", err);
   }
-  for (const fallbackSlug of ["privacy-policy", "terms-and-conditions", "refund-cancellation-policy"]) {
-    const href = `/${fallbackSlug}`;
+  for (const fallbackSlug of ["privacy", "terms", "refund-cancellation-policy"]) {
+    const href = getPolicyPageHref(fallbackSlug);
     if (!seen.has(href)) {
       seen.add(href);
       policyRoutes.push({

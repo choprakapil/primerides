@@ -18,6 +18,19 @@ export function isPaymentSimulationAllowed(): boolean {
   return env === "development" || env === "test";
 }
 
+export function isGatewayRefundEligible(gateway: string, paymentRef: string): boolean {
+  const gw = (gateway || "").trim().toLowerCase();
+  const ref = (paymentRef || "").trim();
+  if (gw !== "razorpay" || !ref.startsWith("pay_")) {
+    return false;
+  }
+  const isSimulatedRef = ref.startsWith("pay_sim_") || ref.startsWith("pay_test_");
+  if (isSimulatedRef && !isPaymentSimulationAllowed()) {
+    return false;
+  }
+  return true;
+}
+
 export function isTestRazorpayKey(keyId: string = getKeyId()): boolean {
   return keyId.trim().startsWith("rzp_test_");
 }

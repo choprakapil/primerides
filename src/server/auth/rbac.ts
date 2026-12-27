@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { prisma } from "../db/client";
 import { verifyAccessToken } from "./jwt";
+import { apiError, apiUnauthorized } from "../utils/api-response";
 
 export const ADMIN_PERMISSIONS = {
   FLEET_MANAGE: "fleet.manage",
@@ -244,4 +245,31 @@ export async function requireAdminPermission(
   }
 
   return admin;
+}
+
+/**
+ * Authorizes an admin HTTP request and returns either the authenticated admin
+ * or a standardized 401/403 API error response without throwing.
+ */
+export async function authorizeAdminPermission(
+  permission: AdminPermission | AdminPermission[],
+  req?: Request | { headers?: Headers | { get(name: string): string | null }; cookies?: any }
+) {
+  const admin = await getCurrentAdmin(req);
+  if (!admin) {
+    return {
+      admin: null,
+      errorResponse: apiUnauthorized("Admin authentication required."),
+    } as const;
+  }
+
+  if (!hasAdminPermission(admin, permission)) {
+    const needed = Array.isArray(permission) ? permission.join(" or ") : permission;
+    return {
+      admin: null,
+      errorResponse: apiError(`Forbidden: You lack the required permission (${needed}).`, 403),
+    } as const;
+  }
+
+  return { admin, errorResponse: null } as const;
 }

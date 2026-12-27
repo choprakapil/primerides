@@ -1,6 +1,6 @@
 import { prisma } from "../db/client";
 import { notifyBookingConfirmed, notifyBookingCancelled } from "@/server/notifications";
-import { createRazorpayRefund } from "@/server/payments/razorpay";
+import { createRazorpayRefund, isGatewayRefundEligible } from "@/server/payments/razorpay";
 import { recordForensicEvent } from "@/server/logging/forensic";
 import {
   allocateRefundAcrossCapturedPayments,
@@ -1195,11 +1195,7 @@ export async function cancelBookingForCustomer(
       const chunk = allocationResult.allocations[i];
       const ref = chunk.originalPaymentRef.trim();
       const gw = (chunk.gateway || "razorpay").trim().toLowerCase();
-      const isRazorpayGateway =
-        gw === "razorpay" &&
-        ref.startsWith("pay_") &&
-        !ref.startsWith("pay_sim_") &&
-        !ref.startsWith("pay_test_");
+      const isRazorpayGateway = isGatewayRefundEligible(gw, ref);
       const internalRefundRef = isRazorpayGateway
         ? `rfnd_cust_${bookingId}_${i}_${ts}_${Math.random().toString(36).slice(2, 7)}`
         : `RFND_OFF_C_${ts}_${chunk.capturedPaymentId}_${i}`;
