@@ -18,9 +18,11 @@ interface CustomerData {
 
 interface ProfileSecurityClientProps {
   customer: CustomerData;
+  hasPassword?: boolean;
 }
 
-export default function ProfileSecurityClient({ customer }: ProfileSecurityClientProps) {
+export default function ProfileSecurityClient({ customer, hasPassword: initialHasPassword = true }: ProfileSecurityClientProps) {
+  const [hasPassword, setHasPassword] = useState(initialHasPassword);
   const router = useRouter();
   const [fullName, setFullName] = useState(customer.fullName || "");
   const [email, setEmail] = useState(customer.email || "");
@@ -186,7 +188,8 @@ export default function ProfileSecurityClient({ customer }: ProfileSecurityClien
 
       const res = await updateCustomerPasswordAction(formData);
       if (res.success) {
-        setPasswordMsg({ type: "success", text: "Password updated successfully!" });
+        setPasswordMsg({ type: "success", text: hasPassword ? "Password updated successfully!" : "Password created successfully!" });
+        setHasPassword(true);
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
@@ -424,10 +427,12 @@ export default function ProfileSecurityClient({ customer }: ProfileSecurityClien
           </div>
         </div>
 
-        {/* Change Password Card */}
+        {/* Change / Create Password Card */}
         <div className="card border shadow-2xs rounded-4 overflow-hidden">
           <div className="card-header py-3 px-4 border-bottom" style={{ background: "#fcfbf9", borderColor: "rgba(230, 215, 173, 0.7)" }}>
-            <h5 className="card-title mb-0 fw-bold text-dark">Change Password</h5>
+            <h5 className="card-title mb-0 fw-bold text-dark">
+              {hasPassword ? "Change Password" : "Set Account Password"}
+            </h5>
             <small className="text-muted">Secure your account with Argon2id hardware-guarded encryption</small>
           </div>
           <div className="card-body p-4">
@@ -438,17 +443,19 @@ export default function ProfileSecurityClient({ customer }: ProfileSecurityClien
             )}
 
             <form onSubmit={handlePasswordSubmit}>
-              <div className="mb-3">
-                <label className="form-label fw-semibold text-dark text-sm">Current Password</label>
-                <input
-                  type="password"
-                  className="form-control"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
+              {hasPassword && (
+                <div className="mb-3">
+                  <label className="form-label fw-semibold text-dark text-sm">Current Password</label>
+                  <input
+                    type="password"
+                    className="form-control"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="••••••••"
+                    required
+                  />
+                </div>
+              )}
 
               <div className="row g-3 mb-3">
                 <div className="col-12 col-md-6">
@@ -481,7 +488,7 @@ export default function ProfileSecurityClient({ customer }: ProfileSecurityClien
                   disabled={isUpdatingPassword}
                   className="pr-portal-btn-obsidian px-4 py-2"
                 >
-                  {isUpdatingPassword ? "Updating..." : "Update Password"}
+                  {isUpdatingPassword ? "Saving..." : hasPassword ? "Update Password" : "Set Password"}
                 </button>
               </div>
             </form>

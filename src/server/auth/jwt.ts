@@ -80,6 +80,15 @@ export async function createAccessToken(
   return `${data}.${signature}`;
 }
 
+function constantTimeEqualStrings(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 /**
  * Verifies an HS256 JWT using Web Crypto API (Edge & Node compatible).
  */
@@ -92,7 +101,7 @@ export async function verifyAccessToken(token: string): Promise<TokenPayload | n
     const data = `${encodedHeader}.${encodedPayload}`;
     const expectedSignature = await sign(data, JWT_SECRET);
 
-    if (signature !== expectedSignature) return null;
+    if (!constantTimeEqualStrings(signature, expectedSignature)) return null;
 
     const payload: TokenPayload = JSON.parse(base64UrlDecode(encodedPayload));
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {

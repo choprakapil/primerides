@@ -92,9 +92,13 @@ export async function GET(req: NextRequest) {
           payments: {
             select: {
               id: true,
+              booking_id: true,
               amount: true,
               status: true,
               payment_method: true,
+              gateway: true,
+              transaction_ref: true,
+              metadata: true,
             },
           },
         },

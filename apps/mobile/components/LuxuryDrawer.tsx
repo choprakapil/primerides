@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import {
   Animated,
-  Dimensions,
   Image,
   Linking,
   Modal,
@@ -10,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,8 +30,6 @@ import {
   Bell,
 } from "lucide-react-native";
 
-const DRAWER_WIDTH = Math.min(315, Math.round(Dimensions.get("window").width * 0.82));
-
 interface LuxuryDrawerProps {
   visible: boolean;
   onClose: () => void;
@@ -41,17 +39,19 @@ export default function LuxuryDrawer({
   visible,
   onClose,
 }: LuxuryDrawerProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(315, Math.round(windowWidth * 0.82));
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated } = useAuthStore();
   const { brandName, tagline, phoneRaw, whatsappDigits, weddingChauffeur, unreadNotifCount } = useCmsStore();
 
-  const slideX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
+  const slideX = useRef(new Animated.Value(-drawerWidth)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
-      slideX.setValue(-DRAWER_WIDTH);
+      slideX.setValue(-drawerWidth);
       backdropOpacity.setValue(0);
       Animated.parallel([
         Animated.spring(slideX, {
@@ -67,12 +67,12 @@ export default function LuxuryDrawer({
         }),
       ]).start();
     }
-  }, [visible, slideX, backdropOpacity]);
+  }, [visible, drawerWidth, slideX, backdropOpacity]);
 
   const closeWithAnim = (after?: () => void) => {
     Animated.parallel([
       Animated.timing(slideX, {
-        toValue: -DRAWER_WIDTH,
+        toValue: -drawerWidth,
         duration: 180,
         useNativeDriver: true,
       }),
@@ -136,7 +136,7 @@ export default function LuxuryDrawer({
           style={[
             styles.drawerPanel,
             {
-              width: DRAWER_WIDTH,
+              width: drawerWidth,
               paddingTop: insets.top + 14,
               paddingBottom: Math.max(insets.bottom, 16) + 8,
               transform: [{ translateX: slideX }],

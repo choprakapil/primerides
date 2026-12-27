@@ -1,8 +1,10 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
+import { prisma } from "@/server/db/client";
 import { getCustomerPaymentsPaginated, getCustomerUnpaidBookingsPaginated } from "@/server/booking";
-import { getPoliciesConfigAsync } from "@/server/settings";
+import { getDeduplicatedRefundDataset, roundCurrency } from "@/server/payments/accounting";
+import { getPoliciesConfigAsync, getSiteSettingsAsync } from "@/server/settings";
 import PaymentsLedgerClient from "@/components/account/PaymentsLedgerClient";
 
 export const dynamic = "force-dynamic";
@@ -15,34 +17,52 @@ export default async function CustomerPaymentsPage() {
     redirect("/account/login?callbackUrl=/account/payments");
   }
 
-  const [paymentsRes, unpaidRes, policies] = await Promise.all([
+  const [paymentsRes, unpaidRes, policies, siteSettings, allCustomerPayments] = await Promise.all([
     getCustomerPaymentsPaginated(customer.id, 1, 15),
     getCustomerUnpaidBookingsPaginated(customer.id, 1, 10),
     getPoliciesConfigAsync(),
+    getSiteSettingsAsync(),
+    prisma.payment.findMany({
+      where: { booking: { customer_id: customer.id, deleted_at: null } },
+      select: {
+        id: true,
+        booking_id: true,
+        amount: true,
+        status: true,
+        payment_method: true,
+        transaction_ref: true,
+        gateway: true,
+        metadata: true,
+      },
+    }),
   ]);
 
   const payments = JSON.parse(JSON.stringify(paymentsRes.payments));
   const unpaidBookings = JSON.parse(JSON.stringify(unpaidRes.unpaidBookings));
 
-  const totalCaptured = payments
-    .filter((p: any) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
-    .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-
-  const refundPayments = payments.filter(
-    (p: any) => p.status === "refunded" || p.payment_method === "refund"
-  );
-  const totalRefunded = refundPayments.reduce(
-    (sum: number, p: any) => sum + Number(p.amount || 0),
-    0
+  const totalCaptured = roundCurrency(
+    allCustomerPayments
+      .filter((p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
   );
 
-  const netSettled = Math.max(0, totalCaptured - totalRefunded);
+  const refundDataset = getDeduplicatedRefundDataset(allCustomerPayments);
+  const refundPayments = refundDataset.completedRefundsList;
+  const totalRefunded = roundCurrency(
+    refundPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0)
+  );
 
-  const totalAuthorized = payments
-    .filter((p: any) => p.status === "authorized")
-    .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+  const netSettled = Math.max(0, roundCurrency(totalCaptured - totalRefunded));
+
+  const totalAuthorized = roundCurrency(
+    allCustomerPayments
+      .filter((p) => p.status === "authorized" && p.payment_method !== "refund")
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+  );
 
   const pendingUnpaidTotal = Number(unpaidRes.totalOutstandingBalance || 0);
+  const siteUpiId = (siteSettings as any)?.upiId || (siteSettings as any)?.manualUpiId || null;
+  const siteUpiQr = (siteSettings as any)?.upiQrImageUrl || (siteSettings as any)?.qrImageUrl || null;
 
   return (
     <div className="pt-2 pt-md-3 pb-3">
@@ -156,17 +176,24 @@ export default async function CustomerPaymentsPage() {
         </div>
       </div>
 
-      <PaymentsLedgerClient
-        initialPayments={payments}
-        initialUnpaidBookings={unpaidBookings}
-        initialPaymentsPagination={paymentsRes.pagination}
-        initialUnpaidPagination={unpaidRes.pagination}
-        initialTotalOutstandingBalance={unpaidRes.totalOutstandingBalance}
-        bookingPaymentConfig={policies.bookingPayment}
-        customerEmail={customer.email || undefined}
-        customerPhone={customer.phone}
-        customerName={customer.fullName}
-      />
+      <Suspense fallback={<div className="p-4 text-muted">Loading payment ledger...</div>}>
+        <PaymentsLedgerClient
+          initialPayments={payments}
+          initialUnpaidBookings={unpaidBookings}
+          initialPaymentsPagination={paymentsRes.pagination}
+          initialUnpaidPagination={unpaidRes.pagination}
+          initialTotalOutstandingBalance={unpaidRes.totalOutstandingBalance}
+          manualUpiConfig={
+            siteUpiId || siteUpiQr
+              ? { upiId: siteUpiId, qrImageUrl: siteUpiQr, accountName: siteSettings.legalCorporateName || siteSettings.brandName }
+              : null
+          }
+          bookingPaymentConfig={policies.bookingPayment}
+          customerEmail={customer.email || undefined}
+          customerPhone={customer.phone}
+          customerName={customer.fullName}
+        />
+      </Suspense>
     </div>
   );
 }

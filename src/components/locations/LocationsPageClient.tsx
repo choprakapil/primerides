@@ -165,7 +165,7 @@ export default function LocationsPageClient({
 
                         <div className="d-flex flex-wrap align-items-center gap-2 mt-auto pt-2">
                           <Link
-                            href={`/cars?location=${encodeURIComponent(loc.name)}`}
+                            href={`/cars?location=${encodeURIComponent(loc.slug || loc.name)}`}
                             className="btn-prime d-inline-flex align-items-center justify-content-center gap-2 text-decoration-none text-nowrap"
                             style={{
                               height: "40px",

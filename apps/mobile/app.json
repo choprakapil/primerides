@@ -7,11 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "primerides",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/images/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f8fafc"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.primerides.app",
@@ -37,6 +32,7 @@
         "READ_MEDIA_IMAGES",
         "POST_NOTIFICATIONS"
       ],
+      "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -59,7 +55,8 @@
         "expo-image-picker",
         {
           "photosPermission": "PrimeRides requires access to your photo library to upload existing identity and licence documents.",
-          "cameraPermission": "PrimeRides requires access to your camera to photograph your Driving Licence and identity documents for fast KYC verification."
+          "cameraPermission": "PrimeRides requires access to your camera to photograph your Driving Licence and identity documents for fast KYC verification.",
+          "microphonePermission": false
         }
       ],
       "expo-font",

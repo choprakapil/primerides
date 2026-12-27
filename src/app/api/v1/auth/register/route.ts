@@ -22,13 +22,16 @@ export async function POST(req: NextRequest) {
       return apiError("Phone number, full name, and password are required.", 400);
     }
 
-    if (password.length < 6) {
-      return apiError("Password must be at least 6 characters long.", 400);
+    if (password.length < 8) {
+      return apiError("Password must be at least 8 characters long.", 400);
     }
 
     const rawPhone = phone.trim();
     const digitsOnly = normalizeOtpPhone10(rawPhone);
-    const cleanPhone = digitsOnly.length === 10 ? digitsOnly : rawPhone;
+    if (!/^[6-9]\d{9}$/.test(digitsOnly)) {
+      return apiError("Please enter a valid 10-digit Indian mobile number.", 400);
+    }
+    const cleanPhone = digitsOnly;
     const cleanEmail = email?.trim()?.toLowerCase() || null;
 
     // 2. Check Existing Phone across all formatting variants (+91, 0, raw)

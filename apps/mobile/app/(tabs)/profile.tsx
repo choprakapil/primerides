@@ -8,7 +8,6 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
-  Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../../src/stores/authStore";
@@ -31,7 +30,13 @@ export default function ProfileScreen() {
   const { user, isAuthenticated, logout, deleteAccount } = useAuthStore();
   const [isDeleting, setIsDeleting] = useState(false);
   const [notifChannel, setNotifChannel] = useState<"whatsapp" | "sms" | "both">("both");
+  const [allowChannelChoice, setAllowChannelChoice] = useState(true);
   const [savingChannel, setSavingChannel] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.avatarUrl]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -41,16 +46,22 @@ export default function ProfileScreen() {
         if (res.success && res.data?.notificationChannel) {
           setNotifChannel(res.data.notificationChannel);
         }
+        if (res.success && typeof res.data?.allowCustomerChannelChoice === "boolean") {
+          setAllowChannelChoice(res.data.allowCustomerChannelChoice);
+        }
       })
       .catch(() => {});
   }, [isAuthenticated]);
 
   const handleSelectChannel = async (next: "whatsapp" | "sms" | "both") => {
+    if (!allowChannelChoice) return;
+    const prev = notifChannel;
     setNotifChannel(next);
     setSavingChannel(true);
     const res = await api.customer.updatePreferences(next);
     setSavingChannel(false);
     if (!res.success) {
+      setNotifChannel(prev);
       Alert.alert("Update Failed", res.error || "Could not update notification preference.");
     }
   };
@@ -120,7 +131,7 @@ export default function ProfileScreen() {
         {/* Member Card */}
         <View style={styles.profileHeader}>
           <View style={styles.avatar}>
-            {user.avatarUrl ? (
+            {user.avatarUrl && !avatarFailed ? (
               <Image
                 source={{
                   uri: user.avatarUrl.startsWith("http")
@@ -128,6 +139,7 @@ export default function ProfileScreen() {
                     : `${API_BASE_URL}${user.avatarUrl}`,
                 }}
                 style={{ width: 56, height: 56, borderRadius: 28 }}
+                onError={() => setAvatarFailed(true)}
               />
             ) : (
               <Text style={styles.avatarText}>
@@ -215,8 +227,13 @@ export default function ProfileScreen() {
               return (
                 <TouchableOpacity
                   key={opt.id}
+                  disabled={!allowChannelChoice || savingChannel}
                   onPress={() => handleSelectChannel(opt.id)}
-                  style={[styles.channelPill, active && styles.channelPillActive]}
+                  style={[
+                    styles.channelPill,
+                    active && styles.channelPillActive,
+                    !allowChannelChoice && { opacity: 0.55 },
+                  ]}
                 >
                   <Text style={[styles.channelPillText, active && styles.channelPillTextActive]}>
                     {opt.label}

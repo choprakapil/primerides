@@ -1479,7 +1479,7 @@ export default function AccountsManager({
               <textarea
                 rows={2}
                 className="form-control form-control-sm"
-                placeholder="e.g. Collected by Driver Amit at Terminal 3 handover..."
+                placeholder="e.g. Collected by hub executive at Terminal 3 handover..."
                 value={manualNotes}
                 onChange={(e) => setManualNotes(e.target.value)}
               />

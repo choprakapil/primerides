@@ -6,6 +6,7 @@ import NotificationChannelPicker from "@/components/account/NotificationChannelP
 import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
+import { sanitizeInternalCallbackUrl } from "@/lib/safeRedirect";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function CustomerRegisterPage({
   searchParams: Promise<{ error?: string; callbackUrl?: string }>;
 }) {
   const params = await searchParams;
+  const safeCallbackUrl = sanitizeInternalCallbackUrl(params?.callbackUrl, "/account");
 
   const labelStyle: React.CSSProperties = {
     display: "block",
@@ -142,7 +144,7 @@ export default async function CustomerRegisterPage({
           )}
 
           <form action={customerRegisterAction}>
-            <input type="hidden" name="callbackUrl" value={params?.callbackUrl || "/account"} />
+            <input type="hidden" name="callbackUrl" value={safeCallbackUrl} />
             <div style={{ marginBottom: "14px" }}>
               <label htmlFor="register-fullName" style={labelStyle}>
                 Full Name <span style={{ color: "#c59b27" }}>*</span>
@@ -207,8 +209,8 @@ export default async function CustomerRegisterPage({
                   type="password"
                   name="password"
                   required
-                  minLength={6}
-                  placeholder="Minimum 6 characters"
+                  minLength={8}
+                  placeholder="Minimum 8 characters"
                   style={inputStyle}
                 />
               </div>
@@ -255,8 +257,8 @@ export default async function CustomerRegisterPage({
               Already have an account?{" "}
               <Link
                 href={
-                  params?.callbackUrl
-                    ? `/account/login?callbackUrl=${encodeURIComponent(params.callbackUrl)}`
+                  safeCallbackUrl && safeCallbackUrl !== "/account"
+                    ? `/account/login?callbackUrl=${encodeURIComponent(safeCallbackUrl)}`
                     : "/account/login"
                 }
                 style={{ fontWeight: 700, color: "#8d6910", textDecoration: "none" }}

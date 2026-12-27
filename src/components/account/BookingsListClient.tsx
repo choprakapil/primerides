@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatIstDate } from "@/lib/dates";
+import { computeBookingPaymentSummary } from "@/server/payments/accounting";
 
 interface BookingItem {
   id: number;
@@ -99,6 +100,14 @@ export default function BookingsListClient({
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState("");
 
+  // Extend trip state
+  const [extendingBookingId, setExtendingBookingId] = useState<number | null>(null);
+  const [extendEndDateInput, setExtendEndDateInput] = useState("");
+  const [extendReason, setExtendReason] = useState("");
+  const [extendLoading, setExtendLoading] = useState(false);
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [extendSuccessMap, setExtendSuccessMap] = useState<Record<number, string>>({});
+
   // Coupon state
   const [couponInputs, setCouponInputs] = useState<Record<number, string>>({});
   const [couponLoadingId, setCouponLoadingId] = useState<number | null>(null);
@@ -152,6 +161,54 @@ export default function BookingsListClient({
       setCouponErrors((prev) => ({ ...prev, [bookingId]: "Network error. Please try again." }));
     } finally {
       setCouponLoadingId(null);
+    }
+  }
+
+  async function handleExtendBooking(booking: BookingItem) {
+    if (!extendEndDateInput) {
+      setExtendError("Please select a new return date & time.");
+      return;
+    }
+    setExtendLoading(true);
+    setExtendError(null);
+    try {
+      const targetIso = new Date(extendEndDateInput).toISOString();
+      const res = await fetch(`/api/v1/bookings/${booking.id}/extend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          newEndDate: targetIso,
+          reason: extendReason.trim() || undefined,
+        }),
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setExtendError(json.error || "Unable to extend trip.");
+        return;
+      }
+      setBookingsState((prev) =>
+        prev.map((item) =>
+          item.id === booking.id
+            ? {
+                ...item,
+                end_date: json.data?.newEndDate || targetIso,
+                total_amount: json.data?.booking?.total_amount ?? item.total_amount,
+              }
+            : item
+        )
+      );
+      setExtendSuccessMap((prev) => ({
+        ...prev,
+        [booking.id]: json.message || "Trip extended successfully.",
+      }));
+      setExtendingBookingId(null);
+      setExtendReason("");
+      router.refresh();
+    } catch {
+      setExtendError("Network error while extending trip.");
+    } finally {
+      setExtendLoading(false);
     }
   }
 
@@ -315,16 +372,9 @@ export default function BookingsListClient({
               b.pickup_location?.toLowerCase().includes("delivery");
             const carImageUrl = resolveCarImage(b.car);
             const totalAmt = Number(b.total_amount || 0);
-            const paidAmt = Array.isArray(b.payments)
-              ? b.payments
-                  .filter(
-                    (p) =>
-                      (p.status === "captured" || p.status === "successful") &&
-                      p.payment_method !== "refund"
-                  )
-                  .reduce((sum, p) => sum + Number(p.amount || 0), 0)
-              : 0;
-            const balanceDue = Math.max(0, totalAmt - paidAmt);
+            const bookingSummary = computeBookingPaymentSummary(b.payments || [], totalAmt);
+            const paidAmt = bookingSummary.netPaid;
+            const balanceDue = bookingSummary.outstandingBalance;
             const canPayMore =
               !["cancelled", "expired"].includes(b.status) &&
               balanceDue > 0;
@@ -479,8 +529,32 @@ export default function BookingsListClient({
                           Cancel
                         </button>
                       )}
+                      {["confirmed", "active"].includes(b.status) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const curEnd = new Date(b.end_date);
+                            const nextEnd = new Date(curEnd.getTime() + 24 * 60 * 60 * 1000);
+                            const localIso = new Date(nextEnd.getTime() - nextEnd.getTimezoneOffset() * 60000)
+                              .toISOString()
+                              .slice(0, 16);
+                            setExtendEndDateInput(localIso);
+                            setExtendReason("");
+                            setExtendError(null);
+                            setExtendingBookingId(b.id);
+                          }}
+                          className="pr-portal-btn-outline"
+                        >
+                          Extend Trip
+                        </button>
+                      )}
                     </div>
                   </div>
+                  {extendSuccessMap[b.id] && (
+                    <div className="alert alert-success py-2 px-3 mt-3 mb-0 text-xs">
+                      {extendSuccessMap[b.id]}
+                    </div>
+                  )}
 
                   {/* Expanded Breakdown (Only shows additional details — no repeated CTAs) */}
                   {isExpanded && (
@@ -596,6 +670,55 @@ export default function BookingsListClient({
                             </div>
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Extend Trip Dialog Inline */}
+                  {extendingBookingId === b.id && (
+                    <div className="mt-3 p-3 rounded-3 bg-[#fffdf7] border border-[#e6d7ad]">
+                      <h6 className="fw-bold text-[#090e1a] mb-1">Extend Return Date &amp; Time</h6>
+                      <p className="text-muted text-xs mb-2">
+                        Availability is re-checked live across the fleet hub; additional days &amp; GST are added to your reservation balance.
+                      </p>
+                      {extendError && <div className="alert alert-danger py-1.5 px-3 text-xs mb-2">{extendError}</div>}
+                      <div className="row g-2 mb-2">
+                        <div className="col-12 col-sm-6">
+                          <label className="text-muted text-xs fw-semibold d-block mb-1">New Return Date &amp; Time</label>
+                          <input
+                            type="datetime-local"
+                            value={extendEndDateInput}
+                            onChange={(e) => setExtendEndDateInput(e.target.value)}
+                            className="form-control form-control-sm"
+                          />
+                        </div>
+                        <div className="col-12 col-sm-6">
+                          <label className="text-muted text-xs fw-semibold d-block mb-1">Note (optional)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Returning after evening flight"
+                            value={extendReason}
+                            onChange={(e) => setExtendReason(e.target.value)}
+                            className="form-control form-control-sm"
+                          />
+                        </div>
+                      </div>
+                      <div className="d-flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleExtendBooking(b)}
+                          disabled={extendLoading}
+                          className="pr-portal-btn-gold"
+                        >
+                          {extendLoading ? "Checking availability..." : "Confirm Extension"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExtendingBookingId(null)}
+                          className="pr-portal-btn-outline"
+                        >
+                          Cancel
+                        </button>
                       </div>
                     </div>
                   )}

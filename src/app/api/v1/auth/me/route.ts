@@ -3,6 +3,7 @@ import { getCurrentCustomer } from "@/server/auth/customer";
 import { hashPassword, verifyPassword } from "@/server/auth/passwords";
 import { prisma } from "@/server/db/client";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { recordForensicEvent } from "@/server/logging/forensic";
 
 export async function GET(req: NextRequest) {
   const customer = await getCurrentCustomer(req);
@@ -76,9 +77,10 @@ export async function PATCH(req: NextRequest) {
       updateData.email = cleanedEmail;
     }
 
+    let passwordUpdated = false;
     if (typeof newPassword === "string" && newPassword.length > 0) {
-      if (newPassword.length < 6) {
-        return apiError("New password must be at least 6 characters long.", 400);
+      if (newPassword.length < 8) {
+        return apiError("New password must be at least 8 characters long.", 400);
       }
       // If account already has a password, verify current password first
       if (existing.password) {
@@ -91,24 +93,47 @@ export async function PATCH(req: NextRequest) {
         }
       }
       updateData.password = await hashPassword(newPassword);
+      passwordUpdated = true;
     }
 
     if (Object.keys(updateData).length === 0) {
       return apiError("No profile changes provided.", 400);
     }
 
-    const updated = await prisma.customerUser.update({
-      where: { id: current.id },
-      data: updateData,
-      select: {
-        id: true,
-        phone: true,
-        email: true,
-        full_name: true,
-        avatar_url: true,
-        is_verified: true,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.customerUser.update({
+        where: { id: current.id },
+        data: updateData,
+        select: {
+          id: true,
+          phone: true,
+          email: true,
+          full_name: true,
+          avatar_url: true,
+          is_verified: true,
+        },
+      });
+      if (passwordUpdated) {
+        await tx.session.updateMany({
+          where: { user_id: current.id, user_type: "customer", is_revoked: false },
+          data: { is_revoked: true },
+        });
+      }
+      return row;
     });
+
+    if (passwordUpdated) {
+      recordForensicEvent({
+        category: "AUTH",
+        action: "CUSTOMER_PASSWORD_CHANGED",
+        severity: "warn",
+        actorType: "customer",
+        actorId: current.id,
+        entity: "CustomerUser",
+        entityId: current.id,
+        summary: `Customer #${current.id} updated password and revoked active sessions.`,
+      });
+    }
 
     return apiSuccess(
       {

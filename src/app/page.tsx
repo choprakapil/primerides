@@ -11,7 +11,7 @@ import BlogSection from "@/components/BlogSection";
 import FaqSection from "@/components/FaqSection";
 import SeoContentSection from "@/components/SeoContentSection";
 import CustomHeadTags from "@/components/CustomHeadTags";
-import { getHomepageConfigAsync } from "@/server/settings";
+import { getHomepageConfigAsync, getSiteSettingsAsync } from "@/server/settings";
 import { getFleetCars } from "@/server/fleet";
 import { prisma } from "@/server/db/client";
 import { getBlogs, getFaqs, getTestimonials } from "@/server/cms";
@@ -30,7 +30,7 @@ export async function generateMetadata() {
 
 export default async function HomePage() {
   const now = new Date();
-  const [config, liveFleet, rawCoupons, liveLocations, liveBlogs, liveFaqs, liveTestimonials, seoMeta] =
+  const [config, liveFleet, rawCoupons, liveLocations, liveBlogs, liveFaqs, liveTestimonials, siteSettings, seoMeta] =
     await Promise.all([
       getHomepageConfigAsync(),
       getFleetCars().catch(() => []),
@@ -58,6 +58,7 @@ export default async function HomePage() {
       getBlogs(6).catch(() => []),
       getFaqs(5).catch(() => []),
       getTestimonials(10).catch(() => []),
+      getSiteSettingsAsync(),
       getPageMeta("/"),
     ]);
 
@@ -98,6 +99,7 @@ export default async function HomePage() {
       />
       <WeddingChauffeurSection
         sectionConfig={config.sections?.weddingSection}
+        fallbackWhatsapp={siteSettings.whatsappRaw}
       />
       <AboutSection
         fleetCount={liveFleet.length}

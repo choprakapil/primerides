@@ -99,13 +99,43 @@ export async function PATCH(
         const freshCoupon = await tx.coupon.findUnique({
           where: { id: couponRes.coupon!.id },
         });
+        const now = new Date();
         if (
           !freshCoupon ||
           freshCoupon.deleted_at ||
           !freshCoupon.is_active ||
+          (freshCoupon.valid_from && now < new Date(freshCoupon.valid_from)) ||
+          (freshCoupon.valid_until && now > new Date(freshCoupon.valid_until)) ||
           (freshCoupon.usage_limit && freshCoupon.used_count >= freshCoupon.usage_limit)
         ) {
-          throw new Error("This promo code has reached its redemption limit.");
+          throw new Error("This promo code is expired, inactive, or has reached its redemption limit.");
+        }
+
+        if (freshCoupon.new_users_only && freshBooking.coupon_id !== freshCoupon.id) {
+          const priorCount = await tx.booking.count({
+            where: {
+              id: { not: bookingId },
+              OR: [{ customer_id: customer.id }, ...(customer.phone ? [{ phone: customer.phone }] : [])],
+              status: { notIn: ["cancelled", "expired"] },
+            },
+          });
+          if (priorCount > 0) {
+            throw new Error("This promo code is exclusively for first-time customers.");
+          }
+        }
+
+        if (freshCoupon.per_user_limit && freshBooking.coupon_id !== freshCoupon.id) {
+          const userUsedCount = await tx.booking.count({
+            where: {
+              coupon_id: freshCoupon.id,
+              id: { not: bookingId },
+              OR: [{ customer_id: customer.id }, ...(customer.phone ? [{ phone: customer.phone }] : [])],
+              status: { notIn: ["cancelled", "expired"] },
+            },
+          });
+          if (userUsedCount >= freshCoupon.per_user_limit) {
+            throw new Error(`You have already used this promo code the maximum ${freshCoupon.per_user_limit} time(s).`);
+          }
         }
 
         // If replacing a different previous coupon on the pending booking, decrement its used_count safely
@@ -188,12 +218,12 @@ export async function PATCH(
       });
 
       recordCriticalAuditDb({
-        actorId: customer.id,
+        actorId: null,
         actorType: "customer",
         action: "BOOKING_COUPON_APPLIED",
         entity: "Booking",
         entityId: bookingId,
-        afterState: { coupon: couponRes.coupon.code, discountAmount, newTotal: gstBreakdown.grandTotal },
+        afterState: { customerId: customer.id, coupon: couponRes.coupon.code, discountAmount, newTotal: gstBreakdown.grandTotal },
       });
       recordForensicEvent({
         category: "BOOKING",

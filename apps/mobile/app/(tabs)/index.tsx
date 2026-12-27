@@ -200,18 +200,18 @@ export default function FleetBrowseScreen() {
         return false;
       }
 
-      if (transFilter !== "all" && c.transmission.toLowerCase() !== transFilter.toLowerCase()) {
+      if (transFilter !== "all" && (c.transmission || "").toLowerCase() !== transFilter.toLowerCase()) {
         return false;
       }
-      if (fuelFilter !== "all" && !c.fuel_type.toLowerCase().includes(fuelFilter.toLowerCase())) {
+      if (fuelFilter !== "all" && !(c.fuel_type || "").toLowerCase().includes(fuelFilter.toLowerCase())) {
         return false;
       }
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
-        c.name.toLowerCase().includes(q) ||
-        c.brand.toLowerCase().includes(q) ||
+        (c.name || "").toLowerCase().includes(q) ||
+        (c.brand || "").toLowerCase().includes(q) ||
         (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
         (c.location?.name && c.location.name.toLowerCase().includes(q)) ||
         (c.location?.city && c.location.city.toLowerCase().includes(q))

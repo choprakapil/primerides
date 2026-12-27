@@ -146,6 +146,17 @@ export async function PATCH(
       }
     }
 
+    // Validate handover payment amount numerically before locking
+    if (status === "active" && paymentAmount !== undefined && paymentAmount !== null && paymentAmount !== "") {
+      const parsedPayAmt = Number(paymentAmount);
+      if (!Number.isFinite(parsedPayAmt) || parsedPayAmt <= 0) {
+        return apiError("Handover payment amount must be a valid positive number.", 400);
+      }
+    }
+
+    let resolvedOldStatus = oldStatus;
+    let resolvedBookingCode = booking.booking_code;
+
     await prisma.$transaction(async (tx) => {
       await lockBookingForUpdate(tx, bookingId);
       const lockedBooking = await tx.booking.findUnique({
@@ -154,6 +165,16 @@ export async function PATCH(
       });
       if (!lockedBooking) {
         throw new Error("Booking not found inside lock.");
+      }
+
+      resolvedOldStatus = lockedBooking.status as BookingStatus;
+      resolvedBookingCode = lockedBooking.booking_code;
+      const lockedTransition = canTransitionBooking(resolvedOldStatus, status as BookingStatus);
+      if (!lockedTransition.allowed) {
+        throw Object.assign(
+          new Error(lockedTransition.reason || `Cannot transition booking from "${resolvedOldStatus}" to "${status}".`),
+          { statusCode: 400 }
+        );
       }
 
       // 1. If handover with collected payment, record payment row
@@ -168,7 +189,8 @@ export async function PATCH(
         const isAlreadyPaid = txPaymentSummary.isFullyPaid;
 
         if (!isAlreadyPaid && paymentAmount && paymentRef) {
-          if (Number(paymentAmount) + 0.01 < requiredAmount) {
+          const cleanPayAmount = Number(paymentAmount);
+          if (!Number.isFinite(cleanPayAmount) || cleanPayAmount <= 0 || cleanPayAmount + 0.01 < requiredAmount) {
             throw new Error(`Collected handover payment (₹${paymentAmount}) is less than remaining balance (₹${requiredAmount}).`);
           }
           await tx.payment.create({
@@ -176,7 +198,7 @@ export async function PATCH(
               booking_id: bookingId,
               transaction_ref: String(paymentRef).trim(),
               gateway: paymentMethod === "cash" ? "cash" : "admin_pos",
-              amount: paymentAmount,
+              amount: cleanPayAmount,
               currency: "INR",
               status: "captured",
               payment_method: paymentMethod,
@@ -219,9 +241,9 @@ export async function PATCH(
 
       // 3b. If status transitioned to cancelled, ensure cancellation record exists & release coupon quota
       if (status === "cancelled") {
-        if (booking.coupon_id && oldStatus !== "cancelled") {
+        if (lockedBooking.coupon_id && resolvedOldStatus !== "cancelled") {
           await tx.coupon.updateMany({
-            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            where: { id: lockedBooking.coupon_id, used_count: { gt: 0 } },
             data: { used_count: { decrement: 1 } },
           });
         }
@@ -248,7 +270,7 @@ export async function PATCH(
       await tx.bookingStatusHistory.create({
         data: {
           booking_id: bookingId,
-          from_status: oldStatus,
+          from_status: resolvedOldStatus,
           to_status: status,
           changed_by_user_id: admin.id,
           changed_by_role: `admin (${admin.username})`,
@@ -264,7 +286,7 @@ export async function PATCH(
           action: "BOOKING_STATUS_CHANGED",
           entity: "Booking",
           entity_id: bookingId,
-          before_state: { status: oldStatus },
+          before_state: { status: resolvedOldStatus },
           after_state: {
             status,
             notes,

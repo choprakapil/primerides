@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trackPaymentInitiated, trackPaymentCompleted } from "@/lib/analytics";
 import { BookingPaymentConfig, DEFAULT_POLICIES_CONFIG } from "@/types/siteSettings";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 
 export interface PaymentRecord {
   id: number;
@@ -175,6 +176,13 @@ export default function PaymentsLedgerClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const autoOpenedBookingRef = useRef<string | null>(null);
+  const checkoutModalRef = useFocusTrap<HTMLDivElement>({
+    isOpen: Boolean(selectedBooking),
+    onClose: () => {
+      if (!isProcessing) setSelectedBooking(null);
+    },
+    initialFocus: "first",
+  });
 
   // Auto-open payment modal when redirected right after completing a reservation
   useEffect(() => {
@@ -782,11 +790,11 @@ export default function PaymentsLedgerClient({
 
         return (
           <>
-            <div className="modal show d-block" tabIndex={-1} style={{ zIndex: 1055 }}>
-              <div className="modal-dialog modal-dialog-centered">
+            <div className="modal show d-block" role="dialog" aria-modal="true" aria-labelledby="pr-checkout-modal-title" tabIndex={-1} style={{ zIndex: 1055 }}>
+              <div className="modal-dialog modal-dialog-centered" ref={checkoutModalRef}>
                 <div className="modal-content rounded-4 border-0 shadow-lg">
                   <div className="modal-header py-3 px-4 border-bottom">
-                    <h5 className="modal-title fw-bold text-dark">Complete Booking Payment</h5>
+                    <h5 id="pr-checkout-modal-title" className="modal-title fw-bold text-dark">Complete Booking Payment</h5>
                     <button
                       type="button"
                       className="btn-close"

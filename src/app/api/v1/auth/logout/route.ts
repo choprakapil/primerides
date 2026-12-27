@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/server/db/client";
 import { verifyAccessToken, getJwtSecret } from "@/server/auth/jwt";
+import { PENDING_VERIFY_COOKIE_NAME } from "@/server/auth/otp";
 import { apiSuccess } from "@/server/utils/api-response";
 import { recordForensicEvent } from "@/server/logging/forensic";
 
@@ -28,19 +29,23 @@ export async function POST(req: NextRequest) {
       }
       if (payload?.id) {
         const cleanDeviceToken = typeof body.fcmToken === "string" ? body.fcmToken.trim() : "";
-        await prisma.userDevice.updateMany({
-          where: {
-            user_id: Number(payload.id),
-            ...(cleanDeviceToken ? { fcm_token: cleanDeviceToken } : {}),
-          },
-          data: { is_active: false },
-        });
+        if (cleanDeviceToken) {
+          await prisma.userDevice.updateMany({
+            where: { user_id: Number(payload.id), fcm_token: cleanDeviceToken },
+            data: { is_active: false },
+          });
+        } else if (body.deactivateAllDevices === true) {
+          await prisma.userDevice.updateMany({
+            where: { user_id: Number(payload.id) },
+            data: { is_active: false },
+          });
+        }
         recordForensicEvent({
           category: "AUTH",
           action: "CUSTOMER_LOGOUT",
           actorType: "customer",
           actorId: Number(payload.id),
-          summary: `Customer #${payload.id} logged out${cleanDeviceToken ? " (single device)" : " (devices deactivated)"}`,
+          summary: `Customer #${payload.id} logged out${cleanDeviceToken ? " (single device)" : body.deactivateAllDevices === true ? " (all devices deactivated)" : ""}`,
         });
       }
     }
@@ -62,6 +67,7 @@ export async function POST(req: NextRequest) {
     const cookieStore = await cookies();
     cookieStore.delete("primerides_customer_token");
     cookieStore.delete("primerides_customer_refresh");
+    cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
 
     return apiSuccess({ loggedOut: true }, "Logged out successfully.");
   } catch (err: any) {

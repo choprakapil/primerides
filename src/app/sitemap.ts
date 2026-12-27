@@ -4,6 +4,7 @@ import { getPublicSiteUrl } from "@/lib/public-url";
 import { getPoliciesConfigAsync, getPolicyPageHref } from "@/server/settings";
 
 const BASE_URL = getPublicSiteUrl();
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
@@ -21,9 +22,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Dynamic Policy Pages (respect active flag and custom slugs)
   let policyRoutes: MetadataRoute.Sitemap = [];
+  const seen = new Set<string>();
   try {
     const policies = await getPoliciesConfigAsync();
-    const seen = new Set<string>();
     for (const p of policies.policyPages || []) {
       if (p.isActive === false || !p.slug) continue;
       const href = getPolicyPageHref(p.slug);
@@ -38,6 +39,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (err) {
     console.error("[Sitemap Generator] Failed to query policy pages:", err);
+  }
+  for (const fallbackSlug of ["privacy-policy", "terms-and-conditions", "refund-cancellation-policy"]) {
+    const href = `/${fallbackSlug}`;
+    if (!seen.has(href)) {
+      seen.add(href);
+      policyRoutes.push({
+        url: `${BASE_URL}${href}`,
+        lastModified: now,
+        changeFrequency: "yearly",
+        priority: 0.4,
+      });
+    }
   }
 
   // Dynamic Car Fleet Routes

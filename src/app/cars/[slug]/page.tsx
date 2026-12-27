@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getCarBySlug, getFleetCars } from "@/server/fleet";
@@ -260,7 +260,8 @@ export default async function CarDetailPage({
           {/* 2. Booking & Pricing Engine Card (2nd on mobile, sticky right col on desktop) */}
           {/* ========================================================================= */}
           <div className="order-2 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-28 sm:lg:top-32">
-            <CarBookingCard
+            <Suspense fallback={<div className="rounded-3xl bg-white p-6 border border-slate-200 animate-pulse h-96" />}>
+              <CarBookingCard
               car={{
                 id: car.id,
                 name: car.name,
@@ -304,6 +305,7 @@ export default async function CarDetailPage({
               gstRatePercentage={configuredGstRate}
               pickupHubs={dynamicPickupHubs}
             />
+            </Suspense>
           </div>
 
           {/* ========================================================================= */}

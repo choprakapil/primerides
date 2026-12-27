@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
 import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
 import {
+  clearOtpChallenge,
   createOtpChallenge,
   normalizeOtpPhone10,
   PENDING_VERIFY_COOKIE_NAME,
@@ -104,11 +105,16 @@ export async function POST(req: NextRequest) {
         !dispatch.whatsappResult.sent &&
         dispatch.whatsappResult.mode !== "stub"
       ) {
+        await clearOtpChallenge({ phone: customer.phone, purpose: "first_login_verify" });
         const hint =
           dispatch.whatsappResult.errorType === "ConversationExpiredError"
             ? "WhatsApp 24-hour window closed and OTP Meta template is not yet approved. Select SMS or message our WhatsApp number first."
             : dispatch.whatsappResult.error || "WhatsApp OTP dispatch could not complete.";
         return apiError(hint, 502);
+      }
+      if (requestedChannel === "sms" && !dispatch.smsDispatched) {
+        await clearOtpChallenge({ phone: customer.phone, purpose: "first_login_verify" });
+        return apiError(dispatch.smsResult?.error || "SMS OTP gateway dispatch failed. Please retry.", 502);
       }
 
       return apiSuccess(
@@ -179,11 +185,16 @@ export async function POST(req: NextRequest) {
       !dispatch.whatsappResult.sent &&
       dispatch.whatsappResult.mode !== "stub"
     ) {
+      await clearOtpChallenge({ phone: phone10, purpose });
       const hint =
         dispatch.whatsappResult.errorType === "ConversationExpiredError"
           ? "WhatsApp 24-hour window closed and OTP Meta template is not yet approved. Select SMS or message our WhatsApp number first."
           : dispatch.whatsappResult.error || "WhatsApp OTP dispatch could not complete.";
       return apiError(hint, 502);
+    }
+    if (requestedChannel === "sms" && !dispatch.smsDispatched) {
+      await clearOtpChallenge({ phone: phone10, purpose });
+      return apiError(dispatch.smsResult?.error || "SMS OTP gateway dispatch failed. Please retry.", 502);
     }
 
     return apiSuccess(

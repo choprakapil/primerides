@@ -110,7 +110,7 @@ export async function buildPageMetadata(
   const keywordsStr = seo?.meta_keywords?.trim() || defaults.keywords;
   const ogTitle = seo?.og_title?.trim() || title;
   const ogDescription = seo?.og_description?.trim() || description;
-  const ogImage = seo?.og_image?.trim() || defaults.ogImage;
+  const ogImage = seo?.og_image?.trim() || defaults.ogImage || "/assets/img/PRLogo.png";
   const canonicalUrl = seo?.canonical_url?.trim() || undefined;
   const robotsRaw = (seo?.robots || "index, follow").toLowerCase();
 

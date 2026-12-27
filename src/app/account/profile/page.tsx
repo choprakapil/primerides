@@ -1,6 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
+import { prisma } from "@/server/db/client";
 import ProfileSecurityClient from "@/components/account/ProfileSecurityClient";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,11 @@ export default async function CustomerProfilePage() {
     redirect("/account/login?callbackUrl=/account/profile");
   }
 
+  const dbCustomer = await prisma.customerUser.findUnique({
+    where: { id: customer.id },
+    select: { password: true },
+  });
+  const hasPassword = Boolean(dbCustomer?.password);
   const serializedCustomer = JSON.parse(JSON.stringify(customer));
 
   return (
@@ -37,7 +43,7 @@ export default async function CustomerProfilePage() {
         </span>
       </div>
 
-      <ProfileSecurityClient customer={serializedCustomer} />
+      <ProfileSecurityClient customer={serializedCustomer} hasPassword={hasPassword} />
     </div>
   );
 }

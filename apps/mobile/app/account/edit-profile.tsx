@@ -34,7 +34,7 @@ import {
 export default function EditProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, updateUser } = useAuthStore();
+  const { user, updateUser, isAuthenticated, isLoading: authLoading } = useAuthStore();
 
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -56,11 +56,17 @@ export default function EditProfileScreen() {
 
   // Saved Delivery Addresses
   const [savedAddresses, setSavedAddresses] = useState<{ id: string; label: string; address: string }[]>([]);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
   const [newAddrLabel, setNewAddrLabel] = useState("Home");
   const [newAddrText, setNewAddrText] = useState("");
   const [savingAddr, setSavingAddr] = useState(false);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      router.replace("/account/login" as any);
+      return;
+    }
     api.customer
       .getPreferences()
       .then((res) => {
@@ -68,10 +74,12 @@ export default function EditProfileScreen() {
           setSavedAddresses(res.data.savedAddresses);
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {})
+      .finally(() => setAddressesLoaded(true));
+  }, [authLoading, isAuthenticated, router]);
 
   const handleAddSavedAddress = async () => {
+    if (!addressesLoaded) return;
     if (newAddrText.trim().length < 5) {
       Alert.alert("Address Required", "Please enter a complete delivery address.");
       return;
@@ -86,13 +94,21 @@ export default function EditProfileScreen() {
     if (res.success && res.data?.savedAddresses) {
       setSavedAddresses(res.data.savedAddresses);
       setNewAddrText("");
+    } else {
+      Alert.alert("Save Failed", res.error || "Could not save address.");
     }
   };
 
   const handleRemoveSavedAddress = async (id: string) => {
+    if (!addressesLoaded) return;
+    const prev = savedAddresses;
     const next = savedAddresses.filter((a) => a.id !== id);
     setSavedAddresses(next);
-    await api.customer.saveAddresses(next);
+    const res = await api.customer.saveAddresses(next);
+    if (!res.success) {
+      setSavedAddresses(prev);
+      Alert.alert("Error", res.error || "Could not delete address.");
+    }
   };
 
   const resolveAvatarUrl = (url?: string | null) => {

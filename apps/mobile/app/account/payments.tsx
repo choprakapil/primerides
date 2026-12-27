@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -50,6 +50,7 @@ export default function MobilePaymentsScreen() {
   const [minAdvancePct, setMinAdvancePct] = useState<number>(20);
   const [utrNumber, setUtrNumber] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const hasHandledAutoPayRef = useRef(false);
 
   const fetchPayments = async () => {
     try {
@@ -97,6 +98,7 @@ export default function MobilePaymentsScreen() {
   }, [isAuthenticated]);
 
   useEffect(() => {
+    if (hasHandledAutoPayRef.current) return;
     const bookings = data?.unpaidBookings;
     if (bookings && bookings.length > 0) {
       if (params.bookingId) {
@@ -105,11 +107,13 @@ export default function MobilePaymentsScreen() {
             String(b.id) === String(params.bookingId) || b.booking_code === params.bookingId
         );
         if (found) {
+          hasHandledAutoPayRef.current = true;
           setSelectedBooking(found);
           return;
         }
       }
       if (params.autoPay === "true") {
+        hasHandledAutoPayRef.current = true;
         setSelectedBooking(bookings[0]);
       }
     }
@@ -150,7 +154,13 @@ export default function MobilePaymentsScreen() {
           const checkoutUrl = orderRes.data.checkoutUrl
             ? `${API_BASE_URL}${orderRes.data.checkoutUrl}`
             : `${API_BASE_URL}/account/payments?bookingId=${selectedBooking.id}&checkout=1`;
-          await WebBrowser.openAuthSessionAsync(checkoutUrl, "primerides://");
+          const browserRes = await WebBrowser.openAuthSessionAsync(checkoutUrl, "primerides://");
+          if (browserRes.type === "cancel" || browserRes.type === "dismiss") {
+            Alert.alert(
+              "Checkout Closed",
+              "Checking latest payment status. If you completed the payment, it will reflect shortly."
+            );
+          }
           setSelectedBooking(null);
           fetchPayments();
           return;
@@ -302,7 +312,7 @@ export default function MobilePaymentsScreen() {
                     </View>
                   </View>
 
-                  <View style={styles.dateRow}>
+                    <View style={styles.dateRow}>
                     <Text style={styles.dateText}>
                       {formatIstDate(b.start_date, { month: "short", day: "numeric" })} →{" "}
                       {formatIstDate(b.end_date, { month: "short", day: "numeric" })}
@@ -311,6 +321,25 @@ export default function MobilePaymentsScreen() {
                       {hasPartial ? "Balance Due" : b.rental_plan?.name || "Rental Plan"}
                     </Text>
                   </View>
+
+                  {b.hasPendingUtrVerification ? (
+                    <View
+                      style={{
+                        backgroundColor: "#fef3c7",
+                        borderColor: "#f59e0b",
+                        borderWidth: 1,
+                        borderRadius: 10,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#92400e" }}>
+                        Pending Admin UTR Verification
+                        {b.pendingUtrRef ? ` (${b.pendingUtrRef})` : ""}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   <TouchableOpacity
                     style={styles.payNowBtn}

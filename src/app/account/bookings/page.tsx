@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { getCustomerBookings, getCustomerPortalStats } from "@/server/booking";
@@ -33,10 +33,12 @@ export default async function CustomerBookingsPage() {
         </p>
       </div>
 
-      <BookingsListClient
-        bookings={bookings}
-        hasVerifiedDL={!!stats.hasVerifiedDL}
-      />
+      <Suspense fallback={<div className="p-4 text-muted">Loading reservations...</div>}>
+        <BookingsListClient
+          bookings={bookings}
+          hasVerifiedDL={!!stats.hasVerifiedDL}
+        />
+      </Suspense>
     </div>
   );
 }

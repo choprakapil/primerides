@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -48,6 +48,11 @@ import { buildIstDate, formatIstDate } from "../../src/utils/dates";
 
 const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const LIGHTBOX_W = Dimensions.get("window").width;
+
+function getIstCurrentHour(): number {
+  const istNow = new Date(Date.now() + 330 * 60_000);
+  return istNow.getUTCHours();
+}
 
 function formatHour12(hour24: number) {
   const period = hour24 >= 12 ? "PM" : "AM";
@@ -111,6 +116,7 @@ export default function CarDetailScreen() {
   const [couponCode, setCouponCode] = useState(selectedPromoCode || "");
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
+  const autoValidatedPromoKeyRef = useRef<string | null>(null);
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropLocation, setDropLocation] = useState("");
   const [isDoorstepDelivery, setIsDoorstepDelivery] = useState(false);
@@ -201,6 +207,13 @@ export default function CarDetailScreen() {
   };
 
   useEffect(() => {
+    setAppliedCouponCode(null);
+    setCouponDiscount(0);
+    setBookingSuccessCode(null);
+    setBookingSuccessId(null);
+    setBookingSuccessAmount(null);
+    setConflictError(null);
+    autoValidatedPromoKeyRef.current = null;
     loadCarDetails();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
@@ -274,6 +287,27 @@ export default function CarDetailScreen() {
     couponDiscount,
     gstRatePct,
   ]);
+
+  useEffect(() => {
+    if (!selectedPlan || !selectedPromoCode) return;
+    const key = `${slug}:${selectedPlan.id}:${selectedPromoCode}`;
+    if (autoValidatedPromoKeyRef.current === key) return;
+    autoValidatedPromoKeyRef.current = key;
+    const clean = selectedPromoCode.trim().toUpperCase();
+    setCouponCode(clean);
+    api.coupons
+      .validate({
+        code: clean,
+        amount: priceEstimate.base + priceEstimate.chauffeur,
+      })
+      .then((res) => {
+        if (res.success && res.data) {
+          setAppliedCouponCode(res.data.code);
+          setCouponDiscount(Number(res.data.discountAmount || 0));
+        }
+      })
+      .catch(() => {});
+  }, [slug, selectedPlan, selectedPromoCode, priceEstimate.base, priceEstimate.chauffeur]);
 
   useEffect(() => {
     if (appliedCouponCode || couponDiscount > 0) {
@@ -737,11 +771,17 @@ export default function CarDetailScreen() {
                   {HOURS_12.map((h12) => {
                     const hour24 = hourPeriod === "PM" ? (h12 === 12 ? 12 : h12 + 12) : h12 === 12 ? 0 : h12;
                     const active = pickupHour === hour24;
+                    const isPastHourToday = pickupDayOffset === 0 && hour24 <= getIstCurrentHour();
                     return (
                       <TouchableOpacity
                         key={h12}
+                        disabled={isPastHourToday}
                         onPress={() => setPickupHour(hour24)}
-                        style={[styles.hourChip, active && styles.hourChipActive]}
+                        style={[
+                          styles.hourChip,
+                          active && styles.hourChipActive,
+                          isPastHourToday && { opacity: 0.35 },
+                        ]}
                       >
                         <Text style={[styles.hourChipText, active && styles.hourChipTextActive]}>
                           {h12}:00 {hourPeriod}

@@ -169,7 +169,11 @@ export default function LoginScreen() {
         {/* Auth Method Switcher */}
         <View style={styles.modeBox}>
           <TouchableOpacity
-            onPress={() => setMode("otp")}
+            onPress={() => {
+              useAuthStore.setState({ error: null });
+              setOtpNotice(null);
+              setMode("otp");
+            }}
             style={[styles.modeBtn, mode === "otp" && styles.modeBtnActive]}
           >
             <Smartphone size={14} color={mode === "otp" ? "#090e1a" : "#64748b"} />
@@ -178,7 +182,11 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => setMode("password")}
+            onPress={() => {
+              useAuthStore.setState({ error: null });
+              setOtpNotice(null);
+              setMode("password");
+            }}
             style={[styles.modeBtn, mode === "password" && styles.modeBtnActive]}
           >
             <KeyRound size={14} color={mode === "password" ? "#090e1a" : "#64748b"} />
@@ -377,6 +385,7 @@ export default function LoginScreen() {
 
             <TouchableOpacity
               onPress={() => {
+                useAuthStore.setState({ error: null });
                 setMode("reset");
                 setOtpNotice(null);
               }}
@@ -407,6 +416,25 @@ export default function LoginScreen() {
                       keyboardType="phone-pad"
                     />
                   </View>
+                </View>
+
+                <View style={styles.channelRow}>
+                  {(["whatsapp", "sms"] as const).map((ch) => (
+                    <TouchableOpacity
+                      key={ch}
+                      onPress={() => setChannel(ch)}
+                      style={[styles.channelChip, channel === ch && styles.channelChipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.channelChipText,
+                          channel === ch && styles.channelChipTextActive,
+                        ]}
+                      >
+                        {ch === "whatsapp" ? "WhatsApp OTP" : "SMS OTP"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
                 <TouchableOpacity
                   style={styles.submitBtn}

@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Calendar,
@@ -74,8 +75,19 @@ interface CarBookingCardProps {
 }
 
 function toLocalDateTimeInputValue(d: Date): string {
-  const localD = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
-  return localD.toISOString().slice(0, 16);
+  // Format reliably as YYYY-MM-DDTHH:mm in IST (+05:30)
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const pick = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  const hh = pick("hour") === "24" ? "00" : pick("hour");
+  return `${pick("year")}-${pick("month")}-${pick("day")}T${hh}:${pick("minute")}`;
 }
 
 function resolveInitialStartDateTime(qStart?: string | null): string {
@@ -203,11 +215,32 @@ export default function CarBookingCard({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
+  // Reset selected plan/coupon state when navigating across car slugs
+  useEffect(() => {
+    setSelectedPlanId(initialPlanId);
+    setCouponInput("");
+    setCouponError(null);
+    setCouponSuccess(null);
+    setAppliedCoupon(null);
+    setErrorMessage(null);
+    setIsConflictError(false);
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Key Commercial Terms (Click-to-Read Points Popup Modal — no checkbox, no PDF)
   const [commercialTerms, setCommercialTerms] = useState<CommercialTermsConfig>(
     DEFAULT_POLICIES_CONFIG.commercialTerms!
   );
   const [isCommercialModalOpen, setIsCommercialModalOpen] = useState(false);
+  const scheduleModalRef = useFocusTrap<HTMLDivElement>({
+    isOpen: isModalOpen && !isCommercialModalOpen,
+    onClose: () => setIsModalOpen(false),
+    initialFocus: "first",
+  });
+  const commercialModalRef = useFocusTrap<HTMLDivElement>({
+    isOpen: isCommercialModalOpen,
+    onClose: () => setIsCommercialModalOpen(false),
+    initialFocus: "first",
+  });
 
   useEffect(() => {
     setMounted(true);
@@ -557,15 +590,24 @@ export default function CarBookingCard({
           </div>
         </div>
 
-        {/* KM Package Selector */}
-        <PackageSelector
-          plans={plans}
-          selectedPlanId={selectedPlanId}
-          onSelect={handlePlanChange}
-          extraKmRate={extraKmRate}
-          heading="Select KM / Monthly Package"
-          monthlyCount={isSelectedMonthly ? billingMonths : 1}
-        />
+        {/* Package Selection */}
+        {plans.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 space-y-1">
+            <div className="font-bold">Pricing Plans Unavailable</div>
+            <p className="mb-0 text-slate-600">
+              Rental packages for this vehicle are being updated. Contact our concierge desk for instant quotation.
+            </p>
+          </div>
+        ) : (
+          <PackageSelector
+            plans={plans}
+            selectedPlanId={selectedPlanId}
+            onSelect={handlePlanChange}
+            extraKmRate={extraKmRate}
+            heading="Select KM / Monthly Package"
+            monthlyCount={isSelectedMonthly ? billingMonths : 1}
+          />
+        )}
 
         {/* Monthly Duration Stepper (visible when Monthly package selected) */}
         {isSelectedMonthly && (
@@ -659,6 +701,7 @@ export default function CarBookingCard({
             {/* Viewport centering wrapper that prevents flex overflow clipping */}
             <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
               <div
+                ref={!customer ? scheduleModalRef : undefined}
                 className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -1161,6 +1204,7 @@ export default function CarBookingCard({
           {/* Viewport centering wrapper that prevents flex overflow clipping */}
           <div className="min-h-full flex items-center justify-center p-1.5 sm:p-4 md:p-6 text-center">
             <div
+              ref={customer ? scheduleModalRef : undefined}
               className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-slate-200/90 text-left overflow-hidden flex flex-col max-h-[calc(100dvh-12px)] sm:max-h-[min(88vh,780px)] my-auto animate-in fade-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1527,6 +1571,7 @@ export default function CarBookingCard({
           aria-modal="true"
         >
           <div
+            ref={commercialModalRef}
             className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >

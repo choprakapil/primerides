@@ -245,6 +245,12 @@ export async function removeBookingExtraCharge(params: {
       if (!booking || booking.deleted_at) {
         throw Object.assign(new Error("Booking not found."), { statusCode: 404 });
       }
+      if (booking.status === "cancelled" || booking.status === "expired") {
+        throw Object.assign(
+          new Error(`Cannot remove charges from a ${booking.status} reservation.`),
+          { statusCode: 400 }
+        );
+      }
 
       let existingCharges: BookingExtraCharge[] = [];
       let usingSnapshot = false;

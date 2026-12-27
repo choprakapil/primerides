@@ -128,6 +128,13 @@ export async function PATCH(
         },
       });
 
+      if (updateData.password || updateData.is_active === false || updateData.role !== undefined || updateData.permissions !== undefined) {
+        await tx.session.updateMany({
+          where: { user_id: targetId, user_type: "admin", is_revoked: false },
+          data: { is_revoked: true },
+        });
+      }
+
       const auditAfter = { ...updateData };
       if ("password" in auditAfter) {
         auditAfter.password = "[REDACTED_HASH]";

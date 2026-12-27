@@ -324,79 +324,77 @@ export async function POST(req: NextRequest) {
 
     const createdBooking = bookingResult.booking;
 
-    // Record initial offline payment if collected at reservation time (Cash, POS card, UPI)
-    if (hasUpfrontPayment) {
-      const paymentAmount = Number(initialPayment.amount);
-      const paymentMethod = initialPayment.method || "cash";
-      const paymentRef = paymentRefCandidate || `WALKIN-${Date.now()}`;
-      const isSettled = paymentAmount + 0.01 >= Number(createdBooking.total_amount || 0);
-      const safeStatus =
-        requestedStatus === "active"
-          ? isSettled
-            ? "active"
-            : "pending"
-          : isSettled
-            ? requestedStatus
-            : "pending";
+    // Atomically finalize upfront offline payment + verified in-person DL + status transition
+    await prisma.$transaction(async (tx) => {
+      if (hasUpfrontPayment) {
+        const paymentAmount = Number(initialPayment.amount);
+        const paymentMethod = initialPayment.method || "cash";
+        const paymentRef = paymentRefCandidate || `WALKIN-${Date.now()}`;
+        const isSettled = paymentAmount + 0.01 >= Number(createdBooking.total_amount || 0);
+        // Walk-in booking starts as confirmed/pending; active handover requires full trip odometer/fuel via handover modal
+        const safeStatus = isSettled
+          ? requestedStatus === "active"
+            ? "confirmed"
+            : requestedStatus || "confirmed"
+          : "pending";
 
-      await prisma.payment.create({
+        await tx.payment.create({
+          data: {
+            booking_id: createdBooking.id,
+            amount: paymentAmount,
+            currency: "INR",
+            gateway: "offline",
+            payment_method: paymentMethod,
+            status: "captured",
+            transaction_ref: paymentRef,
+          },
+        });
+
+        await tx.booking.update({
+          where: { id: createdBooking.id },
+          data: {
+            status: safeStatus,
+            admin_notes: `Initial payment of ₹${paymentAmount.toLocaleString("en-IN")} collected via ${paymentMethod.toUpperCase()} (${paymentRef}) by ${admin.name}`,
+          },
+        });
+      } else if (requestedStatus && requestedStatus !== "pending") {
+        const fallbackStatus = requestedStatus === "active" ? "confirmed" : requestedStatus;
+        await tx.booking.update({
+          where: { id: createdBooking.id },
+          data: { status: fallbackStatus },
+        });
+      }
+
+      if (createdBooking.customer_id && (verifyDlInPerson || drivingLicenseNumber)) {
+        await tx.identityDocument.create({
+          data: {
+            customer_id: createdBooking.customer_id,
+            type: "driving_license_front",
+            storage_key: `office_verified_${Date.now()}`,
+            file_name: drivingLicenseNumber ? `DL-${String(drivingLicenseNumber).trim().toUpperCase()}` : "In-Person Driving License Inspected",
+            status: "verified",
+            verified_at: new Date(),
+            verified_by: admin.id,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
         data: {
-          booking_id: createdBooking.id,
-          amount: paymentAmount,
-          currency: "INR",
-          gateway: "offline",
-          payment_method: paymentMethod,
-          status: "captured",
-          transaction_ref: paymentRef,
+          actor_id: admin.id,
+          actor_type: "admin",
+          action: "BOOKING_CREATE_WALKIN",
+          entity: "Booking",
+          entity_id: createdBooking.id,
+          after_state: {
+            booking_code: createdBooking.booking_code,
+            customer: fullName,
+            car_id: carId,
+            total_amount: Number(createdBooking.total_amount),
+            source: "office_walkin",
+          },
         },
       });
-
-      await prisma.booking.update({
-        where: { id: createdBooking.id },
-        data: {
-          status: safeStatus,
-          admin_notes: `Initial payment of ₹${paymentAmount.toLocaleString("en-IN")} collected via ${paymentMethod.toUpperCase()} (${paymentRef}) by ${admin.name}`,
-        },
-      });
-    } else if (requestedStatus && requestedStatus !== "pending") {
-      const fallbackStatus = requestedStatus === "active" ? "confirmed" : requestedStatus;
-      await prisma.booking.update({
-        where: { id: createdBooking.id },
-        data: { status: fallbackStatus },
-      });
-    }
-
-    // If DL verified in person at office, create/verify identity document
-    if (createdBooking.customer_id && (verifyDlInPerson || drivingLicenseNumber)) {
-      await prisma.identityDocument.create({
-        data: {
-          customer_id: createdBooking.customer_id,
-          type: "driving_license_front",
-          storage_key: `office_verified_${Date.now()}`,
-          file_name: drivingLicenseNumber ? `DL-${String(drivingLicenseNumber).trim().toUpperCase()}` : "In-Person Driving License Inspected",
-          status: "verified",
-          verified_at: new Date(),
-          verified_by: admin.id,
-        },
-      });
-    }
-
-    // Audit log
-    await prisma.auditLog.create({
-      data: {
-        actor_id: admin.id,
-        actor_type: "admin",
-        action: "BOOKING_CREATE_WALKIN",
-        entity: "Booking",
-        entity_id: createdBooking.id,
-        after_state: {
-          booking_code: createdBooking.booking_code,
-          customer: fullName,
-          car_id: carId,
-          total_amount: Number(createdBooking.total_amount),
-          source: "office_walkin",
-        },
-      },
     });
 
     const finalized = await prisma.booking.findUnique({

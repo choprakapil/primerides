@@ -542,7 +542,9 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
 
   // 6. Payment & Verification Clearance Stamp
   const stampTop = ty - 18;
-  const isPaid = paidAmount >= data.financials.grandTotal && data.financials.grandTotal > 0;
+  const isPaid =
+    data.payment?.status === "successful" ||
+    (paidAmount + 0.01 >= data.financials.grandTotal && data.financials.grandTotal > 0);
   const isPartial = paidAmount > 0 && !isPaid;
 
   if (isPaid) {
@@ -735,15 +737,15 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
   const sgstRate = Number(snapData.sgstRate ?? (isInterState ? 0 : gstRate / 2));
   const igstRate = Number(snapData.igstRate ?? (isInterState ? gstRate : 0));
 
-  const taxableAmount = Number(snapData.taxableAmount ?? booking.base_amount);
+  const taxableAmount = Number(snapData.taxableAmount ?? booking.base_amount ?? 0);
   const totalGst = Number(
-    snapshot?.tax_amount ?? snapData.totalGst ?? (taxableAmount * gstRate) / 100
+    snapshot?.tax_amount ?? snapData.totalGst ?? roundCurrency((taxableAmount * gstRate) / 100)
   );
   const cgstAmount = Number(snapData.cgstAmount ?? (isInterState ? 0 : totalGst / 2));
   const sgstAmount = Number(snapData.sgstAmount ?? (isInterState ? 0 : totalGst / 2));
   const igstAmount = Number(snapData.igstAmount ?? (isInterState ? totalGst : 0));
   const securityDeposit = Number(snapshot?.security_deposit ?? booking.security_deposit ?? 0);
-  const discountAmount = Number(booking.discount_amount || snapData.discountAmount || 0);
+  const discountAmount = Number(booking.discount_amount ?? snapData.discountAmount ?? 0);
   const extraChargesFromSnap = extractExtraChargesFromSnapshot(snapData);
   const extraCharges =
     extraChargesFromSnap.length > 0
@@ -763,13 +765,18 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
     grandTotal
   );
   const successfulPayments = (booking.payments || []).filter(
-    (p: any) => p.status === "successful" || p.status === "captured"
+    (p: any) =>
+      p.payment_method !== "refund" &&
+      (p.status === "successful" || p.status === "captured")
+  );
+  const nonFailedPayments = (booking.payments || []).filter(
+    (p: any) => p.payment_method !== "refund" && p.status !== "failed"
   );
   const totalPaid = paymentSummary.netPaid;
   const isPaidInFull = paymentSummary.isFullyPaid;
   const isPartiallyPaid = totalPaid > 0 && !isPaidInFull;
   const balanceDue = paymentSummary.outstandingBalance;
-  const latestCapturedPayment = successfulPayments[0] || booking.payments?.[0];
+  const latestCapturedPayment = successfulPayments[0] || nonFailedPayments[0];
 
   const paymentMethodLabel = latestCapturedPayment?.payment_method
     ? latestCapturedPayment.payment_method === "handover_cod"

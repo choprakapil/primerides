@@ -126,12 +126,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Require a server-issued pending order row belonging strictly to THIS booking (blocks cross-booking replay)
+    // 3. Require a server-issued pending (or webhook-captured) order row belonging strictly to THIS booking
     const orderPaymentRecord = await prisma.payment.findFirst({
       where: {
         booking_id: booking.id,
-        transaction_ref: razorpay_order_id,
+        payment_method: { not: "refund" },
+        OR: [{ transaction_ref: razorpay_order_id }, { transaction_ref: razorpay_payment_id }],
       },
+      orderBy: { id: "desc" },
     });
     if (!orderPaymentRecord) {
       return apiError("Razorpay order reference does not match this reservation.", 400);
@@ -189,6 +191,12 @@ export async function POST(req: NextRequest) {
         throw new Error("Associated order record no longer exists.");
       }
 
+      if (existingPayment.status === "successful" || existingPayment.status === "captured") {
+        const allBookingPayments = await tx.payment.findMany({ where: { booking_id: freshBooking.id } });
+        const paymentSummary = computeBookingPaymentSummary(allBookingPayments, Number(freshBooking.total_amount || 0));
+        return { payment: existingPayment, booking: freshBooking, paymentSummary, becameConfirmed: false };
+      }
+
       const updatedPayment = await tx.payment.update({
         where: { id: existingPayment.id },
         data: {
@@ -196,7 +204,7 @@ export async function POST(req: NextRequest) {
           status: "successful",
           payment_method: gatewayVerify.method || "online_gateway",
           metadata: {
-            ...(existingPayment.metadata as object),
+            ...((existingPayment.metadata && typeof existingPayment.metadata === "object" ? existingPayment.metadata : {}) as object),
             razorpay_order_id,
             razorpay_payment_id,
             razorpay_signature,
@@ -224,22 +232,34 @@ export async function POST(req: NextRequest) {
           include: { customer: true, car: true },
         });
         becameConfirmed = true;
+
+        await tx.bookingStatusHistory.create({
+          data: {
+            booking_id: freshBooking.id,
+            from_status: "pending",
+            to_status: "confirmed",
+            changed_by_user_id: admin ? admin.id : null,
+            changed_by_role: admin ? `admin (${admin.username})` : "customer",
+            reason: `Gateway payment verified (${razorpay_payment_id}, ₹${Number(updatedPayment.amount || 0).toLocaleString("en-IN")}).`,
+          },
+        });
       }
 
-      // Record in tbl_audit_logs
+      // Record in tbl_audit_logs (actor_id is nullable FK to tbl_admin_users; customer attribution goes in after_state)
       await tx.auditLog.create({
         data: {
-          actor_id: customer?.id || admin?.id || booking.customer_id || 0,
+          actor_id: admin ? admin.id : null,
           actor_type: admin ? "admin" : "customer",
           action: "PAYMENT_CAPTURED",
           entity: "Payment",
           entity_id: updatedPayment.id,
           before_state: {
             bookingId: booking.id,
-            previousStatus: booking.status,
+            previousStatus: freshBooking.status,
           },
           after_state: {
             paymentId: updatedPayment.id,
+            customerId: customer?.id || freshBooking.customer_id || null,
             amount: updatedPayment.amount,
             status: "successful",
             newBookingStatus: updatedBooking.status,

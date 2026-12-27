@@ -125,7 +125,7 @@ export default function RootLayout() {
           <Stack.Screen name="account/notifications" options={{ headerShown: false }} />
         </Stack>
 
-        {(showMaintenance || needsForceUpdate || (hasOptionalUpdate && !dismissedUpdatePrompt)) && (
+        {( !showBrandSplash && (showMaintenance || (needsForceUpdate && Boolean(storeUrl)) || (hasOptionalUpdate && !dismissedUpdatePrompt))) && (
           <Modal visible transparent animationType="fade">
             <View style={styles.gateOverlay}>
               <View style={styles.gateCard}>
@@ -151,7 +151,7 @@ export default function RootLayout() {
                     <Text style={styles.gateBtnText}>Update App Now</Text>
                   </TouchableOpacity>
                 ) : null}
-                {!showMaintenance && !needsForceUpdate && (
+                {!showMaintenance && (!needsForceUpdate || !storeUrl) && (
                   <TouchableOpacity
                     style={styles.gateSkip}
                     onPress={() => setDismissedUpdatePrompt(true)}

@@ -217,6 +217,7 @@ export default async function AdminBookingsPage() {
       availableCars={sanitizedCars}
       availableLocations={sanitizedLocations}
       defaultChauffeurRate={defaultChauffeurRate}
+      gstRatePercentage={typeof siteSettings.gstRatePercentage === "number" ? siteSettings.gstRatePercentage : 18}
       canManage={canManage}
       canManagePayments={canManagePayments}
       canManageLeads={canManageLeads}

@@ -1,6 +1,7 @@
 import { prisma } from "../db/client";
 import { notifyPaymentPendingReminder } from "../notifications";
 import { recordCriticalAuditDb, recordForensicEvent } from "../logging/forensic";
+import { lockBookingForUpdate } from "../payments/transaction-locks";
 
 const REMINDER_KEY_PREFIX = "cust_pay_rem:";
 const REMINDER_DELAY_MINUTES = 5;
@@ -183,10 +184,32 @@ export async function expireStalePendingBookings(
 
   const expiredCodes: string[] = [];
 
-  // 3. Expire each truly unpaid booking in its own transaction
+  // 3. Expire each truly unpaid booking inside a row lock, re-checking payment status inside TX
   for (const booking of expirableBookings) {
     try {
-      await prisma.$transaction(async (tx) => {
+      const outcome = await prisma.$transaction(async (tx) => {
+        await lockBookingForUpdate(tx, booking.id);
+        const freshBooking = await tx.booking.findUnique({
+          where: { id: booking.id },
+          include: { payments: true },
+        });
+        if (!freshBooking || freshBooking.deleted_at || freshBooking.status !== "pending") {
+          return { expired: false };
+        }
+
+        const hasActivePayment = (freshBooking.payments || []).some(
+          (p) =>
+            p.payment_method !== "refund" &&
+            (p.status === "successful" ||
+              p.status === "captured" ||
+              p.status === "authorized" ||
+              p.status === "pending_verification") &&
+            Number(p.amount || 0) > 0
+        );
+        if (hasActivePayment) {
+          return { expired: false };
+        }
+
         // A. Update booking status to "expired"
         await tx.booking.update({
           where: { id: booking.id },
@@ -194,9 +217,9 @@ export async function expireStalePendingBookings(
         });
 
         // A2. Release reserved coupon redemption quota if a coupon was applied
-        if (booking.coupon_id) {
+        if (freshBooking.coupon_id) {
           await tx.coupon.updateMany({
-            where: { id: booking.coupon_id, used_count: { gt: 0 } },
+            where: { id: freshBooking.coupon_id, used_count: { gt: 0 } },
             data: { used_count: { decrement: 1 } },
           });
         }
@@ -237,7 +260,13 @@ export async function expireStalePendingBookings(
         await tx.siteSetting.deleteMany({
           where: { key: `${REMINDER_KEY_PREFIX}${booking.id}` },
         });
+
+        return { expired: true };
       });
+
+      if (!outcome.expired) {
+        continue;
+      }
 
       expiredCodes.push(booking.booking_code);
       recordCriticalAuditDb({

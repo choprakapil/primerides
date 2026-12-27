@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 
 interface VideoBannerProps {
   videoUrl?: string;
@@ -22,6 +23,11 @@ export default function VideoBanner({
   bgImage,
 }: VideoBannerProps) {
   const [showVideo, setShowVideo] = useState(false);
+  const videoModalRef = useFocusTrap<HTMLDivElement>({
+    isOpen: showVideo,
+    onClose: () => setShowVideo(false),
+    initialFocus: "first",
+  });
   const activeVideo = videoUrl || "https://www.youtube-nocookie.com/embed/L_LUpnjgPso?autoplay=1";
 
   return (
@@ -87,11 +93,14 @@ export default function VideoBanner({
       {showVideo && (
         <div
           className="modal fade show d-block"
+          role="dialog"
+          aria-modal="true"
+          aria-label="PrimeRides Video Showcase"
           tabIndex={-1}
           style={{ background: "rgba(0,0,0,0.85)", zIndex: 1070 }}
           onClick={() => setShowVideo(false)}
         >
-          <div className="modal-dialog modal-dialog-centered modal-lg" onClick={(e) => e.stopPropagation()}>
+          <div ref={videoModalRef} className="modal-dialog modal-dialog-centered modal-lg" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content bg-transparent border-0">
               <div className="modal-header border-0 pb-0 justify-content-end">
                 <button

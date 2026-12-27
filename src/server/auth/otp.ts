@@ -182,6 +182,16 @@ export async function createOtpChallenge(params: {
   };
 }
 
+export async function clearOtpChallenge(params: {
+  phone: string;
+  purpose: OtpPurpose;
+}): Promise<void> {
+  const phone10 = normalizeOtpPhone10(params.phone);
+  if (!phone10) return;
+  const key = otpStorageKey(params.purpose, phone10);
+  await prisma.siteSetting.deleteMany({ where: { key } }).catch(() => {});
+}
+
 export interface VerifyOtpChallengeResult {
   valid: boolean;
   phone10?: string;

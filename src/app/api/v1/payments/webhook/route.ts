@@ -42,9 +42,10 @@ export async function POST(req: NextRequest) {
 
     if (event === "payment.captured" || event === "order.paid") {
       const paymentEntity = payload.payment?.entity;
-      const orderId = paymentEntity?.order_id || payload.order?.entity?.id;
+      const orderEntity = payload.order?.entity;
+      const orderId = paymentEntity?.order_id || orderEntity?.id;
       const paymentId = paymentEntity?.id;
-      const bookingIdNote = paymentEntity?.notes?.bookingId;
+      const bookingIdNote = paymentEntity?.notes?.bookingId || orderEntity?.notes?.bookingId;
       const parsedBookingId = bookingIdNote ? Number.parseInt(String(bookingIdNote), 10) : NaN;
 
       if (event === "payment.captured" && paymentEntity?.status && paymentEntity.status !== "captured") {
@@ -52,16 +53,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (orderId) {
-        // Locate non-refund pending payment by orderId first, then paymentId, then valid bookingId fallback
-        const payment = await prisma.payment.findFirst({
+        const entityAmountPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? NaN);
+        // Locate non-refund pending payment by orderId or paymentId first
+        let payment = await prisma.payment.findFirst({
           where: {
             payment_method: { not: "refund" },
             OR: [
               { transaction_ref: orderId },
               ...(paymentId ? [{ transaction_ref: paymentId }] : []),
-              ...(Number.isFinite(parsedBookingId) && parsedBookingId > 0
-                ? [{ booking_id: parsedBookingId, status: "pending" }]
-                : []),
             ],
           },
           orderBy: { id: "desc" },
@@ -72,11 +71,32 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        // Strict bookingId fallback only when orderId didn't match and amount matches pending row
+        if (!payment && Number.isFinite(parsedBookingId) && parsedBookingId > 0) {
+          const pendingCandidates = await prisma.payment.findMany({
+            where: {
+              booking_id: parsedBookingId,
+              status: "pending",
+              payment_method: { not: "refund" },
+            },
+            orderBy: { id: "desc" },
+            include: {
+              booking: {
+                include: { customer: true, car: true },
+              },
+            },
+          });
+          payment =
+            pendingCandidates.find((c) => {
+              const cPaise = Math.round(Number(c.amount || 0) * 100);
+              return !Number.isFinite(entityAmountPaise) || Math.abs(entityAmountPaise - cPaise) <= 100;
+            }) || pendingCandidates[0] || null;
+        }
+
         if (payment && payment.status !== "successful" && payment.status !== "captured") {
-          const entityAmountPaise = Number(paymentEntity?.amount ?? NaN);
           const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
           if (
-            paymentEntity &&
+            (paymentEntity || orderEntity) &&
             (!Number.isFinite(entityAmountPaise) ||
               entityAmountPaise <= 0 ||
               (expectedPaise > 0 && entityAmountPaise < expectedPaise))
@@ -93,6 +113,11 @@ export async function POST(req: NextRequest) {
             });
             return NextResponse.json({ success: true, ignored: "amount_mismatch" });
           }
+
+          const resolvedRupees =
+            Number.isFinite(entityAmountPaise) && entityAmountPaise > expectedPaise
+              ? Math.round((entityAmountPaise / 100) * 100) / 100
+              : Number(payment.amount || 0);
 
           const txResult = await prisma.$transaction(async (tx) => {
             await lockBookingForUpdate(tx, payment.booking_id);
@@ -123,6 +148,7 @@ export async function POST(req: NextRequest) {
               where: { id: payment.id },
               data: {
                 status: "successful",
+                amount: resolvedRupees,
                 transaction_ref: paymentId || freshPayment.transaction_ref,
                 payment_method: paymentEntity?.method || "razorpay_webhook",
                 metadata: {
@@ -130,6 +156,7 @@ export async function POST(req: NextRequest) {
                   webhookCapturedAt: new Date().toISOString(),
                   razorpayEvent: event,
                   paymentId,
+                  razorpay_order_id: orderId,
                 },
               },
             });
@@ -151,6 +178,17 @@ export async function POST(req: NextRequest) {
               });
               finalBookingStatus = "confirmed";
               becameConfirmed = true;
+
+              await tx.bookingStatusHistory.create({
+                data: {
+                  booking_id: payment.booking_id,
+                  from_status: "pending",
+                  to_status: "confirmed",
+                  changed_by_user_id: null,
+                  changed_by_role: "gateway_webhook",
+                  reason: `Webhook ${event} settled booking (${paymentId || orderId}, ₹${resolvedRupees.toLocaleString("en-IN")}).`,
+                },
+              });
             }
 
             await tx.auditLog.create({
@@ -164,6 +202,7 @@ export async function POST(req: NextRequest) {
                 after_state: {
                   status: "successful",
                   event,
+                  amount: resolvedRupees,
                   isFullyPaid: paymentSummary.isFullyPaid,
                   newBookingStatus: finalBookingStatus,
                 },
@@ -286,10 +325,19 @@ export async function POST(req: NextRequest) {
         const amountInRupees = Number(refundEntity.amount || 0) / 100;
         const bookingIdNote = refundEntity.notes?.bookingId;
         const bookingCodeNote = refundEntity.notes?.bookingCode;
+        const internalRefundRef = refundEntity.notes?.internalRefundRef
+          ? String(refundEntity.notes.internalRefundRef)
+          : null;
 
-        // 1. Locate existing refund payment row (created during admin/customer refund action)
+        // 1. Locate existing refund payment row by gateway refundId OR internal lockRef
         const existingRefund = await prisma.payment.findFirst({
-          where: { transaction_ref: refundId },
+          where: {
+            payment_method: "refund",
+            OR: [
+              { transaction_ref: refundId },
+              ...(internalRefundRef ? [{ transaction_ref: internalRefundRef }] : []),
+            ],
+          },
           include: { booking: true },
         });
 
@@ -303,14 +351,28 @@ export async function POST(req: NextRequest) {
               where: { id: existingRefund.id },
               data: {
                 status: "refunded",
+                transaction_ref: refundId,
                 metadata: {
                   ...((freshRefund.metadata && typeof freshRefund.metadata === "object" ? freshRefund.metadata : {}) as object),
+                  gatewayRefundId: refundId,
                   webhookProcessedAt: new Date().toISOString(),
                   razorpayRefundStatus: refundEntity.status || "processed",
                   speedProcessed: refundEntity.speed_processed,
                 },
               },
             });
+
+            const existingCancellation = await tx.cancellation.findUnique({
+              where: { booking_id: existingRefund.booking_id },
+            });
+            if (existingCancellation) {
+              await tx.cancellation.update({
+                where: { id: existingCancellation.id },
+                data: {
+                  processed_at: new Date(),
+                },
+              });
+            }
 
             await tx.auditLog.create({
               data: {
@@ -356,8 +418,20 @@ export async function POST(req: NextRequest) {
           if (targetBookingId) {
             await prisma.$transaction(async (tx) => {
               await lockBookingForUpdate(tx, targetBookingId!);
-              const dupCheck = await tx.payment.findFirst({ where: { transaction_ref: refundId } });
+              const dupCheck = await tx.payment.findFirst({
+                where: {
+                  OR: [
+                    { transaction_ref: refundId },
+                    ...(internalRefundRef ? [{ transaction_ref: internalRefundRef }] : []),
+                  ],
+                },
+              });
               if (dupCheck) return;
+
+              const targetBooking = await tx.booking.findUnique({
+                where: { id: targetBookingId! },
+              });
+              if (!targetBooking) return;
 
               const createdPayment = await tx.payment.create({
                 data: {
@@ -379,21 +453,29 @@ export async function POST(req: NextRequest) {
                 },
               });
 
-              await tx.cancellation.upsert({
+              const existingCancellation = await tx.cancellation.findUnique({
                 where: { booking_id: targetBookingId! },
-                create: {
-                  booking_id: targetBookingId!,
-                  reason: refundEntity.notes?.reason || "Refund processed via Razorpay Dashboard",
-                  cancelled_by: "gateway_webhook",
-                  refund_amount: amountInRupees,
-                  penalty_amount: 0,
-                  processed_at: new Date(),
-                },
-                update: {
-                  refund_amount: { increment: amountInRupees },
-                  processed_at: new Date(),
-                },
               });
+              if (existingCancellation) {
+                await tx.cancellation.update({
+                  where: { id: existingCancellation.id },
+                  data: {
+                    refund_amount: { increment: amountInRupees },
+                    processed_at: new Date(),
+                  },
+                });
+              } else if (targetBooking.status === "cancelled") {
+                await tx.cancellation.create({
+                  data: {
+                    booking_id: targetBookingId!,
+                    reason: refundEntity.notes?.reason || "Refund processed via Razorpay Dashboard",
+                    cancelled_by: "gateway_webhook",
+                    refund_amount: amountInRupees,
+                    penalty_amount: 0,
+                    processed_at: new Date(),
+                  },
+                });
+              }
 
               await tx.auditLog.create({
                 data: {
@@ -418,12 +500,21 @@ export async function POST(req: NextRequest) {
       const refundEntity = payload.refund?.entity;
       if (refundEntity?.id) {
         const refundId = String(refundEntity.id);
+        const internalRefundRef = refundEntity.notes?.internalRefundRef
+          ? String(refundEntity.notes.internalRefundRef)
+          : null;
         const errorCode = refundEntity.error_code || "REFUND_FAILED";
         const errorDescription = refundEntity.error_description || "Gateway failed to disburse refund to customer account.";
         const amountInRupees = Number(refundEntity.amount || 0) / 100;
 
         const existingRefund = await prisma.payment.findFirst({
-          where: { transaction_ref: refundId },
+          where: {
+            payment_method: "refund",
+            OR: [
+              { transaction_ref: refundId },
+              ...(internalRefundRef ? [{ transaction_ref: internalRefundRef }] : []),
+            ],
+          },
           include: { booking: true },
         });
 

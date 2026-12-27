@@ -7,10 +7,12 @@ import type { WeddingChauffeurConfig } from "@/types/siteSettings";
 
 interface WeddingChauffeurSectionProps {
   sectionConfig?: WeddingChauffeurConfig;
+  fallbackWhatsapp?: string;
 }
 
 export default function WeddingChauffeurSection({
   sectionConfig,
+  fallbackWhatsapp,
 }: WeddingChauffeurSectionProps) {
   if (sectionConfig && sectionConfig.enabled === false) {
     return null;
@@ -28,7 +30,11 @@ export default function WeddingChauffeurSection({
   const primaryText = sectionConfig?.primaryCtaText || "Explore Luxury Fleet";
   const primaryHref = sectionConfig?.primaryCtaHref || "/cars?category=luxury";
   const secondaryText = sectionConfig?.secondaryCtaText || "Book on WhatsApp";
-  const waDigits = (sectionConfig?.whatsappNumber || "+919045301702").replace(/[^0-9]/g, "");
+  const waDigits = (
+    sectionConfig?.whatsappNumber ||
+    fallbackWhatsapp ||
+    "+919045301702"
+  ).replace(/[^0-9]/g, "");
   const waMsg =
     sectionConfig?.whatsappMessage ||
     "Hi PrimeRides, I want to inquire about Wedding / Luxury Cars with Chauffeur.";

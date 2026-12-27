@@ -11,6 +11,9 @@ export async function GET(req: NextRequest) {
   try {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
+      return apiError("Forbidden: Missing cms/content permission.", 403);
+    }
 
     const config = await getContactConfigAsync();
     return apiSuccess(config);
@@ -28,6 +31,9 @@ export async function PUT(req: NextRequest) {
   try {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
+    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
+      return apiError("Forbidden: Missing cms/content permission.", 403);
+    }
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
       return apiError("Forbidden: You lack content.manage permission.", 403);

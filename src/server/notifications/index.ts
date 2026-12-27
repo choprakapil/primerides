@@ -317,7 +317,7 @@ export async function sendEmail(payload: NotificationPayload): Promise<void> {
         to: [payload.to],
         subject: payload.subject || "Notification from PrimeRides",
         text: payload.body,
-        html: payload.htmlBody || `<pre>${payload.body}</pre>`,
+        html: payload.htmlBody || `<pre>${escapeEmailHtml(payload.body)}</pre>`,
       }),
     });
 
@@ -365,10 +365,16 @@ export function normalizeIndianPhone(phone: string): string {
   return digits.slice(-10);
 }
 
+export interface SmsDispatchResult {
+  sent: boolean;
+  mode: "fast2sms" | "msg91" | "stub";
+  error?: string;
+}
+
 /**
  * Dispatches an SMS via Fast2SMS, MSG91, or logs gracefully as a stub.
  */
-export async function sendSMS(phone: string, message: string, dltTemplateId?: string): Promise<void> {
+export async function sendSMS(phone: string, message: string, dltTemplateId?: string): Promise<SmsDispatchResult> {
   const cleanPhone = normalizeIndianPhone(phone);
   const provider = (process.env.SMS_PROVIDER || "stub").toLowerCase();
   const fast2SmsKey = process.env.FAST2SMS_API_KEY || (provider === "fast2sms" ? process.env.SMS_API_KEY : undefined);
@@ -396,11 +402,12 @@ export async function sendSMS(phone: string, message: string, dltTemplateId?: st
       if (!res.ok) {
         const err = await res.text();
         console.error("[Notification:SMS:Fast2SMS] Failed:", err);
+        return { sent: false, mode: "fast2sms", error: err.slice(0, 200) };
       }
-      return;
-    } catch (err) {
+      return { sent: true, mode: "fast2sms" };
+    } catch (err: any) {
       console.error("[Notification:SMS:Fast2SMS] Request error:", err);
-      return;
+      return { sent: false, mode: "fast2sms", error: err?.message || "Fast2SMS network error" };
     }
   }
 
@@ -423,16 +430,18 @@ export async function sendSMS(phone: string, message: string, dltTemplateId?: st
       if (!res.ok) {
         const err = await res.text();
         console.error("[Notification:SMS:MSG91] Failed:", err);
+        return { sent: false, mode: "msg91", error: err.slice(0, 200) };
       }
-      return;
-    } catch (err) {
+      return { sent: true, mode: "msg91" };
+    } catch (err: any) {
       console.error("[Notification:SMS:MSG91] Request error:", err);
-      return;
+      return { sent: false, mode: "msg91", error: err?.message || "MSG91 network error" };
     }
   }
 
   // Graceful Stub Logging
   console.log(`[Notification:SMS:STUB] TO=+91${cleanPhone} MSG="${message}"`);
+  return { sent: false, mode: "stub" };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1104,7 +1113,7 @@ export async function notifyBookingCancelled(
       badgeText: "Booking Cancelled",
       badgeVariant: "red",
       recipientName: ctx.customerName,
-      introText: `Your reservation <strong>${ctx.bookingCode}</strong> for <strong>${ctx.carName}</strong> has been cancelled as per your request.`,
+      introText: `Your reservation <strong>${escapeEmailHtml(ctx.bookingCode)}</strong> for <strong>${escapeEmailHtml(ctx.carName)}</strong> has been cancelled as per your request.`,
       items: [
         { label: "Booking Code", value: ctx.bookingCode },
         { label: "Vehicle", value: ctx.carName },
@@ -1124,6 +1133,16 @@ export async function notifyBookingCancelled(
       })
     );
   }
+
+  promises.push(
+    sendCustomerPush({
+      customerId: ctx.customerId,
+      category: "booking",
+      title: "Booking Cancelled",
+      body: `Reservation ${ctx.bookingCode} for ${ctx.carName} has been cancelled.`,
+      route: "/(tabs)/bookings",
+    })
+  );
 
   if (notifSettings.adminAlerts?.events?.bookingStatusChange) {
     promises.push(
@@ -1225,6 +1244,7 @@ export async function sendCustomerOtpNotification(
 ): Promise<{
   channelUsed: "whatsapp" | "sms" | "both";
   whatsappResult?: VeblikaDispatchResult;
+  smsResult?: SmsDispatchResult;
   smsDispatched: boolean;
 }> {
   const notifSettings = await getNotificationSettingsAsync().catch(() => getNotificationSettings());
@@ -1254,6 +1274,7 @@ export async function sendCustomerOtpNotification(
   );
 
   let whatsappResult: VeblikaDispatchResult | undefined;
+  let smsResult: SmsDispatchResult | undefined;
   let smsDispatched = false;
 
   const jobs: Promise<unknown>[] = [];
@@ -1278,8 +1299,12 @@ export async function sendCustomerOtpNotification(
   }
 
   if (channels.sendSms) {
-    smsDispatched = true;
-    jobs.push(sendSMS(ctx.phone, message));
+    jobs.push(
+      sendSMS(ctx.phone, message).then((res) => {
+        smsResult = res;
+        smsDispatched = res.sent || res.mode === "stub";
+      })
+    );
   }
 
   await Promise.allSettled(jobs);
@@ -1291,7 +1316,7 @@ export async function sendCustomerOtpNotification(
         ? "whatsapp"
         : "sms";
 
-  return { channelUsed, whatsappResult, smsDispatched };
+  return { channelUsed, whatsappResult, smsResult, smsDispatched };
 }
 
 /**

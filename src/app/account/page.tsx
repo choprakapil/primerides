@@ -17,16 +17,18 @@ export default async function AccountDashboardPage() {
   // Fetch real customer stats, bookings & live CMS concierge contacts
   const [bookings, verifiedDLCount, settledPaymentRows, siteSettings, contactCfg] = await Promise.all([
     prisma.booking.findMany({
-      where: { customer_id: customer.id },
+      where: { customer_id: customer.id, deleted_at: null },
       include: {
         car: true,
         location: true,
+        rental_plan: true,
       },
       orderBy: { created_at: "desc" },
     }),
     prisma.identityDocument.count({
       where: {
         customer_id: customer.id,
+        deleted_at: null,
         type: { contains: "driving_license" },
         status: "verified",
       },

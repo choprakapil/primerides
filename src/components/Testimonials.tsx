@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import CarouselControls from "@/components/CarouselControls";
+import { formatIstDate } from "@/lib/dates";
 
 interface TestimonialsProps {
   initialTestimonials?: any[];
@@ -47,6 +48,7 @@ export default function Testimonials({ initialTestimonials, sectionConfig }: Tes
             img: t.avatar_url || t.img || "/assets/img/team/1.jpg",
             text: t.comment || t.text,
             rating: t.rating || 5,
+            createdAt: t.created_at || t.createdAt || null,
             isVerified: true,
           }));
           setItems(mapped);
@@ -106,8 +108,6 @@ export default function Testimonials({ initialTestimonials, sectionConfig }: Tes
   };
 
   const gap = 24;
-
-  const dates = ["2 weeks ago", "1 month ago", "3 weeks ago", "5 days ago", "1 month ago", "2 months ago"];
 
   if (items.length === 0) return null;
 
@@ -185,7 +185,7 @@ export default function Testimonials({ initialTestimonials, sectionConfig }: Tes
                           <i className="fa-solid fa-circle-check" style={{ color: "#2563eb", fontSize: "13px" }} title="Verified Reviewer"></i>
                         </div>
                         <small className="text-muted" style={{ fontSize: "12px" }}>
-                          {dates[idx % dates.length]} • Google Review
+                          {t.createdAt ? `${formatIstDate(t.createdAt)} • Google Review` : "Verified Google Review"}
                         </small>
                       </div>
                     </div>

@@ -8,11 +8,17 @@ const DEFAULT_HOST = Platform.OS === "android" ? "http://10.0.2.2:3000" : "http:
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? DEFAULT_HOST : PROD_FALLBACK_URL);
 
 const REFRESH_TOKEN_KEY = "primerides_mobile_refresh_token";
+let webFallbackRefreshToken: string | null = null;
 
 // In-memory access token storage
 let inMemoryAccessToken: string | null = null;
 let isRefreshing = false;
 let refreshSubscribers: ((token: string | null) => void)[] = [];
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setOnUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
 
 export function setAccessToken(token: string | null) {
   inMemoryAccessToken = token;
@@ -23,16 +29,57 @@ export function getAccessToken(): string | null {
 }
 
 export async function saveRefreshToken(token: string): Promise<void> {
+  if (Platform.OS === "web") {
+    webFallbackRefreshToken = token;
+    try {
+      if (typeof sessionStorage !== "undefined") sessionStorage.setItem(REFRESH_TOKEN_KEY, token);
+    } catch {}
+    return;
+  }
   await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
 }
 
 export async function getStoredRefreshToken(): Promise<string | null> {
+  if (Platform.OS === "web") {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const stored = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+        if (stored) return stored;
+      }
+    } catch {}
+    return webFallbackRefreshToken;
+  }
   return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
 }
 
 export async function clearTokens(): Promise<void> {
   inMemoryAccessToken = null;
+  webFallbackRefreshToken = null;
+  if (Platform.OS === "web") {
+    try {
+      if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    } catch {}
+    return;
+  }
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => {});
+}
+
+async function safeParseJson<T>(res: Response): Promise<ApiResponse<T>> {
+  const text = await res.text().catch(() => "");
+  if (!text) {
+    return {
+      success: res.ok,
+      error: res.ok ? undefined : `Server returned HTTP ${res.status}`,
+    };
+  }
+  try {
+    return JSON.parse(text) as ApiResponse<T>;
+  } catch {
+    return {
+      success: false,
+      error: res.ok ? "Unexpected response format from server." : `Server error (${res.status})`,
+    };
+  }
 }
 
 function onRefreshed(token: string | null) {
@@ -81,10 +128,11 @@ export async function apiRequest<T = any>(
               body: JSON.stringify({ refreshToken: storedRefreshToken }),
             });
 
-            const refreshJson: ApiResponse<AuthTokens> = await refreshRes.json();
+            const refreshJson = await safeParseJson<AuthTokens>(refreshRes);
             if (refreshRes.ok && refreshJson.success && refreshJson.data) {
               const newAccessToken = refreshJson.data.accessToken;
-              const newRefreshToken = refreshJson.data.refreshToken;
+              const newRefreshToken =
+                refreshJson.data.newRefreshToken || refreshJson.data.refreshToken;
 
               setAccessToken(newAccessToken);
               if (newRefreshToken) {
@@ -97,7 +145,7 @@ export async function apiRequest<T = any>(
               // Retry original request with new access token
               headers["Authorization"] = `Bearer ${newAccessToken}`;
               const retryRes = await fetch(url, { ...options, headers });
-              return await retryRes.json();
+              return await safeParseJson<T>(retryRes);
             }
           } catch (refreshErr) {
             console.warn("Silent token refresh failed:", refreshErr);
@@ -108,6 +156,7 @@ export async function apiRequest<T = any>(
         isRefreshing = false;
         onRefreshed(null);
         await clearTokens();
+        unauthorizedHandler?.();
         return {
           success: false,
           error: "Session expired. Please sign in again.",
@@ -123,16 +172,22 @@ export async function apiRequest<T = any>(
               });
               return;
             }
-            headers["Authorization"] = `Bearer ${newToken}`;
-            const retryRes = await fetch(url, { ...options, headers });
-            resolve(await retryRes.json());
+            try {
+              headers["Authorization"] = `Bearer ${newToken}`;
+              const retryRes = await fetch(url, { ...options, headers });
+              resolve(await safeParseJson<T>(retryRes));
+            } catch (retryErr: any) {
+              resolve({
+                success: false,
+                error: retryErr?.message || "Network error retrying request.",
+              });
+            }
           });
         });
       }
     }
 
-    const json: ApiResponse<T> = await res.json();
-    return json;
+    return await safeParseJson<T>(res);
   } catch (err: any) {
     return {
       success: false,

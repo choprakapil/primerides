@@ -39,7 +39,15 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
-  if (!booking || !payment || booking.customer_id !== payload.customerId) {
+  if (
+    !booking ||
+    booking.deleted_at ||
+    !payment ||
+    booking.customer_id !== payload.customerId ||
+    booking.status === "cancelled" ||
+    booking.status === "expired" ||
+    payment.status !== "pending"
+  ) {
     return new NextResponse(
       `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order Not Found</title></head><body style="margin:0;background:#090e1a;color:#fff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center;"><div><h2 style="color:#f59e0b;">Order Not Available</h2><p style="color:#cbd5e1;">This payment order is no longer active or already completed.</p></div></body></html>`,
       { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } }

@@ -9,7 +9,7 @@ import {
   getCustomerUnpaidBookingsPaginated,
 } from "@/server/booking";
 import { getPoliciesConfigAsync } from "@/server/settings";
-import { computeBookingPaymentSummary } from "@/server/payments/accounting";
+import { computeBookingPaymentSummary, getDeduplicatedRefundDataset } from "@/server/payments/accounting";
 import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { paymentRateLimiter } from "@/lib/rateLimit";
 import { isPaymentSimulationAllowed, isRazorpayConfigured } from "@/server/payments/razorpay";
@@ -31,26 +31,40 @@ export async function GET(req: NextRequest) {
     const unpaidPage = Math.max(1, parseInt(searchParams.get("unpaidPage") || "1", 10) || 1);
     const unpaidLimit = Math.min(50, Math.max(1, parseInt(searchParams.get("unpaidLimit") || "10", 10) || 10));
 
-    const [paymentsRes, unpaidRes, stats] = await Promise.all([
+    const [paymentsRes, unpaidRes, stats, allCustomerPayments] = await Promise.all([
       getCustomerPaymentsPaginated(customer.id, paymentsPage, paymentsLimit),
       getCustomerUnpaidBookingsPaginated(customer.id, unpaidPage, unpaidLimit),
       getCustomerPortalStats(customer.id),
+      prisma.payment.findMany({
+        where: { booking: { customer_id: customer.id, deleted_at: null } },
+        select: {
+          id: true,
+          booking_id: true,
+          amount: true,
+          status: true,
+          payment_method: true,
+          transaction_ref: true,
+          gateway: true,
+          metadata: true,
+        },
+      }),
     ]);
 
     const payments = JSON.parse(JSON.stringify(paymentsRes.payments));
     const unpaidBookings = JSON.parse(JSON.stringify(unpaidRes.unpaidBookings));
 
-    const totalCaptured = payments
-      .filter((p: any) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
-      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+    const totalCaptured = allCustomerPayments
+      .filter((p) => (p.status === "captured" || p.status === "successful") && p.payment_method !== "refund")
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-    const totalAuthorized = payments
-      .filter((p: any) => p.status === "authorized" && p.payment_method !== "refund")
-      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+    const totalAuthorized = allCustomerPayments
+      .filter((p) => p.status === "authorized" && p.payment_method !== "refund")
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-    const totalRefunded = payments
-      .filter((p: any) => p.status === "refunded")
-      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+    const totalRefunded = getDeduplicatedRefundDataset(allCustomerPayments).completedRefundsList.reduce(
+      (sum, p) => sum + Number(p.amount || 0),
+      0
+    );
 
     return apiSuccess({
       payments,
@@ -86,13 +100,13 @@ export async function POST(req: NextRequest) {
   if (rateLimitResult) return rateLimitResult;
 
   try {
-    const customer = await getCurrentCustomer();
+    const customer = await getCurrentCustomer(req);
     if (!customer) {
       return apiUnauthorized("Authentication required. Please log in.");
     }
 
     const body = await req.json().catch(() => ({}));
-    const { bookingId, paymentMethod, transactionRef, amount, notes } = body;
+    const { bookingId, paymentMethod, transactionRef, notes } = body;
 
     if (!bookingId || !paymentMethod) {
       return apiError("Booking ID and payment method are required.", 400);
@@ -141,12 +155,18 @@ export async function POST(req: NextRequest) {
 
     // Handle Payment Modes
     if (paymentMethod === "handover_cod") {
-      // Customer selected to pay at vehicle curbside handover
+      // Customer selected to pay at vehicle curbside handover (preserve existing customer notes)
+      const handoverCustomerNote = notes
+        ? booking.notes
+          ? `${booking.notes}\n[Handover] ${String(notes).trim()}`
+          : String(notes).trim()
+        : booking.notes || "Payment scheduled for Curbside Handover (COD / POS Terminal)";
+      const handoverAdminNote = `[Customer Selected: Pay at Curbside Handover] Scheduled balance: ₹${remainingBalance.toLocaleString("en-IN")}. Payment pending vehicle handover.`;
       await prisma.booking.update({
         where: { id: booking.id },
         data: {
-          notes: notes || "Payment scheduled for Curbside Handover (COD / POS Terminal)",
-          admin_notes: `[Customer Selected: Pay at Curbside Handover] Scheduled collection: ₹${requiredTotal.toLocaleString("en-IN")}. Payment pending vehicle handover.`,
+          notes: handoverCustomerNote,
+          admin_notes: booking.admin_notes ? `${booking.admin_notes}\n${handoverAdminNote}` : handoverAdminNote,
         },
       });
 
@@ -190,15 +210,17 @@ export async function POST(req: NextRequest) {
 
     if (
       existingRef &&
-      (existingRef.booking_id !== booking.id ||
-        existingRef.status === "captured" ||
-        existingRef.status === "successful" ||
-        existingRef.status === "failed")
+      (!isUpiManual ||
+        existingRef.booking_id !== booking.id ||
+        existingRef.payment_method !== "upi" ||
+        existingRef.status !== "pending_verification")
     ) {
       return apiError(
         existingRef.status === "failed"
           ? "This UTR reference was previously rejected. Please submit a new valid UTR."
-          : "This transaction reference has already been settled.",
+          : existingRef.status === "pending_verification"
+            ? "This reference is awaiting verification for another attempt."
+            : "This transaction reference has already been settled.",
         409
       );
     }

@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { create } from "zustand";
 import { CustomerUser } from "../types";
-import { api, clearTokens, getStoredRefreshToken, setAccessToken } from "../services/api";
+import { api, clearTokens, getStoredRefreshToken, setOnUnauthorizedHandler } from "../services/api";
 
 async function syncDevicePushToken() {
   try {
@@ -92,59 +92,84 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async login(identifier: string, pass: string) {
     set({ isLoading: true, error: null });
-    const res = await api.auth.login({ identifier, password: pass });
+    try {
+      const res = await api.auth.login({ identifier, password: pass });
 
-    if (res.success && res.data) {
-      set({
-        user: normalizeCustomerUser(res.data),
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      });
-      syncDevicePushToken().catch(() => {});
-      return true;
-    } else {
+      if (res.success && res.data) {
+        set({
+          user: normalizeCustomerUser(res.data),
+          isAuthenticated: true,
+          error: null,
+        });
+        syncDevicePushToken().catch(() => {});
+        return true;
+      } else {
+        set({
+          user: null,
+          isAuthenticated: false,
+          error: res.error || "Invalid phone/email or password.",
+        });
+        return false;
+      }
+    } catch (err: any) {
       set({
         user: null,
         isAuthenticated: false,
-        isLoading: false,
-        error: res.error || "Invalid phone/email or password.",
+        error: err?.message || "Network error during login.",
       });
       return false;
+    } finally {
+      set({ isLoading: false });
     }
   },
 
   async sendLoginOtp(phone: string, channel: "whatsapp" | "sms" = "whatsapp") {
     set({ isLoading: true, error: null });
-    const res = await api.auth.sendOtp({ phone, purpose: "login", channel });
-    set({ isLoading: false, error: res.success ? null : res.error || "Failed to send OTP." });
-    return {
-      ok: Boolean(res.success),
-      message: res.message,
-      accountExists: res.data?.accountExists,
-    };
+    try {
+      const res = await api.auth.sendOtp({ phone, purpose: "login", channel });
+      set({ error: res.success ? null : res.error || "Failed to send OTP." });
+      return {
+        ok: Boolean(res.success),
+        message: res.message,
+        accountExists: res.data?.accountExists,
+      };
+    } catch (err: any) {
+      set({ error: err?.message || "Failed to send OTP." });
+      return { ok: false, message: err?.message };
+    } finally {
+      set({ isLoading: false });
+    }
   },
 
   async verifyLoginOtp(phone: string, otp: string, fullName?: string) {
     set({ isLoading: true, error: null });
-    const res = await api.auth.verifyOtp({ phone, otp, purpose: "login", fullName });
-    if (res.success && res.data?.customer) {
+    try {
+      const res = await api.auth.verifyOtp({ phone, otp, purpose: "login", fullName });
+      if (res.success && res.data?.customer) {
+        set({
+          user: normalizeCustomerUser(res.data),
+          isAuthenticated: true,
+          error: null,
+        });
+        syncDevicePushToken().catch(() => {});
+        return true;
+      }
       set({
-        user: normalizeCustomerUser(res.data),
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
+        user: null,
+        isAuthenticated: false,
+        error: res.error || "Invalid or expired OTP.",
       });
-      syncDevicePushToken().catch(() => {});
-      return true;
+      return false;
+    } catch (err: any) {
+      set({
+        user: null,
+        isAuthenticated: false,
+        error: err?.message || "Failed to verify OTP.",
+      });
+      return false;
+    } finally {
+      set({ isLoading: false });
     }
-    set({
-      user: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: res.error || "Invalid or expired OTP.",
-    });
-    return false;
   },
 
   updateUser(partial) {
@@ -155,52 +180,69 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async register(fullName: string, phone: string, pass: string, email?: string) {
     set({ isLoading: true, error: null });
-    const res = await api.auth.register({
-      fullName,
-      phone,
-      password: pass,
-      email: email || undefined,
-    });
-
-    if (res.success) {
-      // Auto-login after successful registration
-      return await get().login(phone, pass);
-    } else {
-      set({
-        isLoading: false,
-        error: res.error || (res.errors ? Object.values(res.errors).flat().join(", ") : "Registration failed"),
+    try {
+      const res = await api.auth.register({
+        fullName,
+        phone,
+        password: pass,
+        email: email || undefined,
       });
+
+      if (res.success) {
+        if (res.data?.requiresOtpVerification) {
+          set({ error: null });
+          return true;
+        }
+        return await get().login(phone, pass);
+      } else {
+        set({
+          error: res.error || (res.errors ? Object.values(res.errors).flat().join(", ") : "Registration failed"),
+        });
+        return false;
+      }
+    } catch (err: any) {
+      set({ error: err?.message || "Registration failed." });
       return false;
+    } finally {
+      set({ isLoading: false });
     }
   },
 
   async logout() {
-    await api.auth.logout();
-    set({
-      user: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
-    });
-  },
-
-  async deleteAccount() {
-    set({ isLoading: true });
-    const res = await api.auth.deleteAccount();
-    if (res.success) {
+    try {
+      await api.auth.logout();
+    } finally {
       set({
         user: null,
         isAuthenticated: false,
         isLoading: false,
         error: null,
       });
-      return true;
-    } else {
-      set({
-        isLoading: false,
-        error: res.error || "Failed to delete account.",
-      });
+    }
+  },
+
+  async deleteAccount() {
+    set({ isLoading: true });
+    try {
+      const res = await api.auth.deleteAccount();
+      if (res.success) {
+        set({
+          user: null,
+          isAuthenticated: false,
+          error: null,
+        });
+        return true;
+      } else {
+        set({
+          error: res.error || "Failed to delete account.",
+        });
+        return false;
+      }
+    } catch (err: any) {
+      set({ error: err?.message || "Failed to delete account." });
       return false;
+    } finally {
+      set({ isLoading: false });
     }
   },
 
@@ -236,3 +278,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 }));
+
+setOnUnauthorizedHandler(() => {
+  useAuthStore.setState({
+    user: null,
+    isAuthenticated: false,
+    isLoading: false,
+  });
+});

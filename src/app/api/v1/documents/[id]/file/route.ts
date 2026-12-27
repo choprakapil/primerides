@@ -38,7 +38,7 @@ export async function GET(
 
     // 2. Check Admin Session if token invalid or absent
     if (!isAuthorized) {
-      const admin = await getCurrentAdmin();
+      const admin = await getCurrentAdmin(req);
       if (admin && (admin.role === "superadmin" || hasAdminPermission(admin, [ADMIN_PERMISSIONS.DOCUMENTS_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_VIEW]))) {
         isAuthorized = true;
       }
@@ -46,7 +46,7 @@ export async function GET(
 
     // 3. Check Customer Session if not admin
     if (!isAuthorized) {
-      const customer = await getCurrentCustomer();
+      const customer = await getCurrentCustomer(req);
       if (customer && customer.id === doc.customer_id) {
         isAuthorized = true;
       }
@@ -69,6 +69,8 @@ export async function GET(
       headers: {
         "Content-Type": doc.mime_type || fileData.mimeType,
         "Cache-Control": "private, no-transform, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
         "Content-Disposition": `inline; filename="${safeFileName}"`,
       },
     });

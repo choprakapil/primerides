@@ -19,7 +19,14 @@ export async function GET(req: NextRequest) {
     const url = new URL(req.url);
     const status = url.searchParams.get("status") || "all";
     const customerIdParam = url.searchParams.get("customerId");
-    const customerId = customerIdParam ? parseInt(customerIdParam, 10) : undefined;
+    let customerId: number | undefined;
+    if (customerIdParam) {
+      const parsedId = Number.parseInt(customerIdParam, 10);
+      if (Number.isNaN(parsedId) || parsedId <= 0) {
+        return apiError("Invalid customerId filter.", 400);
+      }
+      customerId = parsedId;
+    }
 
     const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.DOCUMENTS_MANAGE);
     const documents = await getAdminDocumentsWithSignedUrls(status, customerId);

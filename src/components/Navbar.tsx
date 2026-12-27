@@ -331,7 +331,7 @@ export default function Navbar() {
                               textOverflow: "ellipsis",
                             }}
                           >
-                            {customer.fullName || "Kapil Chopra"}
+                            {customer.fullName || "PrimeRides Member"}
                           </div>
                           <div
                             style={{
@@ -359,7 +359,7 @@ export default function Navbar() {
                                 gap: "4px",
                               }}
                             >
-                              <i className="fa-solid fa-shield-check" style={{ fontSize: "9px" }}></i>
+                              <i className="fa-solid fa-circle-check" style={{ fontSize: "9px" }}></i>
                               Verified Customer
                             </span>
                           </div>

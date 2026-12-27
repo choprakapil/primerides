@@ -27,14 +27,16 @@
     "motion-icons-react": "^1.1.0",
     "next": "16.3.8",
     "razorpay": "^2.9.8",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "sanitize-html": "^2.19.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
     "prisma": "^6.4.1",

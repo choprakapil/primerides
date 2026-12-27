@@ -10,9 +10,18 @@ import { NextRequest, NextResponse } from 'next/server';
  * - Automated scraping
  */
 
-// In-memory store for development
-// TODO: Use Redis in production for distributed rate limiting
+// In-memory store with periodic expiry sweep to stay memory-bounded
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT_MAX_ENTRIES = 10000;
+
+function pruneExpiredRateLimits(now: number) {
+  if (rateLimitStore.size < RATE_LIMIT_MAX_ENTRIES) return;
+  for (const [k, v] of rateLimitStore.entries()) {
+    if (v.resetTime <= now) {
+      rateLimitStore.delete(k);
+    }
+  }
+}
 
 interface RateLimitConfig {
   windowMs: number;      // Time window in milliseconds
@@ -35,7 +44,8 @@ export function createRateLimiter(config: RateLimitConfig) {
   return async (req: NextRequest): Promise<NextResponse | null> => {
     const key = keyGenerator(req);
     const now = Date.now();
-    
+    pruneExpiredRateLimits(now);
+
     // Get or create rate limit entry
     let entry = rateLimitStore.get(key);
     
@@ -80,14 +90,21 @@ export function createRateLimiter(config: RateLimitConfig) {
 
 /**
  * Get client identifier for rate limiting
- * Uses IP address or authenticated user ID
+ * Prefers proxy-injected x-real-ip / cf-connecting-ip over client-modifiable headers.
  */
 function getClientIdentifier(req: NextRequest): string {
-  // Rely only on proxy-resolved client IP headers (never incorporate unverified Bearer header bytes)
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
   const realIp = req.headers.get('x-real-ip')?.trim();
   const forwarded = req.headers.get('x-forwarded-for');
-  const forwardedFirst = forwarded?.split(',')[0]?.trim();
-  const ip = realIp || forwardedFirst || 'unknown';
+  const forwardedParts = forwarded
+    ?.split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const ip =
+    cfIp ||
+    realIp ||
+    (forwardedParts && forwardedParts.length > 0 ? forwardedParts[0] : null) ||
+    'unknown';
   return `ip:${ip}`;
 }
 

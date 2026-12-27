@@ -8,6 +8,7 @@ import {
   roundCurrency,
 } from "@/server/payments/accounting";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
+import { canTransitionBooking, type BookingStatus } from "@/shared/domain";
 import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { dispatchNotificationSafe } from "@/server/utils/notify-safe";
 import { recordForensicEvent } from "@/server/logging/forensic";
@@ -50,6 +51,11 @@ export async function POST(
     } = body;
 
     const cleanReason = String(reason || "").trim() || "Admin triggered refund";
+    const parsedPenalty = Number(penaltyAmount);
+    if (penaltyAmount !== undefined && penaltyAmount !== null && penaltyAmount !== "" && (!Number.isFinite(parsedPenalty) || parsedPenalty < 0)) {
+      return apiError("Penalty amount must be a non-negative number.", 400);
+    }
+    const cleanPenaltyAmount = Math.max(0, roundCurrency(Number.isFinite(parsedPenalty) ? parsedPenalty : 0));
 
     // Phase 1: Acquire booking row lock, validate live balance, and create durable refund reservation rows
     const reservation = await prisma.$transaction(async (tx) => {
@@ -123,6 +129,7 @@ export async function POST(
       const remainingBalance = Math.max(0, roundCurrency(refundableBalance - refundAmount));
       const reservedChunks: Array<{
         lockPaymentId: number;
+        lockRef: string;
         amount: number;
         gateway: string;
         originalPaymentId: number;
@@ -172,6 +179,7 @@ export async function POST(
 
         reservedChunks.push({
           lockPaymentId: lockRow.id,
+          lockRef,
           amount: chunk.amount,
           gateway: isRealRazorpayPayment ? "razorpay" : refundChannel === "offline" ? "offline" : offlineGateway,
           originalPaymentId: chunk.capturedPaymentId,
@@ -219,6 +227,7 @@ export async function POST(
               admin: admin.username,
               adminId: String(admin.id),
               reason: cleanReason,
+              internalRefundRef: chunk.lockRef,
             },
           });
           outcomes.push({
@@ -253,16 +262,26 @@ export async function POST(
     }
 
     const firstFailed = outcomes.find((o) => !o.ok);
-    const shouldCancel = Boolean(cancelBooking) && !firstFailed;
+    const canCancelCurrent = canTransitionBooking((booking.status || "pending") as BookingStatus, "cancelled");
+    const shouldCancel = Boolean(cancelBooking) && !firstFailed && canCancelCurrent;
 
     // Phase 3: Finalize lock rows atomically (preserving any successful chunks even if another failed)
     const finalizedRefs: string[] = [];
+    let processedSum = 0;
+    let pendingSum = 0;
     await prisma.$transaction(async (tx) => {
       await lockBookingForUpdate(tx, bookingId);
 
       for (const out of outcomes) {
         const existingLock = await tx.payment.findUnique({ where: { id: out.chunk.lockPaymentId } });
         const prevMeta = (existingLock?.metadata && typeof existingLock.metadata === "object" ? existingLock.metadata : {}) as Record<string, any>;
+
+        if (existingLock?.status === "refunded") {
+          // Already finalized via concurrent webhook; avoid P2002 collision on transaction_ref
+          finalizedRefs.push(existingLock.transaction_ref);
+          processedSum += Number(existingLock.amount || out.chunk.amount);
+          continue;
+        }
 
         if (!out.ok) {
           await tx.payment.update({
@@ -278,7 +297,25 @@ export async function POST(
           });
         } else {
           const finalRef = out.refundId || existingLock?.transaction_ref || `RFND_${out.chunk.lockPaymentId}`;
+          const existingSameRef = out.refundId
+            ? await tx.payment.findUnique({ where: { transaction_ref: finalRef } })
+            : null;
+          if (existingSameRef && existingSameRef.id !== out.chunk.lockPaymentId) {
+            await tx.payment.delete({ where: { id: out.chunk.lockPaymentId } }).catch(() => null);
+            finalizedRefs.push(finalRef);
+            if (existingSameRef.status === "refunded") {
+              processedSum += Number(existingSameRef.amount || out.chunk.amount);
+            } else {
+              pendingSum += Number(existingSameRef.amount || out.chunk.amount);
+            }
+            continue;
+          }
           finalizedRefs.push(finalRef);
+          if ((out.mappedStatus || "refunded") === "refunded") {
+            processedSum += out.chunk.amount;
+          } else {
+            pendingSum += out.chunk.amount;
+          }
           await tx.payment.update({
             where: { id: out.chunk.lockPaymentId },
             data: {
@@ -295,6 +332,9 @@ export async function POST(
           });
         }
       }
+
+      processedSum = roundCurrency(processedSum);
+      pendingSum = roundCurrency(pendingSum);
 
       if (shouldCancel && booking.status !== "cancelled") {
         await tx.booking.update({
@@ -316,15 +356,15 @@ export async function POST(
             reason: cleanReason,
             cancelled_by: "admin",
             refund_amount: refundAmount,
-            penalty_amount: Number(penaltyAmount) || 0,
-            processed_at: new Date(),
+            penalty_amount: cleanPenaltyAmount,
+            processed_at: pendingSum === 0 && processedSum > 0 ? new Date() : null,
           },
           update: {
             reason: cleanReason,
             cancelled_by: "admin",
-            refund_amount: roundCurrency(paymentSummary.completedRefunds + refundAmount),
-            penalty_amount: Number(penaltyAmount) || 0,
-            processed_at: new Date(),
+            refund_amount: roundCurrency(paymentSummary.completedRefunds + processedSum + pendingSum),
+            penalty_amount: cleanPenaltyAmount,
+            processed_at: pendingSum === 0 && processedSum > 0 ? new Date() : null,
           },
         });
       }
@@ -337,8 +377,8 @@ export async function POST(
           changed_by_user_id: admin.id,
           changed_by_role: `admin (${admin.username})`,
           reason: firstFailed
-            ? `Partial/failed admin refund (${finalizedRefs.join(", ") || "none succeeded"}): ${firstFailed.errorDetail}`
-            : `Admin refund of ₹${refundAmount.toLocaleString("en-IN")} processed (${finalizedRefs.join(", ")}). ${shouldCancel ? "Reservation cancelled. " : ""}Reason: ${cleanReason}`,
+            ? `Partial/failed admin refund (${finalizedRefs.join(", ") || "none succeeded"}; ₹${roundCurrency(processedSum + pendingSum).toLocaleString("en-IN")} initiated): ${firstFailed.errorDetail}`
+            : `Admin refund of ₹${refundAmount.toLocaleString("en-IN")} (${pendingSum > 0 ? "initiated/pending" : "processed"}: ${finalizedRefs.join(", ")}). ${shouldCancel ? "Reservation cancelled. " : ""}Reason: ${cleanReason}`,
         },
       });
 
@@ -352,7 +392,9 @@ export async function POST(
           before_state: { status: booking.status, refundableBalance },
           after_state: {
             status: shouldCancel ? "cancelled" : booking.status,
-            refundAmount: firstFailed ? 0 : refundAmount,
+            refundAmount: roundCurrency(processedSum + pendingSum),
+            processedAmount: processedSum,
+            pendingAmount: pendingSum,
             remainingBalance,
             refundRefs: finalizedRefs,
             reason: cleanReason,
@@ -370,6 +412,7 @@ export async function POST(
     }
 
     const primaryRefundId = finalizedRefs.join(", ");
+    const notifyRefundStatus = pendingSum > 0 && processedSum === 0 ? "pending" : "refunded";
 
     recordForensicEvent({
       category: "PAYMENT",
@@ -387,6 +430,7 @@ export async function POST(
         remainingBalance,
         cancelled: shouldCancel,
         reason: cleanReason,
+        refundStatus: notifyRefundStatus,
       },
     });
 
@@ -397,7 +441,7 @@ export async function POST(
       customerEmail: booking.email,
       bookingCode: booking.booking_code,
       amount: refundAmount,
-      status: "refunded",
+      status: notifyRefundStatus,
       refundRef: primaryRefundId,
       reason: cleanReason,
     });

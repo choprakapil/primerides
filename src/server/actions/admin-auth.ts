@@ -8,7 +8,15 @@ import { createRefreshTokenSession } from "../auth/tokens";
 
 const ADMIN_FAIL_WINDOW_MS = 10 * 60 * 1000;
 const ADMIN_FAIL_MAX = 8;
+const ADMIN_BUCKET_CAP = 5000;
 const adminLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function pruneAdminAttempts(now: number) {
+  if (adminLoginAttempts.size < ADMIN_BUCKET_CAP) return;
+  for (const [k, v] of adminLoginAttempts.entries()) {
+    if (v.resetAt <= now) adminLoginAttempts.delete(k);
+  }
+}
 
 export async function adminLoginAction(formData: FormData) {
   const username = (formData.get("username") as string || "").trim();
@@ -28,6 +36,7 @@ export async function adminLoginAction(formData: FormData) {
 
   const bucketKey = `${clientIp}:${username.toLowerCase()}`;
   const now = Date.now();
+  pruneAdminAttempts(now);
   const entry = adminLoginAttempts.get(bucketKey);
   if (entry && entry.resetAt > now && entry.count >= ADMIN_FAIL_MAX) {
     redirect("/admin/login?error=Too many failed admin login attempts. Please wait a few minutes.");

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { MotionIcon } from "motion-icons-react";
+import { sanitizeSvgMarkup } from "@/lib/sanitizeHtml";
 
 interface SiteIconProps {
   icon?: string | null;
@@ -10,14 +11,6 @@ interface SiteIconProps {
   size?: number;
   strokeWidth?: number;
   alt?: string;
-}
-
-function sanitizeInlineSvg(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript:/gi, "");
 }
 
 /**
@@ -59,7 +52,8 @@ export default function SiteIcon({
 
   // 2. Inline <svg> snippet
   if (value.startsWith("<svg") || value.startsWith("<?xml")) {
-    const clean = sanitizeInlineSvg(value);
+    const clean = sanitizeSvgMarkup(value);
+    if (!clean) return null;
     return (
       <span
         aria-hidden="true"

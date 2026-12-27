@@ -133,10 +133,17 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
     };
   }
 
-  // 3. Select Rental Plan
-  let selectedPlan = car.rental_plans.find((p) => p.id === rentalPlanId);
-  if (!selectedPlan && car.rental_plans.length > 0) {
-    selectedPlan = car.rental_plans[0];
+  // 3. Select Rental Plan (reject explicit unknown/inactive rentalPlanId rather than silently swapping)
+  let selectedPlan = rentalPlanId
+    ? car.rental_plans.find((p) => p.id === rentalPlanId)
+    : car.rental_plans[0];
+
+  if (rentalPlanId && !selectedPlan) {
+    return {
+      success: false,
+      error: "Selected rental plan is invalid or inactive for this vehicle.",
+      statusCode: 400,
+    };
   }
 
   if (!selectedPlan) {
@@ -172,7 +179,7 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
   const billingUnits = monthlyPlanSelected ? calculateMonthlyBillingUnits(start, end) : 1;
   const unitPlanPrice = Number(selectedPlan.price);
   const planPrice = roundCurrency(unitPlanPrice * billingUnits);
-  const securityDeposit = Number(selectedPlan.security_deposit || car.security_deposit || 5000);
+  const securityDeposit = Number(selectedPlan.security_deposit ?? car.security_deposit ?? 5000);
   const freeKm = selectedPlan.free_km * billingUnits;
   const extraKmRate = Number(selectedPlan.extra_km_rate || 7);
 
@@ -267,13 +274,21 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
         const lockedCar = lockedCars[0];
         const totalFleet = lockedCar.fleet_count || 1;
 
-        // B. Check for Idempotency
+        // B. Check for Idempotency (verify caller ownership to prevent cross-account IDOR replay)
         if (idempotencyKey) {
           const existing = await tx.booking.findUnique({
             where: { idempotency_key: idempotencyKey },
             include: { price_snapshot: true, car: true, location: true, rental_plan: true },
           });
-          if (existing) return existing;
+          if (existing) {
+            if (customerId && existing.customer_id && existing.customer_id !== customerId) {
+              throw Object.assign(
+                new Error("Idempotency key belongs to another customer reservation."),
+                { statusCode: 409 }
+              );
+            }
+            return existing;
+          }
         }
 
         // C. Check for Overlapping Bookings against Car Fleet Count (Multi-unit inventory)
@@ -338,13 +353,14 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
             throw new Error("COUPON_LIMIT_EXCEEDED: This promotional coupon has reached its maximum redemption limit.");
           }
 
+          const phoneCandidates = phone ? getPhoneOrEmailCandidates(phone).phoneCandidates : [];
           // 3. New Users Only guard
-          if (lockedCoupon.new_users_only && (customerId || phone)) {
+          if (lockedCoupon.new_users_only && (customerId || phoneCandidates.length > 0)) {
             const priorCount = await tx.booking.count({
               where: {
                 OR: [
                   ...(customerId ? [{ customer_id: customerId }] : []),
-                  ...(phone ? [{ phone }] : []),
+                  ...(phoneCandidates.length > 0 ? [{ phone: { in: phoneCandidates } }] : []),
                 ],
                 status: { notIn: ["cancelled", "expired"] },
               },
@@ -355,13 +371,13 @@ export async function createBookingSafe(input: CreateBookingInput): Promise<Book
           }
 
           // 4. Per-User Limit guard
-          if (lockedCoupon.per_user_limit && (customerId || phone)) {
+          if (lockedCoupon.per_user_limit && (customerId || phoneCandidates.length > 0)) {
             const userCount = await tx.booking.count({
               where: {
                 coupon_id: lockedCoupon.id,
                 OR: [
                   ...(customerId ? [{ customer_id: customerId }] : []),
-                  ...(phone ? [{ phone }] : []),
+                  ...(phoneCandidates.length > 0 ? [{ phone: { in: phoneCandidates } }] : []),
                 ],
                 status: { notIn: ["cancelled", "expired"] },
               },
@@ -1046,14 +1062,12 @@ export async function cancelBookingForCustomer(
     }
 
     const allPayments = booking.payments || [];
-    const inFlightCancelRefund = allPayments.some((p) => {
-      if (p.payment_method !== "refund" || p.status !== "pending") return false;
-      const meta = (p.metadata && typeof p.metadata === "object" ? p.metadata : {}) as Record<string, unknown>;
-      return meta.initiated_by === "customer_cancellation";
-    });
+    const inFlightCancelRefund = allPayments.some(
+      (p) => p.payment_method === "refund" && p.status === "pending"
+    );
     if (inFlightCancelRefund) {
       return {
-        error: "Cancellation and refund are already being processed for this reservation.",
+        error: "A refund is already being processed for this reservation.",
         statusCode: 409 as const,
       };
     }
@@ -1070,22 +1084,26 @@ export async function cancelBookingForCustomer(
     let refundPolicyTier = "no_payment_captured";
 
     if (totalPaid > 0) {
-      const deposit = Number(booking.security_deposit || 0);
-      const rentalPaid = Math.max(0, roundCurrency(totalPaid - deposit));
+      const bookingTotal = Math.max(totalPaid, Number(booking.total_amount || 0));
+      const deposit = Math.min(Number(booking.security_deposit || 0), bookingTotal);
+      const rentalChargeTotal = Math.max(0, roundCurrency(bookingTotal - deposit));
+      // Attribute payments proportionally across rental-first vs deposit for fair partial-advance forfeiture
+      const rentalPaidPortion = Math.min(totalPaid, rentalChargeTotal);
+      const depositPaidPortion = Math.max(0, roundCurrency(totalPaid - rentalPaidPortion));
 
       if (hoursUntilPickup >= 24) {
         refundAmount = totalPaid;
         penaltyAmount = 0;
         refundPolicyTier = "100% full refund (>24h)";
       } else if (hoursUntilPickup >= 12) {
-        const rentalRefund = roundCurrency(rentalPaid * 0.5);
-        refundAmount = roundCurrency(rentalRefund + deposit);
+        const rentalRefund = roundCurrency(rentalPaidPortion * 0.5);
+        refundAmount = roundCurrency(rentalRefund + depositPaidPortion);
         penaltyAmount = Math.max(0, roundCurrency(totalPaid - refundAmount));
         refundPolicyTier = "50% cancellation fee (12-24h)";
       } else {
-        refundAmount = Math.min(totalPaid, deposit);
+        refundAmount = Math.min(totalPaid, depositPaidPortion);
         penaltyAmount = Math.max(0, roundCurrency(totalPaid - refundAmount));
-        refundPolicyTier = "100% cancellation fee on rental (<12h), deposit refunded";
+        refundPolicyTier = "100% cancellation fee on rental (<12h), remaining deposit refunded";
       }
 
       // Never refund more than current unencumbered refundable balance
@@ -1167,22 +1185,34 @@ export async function cancelBookingForCustomer(
       attemptRef: string;
       capturedPaymentId: number;
       originalPaymentRef: string;
+      gateway: string;
+      isRazorpayGateway: boolean;
       amount: number;
     }> = [];
 
     const ts = Date.now();
     for (let i = 0; i < allocationResult.allocations.length; i++) {
       const chunk = allocationResult.allocations[i];
-      const internalRefundRef = `rfnd_cust_${bookingId}_${i}_${ts}_${Math.random().toString(36).slice(2, 7)}`;
+      const ref = chunk.originalPaymentRef.trim();
+      const gw = (chunk.gateway || "razorpay").trim().toLowerCase();
+      const isRazorpayGateway =
+        gw === "razorpay" &&
+        ref.startsWith("pay_") &&
+        !ref.startsWith("pay_sim_") &&
+        !ref.startsWith("pay_test_");
+      const internalRefundRef = isRazorpayGateway
+        ? `rfnd_cust_${bookingId}_${i}_${ts}_${Math.random().toString(36).slice(2, 7)}`
+        : `RFND_OFF_C_${ts}_${chunk.capturedPaymentId}_${i}`;
       const attemptRef = internalRefundRef;
+      const offlineGateway = gw === "cash" || gw === "admin_pos" || gw === "upi" ? gw : "offline";
 
       const lockRow = await tx.payment.create({
         data: {
           booking_id: bookingId,
           amount: chunk.amount,
           currency: chunk.currency || "INR",
-          status: "pending",
-          gateway: chunk.gateway || "razorpay",
+          status: isRazorpayGateway ? "pending" : "pending",
+          gateway: isRazorpayGateway ? "razorpay" : offlineGateway,
           transaction_ref: internalRefundRef,
           payment_method: "refund",
           metadata: {
@@ -1191,11 +1221,12 @@ export async function cancelBookingForCustomer(
             refundAttemptRefs: [attemptRef],
             refundRetryCount: 0,
             initiated_by: "customer_cancellation",
+            refund_mode: isRazorpayGateway ? "razorpay" : "offline",
             customer_id: customerId,
             refundPolicyTier,
             original_payment_id: chunk.capturedPaymentId,
-            original_payment_ref: chunk.originalPaymentRef,
-            originalPaymentRef: chunk.originalPaymentRef,
+            original_payment_ref: ref,
+            originalPaymentRef: ref,
             hoursUntilPickup: Math.round(hoursUntilPickup * 10) / 10,
             penaltyAmount,
             lock_created_at: new Date().toISOString(),
@@ -1208,7 +1239,9 @@ export async function cancelBookingForCustomer(
         internalRefundRef,
         attemptRef,
         capturedPaymentId: chunk.capturedPaymentId,
-        originalPaymentRef: chunk.originalPaymentRef,
+        originalPaymentRef: ref,
+        gateway: isRazorpayGateway ? "razorpay" : offlineGateway,
+        isRazorpayGateway,
         amount: chunk.amount,
       });
     }
@@ -1245,15 +1278,21 @@ export async function cancelBookingForCustomer(
   let refundGatewayRef: string | undefined;
 
   if (!completedWithoutGateway && reservedChunks.length > 0) {
-    // Phase 2: Execute external Razorpay refund calls OUTSIDE the database transaction
+    // Phase 2: Execute external Razorpay refund calls OUTSIDE DB lock (offline chunks queued cleanly)
     const outcomes: Array<{
       chunk: (typeof reservedChunks)[number];
       ok: boolean;
       gatewayRefund?: Awaited<ReturnType<typeof createRazorpayRefund>>;
+      offlineQueued?: boolean;
       errorMessage?: string;
     }> = [];
 
     for (const chunk of reservedChunks) {
+      if (!chunk.isRazorpayGateway) {
+        // Offline / Cash / POS / UPI collections cannot hit Razorpay API; queue as pending Finance payout
+        outcomes.push({ chunk, ok: true, offlineQueued: true });
+        continue;
+      }
       try {
         const gatewayRefund = await createRazorpayRefund({
           paymentId: chunk.originalPaymentRef,
@@ -1280,9 +1319,11 @@ export async function cancelBookingForCustomer(
     }
 
     const anyFailed = outcomes.some((o) => !o.ok);
+    const anySucceeded = outcomes.some((o) => o.ok);
 
-    // Phase 3: Reconcile gateway results against lock rows (and cancel booking only if no chunk failed)
+    // Phase 3: Reconcile gateway results under booking lock
     await prisma.$transaction(async (tx) => {
+      await lockBookingForUpdate(tx, bookingId);
       let processedSum = 0;
       let pendingSum = 0;
 
@@ -1292,11 +1333,11 @@ export async function cancelBookingForCustomer(
         });
 
         if (currentLock?.status === "refunded") {
-          processedSum = roundCurrency(processedSum + outcome.chunk.amount);
+          processedSum = roundCurrency(processedSum + Number(currentLock.amount || outcome.chunk.amount));
           continue;
         }
 
-        if (!outcome.ok || !outcome.gatewayRefund) {
+        if (!outcome.ok) {
           await tx.payment.update({
             where: { id: outcome.chunk.lockPaymentId },
             data: {
@@ -1313,11 +1354,39 @@ export async function cancelBookingForCustomer(
           continue;
         }
 
+        if (outcome.offlineQueued) {
+          pendingSum = roundCurrency(pendingSum + outcome.chunk.amount);
+          await tx.payment.update({
+            where: { id: outcome.chunk.lockPaymentId },
+            data: {
+              status: "pending",
+              metadata: {
+                ...(currentLock?.metadata && typeof currentLock.metadata === "object"
+                  ? (currentLock.metadata as object)
+                  : {}),
+                offline_payout_queued_at: new Date().toISOString(),
+                initiated_at: new Date().toISOString(),
+              },
+            },
+          });
+          continue;
+        }
+
+        if (!outcome.gatewayRefund) continue;
+
         const gw = outcome.gatewayRefund;
         if (gw.mappedStatus === "refunded") {
           processedSum = roundCurrency(processedSum + outcome.chunk.amount);
         } else if (gw.mappedStatus === "pending") {
           pendingSum = roundCurrency(pendingSum + outcome.chunk.amount);
+        }
+
+        const existingSameRef = await tx.payment.findUnique({
+          where: { transaction_ref: gw.id },
+        });
+        if (existingSameRef && existingSameRef.id !== outcome.chunk.lockPaymentId) {
+          await tx.payment.delete({ where: { id: outcome.chunk.lockPaymentId } }).catch(() => null);
+          continue;
         }
 
         await tx.payment.update({
@@ -1340,7 +1409,7 @@ export async function cancelBookingForCustomer(
         });
       }
 
-      if (!anyFailed) {
+      if (!anyFailed || anySucceeded) {
         await tx.booking.update({
           where: { id: bookingId },
           data: { status: "cancelled" },
@@ -1359,22 +1428,22 @@ export async function cancelBookingForCustomer(
             booking_id: bookingId,
             reason: cleanReason,
             cancelled_by: "customer",
-            refund_amount: processedSum,
+            refund_amount: roundCurrency(processedSum + pendingSum),
             penalty_amount: penaltyAmount,
-            processed_at: pendingSum === 0 ? new Date() : null,
+            processed_at: pendingSum === 0 && !anyFailed ? new Date() : null,
           },
           update: {
             reason: cleanReason,
             cancelled_by: "customer",
-            refund_amount: processedSum,
+            refund_amount: roundCurrency(processedSum + pendingSum),
             penalty_amount: penaltyAmount,
-            processed_at: pendingSum === 0 ? new Date() : null,
+            processed_at: pendingSum === 0 && !anyFailed ? new Date() : null,
           },
         });
 
         const refs = outcomes
-          .filter((o) => o.ok && o.gatewayRefund)
-          .map((o) => o.gatewayRefund!.id)
+          .filter((o) => o.ok)
+          .map((o) => o.gatewayRefund?.id || o.chunk.internalRefundRef)
           .join(", ");
 
         await tx.bookingStatusHistory.create({
@@ -1384,15 +1453,17 @@ export async function cancelBookingForCustomer(
             to_status: "cancelled",
             changed_by_role: "customer",
             changed_by_user_id: customerId,
-            reason: `Cancelled (${refundPolicyTier}). Refund of ₹${refundAmount.toLocaleString("en-IN")} ${
-              pendingSum > 0 ? "initiated (pending settlement)" : "processed"
-            } via ${refs}. Cancellation penalty: ₹${penaltyAmount}.`,
+            reason: anyFailed
+              ? `Cancelled (${refundPolicyTier}). Partial refund processed/initiated (${refs}); remaining chunk requires manual finance payout.`
+              : `Cancelled (${refundPolicyTier}). Refund of ₹${roundCurrency(processedSum + pendingSum).toLocaleString("en-IN")} ${
+                  pendingSum > 0 ? "initiated (pending settlement/payout)" : "processed"
+                } via ${refs}. Cancellation penalty: ₹${penaltyAmount}.`,
           },
         });
       }
     });
 
-    if (anyFailed) {
+    if (anyFailed && !anySucceeded) {
       const firstErr = outcomes.find((o) => !o.ok)?.errorMessage || "Unknown error";
       return {
         success: false,
@@ -1401,7 +1472,10 @@ export async function cancelBookingForCustomer(
       };
     }
 
-    refundGatewayRef = outcomes.find((o) => o.ok && o.gatewayRefund)?.gatewayRefund?.id;
+    refundGatewayRef = outcomes
+      .filter((o) => o.ok)
+      .map((o) => o.gatewayRefund?.id || o.chunk.internalRefundRef)
+      .join(", ");
   }
 
   // Phase 4: Dispatch notification only after successful cancellation commit
@@ -1682,16 +1756,21 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
         const extensionDurationMs = targetDate.getTime() - freshEndDate.getTime();
         const additionalDays = Math.max(1, Math.ceil(extensionDurationMs / (24 * 60 * 60 * 1000)));
 
-        const dailyRate = Number(
-          freshBooking.car?.price_per_day ||
-            (freshBooking.rental_plan?.price ? Number(freshBooking.rental_plan.price) : 2500)
-        );
+        const planDurationDays = Math.max(1, Number(freshBooking.rental_plan?.duration_days || 1));
+        const proratedPlanDailyRate =
+          freshBooking.rental_plan?.price
+            ? roundCurrency(Number(freshBooking.rental_plan.price) / planDurationDays)
+            : 2500;
+        const dailyRate =
+          Number(freshBooking.car?.price_per_day || 0) > 0
+            ? Number(freshBooking.car!.price_per_day)
+            : proratedPlanDailyRate;
         const chauffeurRate = freshBooking.with_chauffeur
           ? resolveEffectiveChauffeurRate(lockedCar.chauffeur_rate_per_day, globalChauffeurRate)
           : 0;
-        const additionalRental = dailyRate * additionalDays;
-        const additionalChauffeur = chauffeurRate * additionalDays;
-        const additionalTaxable = additionalRental + additionalChauffeur;
+        const additionalRental = roundCurrency(dailyRate * additionalDays);
+        const additionalChauffeur = roundCurrency(chauffeurRate * additionalDays);
+        const additionalTaxable = roundCurrency(additionalRental + additionalChauffeur);
         const additionalGst = roundCurrency((additionalTaxable * configuredGstRate) / 100);
         const additionalTotal = roundCurrency(additionalTaxable + additionalGst);
         const nextTotalAmount = roundCurrency(Number(freshBooking.total_amount || 0) + additionalTotal);
@@ -1736,6 +1815,12 @@ export async function extendBookingSafe(params: ExtendBookingParams) {
             where: { id: freshBooking.price_snapshot.id },
             data: {
               calculated_days: (freshBooking.price_snapshot.calculated_days || 0) + additionalDays,
+              plan_price: roundCurrency(Number(freshBooking.price_snapshot.plan_price || 0) + additionalRental),
+              free_km:
+                Number(freshBooking.price_snapshot.free_km || 0) +
+                Math.round(
+                  (Number(freshBooking.rental_plan?.free_km || 300) / planDurationDays) * additionalDays
+                ),
               tax_amount: nextTotalGst,
               total_calculated: nextTotalAmount,
               snapshot_data: snapObj,

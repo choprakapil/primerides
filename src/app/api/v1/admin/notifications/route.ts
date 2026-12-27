@@ -69,8 +69,16 @@ export async function PUT(req: NextRequest) {
       return apiError("Insufficient permission to modify notification settings.", 403);
     }
 
-    const body = await req.json().catch(() => ({}));
-    const updated = await saveNotificationSettingsAsync(body);
+    const rawBody = await req.json().catch(() => ({}));
+    const payload: Record<string, any> = {};
+    if (rawBody && typeof rawBody === "object") {
+      if (rawBody.banner !== undefined) payload.banner = rawBody.banner;
+      if (rawBody.adminAlerts !== undefined) payload.adminAlerts = rawBody.adminAlerts;
+      if (rawBody.customerRouting !== undefined) payload.customerRouting = rawBody.customerRouting;
+      if (rawBody.veblikaTemplates !== undefined) payload.veblikaTemplates = rawBody.veblikaTemplates;
+      if (rawBody.templates !== undefined) payload.templates = rawBody.templates;
+    }
+    const updated = await saveNotificationSettingsAsync(payload);
 
     return apiSuccess(
       {

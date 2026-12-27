@@ -54,6 +54,7 @@ const SENSITIVE_KEYS = new Set([
   "newpassword",
   "currentpassword",
   "otp",
+  "otphash",
   "token",
   "accesstoken",
   "refreshtoken",
@@ -86,6 +87,8 @@ function scrubMeta(value: any, depth = 0): any {
       clean[k] = "[REDACTED]";
     } else if (lk === "phone" && typeof v === "string") {
       clean[k] = maskPhone(v);
+    } else if (lk === "phonecandidates" && Array.isArray(v)) {
+      clean[k] = v.map((item) => (typeof item === "string" ? maskPhone(item) : scrubMeta(item, depth + 1)));
     } else if ((lk === "email" || lk === "customeremail") && typeof v === "string") {
       clean[k] = maskEmail(v);
     } else {
@@ -204,7 +207,23 @@ export async function readForensicEvents(opts?: {
   const filePath = path.join(LOG_DIR, `events-${targetDate}.ndjson`);
   let raw = "";
   try {
-    raw = await fs.promises.readFile(filePath, "utf8");
+    const stat = await fs.promises.stat(filePath);
+    const maxTailBytes = 2 * 1024 * 1024; // Cap single-read tail to last 2MB to protect memory under heavy load
+    if (stat.size > maxTailBytes) {
+      const fh = await fs.promises.open(filePath, "r");
+      try {
+        const startPos = stat.size - maxTailBytes;
+        const buf = Buffer.allocUnsafe(maxTailBytes);
+        await fh.read(buf, 0, maxTailBytes, startPos);
+        const text = buf.toString("utf8");
+        const firstNewline = text.indexOf("\n");
+        raw = firstNewline >= 0 ? text.slice(firstNewline + 1) : text;
+      } finally {
+        await fh.close();
+      }
+    } else {
+      raw = await fs.promises.readFile(filePath, "utf8");
+    }
   } catch {
     return { events: [], date: targetDate, availableDates };
   }

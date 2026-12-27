@@ -20,11 +20,13 @@ export async function generateMetadata() {
 export default async function CarsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ category?: string; filter?: string; location?: string }>;
+  searchParams?: Promise<{ category?: string; filter?: string; location?: string; startDate?: string; endDate?: string }>;
 } = {}) {
   const resolvedParams = searchParams ? await searchParams : {};
   const category = resolvedParams.category || resolvedParams.filter;
   const rawLocation = resolvedParams.location;
+  const startDateParam = resolvedParams.startDate?.trim() || undefined;
+  const endDateParam = resolvedParams.endDate?.trim() || undefined;
   const normalizedLocation = (() => {
     if (!rawLocation) return undefined;
     const lower = rawLocation.trim().toLowerCase();
@@ -46,6 +48,8 @@ export default async function CarsPage({
       getFleetCarsWithAvailability({
         categorySlug: category && category !== "all" ? category : undefined,
         locationSlug: normalizedLocation,
+        startDate: startDateParam,
+        endDate: endDateParam,
       }),
       getPublicCategories(),
       prisma.location

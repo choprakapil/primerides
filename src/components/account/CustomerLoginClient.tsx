@@ -9,6 +9,7 @@ import {
   customerLoginAction,
 } from "@/server/actions/customer-auth";
 import CustomerOtpAuthBox from "@/components/account/CustomerOtpAuthBox";
+import { sanitizeInternalCallbackUrl } from "@/lib/safeRedirect";
 
 interface CustomerLoginClientProps {
   error?: string;
@@ -84,7 +85,7 @@ export default function CustomerLoginClient({
         setVerifyMsg({ type: "error", text: json.error || "Invalid or expired OTP." });
       } else {
         setVerifyMsg({ type: "success", text: "Mobile verified! Signing you in..." });
-        const safeTarget = callbackUrl.startsWith("/") ? callbackUrl : "/account";
+        const safeTarget = sanitizeInternalCallbackUrl(callbackUrl, "/account");
         window.location.assign(safeTarget);
       }
     } catch {

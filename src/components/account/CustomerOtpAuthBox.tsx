@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { sanitizeInternalCallbackUrl } from "@/lib/safeRedirect";
 
 interface CustomerOtpAuthBoxProps {
   purpose: "login" | "reset_password";
@@ -80,7 +81,7 @@ export default function CustomerOtpAuthBox({
         setMsg({ type: "error", text: json.error || "Invalid or expired OTP." });
       } else if (purpose === "login") {
         setMsg({ type: "success", text: "Verified! Returning to your booking..." });
-        const safeTarget = callbackUrl && callbackUrl.startsWith("/") ? callbackUrl : "/account";
+        const safeTarget = sanitizeInternalCallbackUrl(callbackUrl, "/account");
         window.location.assign(safeTarget);
       } else {
         setStep("request");

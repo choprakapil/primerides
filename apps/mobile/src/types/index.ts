@@ -17,9 +17,10 @@ export interface CustomerUser {
 
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
-  tokenType: string;
-  expiresIn: number;
+  refreshToken?: string;
+  newRefreshToken?: string;
+  tokenType?: string;
+  expiresIn?: number;
 }
 
 export interface Location {
@@ -183,6 +184,8 @@ export interface UnpaidBookingRecord {
   status: string;
   totalPaid: number;
   isPaid: boolean;
+  hasPendingUtrVerification?: boolean;
+  pendingUtrRef?: string | null;
   notes?: string | null;
 }
 

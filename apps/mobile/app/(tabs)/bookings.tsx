@@ -34,7 +34,7 @@ import {
   Navigation,
   Share2,
 } from "lucide-react-native";
-import { formatIstDate } from "../../src/utils/dates";
+import { buildIstDate, formatIstDate, parseDate } from "../../src/utils/dates";
 
 export default function BookingsScreen() {
   const router = useRouter();
@@ -101,11 +101,15 @@ export default function BookingsScreen() {
   };
 
   const handleExtendOneDay = (booking: Booking) => {
-    const currentEnd = new Date(booking.end_date);
+    const currentEnd = parseDate(booking.end_date);
+    if (!currentEnd) {
+      Alert.alert("Unavailable", "Current booking return time could not be read.");
+      return;
+    }
     const nextEnd = new Date(currentEnd.getTime() + 86400000);
     Alert.alert(
       "Extend Trip +1 Day",
-      `Extend return date for ${booking.booking_code} to ${formatIstDate(nextEnd, { month: "short", day: "numeric", year: "numeric" })}?`,
+      `Extend return date for ${booking.booking_code} to ${formatIstDate(nextEnd, { month: "short", day: "numeric", year: "numeric" })}? Note: Additional rental charge & GST will apply.`,
       [
         { text: "Cancel", style: "cancel" },
         {

@@ -232,6 +232,7 @@ interface BookingsManagerProps {
   availableCars?: AvailableCar[];
   availableLocations?: AvailableLocation[];
   defaultChauffeurRate?: number;
+  gstRatePercentage?: number;
   canManage?: boolean;
   canManagePayments?: boolean;
   canManageLeads?: boolean;
@@ -243,6 +244,7 @@ export default function BookingsManager({
   availableCars = [],
   availableLocations = [],
   defaultChauffeurRate = 1500,
+  gstRatePercentage = 18,
   canManage = true,
   canManagePayments = true,
   canManageLeads = true,
@@ -732,9 +734,10 @@ export default function BookingsManager({
     setWalkinCollectPaymentNow(true);
 
     const initialPlan = firstCar?.rental_plans?.[0];
-    const estimatedDeposit = initialPlan?.security_deposit || 5000;
+    const estimatedDeposit = initialPlan?.security_deposit ?? 5000;
     const estimatedBase = initialPlan?.price || firstCar?.price_per_day || 0;
-    const estTotal = Math.round(Number(estimatedBase) * 1.18 + Number(estimatedDeposit));
+    const gstMultiplier = 1 + (Number(gstRatePercentage) || 18) / 100;
+    const estTotal = Math.round(Number(estimatedBase) * gstMultiplier + Number(estimatedDeposit));
 
     setWalkinPaymentAmount(estTotal > 0 ? String(estTotal) : "");
     setWalkinPaymentMethod("cash");

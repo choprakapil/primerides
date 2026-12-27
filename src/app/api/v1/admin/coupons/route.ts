@@ -108,12 +108,17 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanCode = code.trim().toUpperCase();
-    const existing = await prisma.coupon.findFirst({
-      where: { code: cleanCode, deleted_at: null },
+    const existing = await prisma.coupon.findUnique({
+      where: { code: cleanCode },
     });
 
     if (existing) {
-      return apiError(`Coupon code '${cleanCode}' already exists.`, 400);
+      return apiError(
+        existing.deleted_at
+          ? `Coupon code '${cleanCode}' was previously archived and cannot be reused.`
+          : `Coupon code '${cleanCode}' already exists.`,
+        400
+      );
     }
 
     const parsedType = discount_type === "fixed" ? "fixed" : "percentage";

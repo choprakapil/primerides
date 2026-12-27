@@ -13,19 +13,45 @@ import { getCurrentCustomer, getPhoneOrEmailCandidates } from "../auth/customer"
 import { notifyPasswordReset } from "../notifications";
 import { isValidNotificationChannel, setCustomerNotificationChannel } from "../auth/preferences";
 import { getPublicSiteUrl } from "@/lib/public-url";
+import { sanitizeInternalCallbackUrl } from "@/lib/safeRedirect";
 import {
   createPendingVerifyToken,
   normalizeOtpPhone10,
   PENDING_VERIFY_COOKIE_NAME,
 } from "../auth/otp";
 
+const CUST_AUTH_WINDOW_MS = 10 * 60 * 1000;
+const CUST_AUTH_MAX_FAILS = 10;
+const CUST_RESET_MAX_REQS = 5;
+const custAuthBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkAndBumpCustBucket(key: string, max: number, windowMs: number, consume: boolean): boolean {
+  const now = Date.now();
+  if (custAuthBuckets.size > 5000) {
+    for (const [k, v] of custAuthBuckets.entries()) {
+      if (v.resetAt <= now) custAuthBuckets.delete(k);
+    }
+  }
+  const existing = custAuthBuckets.get(key);
+  if (existing && existing.resetAt > now && existing.count >= max) {
+    return false;
+  }
+  if (consume) {
+    if (!existing || existing.resetAt <= now) {
+      custAuthBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    } else {
+      existing.count += 1;
+    }
+  }
+  return true;
+}
+
 export async function customerRegisterAction(formData: FormData) {
   const fullName = (formData.get("fullName") as string)?.trim();
   const rawPhone = (formData.get("phone") as string)?.trim();
   const email = (formData.get("email") as string)?.trim()?.toLowerCase() || undefined;
   const password = formData.get("password") as string;
-  const rawCallback = (formData.get("callbackUrl") as string)?.trim() || "/account";
-  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
+  const callbackUrl = sanitizeInternalCallbackUrl(formData.get("callbackUrl") as string, "/account");
 
   if (!fullName || !rawPhone || !password) {
     redirect(`/account/register?error=Full+name,+phone+number,+and+password+are+required.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
@@ -36,8 +62,8 @@ export async function customerRegisterAction(formData: FormData) {
     redirect(`/account/register?error=Please+enter+a+valid+10-digit+Indian+mobile+number.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-  if (password.length < 6) {
-    redirect(`/account/register?error=Password+must+be+at+least+6+characters+long.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  if (password.length < 8) {
+    redirect(`/account/register?error=Password+must+be+at+least+8+characters+long.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
   let registeredSuccess = false;
@@ -99,10 +125,23 @@ export async function customerLoginAction(formData: FormData) {
   ) as string;
   const identifier = rawIdentifier?.trim();
   const password = formData.get("password") as string;
-  const callbackUrl = (formData.get("callbackUrl") as string)?.trim() || "/account";
+  const callbackUrl = sanitizeInternalCallbackUrl(formData.get("callbackUrl") as string, "/account");
 
   if (!identifier || !password) {
     redirect(`/account/login?error=Phone+number+or+email+and+password+are+required.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  }
+
+  let clientIp = "unknown";
+  let userAgent: string | undefined;
+  try {
+    const h = await headers();
+    clientIp = h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    userAgent = h.get("user-agent") || undefined;
+  } catch {}
+
+  const loginBucketKey = `login:${clientIp}:${identifier.toLowerCase()}`;
+  if (!checkAndBumpCustBucket(loginBucketKey, CUST_AUTH_MAX_FAILS, CUST_AUTH_WINDOW_MS, false)) {
+    redirect(`/account/login?error=Too+many+failed+sign-in+attempts.+Please+wait+or+sign+in+with+OTP.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
   let success = false;
@@ -119,13 +158,17 @@ export async function customerLoginAction(formData: FormData) {
     });
 
     if (!customer || !customer.password) {
+      checkAndBumpCustBucket(loginBucketKey, CUST_AUTH_MAX_FAILS, CUST_AUTH_WINDOW_MS, true);
       redirect(`/account/login?error=Invalid+credentials+or+account+not+found.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
 
     const isValid = await verifyPassword(password, customer.password);
     if (!isValid) {
+      checkAndBumpCustBucket(loginBucketKey, CUST_AUTH_MAX_FAILS, CUST_AUTH_WINDOW_MS, true);
       redirect(`/account/login?error=Invalid+credentials.&callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
+
+    custAuthBuckets.delete(loginBucketKey);
 
     // First-time password login requires one-time phone OTP verification
     if (!customer.is_verified) {
@@ -142,18 +185,13 @@ export async function customerLoginAction(formData: FormData) {
         maxAge: 600,
         path: "/",
       });
-      const safeCb = callbackUrl.startsWith("/") ? callbackUrl : "/account";
-      redirect(`/account/login?verifyPhone=1&callbackUrl=${encodeURIComponent(safeCb)}`);
+      redirect(`/account/login?verifyPhone=1&callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
-
-    const headerList = await headers();
-    const ipAddress = headerList.get("x-forwarded-for") || undefined;
-    const userAgent = headerList.get("user-agent") || undefined;
 
     const session = await createRefreshTokenSession({
       userId: customer.id,
       userType: "customer",
-      ipAddress,
+      ipAddress: clientIp,
       userAgent,
     });
 
@@ -189,7 +227,7 @@ export async function customerLoginAction(formData: FormData) {
   }
 
   if (success) {
-    redirect(callbackUrl.startsWith("/") ? callbackUrl : "/account");
+    redirect(callbackUrl);
   }
 }
 
@@ -223,8 +261,7 @@ export async function customerLogoutAction() {
 export async function customerClearPendingVerifyAction(formData?: FormData) {
   const cookieStore = await cookies();
   cookieStore.delete(PENDING_VERIFY_COOKIE_NAME);
-  const rawCallback = (formData?.get("callbackUrl") as string)?.trim() || "/account";
-  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
+  const callbackUrl = sanitizeInternalCallbackUrl(formData?.get("callbackUrl") as string, "/account");
   redirect(`/account/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
 }
 
@@ -238,6 +275,15 @@ export async function customerRequestPasswordResetAction(formData: FormData) {
 
   if (!identifier) {
     redirect("/account/forgot-password?error=Please+enter+your+phone+number+or+email+address.");
+  }
+
+  let resetIp = "unknown";
+  try {
+    const h = await headers();
+    resetIp = h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  } catch {}
+  if (!checkAndBumpCustBucket(`reset:${resetIp}:${identifier.toLowerCase()}`, CUST_RESET_MAX_REQS, CUST_AUTH_WINDOW_MS, true)) {
+    redirect("/account/forgot-password?error=Too+many+reset+requests.+Please+wait+a+few+minutes+before+retrying.");
   }
 
   try {
@@ -397,8 +443,8 @@ export async function updateCustomerPasswordAction(formData: FormData): Promise<
   const newPassword = (formData.get("newPassword") as string)?.trim();
   const confirmPassword = (formData.get("confirmPassword") as string)?.trim();
 
-  if (!currentPassword || !newPassword || !confirmPassword) {
-    return { success: false, error: "All password fields are required." };
+  if (!newPassword || !confirmPassword) {
+    return { success: false, error: "New password and confirmation are required." };
   }
 
   if (newPassword.length < 8) {
@@ -414,19 +460,30 @@ export async function updateCustomerPasswordAction(formData: FormData): Promise<
       where: { id: customer.id },
     });
 
-    if (!dbCustomer || !dbCustomer.password) {
+    if (!dbCustomer) {
       return { success: false, error: "Account credentials could not be verified." };
     }
 
-    const isValid = await verifyPassword(currentPassword, dbCustomer.password);
-    if (!isValid) {
-      return { success: false, error: "Current password is incorrect." };
+    if (dbCustomer.password) {
+      if (!currentPassword) {
+        return { success: false, error: "Current password is required." };
+      }
+      const isValid = await verifyPassword(currentPassword, dbCustomer.password);
+      if (!isValid) {
+        return { success: false, error: "Current password is incorrect." };
+      }
     }
 
     const hashedPassword = await hashPassword(newPassword);
-    await prisma.customerUser.update({
-      where: { id: customer.id },
-      data: { password: hashedPassword },
+    await prisma.$transaction(async (tx) => {
+      await tx.customerUser.update({
+        where: { id: customer.id },
+        data: { password: hashedPassword },
+      });
+      await tx.session.updateMany({
+        where: { user_id: customer.id, user_type: "customer", is_revoked: false },
+        data: { is_revoked: true },
+      });
     });
 
     return { success: true };

@@ -502,7 +502,7 @@ export function computeBookingPaymentSummary(
 
   const totalRequired = Math.max(0, toSafeCurrencyAmount(bookingTotalAmount));
   const outstandingBalance = Math.max(0, roundCurrency(totalRequired - netPaid));
-  const isFullyPaid = totalRequired > 0 && netPaid >= totalRequired - 0.01;
+  const isFullyPaid = totalRequired <= 0 ? true : netPaid >= totalRequired - 0.01;
 
   return {
     grossCaptured,

@@ -6,6 +6,7 @@ import CustomerLoginClient from "@/components/account/CustomerLoginClient";
 import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
+import { sanitizeInternalCallbackUrl } from "@/lib/safeRedirect";
 import {
   maskPhoneForDisplay,
   PENDING_VERIFY_COOKIE_NAME,
@@ -34,8 +35,7 @@ export default async function CustomerLoginPage({
   }>;
 }) {
   const params = await searchParams;
-  const rawCallback = (params.callbackUrl || "").trim();
-  const callbackUrl = rawCallback.startsWith("/") ? rawCallback : "/account";
+  const callbackUrl = sanitizeInternalCallbackUrl(params.callbackUrl, "/account");
 
   let pendingPhoneMasked: string | undefined;
   if (params.verifyPhone === "1") {

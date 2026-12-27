@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 export interface FactStatItem {
   value: number;
@@ -24,19 +24,27 @@ export default function FactsCounterSection({
   embedded = false,
   facts,
 }: FactsCounterSectionProps) {
-  const stats = Array.isArray(facts)
-    ? facts.map((item) => {
-        const lower = (item.label || "").toLowerCase();
-        if (item.value === 0 && lower.includes("fleet") && fleetCount > 0) {
-          return { ...item, value: fleetCount };
-        }
-        if (item.value === 0 && (lower.includes("hub") || lower.includes("cit")) && cityCount > 0) {
-          return { ...item, value: cityCount };
-        }
-        return item;
-      })
-    : DEFAULT_FACTS;
+  const stats = useMemo(
+    () =>
+      Array.isArray(facts)
+        ? facts.map((item) => {
+            const lower = (item.label || "").toLowerCase();
+            if (item.value === 0 && lower.includes("fleet") && fleetCount > 0) {
+              return { ...item, value: fleetCount };
+            }
+            if (item.value === 0 && (lower.includes("hub") || lower.includes("cit")) && cityCount > 0) {
+              return { ...item, value: cityCount };
+            }
+            return item;
+          })
+        : DEFAULT_FACTS,
+    [facts, fleetCount, cityCount]
+  );
   const sectionRef = useRef<HTMLElement>(null);
+  const statsRef = useRef(stats);
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
   const [started, setStarted] = useState(false);
   const [values, setValues] = useState<number[]>(() => stats.map(() => 0));
   useEffect(() => {
@@ -55,11 +63,12 @@ export default function FactsCounterSection({
   }, [started]);
 
   useEffect(() => {
-    if (!started || stats.length === 0) return;
+    const currentStats = statsRef.current;
+    if (!started || currentStats.length === 0) return;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reducedMotion) {
-      setValues(stats.map((stat) => stat.value));
+      setValues(currentStats.map((stat) => stat.value));
       return;
     }
 
@@ -69,13 +78,13 @@ export default function FactsCounterSection({
     const animate = (now: number) => {
       const progress = Math.min((now - start) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setValues(stats.map((stat) => Number((stat.value * eased).toFixed(stat.decimals))));
+      setValues(currentStats.map((stat) => Number((stat.value * eased).toFixed(stat.decimals))));
       if (progress < 1) frame = requestAnimationFrame(animate);
     };
 
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [started, fleetCount, cityCount, stats]);
+  }, [started, fleetCount, cityCount, facts]);
 
   if (stats.length === 0) return null;
 

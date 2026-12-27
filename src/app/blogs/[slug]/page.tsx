@@ -21,13 +21,6 @@ import {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export async function generateStaticParams() {
-  const blogs = await getBlogs();
-  return blogs.map((post) => ({
-    slug: post.slug,
-  }));
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -168,34 +161,6 @@ export default async function BlogPostPage({
                 alt={post.title || "PrimeRides Travel Article Featured Image"}
                 className="w-full h-full object-cover"
               />
-            </div>
-
-            {/* Quick Route Summary Card */}
-            <div className="pr-blog-summary-bar grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl bg-white border border-slate-200 shadow-2xs">
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Trip Duration
-                </span>
-                <p className="mb-0 text-xs sm:text-sm font-extrabold text-slate-900">3 Days / Weekend</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Corridor Hub
-                </span>
-                <p className="mb-0 text-xs sm:text-sm font-extrabold text-slate-900">Delhi NCR Starting</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Toll &amp; Fastag
-                </span>
-                <p className="mb-0 text-xs sm:text-sm font-extrabold text-emerald-600">Auto FASTag Active</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Best Vehicle
-                </span>
-                <p className="mb-0 text-xs sm:text-sm font-extrabold text-amber-700">4x4 SUV / Innova</p>
-              </div>
             </div>
 
             {/* Main Article Body */}
@@ -438,6 +403,7 @@ export default async function BlogPostPage({
           </div>
         )}
       </div>
+      <BottomSeoSection html={seoMeta?.bottom_seo_html} />
     </div>
   );
 }

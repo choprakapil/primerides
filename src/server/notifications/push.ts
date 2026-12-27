@@ -34,13 +34,20 @@ function isExpoPushToken(token: string): boolean {
 
 async function appendSettingList(key: string, item: InboxNotificationItem, maxItems = 25): Promise<void> {
   try {
-    const existing = await (prisma as any).siteSetting.findUnique({ where: { key } });
-    const prev: InboxNotificationItem[] = Array.isArray(existing?.value) ? existing.value : [];
-    const next = [item, ...prev].slice(0, maxItems);
-    await (prisma as any).siteSetting.upsert({
-      where: { key },
-      update: { value: next },
-      create: { key, value: next },
+    await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRaw`SELECT id FROM tbl_site_settings WHERE \`key\` = ${key} FOR UPDATE`;
+      } catch {
+        // Fallback when running under non-SQL test mocks
+      }
+      const existing = await (tx as any).siteSetting.findUnique({ where: { key } });
+      const prev: InboxNotificationItem[] = Array.isArray(existing?.value) ? existing.value : [];
+      const next = [item, ...prev].slice(0, maxItems);
+      await (tx as any).siteSetting.upsert({
+        where: { key },
+        update: { value: next },
+        create: { key, value: next },
+      });
     });
   } catch {
     // Non-blocking storage fallback
@@ -218,13 +225,20 @@ export async function sendAdminPushBroadcast(params: {
     const numericId = Number(raw);
     const digits10 = raw.replace(/[^0-9]/g, "").slice(-10);
 
-    const customer = await prisma.customerUser.findFirst({
-      where:
-        !isNaN(numericId) && numericId > 0 && raw.length < 7
-          ? { id: numericId, deleted_at: null }
-          : { phone: { contains: digits10 }, deleted_at: null },
-      select: { id: true },
-    });
+    let customer: { id: number } | null = null;
+    if (/^\d{1,6}$/.test(raw) && !isNaN(numericId) && numericId > 0) {
+      customer = await prisma.customerUser.findFirst({
+        where: { id: numericId, deleted_at: null },
+        select: { id: true },
+      });
+    } else if (digits10.length === 10) {
+      customer = await prisma.customerUser.findFirst({
+        where: { phone: { endsWith: digits10 }, deleted_at: null },
+        select: { id: true },
+      });
+    } else {
+      throw new Error("Enter a valid numeric customer ID or 10-digit phone number for test push.");
+    }
 
     if (!customer) {
       throw new Error("Customer not found for test push dispatch.");

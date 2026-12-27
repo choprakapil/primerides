@@ -90,7 +90,7 @@ export function calculateGst(input: GstCalculationInput): GstBreakdown {
   } = input;
 
   // Taxable value: rental + chauffeur - discount (security deposit is NOT taxable)
-  const taxableAmount = Math.max(0, rentalAmount + chauffeurFee - discountAmount);
+  const taxableAmount = roundToTwoDecimals(Math.max(0, rentalAmount + chauffeurFee - discountAmount));
 
   const effectiveGstRate = gstRateOverride ?? GST_RATE_PERCENT;
 
@@ -124,7 +124,7 @@ export function calculateGst(input: GstCalculationInput): GstBreakdown {
   }
 
   // Grand total = taxable + GST + security deposit
-  const grandTotal = roundToTwoDecimals(taxableAmount + totalGst + securityDeposit);
+  const grandTotal = roundToTwoDecimals(taxableAmount + totalGst + Math.max(0, securityDeposit));
 
   return {
     taxableAmount,

@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       const body = await req.json().catch(() => ({}));
       type = body.type;
       if (body.fileBase64) {
-        const base64Data = body.fileBase64.replace(/^data:image\/\w+;base64,/, "");
+        const base64Data = String(body.fileBase64).replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
         fileBuffer = Buffer.from(base64Data, "base64");
         if (body.fileName) originalName = body.fileName;
         if (body.mimeType) mimeType = body.mimeType;
