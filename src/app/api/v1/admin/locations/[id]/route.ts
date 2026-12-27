@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
 /**
@@ -12,7 +12,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE)) {
@@ -22,6 +22,9 @@ export async function PATCH(
     const { id } = await context.params;
     const locationId = parseInt(id, 10);
     if (isNaN(locationId)) return apiError("Invalid location ID.", 400);
+    if (!hasLocationAccess(admin, locationId)) {
+      return apiError("Forbidden: This hub is outside your assigned location scope.", 403);
+    }
 
     const existing = await prisma.location.findUnique({
       where: { id: locationId, deleted_at: null },
@@ -92,7 +95,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE)) {
@@ -102,6 +105,9 @@ export async function DELETE(
     const { id } = await context.params;
     const locationId = parseInt(id, 10);
     if (isNaN(locationId)) return apiError("Invalid location ID.", 400);
+    if (!hasLocationAccess(admin, locationId)) {
+      return apiError("Forbidden: This hub is outside your assigned location scope.", 403);
+    }
 
     const existing = await prisma.location.findUnique({
       where: { id: locationId, deleted_at: null },

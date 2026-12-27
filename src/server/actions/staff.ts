@@ -28,6 +28,36 @@ export async function createStaffAction(formData: FormData) {
     }
   }
 
+  // Parse location-wise access scope (null = all hubs; number[] = scoped hubs)
+  const locationMode = ((formData.get("locationScopeMode") as string) || "all").trim();
+  const checkedLocationIds = Array.from(
+    new Set(
+      formData
+        .getAll("locationIds")
+        .map((v) => Number(v))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  ).sort((a, b) => a - b);
+
+  let resolvedLocationIds: number[] | null = null;
+  if (role !== "superadmin") {
+    if (locationMode === "scoped") {
+      if (checkedLocationIds.length === 0) {
+        redirect("/admin/staff?error=Select+at+least+one+hub+when+using+Location-Restricted+access.");
+      }
+      if (admin.allowedLocationIds !== null) {
+        const outside = checkedLocationIds.filter((id) => !admin.allowedLocationIds!.includes(id));
+        if (outside.length > 0) {
+          redirect("/admin/staff?error=You+cannot+assign+hubs+outside+your+own+access+scope.");
+        }
+      }
+      resolvedLocationIds = checkedLocationIds;
+    } else if (admin.allowedLocationIds !== null) {
+      // A location-scoped admin cannot provision unrestricted global admins
+      resolvedLocationIds = [...admin.allowedLocationIds];
+    }
+  }
+
   if (!name || !email || !username || !password) {
     redirect("/admin/staff?error=All+fields+are+required.");
   }
@@ -59,6 +89,7 @@ export async function createStaffAction(formData: FormData) {
           password: hashedPassword,
           role,
           permissions: selectedPermissions,
+          allowed_location_ids: resolvedLocationIds === null ? undefined : resolvedLocationIds,
           is_active: true,
         },
       });
@@ -75,6 +106,7 @@ export async function createStaffAction(formData: FormData) {
             email,
             role,
             permissions: selectedPermissions,
+            allowedLocationIds: resolvedLocationIds,
             createdByAdmin: admin.username,
           },
           ip_address: ipAddress,

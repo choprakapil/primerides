@@ -193,8 +193,8 @@ export interface NotificationSettings {
 
 export const DEFAULT_SITE_SETTINGS: ExtendedSiteSettings = {
   ...SITE_CONFIG,
-  emergencyPhone: "+91 90453 01702",
-  roadsideAssistancePhone: "+91 90453 01702",
+  emergencyPhone: SITE_CONFIG.phone,
+  roadsideAssistancePhone: SITE_CONFIG.phone,
   businessHours: "24 Hours / 7 Days (Doorstep & Curbside Airport Delivery)",
   gstNumber: "07AABCP1234F1Z5",
   securityDepositDefault: 3000,
@@ -239,14 +239,14 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
     },
     phoneButton: {
       enabled: true,
-      label: "+91 90453 01702",
-      phoneNumber: "+919045301702",
+      label: SITE_CONFIG.phone,
+      phoneNumber: SITE_CONFIG.phoneRaw,
       icon: "PhoneCall",
     },
     whatsappButton: {
       enabled: false,
       label: "WhatsApp Concierge",
-      number: "+919045301702",
+      number: SITE_CONFIG.phoneRaw,
     },
   },
 };
@@ -267,8 +267,8 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
     { name: "Gurugram - DLF Cyber City", tag: "Corporate Desk" },
     { name: "Lucknow - CCS Airport & Gomti Nagar", tag: "Regional Hub" },
   ],
-  supportPhone: "+91 90453 01702",
-  supportEmail: "support@primerides.in",
+  supportPhone: SITE_CONFIG.phone,
+  supportEmail: SITE_CONFIG.email,
   brandDisplayName: "PrimeRides",
   supportHeading: "24/7 CUSTOMER SUPPORT",
   categoriesHeading: "FLEET CATEGORIES",
@@ -290,12 +290,12 @@ export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
     { label: "Refund Policy", href: "/terms#cancellation" },
   ],
   socialLinks: {
-    facebook: "https://facebook.com/primerides",
-    instagram: "https://instagram.com/primerides.in",
+    facebook: "",
+    instagram: "https://www.instagram.com/primeridesselfdrive/",
     youtube: "",
     linkedin: "",
     twitter: "",
-    whatsappNumber: "+919045301702",
+    whatsappNumber: SITE_CONFIG.phoneRaw,
     showWhatsapp: true,
   },
 };
@@ -311,7 +311,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   templates: {
     bookingConfirmed: {
       whatsapp: "Dear {customer_name}, your PrimeRides self-drive reservation #{booking_id} for {car_name} is CONFIRMED! Pickup: {pickup_location} on {pickup_date}.",
-      sms: "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: 9045301702",
+      sms: "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: +918800003301",
     },
     kycApproved: {
       whatsapp: "Hello {customer_name}, your Driving License & ID have been VERIFIED successfully. You are ready for vehicle handover!",
@@ -319,7 +319,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     },
     kycRejected: {
       whatsapp: "Hello {customer_name}, your KYC document verification requires attention: {reason}. Please re-upload via your account portal.",
-      sms: "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: 9045301702",
+      sms: "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: +918800003301",
     },
     tripReminder: {
       whatsapp: "Reminder: Your PrimeRides trip starts tomorrow at {pickup_time}. Our concierge will meet you at {pickup_location}.",
@@ -874,7 +874,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       href: "/cars?location=Delhi%20NCR",
       whatsappEnabled: true,
       whatsappLabel: "WhatsApp Delhi Hub",
-      whatsappNumber: "+919045301702",
+      whatsappNumber: SITE_CONFIG.phoneRaw,
       whatsappMessage: "Hi PrimeRides Delhi NCR Hub, I would like to book a self-drive car.",
     },
     {
@@ -888,7 +888,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       href: "/cars?location=Lucknow",
       whatsappEnabled: true,
       whatsappLabel: "WhatsApp Lucknow Hub",
-      whatsappNumber: "+919045301702",
+      whatsappNumber: SITE_CONFIG.phoneRaw,
       whatsappMessage: "Hi PrimeRides Lucknow Hub, I would like to book a self-drive car.",
     },
   ],
@@ -1070,7 +1070,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       primaryCtaText: "Explore Luxury Fleet",
       primaryCtaHref: "/cars?category=luxury",
       secondaryCtaText: "Book on WhatsApp",
-      whatsappNumber: "+919045301702",
+      whatsappNumber: SITE_CONFIG.phoneRaw,
       whatsappMessage: "Hi PrimeRides, I want to inquire about Wedding / Luxury Cars with Chauffeur.",
     },
     aboutSection: {
@@ -1222,7 +1222,7 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
   bookingPayment: {
     minAdvancePercentage: 20,
     advanceLabel: "Minimum Advance Payment",
-    advanceSubtext: "Pay the minimum percentage now to confirm & lock your car",
+    advanceSubtext: "Pay the minimum booking advance now to initiate verification (final confirmation follows pending balance clearance).",
     fullLabel: "Full Booking Payment (100%)",
     fullSubtext: "Settle 100% of total payable now with zero pending balance at pickup",
   },
@@ -1392,7 +1392,7 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
       title: "9. Governing Law",
       content: [
         "Any disputes arising from this agreement shall be subject to the exclusive jurisdiction of courts in Delhi NCR.",
-        "For operational assistance, reach our concierge at info@primerides.in or call +91 90453 01702.",
+        "For operational assistance, reach our concierge at support@primerides.in or call +91 88000 03301.",
       ],
     },
   ],
@@ -1509,7 +1509,7 @@ export const DEFAULT_POLICIES_CONFIG: PoliciesConfig = {
 <ul>
   <li>All vehicles are delivered on a like-to-like fuel policy.</li>
   <li>Interstate travel must be declared at reservation; state border taxes and FASTag tolls apply as per actual usage.</li>
-  <li>For 24/7 operational or legal assistance, contact <strong>info@primerides.in</strong> or call <strong>+91 90453 01702</strong>.</li>
+  <li>For 24/7 operational or legal assistance, contact <strong>support@primerides.in</strong> or call <strong>+91 88000 03301</strong>.</li>
 </ul>`,
       isActive: true,
       sortOrder: 1,
@@ -1589,13 +1589,13 @@ export const DEFAULT_CONTACT_CONFIG: ContactConfig = {
   submitButtonText: "Send Inquiry on WhatsApp",
   submitIcon: "fa-brands fa-whatsapp",
   formFooterNote: "Verified commercial fleet • Instant WhatsApp assistance • Delhi NCR & Lucknow",
-  phone: "+91 90453 01702",
+  phone: SITE_CONFIG.phone,
   phoneIcon: "PhoneCall",
-  whatsapp: "+91 90453 01702",
+  whatsapp: SITE_CONFIG.whatsapp,
   whatsappIcon: "fa-brands fa-whatsapp",
-  email: "concierge@primerides.in",
+  email: SITE_CONFIG.email,
   emailIcon: "Mail",
-  supportEmail: "support@primerides.in",
+  supportEmail: SITE_CONFIG.email,
   offices: [
     {
       id: "office-delhi",

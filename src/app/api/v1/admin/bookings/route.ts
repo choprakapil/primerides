@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { getPhoneOrEmailCandidates } from "@/server/auth/customer";
 import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized, apiCreated } from "@/server/utils/api-response";
@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
 
     const where: any = {
       deleted_at: null,
+      ...getLocationScopeWhere(admin),
     };
 
     if (status && status !== "all") {
@@ -227,6 +228,15 @@ export async function POST(req: NextRequest) {
 
     if (!fullName?.trim() || !phone?.trim() || !carId || !startDate || !endDate) {
       return apiError("Full name, phone, car, start date, and end date are required.", 400);
+    }
+
+    const walkinCar = await prisma.car.findUnique({
+      where: { id: Number(carId) },
+      select: { location_id: true },
+    });
+    const effectiveLocationId = locationId ? Number(locationId) : walkinCar?.location_id;
+    if (!hasLocationAccess(admin, effectiveLocationId)) {
+      return apiError("Forbidden: Walk-in vehicle/hub is outside your assigned location scope.", 403);
     }
 
     // Resolve rental plan if not provided: pick first active plan for car

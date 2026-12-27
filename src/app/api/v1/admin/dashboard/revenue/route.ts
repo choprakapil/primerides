@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess } from "@/server/utils/api-response";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +22,16 @@ export async function GET(req: NextRequest) {
     // revenue/trips are reported as zero (no simulated floors, Q21).
     const oneYearAgo = new Date();
     oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+    const bookingLocScope = getLocationScopeWhere(admin);
 
     const rawPayments = await Promise.all([
       prisma.payment.findMany({
         where: {
           status: { in: ["successful", "captured"] },
           created_at: { gte: oneYearAgo },
+          ...(Object.keys(bookingLocScope).length > 0
+            ? { booking: { deleted_at: null, ...bookingLocScope } }
+            : {}),
         },
         select: { amount: true, created_at: true, payment_method: true },
         orderBy: { created_at: "asc" },
@@ -36,6 +40,7 @@ export async function GET(req: NextRequest) {
       prisma.booking.findMany({
         where: {
           created_at: { gte: oneYearAgo },
+          ...bookingLocScope,
         },
         select: { id: true, total_amount: true, created_at: true, status: true, deleted_at: true },
         orderBy: { created_at: "asc" },

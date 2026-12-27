@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { computeBookingPaymentSummary, roundCurrency } from "@/server/payments/accounting";
 import { lockBookingForUpdate } from "@/server/payments/transaction-locks";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
@@ -56,6 +56,9 @@ export async function POST(req: NextRequest) {
 
     if (!booking) {
       return apiError(`Booking "${bookingCodeInput}" not found.`, 404);
+    }
+    if (!hasLocationAccess(admin, booking.location_id)) {
+      return apiError("Forbidden: Booking belongs to a hub outside your assigned location scope.", 403);
     }
     if (booking.status === "cancelled" || booking.status === "expired") {
       return apiError(`Cannot record payment on a ${booking.status} booking.`, 400);

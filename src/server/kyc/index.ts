@@ -50,13 +50,29 @@ export async function getCustomerDocumentsWithSignedUrls(customerId: number, lim
 /**
  * Retrieves documents for Admin review with signed URLs and customer metadata.
  */
-export async function getAdminDocumentsWithSignedUrls(statusFilter?: string, customerId?: number, limit = 50, skip = 0) {
+export async function getAdminDocumentsWithSignedUrls(
+  statusFilter?: string,
+  customerId?: number,
+  limit = 50,
+  skip = 0,
+  allowedLocationIds?: number[] | null
+) {
   const whereClause: any = { deleted_at: null };
   if (statusFilter && statusFilter !== "all") {
     whereClause.status = statusFilter;
   }
   if (customerId) {
     whereClause.customer_id = customerId;
+  }
+  if (Array.isArray(allowedLocationIds)) {
+    whereClause.customer = {
+      bookings: {
+        some: {
+          deleted_at: null,
+          location_id: { in: allowedLocationIds },
+        },
+      },
+    };
   }
 
   const docs = await prisma.identityDocument.findMany({

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/utils/api-response";
 import { RENTAL_MODES } from "@/lib/pricing";
 
@@ -28,9 +28,11 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
+    const carWhere = { deleted_at: null, ...getLocationScopeWhere(admin) };
+
     const [cars, total] = await Promise.all([
       prisma.car.findMany({
-        where: { deleted_at: null },
+        where: carWhere,
         include: {
           category: true,
           location: true,
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
         take: limit,
         skip,
       }),
-      prisma.car.count({ where: { deleted_at: null } }),
+      prisma.car.count({ where: carWhere }),
     ]);
 
     return apiSuccess({ cars, pagination: { total, page, limit, pages: Math.ceil(total / limit) } });
@@ -89,6 +91,11 @@ export async function POST(req: NextRequest) {
 
     if (!name || !slug || !brand || !category_id || !location_id || !primary_image) {
       return apiError("Required fields: name, slug, brand, category_id, location_id, primary_image.", 400);
+    }
+
+    const parsedLocationId = parseInt(String(location_id), 10);
+    if (!hasLocationAccess(admin, parsedLocationId)) {
+      return apiError("Forbidden: You can only add vehicles to your assigned rental hubs.", 403);
     }
 
     const normalizedMode = rental_mode !== undefined ? String(rental_mode).trim().toLowerCase() : "both";

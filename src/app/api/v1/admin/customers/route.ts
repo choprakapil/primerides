@@ -32,6 +32,16 @@ export async function GET(req: NextRequest) {
 
     const baseWhere: any = {
       deleted_at: null,
+      ...(admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)
+        ? {
+            bookings: {
+              some: {
+                deleted_at: null,
+                location_id: { in: admin.allowedLocationIds },
+              },
+            },
+          }
+        : {}),
     };
 
     if (q) {

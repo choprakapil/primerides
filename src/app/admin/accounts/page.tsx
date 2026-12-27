@@ -1,6 +1,6 @@
 import { PageContainer } from "@/components/admin/ui";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import AccountsManager from "@/components/admin/AccountsManager";
 
@@ -28,9 +28,13 @@ export default async function AdminAccountsPage() {
     );
   }
 
-  // Fetch all payment transactions with booking and customer relations
+  const locScope = getLocationScopeWhere(admin);
+  const isScoped = Object.keys(locScope).length > 0;
+
+  // Fetch all payment transactions with booking and customer relations (scoped by assigned hubs)
   const [payments, bookings] = await Promise.all([
     prisma.payment.findMany({
+      ...(isScoped ? { where: { booking: { deleted_at: null, ...locScope } } } : {}),
       include: {
         booking: {
           include: {
@@ -85,7 +89,7 @@ export default async function AdminAccountsPage() {
       orderBy: { created_at: "desc" },
     }),
     prisma.booking.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...locScope },
       select: {
         id: true,
         booking_code: true,

@@ -5,8 +5,8 @@
   "phoneRaw": "+918800003301",
   "whatsapp": "+91 8800003301",
   "whatsappRaw": "918800003301",
-  "email": "info@primerides.com",
-  "supportEmail": "",
+  "email": "support@primerides.in",
+  "supportEmail": "bookings@primerides.in",
   "addresses": {
     "delhi": "IGI Airport Terminal 3 Valet & Aerocity Hospitality Hub, New Delhi",
     "gurgaon": "DLF Cyber City Building 10 Executive Center, Gurugram",
@@ -26,8 +26,8 @@
     "googleRating": "4.9 / 5.0",
     "verifiedReviews": "500+"
   },
-  "emergencyPhone": "+91 90453 01702",
-  "roadsideAssistancePhone": "+91 90453 01702",
+  "emergencyPhone": "+91 88000 03301",
+  "roadsideAssistancePhone": "+91 88000 03301",
   "businessHours": "24 Hours / 7 Days (Doorstep & Curbside Airport Handover)",
   "gstNumber": "07AABCP1234F1Z5",
   "securityDepositDefault": 3000,

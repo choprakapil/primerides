@@ -45,7 +45,7 @@
     }
   ],
   "supportPhone": "+91 8800003301",
-  "supportEmail": "info@primerides.com",
+  "supportEmail": "support@primerides.in",
   "brandDisplayName": "PrimeRides",
   "supportHeading": "24/7 CUSTOMER SUPPORT",
   "categoriesHeading": "FLEET CATEGORIES",
@@ -91,8 +91,9 @@
     }
   ],
   "socialLinks": {
-    "facebook": "https://facebook.com/primerides",
-    "instagram": "https://instagram.com/primerides.in",
+    "facebook": "",
+    "instagram": "https://www.instagram.com/primeridesselfdrive/",
+    "whatsappNumber": "+918800003301",
     "showWhatsapp": true
   },
   "aboutText": "PrimeRides is Delhi NCR and Lucknow premier luxury self-drive mobility provider with 100% verified fleet, unlimited kilometers, and zero hidden charges.",

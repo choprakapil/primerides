@@ -15,6 +15,7 @@ export default async function AdminRootLayout({
         role: admin.role || "staff",
         username: admin.username || "",
         permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        allowedLocationIds: admin.allowedLocationIds ?? null,
       }
     : null;
 

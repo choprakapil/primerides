@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
-      return apiError("Forbidden: You lack content.manage permission to test WhatsApp delivery.", 403);
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.CONTENT_MANAGE, ADMIN_PERMISSIONS.ADMINS_MANAGE])) {
+      return apiError("Forbidden: You lack content.manage or admins.manage permission to test WhatsApp delivery.", 403);
     }
 
     const body = await req.json().catch(() => ({}));

@@ -57,7 +57,7 @@ export default function LocationsPageClient({
   const stripWaDigits = (
     resolvedCms.whatsappNumber ||
     settings.whatsappRaw ||
-    "919045301702"
+    SITE_CONFIG.whatsappRaw
   ).replace(/[^0-9]/g, "");
 
   const locationsList = React.useMemo(() => {

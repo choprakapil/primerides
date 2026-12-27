@@ -187,7 +187,7 @@ export default function ContactPageClient({
       }
 
       const text = `*New Car Rental Inquiry*\n• *Customer:* ${formData.name}\n• *Phone:* ${formData.phone}${formData.email.trim() ? `\n• *Email:* ${formData.email.trim()}` : ""}\n• *Vehicle:* ${formData.carType}\n• *Receive Mode:* ${handoverMode === "delivery" ? "Doorstep Delivery" : "Hub Self-Pickup"}\n• *Location / Hub:* ${handoverMode === "delivery" ? formData.deliveryAddress : formData.pickupCity}\n• *Trip Notes:* ${formData.message || "Ready for instant booking quote"}`;
-      const waDigits = (settings.whatsappRaw || contactCfg.whatsapp || "919045301702").replace(/[^0-9]/g, "");
+      const waDigits = (settings.whatsappRaw || contactCfg.whatsapp || SITE_CONFIG.whatsappRaw).replace(/[^0-9]/g, "");
       const url = `https://api.whatsapp.com/send?phone=${waDigits}&text=${encodeURIComponent(text)}`;
       setSubmitWhatsAppUrl(url);
       setSubmitSuccess(
@@ -274,11 +274,11 @@ export default function ContactPageClient({
                       24/7 Hotline
                     </span>
                     <a
-                      href={`tel:${(contactCfg.phone || settings.phoneRaw || "+919045301702").replace(/[^0-9+]/g, "")}`}
+                      href={`tel:${(contactCfg.phone || settings.phoneRaw || SITE_CONFIG.phoneRaw).replace(/[^0-9+]/g, "")}`}
                       className="text-decoration-none fw-bold d-block"
                       style={{ color: "#090e1a", fontSize: "0.98rem" }}
                     >
-                      {contactCfg.phone || settings.phone || "+91 90453 01702"}
+                      {contactCfg.phone || settings.phone || SITE_CONFIG.phone}
                     </a>
                     <span style={{ fontSize: "0.75rem", color: "#047857", fontWeight: 600 }}>
                       Support desk active
@@ -317,13 +317,13 @@ export default function ContactPageClient({
                       WhatsApp Concierge
                     </span>
                     <a
-                      href={`https://api.whatsapp.com/send?phone=${(contactCfg.whatsapp || settings.whatsappRaw || "919045301702").replace(/[^0-9]/g, "")}`}
+                      href={`https://api.whatsapp.com/send?phone=${(contactCfg.whatsapp || settings.whatsappRaw || SITE_CONFIG.whatsappRaw).replace(/[^0-9]/g, "")}`}
                       target="_blank"
                       rel="noreferrer"
                       className="text-decoration-none fw-bold d-block"
                       style={{ color: "#090e1a", fontSize: "0.98rem" }}
                     >
-                      {contactCfg.whatsapp || settings.whatsapp || "+91 90453 01702"}
+                      {contactCfg.whatsapp || settings.whatsapp || SITE_CONFIG.whatsapp}
                     </a>
                     <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
                       Quick availability &amp; booking quotes
@@ -362,11 +362,11 @@ export default function ContactPageClient({
                       Email Desk
                     </span>
                     <a
-                      href={`mailto:${contactCfg.email || settings.email || "concierge@primerides.in"}`}
+                      href={`mailto:${contactCfg.email || settings.email || SITE_CONFIG.email}`}
                       className="text-decoration-none fw-bold d-block"
                       style={{ color: "#090e1a", fontSize: "0.98rem", overflowWrap: "anywhere" }}
                     >
-                      {contactCfg.email || settings.email || "concierge@primerides.in"}
+                      {contactCfg.email || settings.email || SITE_CONFIG.email}
                     </a>
                     <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
                       {contactCfg.supportEmail ? `Support: ${contactCfg.supportEmail}` : "Corporate & GST billing inquiries"}

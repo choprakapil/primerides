@@ -2,98 +2,14 @@ import { cookies, headers } from "next/headers";
 import { prisma } from "../db/client";
 import { verifyAccessToken } from "./jwt";
 import { apiError, apiUnauthorized } from "../utils/api-response";
+import {
+  ADMIN_PERMISSIONS,
+  ALL_PERMISSIONS,
+  normalizeAllowedLocationIds,
+  type AdminPermission,
+} from "@/lib/adminRbac";
 
-export const ADMIN_PERMISSIONS = {
-  FLEET_MANAGE: "fleet.manage",
-  BOOKINGS_MANAGE: "bookings.manage",
-  BOOKINGS_VIEW: "bookings.view",
-  DOCUMENTS_MANAGE: "documents.manage",
-  LEADS_MANAGE: "leads.manage",
-  CONTENT_MANAGE: "content.manage",
-  PRICING_MANAGE: "pricing.manage",
-  ADMINS_MANAGE: "admins.manage",
-  CUSTOMERS_VIEW: "customers.view",
-  PAYMENTS_VIEW: "payments.view",
-  PAYMENTS_MANAGE: "payments.manage",
-  COUPONS_VIEW: "coupons.view",
-  COUPONS_MANAGE: "coupons.manage",
-  AUDIT_VIEW: "audit.view",
-} as const;
-
-export type AdminPermission = (typeof ADMIN_PERMISSIONS)[keyof typeof ADMIN_PERMISSIONS];
-
-export const ALL_PERMISSIONS: { key: AdminPermission; label: string; description: string }[] = [
-  {
-    key: ADMIN_PERMISSIONS.COUPONS_VIEW,
-    label: "Coupons & Offers (View)",
-    description: "View promotional coupons, discounts, usage limits, and redemption statistics",
-  },
-  {
-    key: ADMIN_PERMISSIONS.COUPONS_MANAGE,
-    label: "Coupons & Discounts (Manage)",
-    description: "Create, edit, toggle active status, and retire promo coupon codes",
-  },
-  {
-    key: ADMIN_PERMISSIONS.PAYMENTS_VIEW,
-    label: "Accounts & Financial Reports",
-    description: "View payment ledger, revenue analytics, cash/POS collections, and payment mode reports",
-  },
-  {
-    key: ADMIN_PERMISSIONS.PAYMENTS_MANAGE,
-    label: "Payments & Accounting Operations",
-    description: "Issue refunds, record offline settlement, adjust billing notes, and reconcile transactions",
-  },
-  {
-    key: ADMIN_PERMISSIONS.FLEET_MANAGE,
-    label: "Fleet Management",
-    description: "Create, edit, and delete vehicles, update specifications and availability",
-  },
-  {
-    key: ADMIN_PERMISSIONS.BOOKINGS_MANAGE,
-    label: "Bookings Management",
-    description: "Confirm, add extra charges, cancel, and modify reservation statuses",
-  },
-  {
-    key: ADMIN_PERMISSIONS.BOOKINGS_VIEW,
-    label: "Bookings Read-Only",
-    description: "View reservations, customer itineraries, and trip details without editing",
-  },
-  {
-    key: ADMIN_PERMISSIONS.CUSTOMERS_VIEW,
-    label: "Customers & Directory",
-    description: "View registered customer profiles, contact info, booking history, and dossiers",
-  },
-  {
-    key: ADMIN_PERMISSIONS.DOCUMENTS_MANAGE,
-    label: "KYC & Identity Documents",
-    description: "Review, verify, and reject customer driving licenses, Aadhaar, and identity documents",
-  },
-  {
-    key: ADMIN_PERMISSIONS.LEADS_MANAGE,
-    label: "Inquiries & Leads",
-    description: "Manage contact inquiries, callback requests, and corporate leads",
-  },
-  {
-    key: ADMIN_PERMISSIONS.CONTENT_MANAGE,
-    label: "Content & Dynamic SEO",
-    description: "Publish blogs, update FAQs, manage reviews, and edit route SEO metadata",
-  },
-  {
-    key: ADMIN_PERMISSIONS.PRICING_MANAGE,
-    label: "Pricing & Tariffs",
-    description: "Modify daily rates, hourly pricing, and security deposit requirements",
-  },
-  {
-    key: ADMIN_PERMISSIONS.ADMINS_MANAGE,
-    label: "Staff & RBAC Administration",
-    description: "Create staff accounts, assign granular permissions, and review audit logs",
-  },
-  {
-    key: ADMIN_PERMISSIONS.AUDIT_VIEW,
-    label: "Audit Activity & Live Logs",
-    description: "Inspect immutable audit trails, payment captures, and live forensic logs",
-  },
-];
+export { ADMIN_PERMISSIONS, ALL_PERMISSIONS, type AdminPermission };
 
 export interface CurrentAdmin {
   id: number;
@@ -102,7 +18,70 @@ export interface CurrentAdmin {
   name: string;
   role: string;
   permissions: AdminPermission[];
+  allowedLocationIds: number[] | null;
   isActive: boolean;
+}
+
+export function isLocationScopedAdmin(admin: Pick<CurrentAdmin, "role" | "allowedLocationIds"> | null | undefined): boolean {
+  if (!admin || admin.role === "superadmin") return false;
+  return Array.isArray(admin.allowedLocationIds);
+}
+
+export function hasLocationAccess(
+  admin: Pick<CurrentAdmin, "role" | "allowedLocationIds"> | null | undefined,
+  locationId: number | null | undefined
+): boolean {
+  if (!admin) return false;
+  if (admin.role === "superadmin" || admin.allowedLocationIds === null) return true;
+  if (!locationId || !Number.isFinite(Number(locationId))) return false;
+  return admin.allowedLocationIds.includes(Number(locationId));
+}
+
+export function getLocationScopeWhere(
+  admin: Pick<CurrentAdmin, "role" | "allowedLocationIds"> | null | undefined,
+  field: string = "location_id"
+): Record<string, any> {
+  if (!admin || admin.role === "superadmin" || admin.allowedLocationIds === null) {
+    return {};
+  }
+  return { [field]: { in: admin.allowedLocationIds } };
+}
+
+export async function getAllowedCityTermsForAdmin(
+  admin: Pick<CurrentAdmin, "role" | "allowedLocationIds"> | null | undefined
+): Promise<string[] | null> {
+  if (!admin || admin.role === "superadmin" || admin.allowedLocationIds === null) {
+    return null;
+  }
+  if (admin.allowedLocationIds.length === 0) return [];
+  const rows = await prisma.location.findMany({
+    where: { id: { in: admin.allowedLocationIds } },
+    select: { city: true, name: true, slug: true },
+  });
+  const terms = new Set<string>();
+  for (const row of rows) {
+    for (const val of [row.city, row.name, row.slug]) {
+      const cleaned = String(val || "").trim().toLowerCase();
+      if (cleaned) terms.add(cleaned);
+    }
+    const stripped = String(row.city || "")
+      .replace(/^self\s*drive\s*car\s*rental\s*(in|at)?\s*/i, "")
+      .trim()
+      .toLowerCase();
+    if (stripped) terms.add(stripped);
+  }
+  return Array.from(terms);
+}
+
+export function doesLeadMatchCityTerms(
+  pickupCity: string | null | undefined,
+  allowedTerms: string[] | null
+): boolean {
+  if (allowedTerms === null) return true;
+  if (allowedTerms.length === 0) return false;
+  const target = String(pickupCity || "").trim().toLowerCase();
+  if (!target) return false;
+  return allowedTerms.some((term) => target.includes(term) || term.includes(target));
 }
 
 /**
@@ -201,6 +180,7 @@ export async function getCurrentAdmin(
         name: true,
         role: true,
         permissions: true,
+        allowed_location_ids: true,
         is_active: true,
       },
     });
@@ -212,6 +192,11 @@ export async function getCurrentAdmin(
       ? (Object.values(ADMIN_PERMISSIONS) as AdminPermission[])
       : (Array.isArray(raw) ? raw : typeof raw === "string" ? JSON.parse(raw) : []);
 
+    const allowedLocationIds = normalizeAllowedLocationIds(
+      (admin as any).allowed_location_ids,
+      admin.role
+    );
+
     return {
       id: admin.id,
       username: admin.username,
@@ -219,6 +204,7 @@ export async function getCurrentAdmin(
       name: admin.name,
       role: admin.role,
       permissions,
+      allowedLocationIds,
       isActive: admin.is_active,
     };
   } catch (err) {

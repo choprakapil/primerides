@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { hasVerifiedDrivingLicense } from "@/server/kyc";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { isValidBookingStatus, ALL_BOOKING_STATUSES, canTransitionBooking, type BookingStatus } from "@/shared/domain";
@@ -24,7 +24,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     // Strict RBAC Gate
@@ -63,9 +63,13 @@ export async function PATCH(
       where: { id: bookingId },
       include: {
         payments: true,
+        car: { select: { location_id: true } },
       },
     });
     if (!booking) return apiError("Booking not found.", 404);
+    if (!hasLocationAccess(admin, booking.location_id ?? booking.car?.location_id)) {
+      return apiError("Forbidden: Booking belongs to a hub outside your assigned location scope.", 403);
+    }
 
     const oldStatus = booking.status as BookingStatus;
     const transitionCheck = canTransitionBooking(oldStatus, status as BookingStatus);

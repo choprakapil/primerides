@@ -14,9 +14,9 @@
   "phoneIcon": "PhoneCall",
   "whatsapp": "+91 8800003301",
   "whatsappIcon": "fa-brands fa-whatsapp",
-  "email": "info@primerides.com",
+  "email": "support@primerides.in",
   "emailIcon": "Mail",
-  "supportEmail": "",
+  "supportEmail": "bookings@primerides.in",
   "offices": [
     {
       "id": "office-delhi",

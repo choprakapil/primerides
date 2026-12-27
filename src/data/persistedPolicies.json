@@ -4,10 +4,10 @@
   "description": "Mandatory customer self-drive terms, security deposit refund schedules, insurance liability, and traffic compliance obligations.",
   "commercialTerms": {
     "enabled": true,
-    "checkboxLabel": "I have read and agree to the",
-    "linkLabel": "Key Commercial Terms (PDF)",
+    "checkboxLabel": "",
+    "linkLabel": "Key Commercial Terms",
     "pdfUrl": "",
-    "hoverTitle": "Key Commercial Terms Summary",
+    "hoverTitle": "Key Commercial Points",
     "points": [
       "Valid physical original Driving License (min 1 year old) & Govt Photo ID (Aadhaar/Passport) required at handover.",
       "Refundable security deposit is released within 48–72 hours post trip inspection & FASTag toll reconciliation.",
@@ -19,7 +19,7 @@
   "bookingPayment": {
     "minAdvancePercentage": 20,
     "advanceLabel": "Minimum Advance Payment",
-    "advanceSubtext": "Pay the minimum percentage now to confirm & lock your car",
+    "advanceSubtext": "Pay the minimum booking advance now to initiate verification (final confirmation follows pending balance clearance).",
     "fullLabel": "Full Booking Payment (100%)",
     "fullSubtext": "Settle 100% of total payable now with zero pending balance at pickup"
   },
@@ -189,7 +189,7 @@
       "title": "9. Governing Law",
       "content": [
         "Any disputes arising from this agreement shall be subject to the exclusive jurisdiction of courts in Delhi NCR.",
-        "For operational assistance, reach our concierge at info@primerides.in or call +91 90453 01702."
+        "For operational assistance, reach our concierge at support@primerides.in or call +91 88000 03301."
       ]
     }
   ],

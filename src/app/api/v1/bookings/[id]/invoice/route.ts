@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { getCurrentCustomer } from "@/server/auth/customer";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { getInvoiceDataForBooking, generateTaxInvoicePdf } from "@/server/invoicing/pdf";
@@ -41,6 +41,8 @@ export async function GET(
         id: true,
         booking_code: true,
         customer_id: true,
+        location_id: true,
+        car: { select: { location_id: true } },
         phone: true,
         email: true,
         status: true,
@@ -55,10 +57,11 @@ export async function GET(
     let isAuthorized = false;
 
     if (admin) {
-      isAuthorized =
+      const hasPerm =
         hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_VIEW) ||
         hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE) ||
         admin.role === "superadmin";
+      isAuthorized = hasPerm && hasLocationAccess(admin, bookingRecord.location_id ?? bookingRecord.car?.location_id);
     }
 
     if (!isAuthorized && customer) {

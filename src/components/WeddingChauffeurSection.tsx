@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import SiteIcon from "@/components/SiteIcon";
+import { SITE_CONFIG } from "@/data/siteConfig";
 import type { WeddingChauffeurConfig } from "@/types/siteSettings";
 
 interface WeddingChauffeurSectionProps {
@@ -33,7 +34,7 @@ export default function WeddingChauffeurSection({
   const waDigits = (
     sectionConfig?.whatsappNumber ||
     fallbackWhatsapp ||
-    "+919045301702"
+    SITE_CONFIG.whatsappRaw
   ).replace(/[^0-9]/g, "");
   const waMsg =
     sectionConfig?.whatsappMessage ||

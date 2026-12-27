@@ -4,6 +4,7 @@ import { apiCreated, apiError } from "@/server/utils/api-response";
 import { contactRateLimiter } from "@/lib/rateLimit";
 import { sendEmail, notifyNewLead } from "@/server/notifications";
 import { getSiteSettingsAsync } from "@/server/settings";
+import { SITE_CONFIG } from "@/data/siteConfig";
 
 export async function POST(req: NextRequest) {
   // Apply rate limiting (5 submissions per hour per IP)
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     // Send automated luxury branded acknowledgement email
     if (cleanEmail) {
       const siteSettings = await getSiteSettingsAsync().catch(() => null);
-      const conciergeWa = siteSettings?.whatsapp || siteSettings?.phone || "+91 90453 01702";
+      const conciergeWa = siteSettings?.whatsapp || siteSettings?.phone || SITE_CONFIG.whatsapp;
       sendEmail({
         to: cleanEmail,
         subject: "We have received your PrimeRides luxury inquiry",

@@ -69,7 +69,7 @@ const navItems: NavItem[] = [
     ],
   },
   { name: "Staff & RBAC",       href: "/admin/staff",         domain: "staff",         icon: UserCheck, iconBg: "bg-amber-100",   iconColor: "text-amber-700",   permissions: ["admins.manage"] },
-  { name: "Notifications & WA", href: "/admin/notifications", domain: "notifications", icon: Bell,      iconBg: "bg-emerald-100", iconColor: "text-emerald-700", permissions: ["content.manage"] },
+  { name: "Notifications & WA", href: "/admin/notifications", domain: "notifications", icon: Bell,      iconBg: "bg-emerald-100", iconColor: "text-emerald-700", permissions: ["content.manage", "admins.manage"] },
   { name: "Site Settings",      href: "/admin/settings",      domain: "settings",      icon: Settings,  iconBg: "bg-slate-100",   iconColor: "text-slate-600",   permissions: ["admins.manage"] },
   { name: "Audit Activity",     href: "/admin/audit",         domain: "audit",         icon: History,   iconBg: "bg-orange-100",  iconColor: "text-orange-600",  permissions: ["audit.view"] },
 ];

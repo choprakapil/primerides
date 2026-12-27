@@ -103,17 +103,17 @@ export default function Footer() {
       .catch(() => {});
   }, []);
 
-  const displayPhone = footer.supportPhone?.trim() || settings.phone || "+91 90453 01702";
-  const displayPhoneHref = displayPhone.replace(/[^0-9+]/g, "") || settings.phoneRaw || "+919045301702";
-  const displayEmail = footer.supportEmail?.trim() || settings.email || "info@primerides.in";
+  const displayPhone = footer.supportPhone?.trim() || settings.phone || SITE_CONFIG.phone;
+  const displayPhoneHref = displayPhone.replace(/[^0-9+]/g, "") || settings.phoneRaw || SITE_CONFIG.phoneRaw;
+  const displayEmail = footer.supportEmail?.trim() || settings.email || SITE_CONFIG.email;
   const fbUrl =
     footer.socialLinks?.facebook !== undefined
       ? footer.socialLinks.facebook.trim()
-      : settings.socialLinks?.facebook?.trim() || "https://facebook.com/primerides";
+      : settings.socialLinks?.facebook?.trim() || "";
   const igUrl =
     footer.socialLinks?.instagram !== undefined
       ? footer.socialLinks.instagram.trim()
-      : settings.socialLinks?.instagram?.trim() || "https://instagram.com/primerides.in";
+      : settings.socialLinks?.instagram?.trim() || SITE_CONFIG.socialLinks.instagram;
   const ytUrl = footer.socialLinks?.youtube?.trim() || settings.socialLinks?.youtube?.trim() || "";
   const liUrl = footer.socialLinks?.linkedin?.trim() || settings.socialLinks?.linkedin?.trim() || "";
   const twUrl = footer.socialLinks?.twitter?.trim() || settings.socialLinks?.twitter?.trim() || "";
@@ -225,7 +225,7 @@ export default function Footer() {
                     <a href={twUrl} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="X / Twitter"><i className="fa-brands fa-x-twitter"></i></a>
                   )}
                   {footer.socialLinks?.showWhatsapp !== false && (
-                    <a href={`https://api.whatsapp.com/send?phone=${waDigits || "919045301702"}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
+                    <a href={`https://api.whatsapp.com/send?phone=${waDigits || SITE_CONFIG.whatsappRaw}`} target="_blank" rel="noopener noreferrer" className="footer-social-link" aria-label="WhatsApp"><i className="fa-brands fa-whatsapp"></i></a>
                   )}
                 </div>
               </div>

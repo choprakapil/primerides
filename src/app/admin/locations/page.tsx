@@ -1,6 +1,6 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { getLocationsPageCmsConfigAsync } from "@/server/settings";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import LocationsManager from "@/components/admin/LocationsManager";
@@ -34,7 +34,7 @@ export default async function AdminLocationsPage() {
 
   const [locations, cmsConfig] = await Promise.all([
     prisma.location.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...getLocationScopeWhere(admin, "id") },
       include: {
         _count: {
           select: {

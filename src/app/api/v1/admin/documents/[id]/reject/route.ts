@@ -37,6 +37,19 @@ export async function POST(
     });
 
     if (!doc) return apiError("Document not found.", 404);
+    if (admin.role !== "superadmin" && Array.isArray(admin.allowedLocationIds)) {
+      const hasCustomerInHub = await prisma.booking.findFirst({
+        where: {
+          customer_id: doc.customer_id,
+          deleted_at: null,
+          location_id: { in: admin.allowedLocationIds },
+        },
+        select: { id: true },
+      });
+      if (!hasCustomerInHub) {
+        return apiError("Forbidden: Customer KYC belongs to a hub outside your assigned location scope.", 403);
+      }
+    }
 
     const oldStatus = doc.status;
 

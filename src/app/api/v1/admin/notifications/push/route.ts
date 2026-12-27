@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
-    if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.CONTENT_MANAGE)) {
+    if (!hasAdminPermission(admin, [ADMIN_PERMISSIONS.CONTENT_MANAGE, ADMIN_PERMISSIONS.ADMINS_MANAGE])) {
       return apiError("Insufficient permission to send mobile push notifications.", 403);
     }
 

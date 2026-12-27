@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionIcon } from "motion-icons-react";
 import SiteIcon from "@/components/SiteIcon";
+import { SITE_CONFIG } from "@/data/siteConfig";
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -138,8 +139,8 @@ export default function Navbar() {
 
   const [headerButtons, setHeaderButtons] = useState({
     authButton: { enabled: true, label: "Register / Login", icon: "User" },
-    phoneButton: { enabled: true, label: "+91 90453 01702", phoneNumber: "+919045301702", icon: "fa-brands fa-whatsapp" },
-    whatsappButton: { enabled: false, label: "WhatsApp Concierge", number: "+919045301702" },
+    phoneButton: { enabled: true, label: SITE_CONFIG.phone, phoneNumber: SITE_CONFIG.phoneRaw, icon: "fa-brands fa-whatsapp" },
+    whatsappButton: { enabled: false, label: "WhatsApp Concierge", number: SITE_CONFIG.phoneRaw },
   });
 
   const [logoData, setLogoData] = useState({
@@ -148,11 +149,16 @@ export default function Navbar() {
   });
 
   useEffect(() => {
-    fetch("/api/v1/cms/header")
-      .then((res) => res.json())
-      .then((json) => {
-        if (json?.data) {
-          const cfg = json.data;
+    Promise.all([
+      fetch("/api/v1/cms/header").then((res) => (res.ok ? res.json() : null)).catch(() => null),
+      fetch("/api/v1/cms/settings").then((res) => (res.ok ? res.json() : null)).catch(() => null),
+    ])
+      .then(([headerJson, settingsJson]) => {
+        const sitePhone = settingsJson?.data?.site?.phone || SITE_CONFIG.phone;
+        const sitePhoneRaw = settingsJson?.data?.site?.phoneRaw || sitePhone || SITE_CONFIG.phoneRaw;
+        const siteWaRaw = settingsJson?.data?.site?.whatsappRaw || settingsJson?.data?.site?.whatsapp || sitePhoneRaw;
+        const cfg = headerJson?.data;
+        if (cfg) {
           if (Array.isArray(cfg.menuItems) && cfg.menuItems.length > 0) {
             setNavLinks(
               cfg.menuItems
@@ -174,16 +180,29 @@ export default function Navbar() {
               },
               phoneButton: {
                 enabled: cfg.buttons.phoneButton?.enabled ?? true,
-                label: cfg.buttons.phoneButton?.label || "+91 90453 01702",
-                phoneNumber: cfg.buttons.phoneButton?.phoneNumber || "+919045301702",
+                label: cfg.buttons.phoneButton?.label || sitePhone,
+                phoneNumber: cfg.buttons.phoneButton?.phoneNumber || sitePhoneRaw,
                 icon: cfg.buttons.phoneButton?.icon || "fa-brands fa-whatsapp",
               },
               whatsappButton: {
                 enabled: cfg.buttons.whatsappButton?.enabled ?? false,
                 label: cfg.buttons.whatsappButton?.label || "WhatsApp Concierge",
-                number: cfg.buttons.whatsappButton?.number || "+919045301702",
+                number: cfg.buttons.whatsappButton?.number || siteWaRaw,
               },
             });
+          } else {
+            setHeaderButtons((prev) => ({
+              ...prev,
+              phoneButton: {
+                ...prev.phoneButton,
+                label: sitePhone,
+                phoneNumber: sitePhoneRaw,
+              },
+              whatsappButton: {
+                ...prev.whatsappButton,
+                number: siteWaRaw,
+              },
+            }));
           }
           if (cfg.logoUrl) {
             setLogoData({
@@ -193,7 +212,7 @@ export default function Navbar() {
           }
         }
       })
-      .catch((err) => console.log("Using default navbar header items"));
+      .catch(() => console.log("Using default navbar header items"));
   }, []);
 
   return (
@@ -679,11 +698,15 @@ export default function Navbar() {
               </a>
             )}
 
-          {headerButtons.phoneButton.enabled && (
+          {headerButtons.phoneButton.enabled && (() => {
+            const isPhoneBtnWhatsapp = (headerButtons.phoneButton.icon || "").toLowerCase().includes("whatsapp");
+            const waDigits = headerButtons.phoneButton.phoneNumber.replace(/[^0-9]/g, "") || SITE_CONFIG.whatsappRaw;
+            const telValue = headerButtons.phoneButton.phoneNumber.replace(/[^0-9+]/g, "") || SITE_CONFIG.phoneRaw;
+            return (
               <a
-                href={`https://wa.me/${headerButtons.phoneButton.phoneNumber.replace(/[^0-9]/g, "")}`}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={isPhoneBtnWhatsapp ? `https://wa.me/${waDigits}` : `tel:${telValue}`}
+                target={isPhoneBtnWhatsapp ? "_blank" : undefined}
+                rel={isPhoneBtnWhatsapp ? "noopener noreferrer" : undefined}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="btn-prime navbar-whatsapp-btn d-none d-md-inline-flex align-items-center gap-2"
                 style={{ padding: "8px 20px", fontSize: "13px", borderRadius: "30px" }}
@@ -693,10 +716,13 @@ export default function Navbar() {
                   {headerButtons.phoneButton.label &&
                   !/^\+?\d[\d\s-]{6,}$/.test(headerButtons.phoneButton.label.trim())
                     ? headerButtons.phoneButton.label
-                    : "WhatsApp"}
+                    : isPhoneBtnWhatsapp
+                    ? "WhatsApp"
+                    : "Call"}
                 </span>
-            </a>
-          )}
+              </a>
+            );
+          })()}
           {(headerButtons.phoneButton.enabled || headerButtons.whatsappButton.enabled) && (
             <a
               href={`https://wa.me/${(headerButtons.whatsappButton.enabled ? headerButtons.whatsappButton.number : headerButtons.phoneButton.phoneNumber).replace(/[^0-9]/g, "")}`}

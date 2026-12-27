@@ -85,7 +85,6 @@ export default function CarDetailScreen() {
   const {
     whatsappDigits,
     gstRatePercentage: cmsGst,
-    defaultChauffeurRatePerDay: cmsChauffeur,
     commercialTerms,
     promotions,
     selectedPromoCode,
@@ -101,9 +100,7 @@ export default function CarDetailScreen() {
   const termsPoints = commercialTerms.points;
 
   // Booking Form State
-  const [chauffeurRatePerDay, setChauffeurRatePerDay] = useState(cmsChauffeur || 1500);
   const gstRatePct = cmsGst || 18;
-  const [withChauffeur, setWithChauffeur] = useState(false);
   const [pickupDayOffset, setPickupDayOffset] = useState(
     tripDateFilter.enabled ? tripDateFilter.pickupOffset : 1
   );
@@ -155,12 +152,6 @@ export default function CarDetailScreen() {
       .catch(() => {});
   }, [isAuthenticated]);
 
-  useEffect(() => {
-    if (cmsChauffeur && !car?.chauffeur_rate_per_day) {
-      setChauffeurRatePerDay(cmsChauffeur);
-    }
-  }, [cmsChauffeur, car?.chauffeur_rate_per_day]);
-
   const loadCarDetails = async () => {
     if (!slug) return;
     setIsLoading(true);
@@ -170,12 +161,6 @@ export default function CarDetailScreen() {
       if (res.success && res.data) {
         setCar(res.data);
         setActiveImage(res.data.primary_image || "");
-        if (res.data.chauffeur_rate_per_day != null) {
-          setChauffeurRatePerDay(Number(res.data.chauffeur_rate_per_day));
-        }
-        if (res.data.rental_mode === "chauffeur") {
-          setWithChauffeur(true);
-        }
         if (res.data.rental_plans && res.data.rental_plans.length > 0) {
           const requestedId = planId ? Number(planId) : null;
           const byId = requestedId
@@ -259,11 +244,10 @@ export default function CarDetailScreen() {
   }, [effectiveDurationDays, pickupDayOffset, pickupHour]);
 
   const priceEstimate = useMemo(() => {
-    if (!selectedPlan) return { base: 0, chauffeur: 0, gst: 0, deposit: 0, discount: 0, total: 0, freeKm: 0 };
+    if (!selectedPlan) return { base: 0, gst: 0, deposit: 0, discount: 0, total: 0, freeKm: 0 };
     const units = isSelectedMonthly ? Math.max(1, monthlyCount) : 1;
     const base = Math.round(Number(selectedPlan.price) * units);
-    const chauffeur = withChauffeur ? chauffeurRatePerDay * effectiveDurationDays : 0;
-    const taxable = Math.max(0, base + chauffeur - couponDiscount);
+    const taxable = Math.max(0, base - couponDiscount);
     const gst = Math.round((taxable * gstRatePct) / 100);
     const rawPlanDeposit = selectedPlan.security_deposit;
     const rawCarDeposit = car?.security_deposit;
@@ -275,15 +259,12 @@ export default function CarDetailScreen() {
         : 5000;
     const total = taxable + gst + deposit;
     const freeKm = Number(selectedPlan.free_km || 0) * units;
-    return { base, chauffeur, gst, deposit, discount: couponDiscount, total, freeKm };
+    return { base, gst, deposit, discount: couponDiscount, total, freeKm };
   }, [
     selectedPlan,
     car?.security_deposit,
     isSelectedMonthly,
     monthlyCount,
-    effectiveDurationDays,
-    withChauffeur,
-    chauffeurRatePerDay,
     couponDiscount,
     gstRatePct,
   ]);
@@ -298,7 +279,7 @@ export default function CarDetailScreen() {
     api.coupons
       .validate({
         code: clean,
-        amount: priceEstimate.base + priceEstimate.chauffeur,
+        amount: priceEstimate.base,
       })
       .then((res) => {
         if (res.success && res.data) {
@@ -307,7 +288,7 @@ export default function CarDetailScreen() {
         }
       })
       .catch(() => {});
-  }, [slug, selectedPlan, selectedPromoCode, priceEstimate.base, priceEstimate.chauffeur]);
+  }, [slug, selectedPlan, selectedPromoCode, priceEstimate.base]);
 
   useEffect(() => {
     if (appliedCouponCode || couponDiscount > 0) {
@@ -315,14 +296,14 @@ export default function CarDetailScreen() {
       setCouponDiscount(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPlanId, customDurationDays, monthlyCount, pickupDayOffset, withChauffeur]);
+  }, [selectedPlanId, customDurationDays, monthlyCount, pickupDayOffset]);
 
   const handleApplyCoupon = async () => {
     const clean = couponCode.trim().toUpperCase();
     if (!clean) return;
     const res = await api.coupons.validate({
       code: clean,
-      amount: priceEstimate.base + priceEstimate.chauffeur,
+      amount: priceEstimate.base,
     });
     if (res.success && res.data) {
       setAppliedCouponCode(res.data.code);
@@ -366,7 +347,7 @@ export default function CarDetailScreen() {
         dropLocation: isDoorstepDelivery
           ? `Doorstep Return: ${dropLocation || pickupLocation || car.location?.name || "Customer Address"}`
           : dropLocation || car.location?.name || "Pickup Hub",
-        withChauffeur,
+        withChauffeur: false,
         couponCode: appliedCouponCode || undefined,
       });
 
@@ -882,25 +863,6 @@ export default function CarDetailScreen() {
                 </Text>
               </View>
 
-              {/* Chauffeur Option */}
-              {car.rental_mode !== "self_drive" && (
-                <View style={styles.chauffeurRow}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={styles.formLabel}>Professional Chauffeur</Text>
-                    <Text style={styles.formSub}>
-                      Uniformed driver (+₹{chauffeurRatePerDay.toLocaleString("en-IN")}/day)
-                    </Text>
-                  </View>
-                  <Switch
-                    value={car.rental_mode === "chauffeur" ? true : withChauffeur}
-                    disabled={car.rental_mode === "chauffeur"}
-                    onValueChange={setWithChauffeur}
-                    trackColor={{ false: "#cbd5e1", true: "#e2b444" }}
-                    thumbColor={withChauffeur ? "#090e1a" : "#ffffff"}
-                  />
-                </View>
-              )}
-
               {/* Promo Code */}
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Promo Code (Optional)</Text>
@@ -1026,16 +988,6 @@ export default function CarDetailScreen() {
                   </Text>
                   <Text style={styles.breakdownVal}>₹{priceEstimate.base.toLocaleString("en-IN")}</Text>
                 </View>
-                {withChauffeur ? (
-                  <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownText}>
-                      Chauffeur ({effectiveDurationDays} days)
-                    </Text>
-                    <Text style={styles.breakdownVal}>
-                      ₹{priceEstimate.chauffeur.toLocaleString("en-IN")}
-                    </Text>
-                  </View>
-                ) : null}
                 {priceEstimate.discount > 0 ? (
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownText, { color: "#16a34a" }]}>

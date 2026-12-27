@@ -34,7 +34,7 @@ const searchRoutes: Array<{ label: string; href: string; keywords: string[]; per
   { label: "Policies & Legal",           href: "/admin/cms/policies",    keywords: ["policy", "terms", "privacy", "legal"], permissions: ["content.manage"] },
   { label: "SEO Metadata Manager",       href: "/admin/cms/seo",         keywords: ["seo", "meta", "canonical", "title"], permissions: ["content.manage"] },
   { label: "Testimonials & Reviews",     href: "/admin/testimonials",    keywords: ["testimonial", "review", "rating"], permissions: ["content.manage"] },
-  { label: "Notifications & WhatsApp",   href: "/admin/notifications",   keywords: ["notification", "whatsapp", "veblika", "sms", "otp"], permissions: ["content.manage"] },
+  { label: "Notifications & WhatsApp",   href: "/admin/notifications",   keywords: ["notification", "whatsapp", "veblika", "sms", "otp"], permissions: ["content.manage", "admins.manage"] },
   { label: "Staff & RBAC",               href: "/admin/staff",           keywords: ["staff", "rbac", "role", "permission"], permissions: ["admins.manage"] },
   { label: "Site Settings",              href: "/admin/settings",        keywords: ["setting", "config", "gst", "tax", "payment"], permissions: ["admins.manage"] },
   { label: "Audit Activity",             href: "/admin/audit",           keywords: ["audit", "log", "activity", "history"], permissions: ["audit.view", "admins.manage"] },

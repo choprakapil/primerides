@@ -9,6 +9,7 @@ import BottomSeoSection from "@/components/BottomSeoSection";
 import { sanitizeRichHtml } from "@/lib/sanitizeHtml";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { getSiteSettingsAsync } from "@/server/settings";
+import { SITE_CONFIG } from "@/data/siteConfig";
 import {
   Calendar,
   Clock,
@@ -61,7 +62,7 @@ export default async function BlogPostPage({
     notFound();
   }
 
-  const waDigits = (siteSettings.whatsappRaw || siteSettings.phoneRaw || "919045301702").replace(/[^0-9]/g, "") || "919045301702";
+  const waDigits = (siteSettings.whatsappRaw || siteSettings.phoneRaw || SITE_CONFIG.whatsappRaw).replace(/[^0-9]/g, "") || SITE_CONFIG.whatsappRaw;
 
   // Related blogs
   const relatedBlogs = (allBlogs || [])

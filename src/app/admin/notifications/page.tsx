@@ -12,6 +12,7 @@ import {
   Send,
   Smartphone,
   BellRing,
+  Sliders,
 } from "lucide-react";
 import {
   AdminCard,
@@ -56,6 +57,71 @@ const DEFAULT_VEBLIKA_TEMPLATES = {
   paymentReminderName: "",
 };
 
+const TEMPLATE_INPUT_FIELDS: {
+  key: keyof typeof DEFAULT_VEBLIKA_TEMPLATES;
+  label: string;
+  placeholderKey?: keyof VeblikaStatus["envTemplates"];
+  fallbackPlaceholder: string;
+  varsHint: string;
+}[] = [
+  {
+    key: "bookingConfirmedName",
+    label: "1. Booking Confirmed",
+    placeholderKey: "bookingConfirmedName",
+    fallbackPlaceholder: "e.g. primerides_booking_confirmed",
+    varsHint: "{{1}} Name · {{2}} Code · {{3}} Car · {{4}} Pickup · {{5}} Return · {{6}} Paid",
+  },
+  {
+    key: "kycApprovedName",
+    label: "2. KYC Approved",
+    placeholderKey: "kycApprovedName",
+    fallbackPlaceholder: "e.g. primerides_kyc_approved",
+    varsHint: "{{1}} Customer Name",
+  },
+  {
+    key: "kycRejectedName",
+    label: "3. KYC Rejected",
+    placeholderKey: "kycRejectedName",
+    fallbackPlaceholder: "e.g. primerides_kyc_rejected",
+    varsHint: "{{1}} Customer Name · {{2}} Rejection Reason",
+  },
+  {
+    key: "bookingCancelledName",
+    label: "4. Booking Cancelled",
+    placeholderKey: "bookingCancelledName",
+    fallbackPlaceholder: "e.g. primerides_booking_cancelled",
+    varsHint: "{{1}} Name · {{2}} Code · {{3}} Refund Summary",
+  },
+  {
+    key: "passwordResetName",
+    label: "5. Password Reset (Optional)",
+    placeholderKey: "passwordResetName",
+    fallbackPlaceholder: "e.g. primerides_password_reset",
+    varsHint: "{{1}} Reset Link / Token",
+  },
+  {
+    key: "adminAlertName",
+    label: "6. Operations Alert (Optional)",
+    placeholderKey: "adminAlertName",
+    fallbackPlaceholder: "e.g. primerides_admin_alert",
+    varsHint: "{{1}} Code · {{2}} Name · {{3}} Event/Car · {{4}} Time · {{5}} Amount",
+  },
+  {
+    key: "otpName",
+    label: "7. Customer OTP (Optional)",
+    placeholderKey: "otpName",
+    fallbackPlaceholder: "e.g. primerides_otp_verify",
+    varsHint: "{{1}} 6-digit OTP Code (Auth template)",
+  },
+  {
+    key: "paymentReminderName",
+    label: "8. Payment Reminder (Optional)",
+    placeholderKey: "paymentReminderName",
+    fallbackPlaceholder: "e.g. primerides_payment_reminder",
+    varsHint: "{{1}} Name · {{2}} Code · {{3}} Car · {{4}} Amount Due",
+  },
+];
+
 const ADMIN_EVENT_ROWS: { key: AdminNotificationEventKey; label: string; hint: string }[] = [
   { key: "newBookingPending", label: "New Booking (Payment Pending)", hint: "Customer starts booking before payment" },
   { key: "paymentPending", label: "Payment Pending (UTR / Handover COD)", hint: "Customer submits UTR or schedules Pay-at-Handover" },
@@ -88,8 +154,10 @@ export default function AdminNotificationsPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<"templates" | "routing" | "push" | "banner">("templates");
+
   // Live Test Dispatch state
-  const [testPhone, setTestPhone] = useState("7015312155");
+  const [testPhone, setTestPhone] = useState("");
   const [deviceStats, setDeviceStats] = useState<{
     totalActive: number;
     ios: number;
@@ -195,8 +263,8 @@ export default function AdminNotificationsPage() {
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setIsSaving(true);
     setSuccessMsg(null);
     setErrorMsg(null);
@@ -217,7 +285,7 @@ export default function AdminNotificationsPage() {
         setVeblikaStatus(json.data.veblikaStatus);
       }
 
-      setSuccessMsg("Announcement bar, notification templates, and Veblika configuration saved.");
+      setSuccessMsg("Notification templates, routing rules, push config & banner saved.");
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: any) {
       setErrorMsg(err.message || "An unexpected error occurred while saving.");
@@ -304,286 +372,773 @@ export default function AdminNotificationsPage() {
     }
   };
 
+  const configuredTemplateCount = Object.entries(tpl).filter(
+    ([k, v]) => k !== "language" && Boolean(String(v || "").trim())
+  ).length;
+
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Communications & WhatsApp API"
-        title="Notifications & Veblika WhatsApp"
-        description="Configure Veblika approved Meta WhatsApp templates, announcement tickers, and operations alerts."
+        eyebrow="Communications & Channels"
+        title="Notifications & WhatsApp Console"
+        description="Configure Meta WhatsApp templates, alert routing, mobile push broadcasts, and the top announcement bar."
         icon={<Bell className="w-5 h-5 text-[#c59b27]" />}
         actions={
           <AdminButton
-            onClick={handleSave}
+            onClick={() => handleSave()}
             disabled={isSaving || isLoading}
-            className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1.5"
+            variant="primary"
+            icon={<Save className="w-4 h-4" />}
           >
-            <Save className="w-4 h-4" />
-            <span>{isSaving ? "Saving..." : "Save Notification Rules"}</span>
+            {isSaving ? "Saving..." : "Save All Notification Rules"}
           </AdminButton>
         }
       />
 
       {successMsg && (
-        <div className="mb-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 shadow-xs">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <div className="text-sm font-semibold">{successMsg}</div>
+        <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2.5 text-xs font-semibold">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{successMsg}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-3 shadow-xs">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-          <div className="text-sm font-semibold">{errorMsg}</div>
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-2.5 text-xs font-semibold">
+          <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* Section 1: Veblika WhatsApp Cloud Integration & Template Mapping */}
-        <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-base font-bold text-slate-900">
-                Veblika WhatsApp API &amp; Approved Template Mapping
-              </h2>
+      {/* Clean 4-Card Status Strip */}
+      <div className="dash-kpi-grid mb-5">
+        <div className="dash-kpi-card kpi-card-emerald">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-emerald">
+              <MessageSquare className="w-5 h-5" />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <AdminBadge
-                variant={veblikaStatus?.apiKeyConfigured ? "success" : "danger"}
-                className="text-[11px]"
+            <AdminBadge variant={veblikaStatus?.apiKeyConfigured ? "success" : "danger"}>
+              {veblikaStatus?.apiKeyConfigured ? "Connected" : "Missing Key"}
+            </AdminBadge>
+          </div>
+          <div className="dash-kpi-label">Veblika WhatsApp API</div>
+          <div className="dash-kpi-value">{configuredTemplateCount} / 8 Mapped</div>
+          <div className="dash-kpi-sub">
+            Phone ID: {veblikaStatus?.phoneNumberIdConfigured ? "Configured" : "Not Set"}
+          </div>
+        </div>
+
+        <div className="dash-kpi-card kpi-card-sky">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-sky">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <AdminBadge variant="info">{data.customerRouting?.defaultChannel || "both"}</AdminBadge>
+          </div>
+          <div className="dash-kpi-label">Customer OTP &amp; Alerts</div>
+          <div className="dash-kpi-value">
+            {data.customerRouting?.allowCustomerChannelChoice !== false ? "Flexible" : "Locked"}
+          </div>
+          <div className="dash-kpi-sub">WhatsApp, SMS &amp; Email per-event rules</div>
+        </div>
+
+        <div className="dash-kpi-card kpi-card-amber">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-amber">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <AdminBadge variant={deviceStats.expoReady > 0 ? "success" : "warning"}>
+              {deviceStats.expoReady} Tokens
+            </AdminBadge>
+          </div>
+          <div className="dash-kpi-label">Mobile Push Devices</div>
+          <div className="dash-kpi-value">{deviceStats.totalActive} Registered</div>
+          <div className="dash-kpi-sub">
+            Android: {deviceStats.android} · iOS: {deviceStats.ios}
+          </div>
+        </div>
+
+        <div className="dash-kpi-card kpi-card-gold">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-gold">
+              <Megaphone className="w-5 h-5" />
+            </div>
+            <AdminBadge variant={data.announcementBar.enabled ? "success" : "neutral"}>
+              {data.announcementBar.enabled ? "Live on Site" : "Hidden"}
+            </AdminBadge>
+          </div>
+          <div className="dash-kpi-label">Website Promo Ticker</div>
+          <div className="dash-kpi-value">{data.announcementBar.badgeText || "Offer"}</div>
+          <div className="dash-kpi-sub truncate">{data.announcementBar.linkUrl || "/cars"}</div>
+        </div>
+      </div>
+
+      {/* Capsule Sub-Navigation */}
+      <div className="admin-filter-shell mb-5">
+        <div className="admin-pill-bar admin-pill-bar--sm w-full" role="tablist">
+          {[
+            { id: "templates" as const, label: "1. WhatsApp & Templates", icon: MessageSquare },
+            { id: "routing" as const, label: "2. Alert Routing & Copy", icon: Sliders },
+            { id: "push" as const, label: "3. Mobile Push & App", icon: Smartphone },
+            { id: "banner" as const, label: "4. Website Announcement Bar", icon: Megaphone },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`admin-pill-btn ${active ? "active" : ""}`}
               >
-                API Key: {veblikaStatus?.apiKeyConfigured ? "Configured" : "Missing"}
-              </AdminBadge>
-              <AdminBadge
-                variant={veblikaStatus?.phoneNumberIdConfigured ? "success" : "danger"}
-                className="text-[11px]"
+                <Icon className={`w-3.5 h-3.5 ${active ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <form onSubmit={handleSave} className="space-y-5">
+        {/* TAB 1: VEBLIKA WHATSAPP TEMPLATES */}
+        {activeTab === "templates" && (
+          <AdminCard className="admin-data-card p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
+                  Veblika Approved Meta Templates
+                </h2>
+                <p className="text-xs text-slate-500 mb-0">
+                  Enter exact Meta template names from Veblika (`Marketing → Templates`). Environment variables override if defined.
+                </p>
+              </div>
+              <div className="w-36">
+                <label className="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">
+                  Language Code
+                </label>
+                <input
+                  type="text"
+                  value={tpl.language}
+                  onChange={(e) => updateVeblikaTemplate("language", e.target.value)}
+                  placeholder="en"
+                  className="w-full h-9 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {TEMPLATE_INPUT_FIELDS.map((item) => {
+                const envFallback = item.placeholderKey
+                  ? veblikaStatus?.envTemplates?.[item.placeholderKey]
+                  : null;
+                return (
+                  <div
+                    key={item.key}
+                    className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 space-y-2"
+                  >
+                    <label className="block text-xs font-bold text-[#090e1a] mb-0">
+                      {item.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={tpl[item.key] || ""}
+                      onChange={(e) => updateVeblikaTemplate(item.key, e.target.value)}
+                      placeholder={envFallback || item.fallbackPlaceholder}
+                      className="w-full h-9 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-white focus:border-[#c59b27] focus:outline-none"
+                    />
+                    <div className="text-[11px] text-slate-500">{item.varsHint}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </AdminCard>
+        )}
+
+        {/* TAB 2: ALERT ROUTING & FALLBACK COPY */}
+        {activeTab === "routing" && (
+          <div className="space-y-5">
+            {/* Operations Staff Contacts */}
+            <AdminCard className="admin-data-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
+                    Operations Contacts &amp; Channel Matrix
+                  </h2>
+                  <p className="text-xs text-slate-500 mb-0">
+                    Set admin WhatsApp, SMS, and Email recipients and pick which events fire each channel.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={data.adminAlerts.newBookingSms}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        adminAlerts: { ...data.adminAlerts, newBookingSms: e.target.checked },
+                      })
+                    }
+                    className="w-4 h-4 accent-[#c59b27]"
+                  />
+                  <span>Enable Operations Booking Alerts</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Admin WhatsApp Number
+                  </label>
+                  <input
+                    type="text"
+                    value={data.adminAlerts.alertWhatsappPhone ?? data.adminAlerts.alertPhone ?? ""}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        adminAlerts: { ...data.adminAlerts, alertWhatsappPhone: e.target.value },
+                      })
+                    }
+                    placeholder="+918800003301"
+                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Operations SMS Mobile
+                  </label>
+                  <input
+                    type="text"
+                    value={data.adminAlerts.alertPhone}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        adminAlerts: { ...data.adminAlerts, alertPhone: e.target.value },
+                      })
+                    }
+                    placeholder="+918800003301"
+                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Operations Alert Email
+                  </label>
+                  <input
+                    type="email"
+                    value={data.adminAlerts.alertEmail}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        adminAlerts: { ...data.adminAlerts, alertEmail: e.target.value },
+                      })
+                    }
+                    className="w-full h-10 px-3 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                {ADMIN_EVENT_ROWS.map((row) => {
+                  const rule = data.adminAlerts.events?.[row.key] || {
+                    whatsapp: true,
+                    sms: false,
+                    email: true,
+                  };
+                  const toggle = (channel: "whatsapp" | "sms" | "email", checked: boolean) => {
+                    const prevEvents =
+                      data.adminAlerts.events ||
+                      DEFAULT_NOTIFICATION_SETTINGS.adminAlerts.events!;
+                    setData({
+                      ...data,
+                      adminAlerts: {
+                        ...data.adminAlerts,
+                        events: {
+                          ...prevEvents,
+                          [row.key]: { ...rule, [channel]: checked },
+                        },
+                      },
+                    });
+                  };
+                  return (
+                    <div
+                      key={row.key}
+                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                        {(["whatsapp", "sms", "email"] as const).map((ch) => (
+                          <label key={ch} className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={rule[ch]}
+                              onChange={(e) => toggle(ch, e.target.checked)}
+                              aria-label={`${row.label} Admin ${ch}`}
+                              className="w-4 h-4 accent-[#c59b27] cursor-pointer"
+                            />
+                            <span className="capitalize">{ch === "whatsapp" ? "WhatsApp" : ch === "sms" ? "SMS" : "Email"}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </AdminCard>
+
+            {/* Customer Routing Matrix */}
+            <AdminCard className="admin-data-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#090e1a] mb-0.5">
+                    Customer Delivery Policy (WhatsApp / SMS / Email)
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-0">
+                    Configure customer channel preference options and per-event permitted channels.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={data.customerRouting?.allowCustomerChannelChoice !== false}
+                      onChange={(e) =>
+                        setData({
+                          ...data,
+                          customerRouting: {
+                            ...(data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
+                            allowCustomerChannelChoice: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-[#c59b27]"
+                    />
+                    <span>Allow Customer Preference</span>
+                  </label>
+                  <select
+                    value={data.customerRouting?.defaultChannel || "both"}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        customerRouting: {
+                          ...(data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
+                          defaultChannel: e.target.value as CustomerNotificationChannel,
+                        },
+                      })
+                    }
+                    className="h-9 px-3 border border-slate-200 rounded-xl bg-white text-xs font-semibold text-slate-800"
+                  >
+                    <option value="both">Default: Both WA &amp; SMS</option>
+                    <option value="whatsapp">Default: WhatsApp Only</option>
+                    <option value="sms">Default: SMS Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {CUSTOMER_USECASE_ROWS.map((row) => {
+                  const routing =
+                    data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!;
+                  const rule = routing.events[row.key] || {
+                    allowWhatsapp: true,
+                    allowSms: true,
+                    sendEmail: row.key !== "otp",
+                  };
+                  const toggle = (
+                    field: "allowWhatsapp" | "allowSms" | "sendEmail",
+                    checked: boolean
+                  ) => {
+                    setData({
+                      ...data,
+                      customerRouting: {
+                        ...routing,
+                        events: {
+                          ...routing.events,
+                          [row.key]: { ...rule, [field]: checked },
+                        },
+                      },
+                    });
+                  };
+                  return (
+                    <div
+                      key={row.key}
+                      className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rule.allowWhatsapp}
+                            onChange={(e) => toggle("allowWhatsapp", e.target.checked)}
+                            aria-label={`${row.label} Customer WhatsApp`}
+                            className="w-4 h-4 accent-[#c59b27]"
+                          />
+                          <span>WhatsApp</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rule.allowSms}
+                            onChange={(e) => toggle("allowSms", e.target.checked)}
+                            aria-label={`${row.label} Customer SMS`}
+                            className="w-4 h-4 accent-[#c59b27]"
+                          />
+                          <span>SMS</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rule.sendEmail}
+                            onChange={(e) => toggle("sendEmail", e.target.checked)}
+                            aria-label={`${row.label} Customer Email`}
+                            className="w-4 h-4 accent-[#c59b27]"
+                          />
+                          <span>Email</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </AdminCard>
+
+            {/* 24-Hour Session & SMS Fallback Text */}
+            <AdminCard className="admin-data-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <h3 className="text-sm font-extrabold text-[#090e1a] mb-0">
+                  24-Hour Session &amp; SMS Fallback Message Copy
+                </h3>
+                <span className="text-[11px] font-mono text-slate-500">
+                  Vars: {"{customer_name}"}, {"{booking_id}"}, {"{car_name}"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[
+                  { key: "bookingConfirmed" as const, title: "1. Booking Confirmed" },
+                  { key: "kycApproved" as const, title: "2. KYC Approved" },
+                  { key: "kycRejected" as const, title: "3. KYC Rejected" },
+                  { key: "tripReminder" as const, title: "4. Trip Handover Reminder" },
+                ].map((item) => (
+                  <div key={item.key} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                    <label className="block font-bold text-xs text-[#090e1a] mb-0">{item.title}</label>
+                    <textarea
+                      rows={3}
+                      value={data.templates[item.key].whatsapp}
+                      onChange={(e) =>
+                        setData({
+                          ...data,
+                          templates: {
+                            ...data.templates,
+                            [item.key]: {
+                              ...data.templates[item.key],
+                              whatsapp: e.target.value,
+                            },
+                          },
+                        })
+                      }
+                      className="w-full p-2.5 text-xs border border-slate-200 rounded-xl bg-white focus:border-[#c59b27] focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            </AdminCard>
+          </div>
+        )}
+
+        {/* TAB 3: MOBILE PUSH & APP SETTINGS */}
+        {activeTab === "push" && (
+          <AdminCard className="admin-data-card p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
+                  Android &amp; iOS Push Triggers &amp; App Controls
+                </h2>
+                <p className="text-xs text-slate-500 mb-0">
+                  Control automated mobile push categories, app store URLs, minimum supported version, and maintenance banner.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <AdminBadge variant="neutral">Devices: {deviceStats.totalActive}</AdminBadge>
+                <AdminBadge variant={deviceStats.expoReady > 0 ? "success" : "warning"}>
+                  Expo Tokens: {deviceStats.expoReady}
+                </AdminBadge>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              {(
+                [
+                  { key: "enabled", label: "Master Mobile Push Enabled" },
+                  { key: "sendOnBooking", label: "Booking Created / Confirmed / Cancelled" },
+                  { key: "sendOnPayment", label: "Payment Alerts & Reminders" },
+                  { key: "sendOnKyc", label: "KYC Approved / Rejected" },
+                  { key: "sendOnStatusUpdate", label: "Trip Status Updates" },
+                  { key: "sendOnRefund", label: "Refund Initiated / Settled" },
+                ] as const
+              ).map((opt) => {
+                const mp = data.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!;
+                return (
+                  <label
+                    key={opt.key}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center gap-2.5 cursor-pointer font-semibold text-slate-800"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(mp[opt.key])}
+                      onChange={(e) =>
+                        setData({
+                          ...data,
+                          mobilePush: { ...mp, [opt.key]: e.target.checked },
+                        })
+                      }
+                      className="w-4 h-4 accent-[#c59b27]"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 space-y-4 text-xs">
+              <h3 className="font-bold text-sm text-[#090e1a] mb-0">
+                App Store URLs, Versioning &amp; Maintenance
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Google Play Store URL</label>
+                  <input
+                    type="text"
+                    value={data.mobileApp?.androidStoreUrl || ""}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          androidStoreUrl: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Apple App Store URL</label>
+                  <input
+                    type="text"
+                    value={data.mobileApp?.iosStoreUrl || ""}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          iosStoreUrl: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="https://apps.apple.com/app/primerides/id..."
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Minimum Supported Version</label>
+                  <input
+                    type="text"
+                    value={data.mobileApp?.minSupportedVersion || "1.0.0"}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          minSupportedVersion: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Latest Published Version</label>
+                  <input
+                    type="text"
+                    value={data.mobileApp?.latestVersion || "1.0.0"}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          latestVersion: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-6 pt-1">
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(data.mobileApp?.forceUpdate)}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          forceUpdate: e.target.checked,
+                        },
+                      })
+                    }
+                    className="w-4 h-4 accent-[#c59b27]"
+                  />
+                  <span>Prompt Users Below Latest Version to Update</span>
+                </label>
+                <label className="inline-flex items-center gap-2 font-semibold text-rose-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(data.mobileApp?.maintenanceMode)}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          maintenanceMode: e.target.checked,
+                        },
+                      })
+                    }
+                    className="w-4 h-4 accent-rose-600"
+                  />
+                  <span>Enable Mobile App Maintenance Notice</span>
+                </label>
+              </div>
+
+              {data.mobileApp?.maintenanceMode && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Maintenance Notice Message</label>
+                  <input
+                    type="text"
+                    value={data.mobileApp?.maintenanceMessage || ""}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        mobileApp: {
+                          ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
+                          maintenanceMessage: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-white"
+                  />
+                </div>
+              )}
+            </div>
+          </AdminCard>
+        )}
+
+        {/* TAB 4: WEBSITE TOP ANNOUNCEMENT BAR */}
+        {activeTab === "banner" && (
+          <AdminCard className="admin-data-card p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-base font-extrabold text-[#090e1a] mb-0.5">
+                  Website Top Announcement Bar
+                </h2>
+                <p className="text-xs text-slate-500 mb-0">
+                  Show a dismissible top promotion ribbon across storefront pages.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={data.announcementBar.enabled}
+                onClick={() =>
+                  setData({
+                    ...data,
+                    announcementBar: {
+                      ...data.announcementBar,
+                      enabled: !data.announcementBar.enabled,
+                    },
+                  })
+                }
+                className={`inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer transition-all ${
+                  data.announcementBar.enabled
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : "bg-slate-100 border-slate-200 text-slate-600"
+                }`}
               >
-                Phone Number ID: {veblikaStatus?.phoneNumberIdConfigured ? "Configured" : "Missing"}
-              </AdminBadge>
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-600 mb-0">
-            Enter the exact <strong>Approved Meta Template Names</strong> from your Veblika dashboard (<code>Marketing → Templates</code>). When set, automated events send structured <code>type: &quot;template&quot;</code> messages so Meta delivers even outside the 24-hour customer chat window. Environment variables (<code>VEBLIKA_TEMPLATE_*</code>) take precedence if set.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Template Language Code
-              </label>
-              <input
-                type="text"
-                value={tpl.language}
-                onChange={(e) => updateVeblikaTemplate("language", e.target.value)}
-                placeholder="en"
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">Default: en (matches Veblika template language)</span>
+                <span
+                  className={`w-8 h-4.5 rounded-full relative inline-flex items-center transition-colors ${
+                    data.announcementBar.enabled ? "bg-emerald-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${
+                      data.announcementBar.enabled ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+                <span>{data.announcementBar.enabled ? "Visible on Website" : "Hidden / Disabled"}</span>
+              </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                1. Booking Confirmed Template
-              </label>
-              <input
-                type="text"
-                value={tpl.bookingConfirmedName}
-                onChange={(e) => updateVeblikaTemplate("bookingConfirmedName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.bookingConfirmedName || "e.g. booking_confirmed"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Name, <code>{"{{2}}"}</code> Code, <code>{"{{3}}"}</code> Car, <code>{"{{4}}"}</code> Pickup, <code>{"{{5}}"}</code> Return, <code>{"{{6}}"}</code> Paid
-              </span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Badge Label</label>
+                <input
+                  type="text"
+                  value={data.announcementBar.badgeText}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      announcementBar: { ...data.announcementBar, badgeText: e.target.value },
+                    })
+                  }
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Action Button Text</label>
+                <input
+                  type="text"
+                  value={data.announcementBar.linkText}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      announcementBar: { ...data.announcementBar, linkText: e.target.value },
+                    })
+                  }
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Action Link URL</label>
+                <input
+                  type="text"
+                  placeholder="/cars"
+                  value={data.announcementBar.linkUrl || ""}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      announcementBar: { ...data.announcementBar, linkUrl: e.target.value },
+                    })
+                  }
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none font-mono"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                2. KYC Approved Template
-              </label>
-              <input
-                type="text"
-                value={tpl.kycApprovedName}
-                onChange={(e) => updateVeblikaTemplate("kycApprovedName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.kycApprovedName || "e.g. kyc_approved"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Customer Name
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                3. KYC Rejected Template
-              </label>
-              <input
-                type="text"
-                value={tpl.kycRejectedName}
-                onChange={(e) => updateVeblikaTemplate("kycRejectedName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.kycRejectedName || "e.g. kyc_rejected"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Customer Name, <code>{"{{2}}"}</code> Reason
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                4. Booking Cancelled Template
-              </label>
-              <input
-                type="text"
-                value={tpl.bookingCancelledName}
-                onChange={(e) => updateVeblikaTemplate("bookingCancelledName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.bookingCancelledName || "e.g. booking_cancelled"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Name, <code>{"{{2}}"}</code> Booking Code, <code>{"{{3}}"}</code> Refund Info
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                5. Password Reset Template (Optional)
-              </label>
-              <input
-                type="text"
-                value={tpl.passwordResetName}
-                onChange={(e) => updateVeblikaTemplate("passwordResetName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.passwordResetName || "e.g. password_reset"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Reset URL / Token
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                6. Operations Alert Template (Optional)
-              </label>
-              <input
-                type="text"
-                value={tpl.adminAlertName}
-                onChange={(e) => updateVeblikaTemplate("adminAlertName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.adminAlertName || "e.g. admin_booking_alert"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Code, <code>{"{{2}}"}</code> Name, <code>{"{{3}}"}</code> Event/Car, <code>{"{{4}}"}</code> Time, <code>{"{{5}}"}</code> Amount
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                7. Customer OTP Template (Optional)
-              </label>
-              <input
-                type="text"
-                value={tpl.otpName || ""}
-                onChange={(e) => updateVeblikaTemplate("otpName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.otpName || "e.g. primerides_otp_code"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> 6-digit OTP code (Authentication template)
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                8. Payment Pending Reminder Template (Optional)
-              </label>
-              <input
-                type="text"
-                value={tpl.paymentReminderName || ""}
-                onChange={(e) => updateVeblikaTemplate("paymentReminderName", e.target.value)}
-                placeholder={veblikaStatus?.envTemplates.paymentReminderName || "e.g. primerides_payment_reminder"}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-              />
-              <span className="text-[11px] text-slate-500">
-                Vars: <code>{"{{1}}"}</code> Name, <code>{"{{2}}"}</code> Code, <code>{"{{3}}"}</code> Car, <code>{"{{4}}"}</code> Amount Due
-              </span>
-            </div>
-          </div>
-        </AdminCard>
-
-        {/* Section 2: Top Announcement Bar */}
-        <AdminCard className="card border mb-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-[#c59b27]" />
-              <h2 className="text-base font-bold text-slate-900">Website Top Announcement Bar</h2>
-            </div>
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={data.announcementBar.enabled}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    announcementBar: { ...data.announcementBar, enabled: e.target.checked },
-                  })
-                }
-                className="w-4 h-4 text-[#c59b27] rounded focus:ring-[#c59b27]"
-              />
-              <span>{data.announcementBar.enabled ? "Active on Website" : "Disabled"}</span>
-            </label>
-          </div>
-
-          <div className="row g-3 pt-3">
-            <div className="col-12 col-md-4">
-              <label className="form-label fw-semibold text-dark mb-1">Badge Label</label>
-              <input
-                type="text"
-                value={data.announcementBar.badgeText}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    announcementBar: { ...data.announcementBar, badgeText: e.target.value },
-                  })
-                }
-                className="form-control form-control-sm"
-              />
-            </div>
-
-            <div className="col-12 col-md-4">
-              <label className="form-label fw-semibold text-dark mb-1">Action Button Text</label>
-              <input
-                type="text"
-                value={data.announcementBar.linkText}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    announcementBar: { ...data.announcementBar, linkText: e.target.value },
-                  })
-                }
-                className="form-control form-control-sm"
-              />
-            </div>
-
-            <div className="col-12 col-md-4">
-              <label className="form-label fw-semibold text-dark mb-1">Action Link URL</label>
-              <input
-                type="text"
-                placeholder="/cars"
-                value={data.announcementBar.linkUrl || ""}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    announcementBar: { ...data.announcementBar, linkUrl: e.target.value },
-                  })
-                }
-                className="form-control form-control-sm"
-              />
-            </div>
-
-            <div className="col-12">
-              <label className="form-label fw-semibold text-dark mb-1">Announcement Headline / Promotion</label>
+            <div className="text-xs">
+              <label className="block font-bold text-slate-700 mb-1">Announcement Headline / Copy</label>
               <input
                 type="text"
                 value={data.announcementBar.text}
@@ -593,765 +1148,207 @@ export default function AdminNotificationsPage() {
                     announcementBar: { ...data.announcementBar, text: e.target.value },
                   })
                 }
-                className="form-control form-control-sm"
+                className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
               />
             </div>
-          </div>
-        </AdminCard>
-
-        {/* Section 3: Fallback Free-Form Message Templates */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-sm text-slate-900">24-Hour Window &amp; SMS Message Templates</h3>
-            <span className="text-xs text-slate-500">Variables: {"{customer_name}"}, {"{booking_id}"}, {"{car_name}"}</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="font-bold text-xs text-slate-900">1. Booking Confirmed</span>
-                <AdminBadge variant="neutral" className="text-[10px]">WhatsApp &amp; SMS</AdminBadge>
-              </div>
-              <textarea
-                rows={3}
-                value={data.templates.bookingConfirmed.whatsapp}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    templates: {
-                      ...data.templates,
-                      bookingConfirmed: {
-                        ...data.templates.bookingConfirmed,
-                        whatsapp: e.target.value,
-                      },
-                    },
-                  })
-                }
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </AdminCard>
-
-            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="font-bold text-xs text-slate-900">2. KYC Approved (Handover Ready)</span>
-                <AdminBadge variant="neutral" className="text-[10px]">Gate Passed</AdminBadge>
-              </div>
-              <textarea
-                rows={3}
-                value={data.templates.kycApproved.whatsapp}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    templates: {
-                      ...data.templates,
-                      kycApproved: {
-                        ...data.templates.kycApproved,
-                        whatsapp: e.target.value,
-                      },
-                    },
-                  })
-                }
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </AdminCard>
-
-            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="font-bold text-xs text-slate-900">3. KYC Rejected (Re-upload Alert)</span>
-                <AdminBadge variant="neutral" className="text-[10px]">WhatsApp &amp; SMS</AdminBadge>
-              </div>
-              <textarea
-                rows={3}
-                value={data.templates.kycRejected.whatsapp}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    templates: {
-                      ...data.templates,
-                      kycRejected: {
-                        ...data.templates.kycRejected,
-                        whatsapp: e.target.value,
-                      },
-                    },
-                  })
-                }
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </AdminCard>
-
-            <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="font-bold text-xs text-slate-900">4. Trip Handover Reminder</span>
-                <AdminBadge variant="neutral" className="text-[10px]">WhatsApp &amp; SMS</AdminBadge>
-              </div>
-              <textarea
-                rows={3}
-                value={data.templates.tripReminder.whatsapp}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    templates: {
-                      ...data.templates,
-                      tripReminder: {
-                        ...data.templates.tripReminder,
-                        whatsapp: e.target.value,
-                      },
-                    },
-                  })
-                }
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </AdminCard>
-          </div>
-        </div>
-
-        {/* Section 4: Operations Staff Alerts */}
-        <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">Operations Staff Event Dispatch</h3>
-            </div>
-            <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={data.adminAlerts.newBookingSms}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    adminAlerts: { ...data.adminAlerts, newBookingSms: e.target.checked },
-                  })
-                }
-                className="w-4 h-4 text-[#c59b27] rounded"
-              />
-              <span>Send WhatsApp Alert on Booking</span>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="form-label fw-semibold text-dark mb-1">Owner / Admin WhatsApp Number</label>
-              <input
-                type="text"
-                value={data.adminAlerts.alertWhatsappPhone ?? data.adminAlerts.alertPhone ?? "+917015312155"}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    adminAlerts: { ...data.adminAlerts, alertWhatsappPhone: e.target.value },
-                  })
-                }
-                placeholder="+917015312155"
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27] font-mono"
-              />
-              <span className="text-[11px] text-slate-500">Receives live WhatsApp alerts for bookings, payments &amp; KYC</span>
-            </div>
-            <div>
-              <label className="form-label fw-semibold text-dark mb-1">Operations SMS Mobile Number</label>
-              <input
-                type="text"
-                value={data.adminAlerts.alertPhone}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    adminAlerts: { ...data.adminAlerts, alertPhone: e.target.value },
-                  })
-                }
-                placeholder="+917015312155"
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27] font-mono"
-              />
-              <span className="text-[11px] text-slate-500">Receives SMS alerts when SMS toggle is checked below</span>
-            </div>
-            <div>
-              <label className="form-label fw-semibold text-dark mb-1">Operations Alert Email</label>
-              <input
-                type="email"
-                value={data.adminAlerts.alertEmail}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    adminAlerts: { ...data.adminAlerts, alertEmail: e.target.value },
-                  })
-                }
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:ring-1 focus:ring-[#c59b27]"
-              />
-            </div>
-          </div>
-
-          {/* Where to Get What: Admin Matrix */}
-          <div className="pt-3 border-t border-slate-100 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-bold text-xs text-slate-900">Where to Get What — Admin Alert Channel Matrix</h4>
-              <span className="text-[11px] text-slate-500">
-                Choose which events trigger WhatsApp, SMS, or Email to your Admin contacts
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {ADMIN_EVENT_ROWS.map((row) => {
-                const rule = data.adminAlerts.events?.[row.key] || {
-                  whatsapp: true,
-                  sms: false,
-                  email: true,
-                };
-                const toggle = (channel: "whatsapp" | "sms" | "email", checked: boolean) => {
-                  const prevEvents =
-                    data.adminAlerts.events ||
-                    DEFAULT_NOTIFICATION_SETTINGS.adminAlerts.events!;
-                  setData({
-                    ...data,
-                    adminAlerts: {
-                      ...data.adminAlerts,
-                      events: {
-                        ...prevEvents,
-                        [row.key]: { ...rule, [channel]: checked },
-                      },
-                    },
-                  });
-                };
-                return (
-                  <div
-                    key={row.key}
-                    className="p-3.5 rounded-xl border border-[#e8edf2] bg-slate-50/60 flex flex-col justify-between gap-2.5"
-                  >
-                    <div>
-                      <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.whatsapp}
-                          onChange={(e) => toggle("whatsapp", e.target.checked)}
-                          aria-label={`${row.label} Admin WhatsApp`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>WhatsApp</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.sms}
-                          onChange={(e) => toggle("sms", e.target.checked)}
-                          aria-label={`${row.label} Admin SMS`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>SMS</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.email}
-                          onChange={(e) => toggle("email", e.target.checked)}
-                          aria-label={`${row.label} Admin Email`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>Email</span>
-                      </label>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Customer Channel Policy Matrix */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h4 className="font-bold text-xs text-slate-900">Customer Channel &amp; OTP Delivery Management</h4>
-                <p className="text-[11px] text-slate-500">
-                  Control whether customers can choose SMS vs WhatsApp in their profile/login, and which channels each use case permits.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={data.customerRouting?.allowCustomerChannelChoice !== false}
-                    onChange={(e) =>
-                      setData({
-                        ...data,
-                        customerRouting: {
-                          ...(data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
-                          allowCustomerChannelChoice: e.target.checked,
-                        },
-                      })
-                    }
-                    className="w-4 h-4 accent-[#c59b27]"
-                  />
-                  <span>Allow Customer SMS/WhatsApp Choice</span>
-                </label>
-                <select
-                  value={data.customerRouting?.defaultChannel || "both"}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      customerRouting: {
-                        ...(data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!),
-                        defaultChannel: e.target.value as CustomerNotificationChannel,
-                      },
-                    })
-                  }
-                  className="px-2.5 py-1 border border-slate-300 rounded-lg bg-white text-xs font-medium"
-                >
-                  <option value="both">Default: Both WA &amp; SMS</option>
-                  <option value="whatsapp">Default: WhatsApp Only</option>
-                  <option value="sms">Default: SMS Only</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {CUSTOMER_USECASE_ROWS.map((row) => {
-                const routing =
-                  data.customerRouting || DEFAULT_NOTIFICATION_SETTINGS.customerRouting!;
-                const rule = routing.events[row.key] || {
-                  allowWhatsapp: true,
-                  allowSms: true,
-                  sendEmail: row.key !== "otp",
-                };
-                const toggle = (
-                  field: "allowWhatsapp" | "allowSms" | "sendEmail",
-                  checked: boolean
-                ) => {
-                  setData({
-                    ...data,
-                    customerRouting: {
-                      ...routing,
-                      events: {
-                        ...routing.events,
-                        [row.key]: { ...rule, [field]: checked },
-                      },
-                    },
-                  });
-                };
-                return (
-                  <div
-                    key={row.key}
-                    className="p-3.5 rounded-xl border border-[#e8edf2] bg-slate-50/60 flex flex-col justify-between gap-2.5"
-                  >
-                    <div>
-                      <div className="font-bold text-xs text-[#090e1a]">{row.label}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{row.hint}</div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.allowWhatsapp}
-                          onChange={(e) => toggle("allowWhatsapp", e.target.checked)}
-                          aria-label={`${row.label} Customer WhatsApp`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>Allow WhatsApp</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.allowSms}
-                          onChange={(e) => toggle("allowSms", e.target.checked)}
-                          aria-label={`${row.label} Customer SMS`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>Allow SMS</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={rule.sendEmail}
-                          onChange={(e) => toggle("sendEmail", e.target.checked)}
-                          aria-label={`${row.label} Customer Email`}
-                          className="w-4 h-4 accent-[#c59b27] cursor-pointer"
-                        />
-                        <span>Send Email</span>
-                      </label>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </AdminCard>
-
-        {/* Mobile App Push Notification & Store Version Controls */}
-        <AdminCard className="p-5 bg-white border border-[#e8edf2] rounded-3 shadow-xs space-y-5 mt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">
-                Android &amp; iOS Mobile Push &amp; App Controls
-              </h3>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <AdminBadge variant="neutral">Devices: {deviceStats.totalActive}</AdminBadge>
-              <AdminBadge variant="neutral">Android: {deviceStats.android}</AdminBadge>
-              <AdminBadge variant="neutral">iOS: {deviceStats.ios}</AdminBadge>
-              <AdminBadge variant={deviceStats.expoReady > 0 ? "success" : "warning"}>
-                Push Tokens: {deviceStats.expoReady}
-              </AdminBadge>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            {(
-              [
-                { key: "enabled", label: "Master Mobile Push Enabled" },
-                { key: "sendOnBooking", label: "Booking Created / Confirmed / Cancelled" },
-                { key: "sendOnPayment", label: "Payment Alerts & Reminders" },
-                { key: "sendOnKyc", label: "KYC Approved / Rejected" },
-                { key: "sendOnStatusUpdate", label: "Trip Status Updates" },
-                { key: "sendOnRefund", label: "Refund Initiated / Settled" },
-              ] as const
-            ).map((opt) => {
-              const mp = data.mobilePush || DEFAULT_NOTIFICATION_SETTINGS.mobilePush!;
-              return (
-                <label
-                  key={opt.key}
-                  className="p-3 rounded-xl border border-[#e8edf2] bg-slate-50/70 flex items-center gap-2.5 cursor-pointer font-semibold text-slate-800"
-                >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(mp[opt.key])}
-                    onChange={(e) =>
-                      setData({
-                        ...data,
-                        mobilePush: { ...mp, [opt.key]: e.target.checked },
-                      })
-                    }
-                    className="w-4 h-4 accent-[#c59b27]"
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              );
-            })}
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
-            <h4 className="font-bold text-slate-900">Mobile App Version, Store URLs &amp; Maintenance</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Google Play Store URL</label>
-                <input
-                  type="text"
-                  value={data.mobileApp?.androidStoreUrl || ""}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        androidStoreUrl: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="https://play.google.com/store/apps/details?id=in.primerides.app"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Apple App Store URL</label>
-                <input
-                  type="text"
-                  value={data.mobileApp?.iosStoreUrl || ""}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        iosStoreUrl: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="https://apps.apple.com/app/primerides/id..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Minimum Supported Version</label>
-                <input
-                  type="text"
-                  value={data.mobileApp?.minSupportedVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        minSupportedVersion: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="1.0.0"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Latest Published Version</label>
-                <input
-                  type="text"
-                  value={data.mobileApp?.latestVersion || "1.0.0"}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        latestVersion: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="1.0.0"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-6 pt-1">
-              <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(data.mobileApp?.forceUpdate)}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        forceUpdate: e.target.checked,
-                      },
-                    })
-                  }
-                  className="w-4 h-4 accent-[#c59b27]"
-                />
-                <span>Prompt Users to Update Below Latest Version</span>
-              </label>
-              <label className="inline-flex items-center gap-2 font-semibold text-rose-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(data.mobileApp?.maintenanceMode)}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        maintenanceMode: e.target.checked,
-                      },
-                    })
-                  }
-                  className="w-4 h-4 accent-rose-600"
-                />
-                <span>Enable Mobile App Maintenance Notice</span>
-              </label>
-            </div>
-
-            {data.mobileApp?.maintenanceMode && (
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Maintenance Notice Message</label>
-                <input
-                  type="text"
-                  value={data.mobileApp?.maintenanceMessage || ""}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      mobileApp: {
-                        ...(data.mobileApp || DEFAULT_NOTIFICATION_SETTINGS.mobileApp!),
-                        maintenanceMessage: e.target.value,
-                      },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                />
-              </div>
-            )}
-          </div>
-        </AdminCard>
+          </AdminCard>
+        )}
       </form>
 
-      {/* Live Veblika Test Dispatch Panel (separate form so Enter doesn't overwrite settings) */}
-      <form onSubmit={handleTestVeblika} className="mt-6">
-        <AdminCard className="p-5 bg-white border border-[#e6d7ad] rounded-3 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Send className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">Live Veblika Test Dispatch</h3>
+      {/* TEST & BROADCAST TOOLS ON THEIR RESPECTIVE TABS */}
+      {activeTab === "templates" && (
+        <form onSubmit={handleTestVeblika} className="mt-5">
+          <AdminCard className="admin-data-card p-6 border-[#e6d7ad] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Send className="w-4 h-4 text-[#c59b27]" />
+                <h3 className="font-extrabold text-sm text-[#090e1a] mb-0">
+                  Live Veblika Test Dispatch
+                </h3>
+              </div>
+              <span className="text-xs text-slate-500">
+                Verify template delivery directly through Veblika WhatsApp gateway
+              </span>
             </div>
-            <span className="text-xs text-slate-500">
-              Send a real test message via automate.veblika.com to verify template approval
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Recipient WhatsApp Number *</label>
-              <input
-                type="text"
-                required
-                value={testPhone}
-                onChange={(e) => setTestPhone(e.target.value)}
-                placeholder="e.g. 9045301702"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Dispatch Mode</label>
-              <select
-                value={testMode}
-                onChange={(e) => setTestMode(e.target.value as "template" | "text")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="template">Approved Meta Template</option>
-                <option value="text">Session Text (24hr window only)</option>
-              </select>
-            </div>
-            {testMode === "template" ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-800 mb-1">Approved Template Name *</label>
+                <label className="block font-bold text-slate-700 mb-1">Recipient WhatsApp *</label>
                 <input
                   type="text"
                   required
-                  value={testTemplateName}
-                  onChange={(e) => setTestTemplateName(e.target.value)}
-                  placeholder="e.g. booking_confirmed"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  value={testPhone}
+                  onChange={(e) => setTestPhone(e.target.value)}
+                  placeholder="e.g. 8800003301"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white focus:border-[#c59b27] focus:outline-none"
                 />
               </div>
-            ) : (
               <div>
-                <label className="block font-bold text-slate-800 mb-1">Text Body</label>
+                <label className="block font-bold text-slate-700 mb-1">Dispatch Mode</label>
+                <select
+                  value={testMode}
+                  onChange={(e) => setTestMode(e.target.value as "template" | "text")}
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="template">Approved Meta Template</option>
+                  <option value="text">Session Text (24hr window only)</option>
+                </select>
+              </div>
+              {testMode === "template" ? (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Template Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={testTemplateName}
+                    onChange={(e) => setTestTemplateName(e.target.value)}
+                    placeholder="e.g. primerides_booking_confirmed"
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Message Text</label>
+                  <input
+                    type="text"
+                    value={testTextMessage}
+                    onChange={(e) => setTestTextMessage(e.target.value)}
+                    className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white"
+                  />
+                </div>
+              )}
+            </div>
+
+            {testMode === "template" && (
+              <div className="text-xs">
+                <label className="block font-bold text-slate-700 mb-1">
+                  Comma-Separated Template Variables (<code>{"{{1}}"}, {"{{2}}"}, ...</code>)
+                </label>
                 <input
                   type="text"
-                  value={testTextMessage}
-                  onChange={(e) => setTestTextMessage(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  value={testParamsCsv}
+                  onChange={(e) => setTestParamsCsv(e.target.value)}
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white"
                 />
               </div>
             )}
-          </div>
 
-          {testMode === "template" && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <AdminButton type="submit" variant="primary" size="sm" isLoading={isTesting} icon={<Send className="w-3.5 h-3.5" />}>
+                Send Test via Veblika
+              </AdminButton>
+
+              {testResult && (
+                <div
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    testResult.sent
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-rose-50 text-rose-800 border-rose-200"
+                  }`}
+                >
+                  {testResult.sent
+                    ? `Sent (${testResult.mode})${testResult.providerMessageId ? ` — ID: ${testResult.providerMessageId}` : ""}`
+                    : `Failed (${testResult.errorType || testResult.mode}): ${testResult.error}`}
+                </div>
+              )}
+            </div>
+          </AdminCard>
+        </form>
+      )}
+
+      {activeTab === "push" && (
+        <form onSubmit={handleSendPushBroadcast} className="mt-5">
+          <AdminCard className="admin-data-card p-6 border-[#e6d7ad] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <BellRing className="w-4 h-4 text-[#c59b27]" />
+                <h3 className="font-extrabold text-sm text-[#090e1a] mb-0">
+                  Send Mobile Push Broadcast / Test Alert
+                </h3>
+              </div>
+              <span className="text-xs text-slate-500">
+                Delivers to registered Android/iOS Expo Push tokens &amp; in-app inbox
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Push Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={pushTitle}
+                  onChange={(e) => setPushTitle(e.target.value)}
+                  placeholder="e.g. Weekend 20% OFF on SUVs"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Tap Destination Screen</label>
+                <select
+                  value={pushRoute}
+                  onChange={(e) => setPushRoute(e.target.value)}
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="/(tabs)">Explore Fleet &amp; Promos</option>
+                  <option value="/(tabs)/bookings">My Rides &amp; Bookings</option>
+                  <option value="/account/payments">Payments &amp; Ledger</option>
+                  <option value="/account/documents">KYC Verification</option>
+                  <option value="/(tabs)/concierge">Hubs &amp; FAQs</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Target Phone / ID (Blank = All)
+                </label>
+                <input
+                  type="text"
+                  value={pushTestTarget}
+                  onChange={(e) => setPushTestTarget(e.target.value)}
+                  placeholder="Leave blank to broadcast all users"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono bg-slate-50 focus:bg-white"
+                />
+              </div>
+            </div>
+
             <div className="text-xs">
-              <label className="block font-bold text-slate-800 mb-1">
-                Comma-Separated Variable Values (<code>{"{{1}}"}, {"{{2}}"}, ...</code>)
-              </label>
-              <input
-                type="text"
-                value={testParamsCsv}
-                onChange={(e) => setTestParamsCsv(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-              />
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <AdminButton type="submit" variant="primary" size="sm" isLoading={isTesting} icon={<Send className="w-3.5 h-3.5" />}>
-              Send Test via Veblika
-            </AdminButton>
-
-            {testResult && (
-              <div
-                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${
-                  testResult.sent
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                    : "bg-rose-50 text-rose-800 border-rose-200"
-                }`}
-              >
-                {testResult.sent
-                  ? `Sent (${testResult.mode})${testResult.providerMessageId ? ` — ID: ${testResult.providerMessageId}` : ""}`
-                  : `Failed (${testResult.errorType || testResult.mode}): ${testResult.error}`}
-              </div>
-            )}
-          </div>
-        </AdminCard>
-      </form>
-
-      {/* Send Mobile Push Broadcast / Test Push Form */}
-      <form onSubmit={handleSendPushBroadcast} className="mt-6">
-        <AdminCard className="p-5 bg-white border border-[#e6d7ad] rounded-3 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <BellRing className="w-4 h-4 text-[#c59b27]" />
-              <h3 className="font-bold text-sm text-slate-900">
-                Send Mobile Push Broadcast / Test Alert
-              </h3>
-            </div>
-            <span className="text-xs text-slate-500">
-              Delivers to registered Android/iOS Expo Push tokens &amp; in-app Notifications Inbox
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Push Title *</label>
-              <input
-                type="text"
+              <label className="block font-bold text-slate-700 mb-1">Message Body *</label>
+              <textarea
+                rows={2}
                 required
-                value={pushTitle}
-                onChange={(e) => setPushTitle(e.target.value)}
-                placeholder="e.g. Weekend 20% OFF on SUVs"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                value={pushBody}
+                onChange={(e) => setPushBody(e.target.value)}
+                placeholder="Book Fortuner 4x4 or Thar with code WELCOME10 before Sunday midnight!"
+                className="w-full p-2.5 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white"
               />
             </div>
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Tap Destination Screen</label>
-              <select
-                value={pushRoute}
-                onChange={(e) => setPushRoute(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <AdminButton
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isSendingPush}
+                icon={<BellRing className="w-3.5 h-3.5" />}
               >
-                <option value="/(tabs)">Explore Fleet &amp; Promos</option>
-                <option value="/(tabs)/bookings">My Rides &amp; Bookings</option>
-                <option value="/account/payments">Payments &amp; Ledger</option>
-                <option value="/account/documents">KYC Verification</option>
-                <option value="/(tabs)/concierge">Hubs &amp; FAQs</option>
-              </select>
+                {pushTestTarget.trim() ? "Send Test Push to Customer" : "Broadcast Push to All Devices"}
+              </AdminButton>
+
+              {pushResultMsg && (
+                <div
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
+                    pushResultMsg.ok
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-rose-50 text-rose-800 border-rose-200"
+                  }`}
+                >
+                  {pushResultMsg.text}
+                </div>
+              )}
             </div>
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">
-                Test Target Phone / ID (blank = All Devices)
-              </label>
-              <input
-                type="text"
-                value={pushTestTarget}
-                onChange={(e) => setPushTestTarget(e.target.value)}
-                placeholder="Leave blank to broadcast all users"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="text-xs">
-            <label className="block font-bold text-slate-800 mb-1">Notification Message Body *</label>
-            <textarea
-              rows={2}
-              required
-              value={pushBody}
-              onChange={(e) => setPushBody(e.target.value)}
-              placeholder="Book Fortuner 4x4 or Thar with code WELCOME10 before Sunday midnight!"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <AdminButton
-              type="submit"
-              variant="primary"
-              size="sm"
-              isLoading={isSendingPush}
-              icon={<BellRing className="w-3.5 h-3.5" />}
-            >
-              {pushTestTarget.trim() ? "Send Test Push to Customer" : "Broadcast Push to All Devices"}
-            </AdminButton>
-
-            {pushResultMsg && (
-              <div
-                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${
-                  pushResultMsg.ok
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                    : "bg-rose-50 text-rose-800 border-rose-200"
-                }`}
-              >
-                {pushResultMsg.text}
-              </div>
-            )}
-          </div>
-        </AdminCard>
-      </form>
+          </AdminCard>
+        </form>
+      )}
     </PageContainer>
   );
 }

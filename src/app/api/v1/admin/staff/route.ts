@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/client";
 import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS, ALL_PERMISSIONS } from "@/server/auth/rbac";
+import { normalizeAllowedLocationIds } from "@/lib/adminRbac";
 import { hashPassword } from "@/server/auth/passwords";
 import { apiCreated, apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
@@ -10,7 +12,7 @@ import { apiCreated, apiError, apiSuccess, apiUnauthorized } from "@/server/util
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
@@ -22,7 +24,7 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
-    const [staffList, total] = await Promise.all([
+    const [rawStaffList, total] = await Promise.all([
       prisma.adminUser.findMany({
         where: { deleted_at: null },
         select: {
@@ -32,6 +34,7 @@ export async function GET(req: NextRequest) {
           name: true,
           role: true,
           permissions: true,
+          allowed_location_ids: true,
           is_active: true,
           created_at: true,
           updated_at: true,
@@ -42,6 +45,11 @@ export async function GET(req: NextRequest) {
       }),
       prisma.adminUser.count({ where: { deleted_at: null } }),
     ]);
+
+    const staffList = rawStaffList.map((u) => ({
+      ...u,
+      allowed_location_ids: normalizeAllowedLocationIds(u.allowed_location_ids, u.role),
+    }));
 
     return apiSuccess({ staffList, pagination: { total, page, limit, pages: Math.ceil(total / limit) } }, "Staff accounts retrieved successfully.");
   } catch (err: any) {
@@ -55,7 +63,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.ADMINS_MANAGE)) {
@@ -63,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { name, email, username, password, permissions, role = "staff" } = body;
+    const { name, email, username, password, permissions, allowedLocationIds, role = "staff" } = body;
 
     if (!name?.trim() || !email?.trim() || !username?.trim() || !password) {
       return apiError("Name, email, username, and temporary password are required.", 400);
@@ -93,6 +101,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const resolvedRole = role === "superadmin" && admin.role === "superadmin" ? "superadmin" : "staff";
+    let resolvedLocations: number[] | null = null;
+    if (resolvedRole !== "superadmin") {
+      if (Array.isArray(allowedLocationIds)) {
+        const parsedIds = normalizeAllowedLocationIds(allowedLocationIds, "staff") || [];
+        if (parsedIds.length === 0) {
+          return apiError("Select at least one hub when restricting staff by location.", 400);
+        }
+        if (admin.allowedLocationIds !== null) {
+          const outside = parsedIds.filter((id) => !admin.allowedLocationIds!.includes(id));
+          if (outside.length > 0) {
+            return apiError("Forbidden: You cannot assign hubs outside your own access scope.", 403);
+          }
+        }
+        const existingLocs = await prisma.location.count({
+          where: { id: { in: parsedIds }, deleted_at: null },
+        });
+        if (existingLocs !== parsedIds.length) {
+          return apiError("One or more selected location IDs do not exist.", 400);
+        }
+        resolvedLocations = parsedIds;
+      } else if (allowedLocationIds === null && admin.allowedLocationIds !== null) {
+        return apiError("Forbidden: Scoped admins cannot create unrestricted all-hub accounts.", 403);
+      } else if (admin.allowedLocationIds !== null) {
+        resolvedLocations = [...admin.allowedLocationIds];
+      }
+    }
+
     // Hash with Argon2id
     const hashedPassword = await hashPassword(password);
     const allowedPermissionSet = new Set<string>(ALL_PERMISSIONS.map((p) => p.key));
@@ -107,8 +143,9 @@ export async function POST(req: NextRequest) {
           email: cleanEmail,
           username: cleanUsername,
           password: hashedPassword,
-          role: role === "superadmin" && admin.role === "superadmin" ? "superadmin" : "staff",
+          role: resolvedRole,
           permissions: validPermissions,
+          allowed_location_ids: resolvedLocations === null ? Prisma.DbNull : resolvedLocations,
           is_active: true,
         },
         select: {
@@ -118,6 +155,8 @@ export async function POST(req: NextRequest) {
           username: true,
           role: true,
           permissions: true,
+          allowed_location_ids: true,
+          is_active: true,
           created_at: true,
         },
       });
@@ -138,6 +177,7 @@ export async function POST(req: NextRequest) {
             email: created.email,
             role: created.role,
             permissions: validPermissions,
+            allowedLocationIds: resolvedLocations,
             createdByAdminId: admin.id,
           },
           ip_address: ipAddress,
@@ -145,7 +185,10 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return created;
+      return {
+        ...created,
+        allowed_location_ids: normalizeAllowedLocationIds(created.allowed_location_ids, created.role),
+      };
     });
 
     return apiCreated(newStaff, "Staff account created successfully with assigned RBAC permissions.");

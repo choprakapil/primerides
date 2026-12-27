@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import {
+  getCurrentAdmin,
+  hasAdminPermission,
+  hasLocationAccess,
+  getLocationScopeWhere,
+  ADMIN_PERMISSIONS,
+} from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/utils/api-response";
 
 /**
@@ -9,7 +15,7 @@ import { apiError, apiSuccess, apiCreated, apiUnauthorized } from "@/server/util
  */
 export async function GET(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (
@@ -26,9 +32,11 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
+    const whereScope = { deleted_at: null, ...getLocationScopeWhere(admin, "id") };
+
     const [locations, totalCount] = await Promise.all([
       prisma.location.findMany({
-        where: { deleted_at: null },
+        where: whereScope,
         include: {
           _count: {
             select: {
@@ -41,7 +49,7 @@ export async function GET(req: NextRequest) {
         take: limit,
         skip,
       }),
-      prisma.location.count({ where: { deleted_at: null } }),
+      prisma.location.count({ where: whereScope }),
     ]);
 
     const stats = {
@@ -67,11 +75,14 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const admin = await getCurrentAdmin();
+    const admin = await getCurrentAdmin(req);
     if (!admin) return apiUnauthorized("Admin authentication required.");
 
     if (!hasAdminPermission(admin, ADMIN_PERMISSIONS.FLEET_MANAGE)) {
       return apiError("Forbidden: You lack fleet.manage permission to create rental hubs.", 403);
+    }
+    if (admin.role !== "superadmin" && admin.allowedLocationIds !== null) {
+      return apiError("Forbidden: Location-scoped staff cannot create brand-new rental hubs.", 403);
     }
 
     const body = await req.json().catch(() => ({}));

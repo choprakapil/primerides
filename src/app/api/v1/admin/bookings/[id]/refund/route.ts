@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { createRazorpayRefund, isGatewayRefundEligible } from "@/server/payments/razorpay";
 import {
   allocateRefundAcrossCapturedPayments,
@@ -63,11 +63,14 @@ export async function POST(
 
       const lockedBooking = await tx.booking.findUnique({
         where: { id: bookingId },
-        include: { payments: { orderBy: { created_at: "asc" } } },
+        include: { payments: { orderBy: { created_at: "asc" } }, car: { select: { location_id: true } } },
       });
 
       if (!lockedBooking || lockedBooking.deleted_at) {
         return { error: "Booking not found.", statusCode: 404 as const };
+      }
+      if (!hasLocationAccess(admin, lockedBooking.location_id ?? lockedBooking.car?.location_id)) {
+        return { error: "Forbidden: Booking belongs to a hub outside your assigned location scope.", statusCode: 403 as const };
       }
 
       const inFlightRefund = (lockedBooking.payments || []).some(

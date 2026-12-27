@@ -860,7 +860,7 @@ export default function PaymentsLedgerClient({
                                 </span>
                                 <small className="text-muted d-block">
                                   {paymentCfg.advanceSubtext ||
-                                    "Pay the minimum percentage now to confirm & lock your car"}
+                                    "Pay the minimum booking advance now to initiate verification (final confirmation follows pending balance clearance)."}
                                 </small>
                                 <small className="text-amber-800 fw-semibold d-block mt-0.5">
                                   Remaining ₹{remainingAfterAdvance.toLocaleString("en-IN")} payable at pickup

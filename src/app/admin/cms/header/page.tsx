@@ -760,7 +760,7 @@ export default function AdminCmsHeaderPage() {
                         },
                       })
                     }
-                    placeholder="+91 90453 01702"
+                    placeholder="+91 88000 03301"
                   />
                 </div>
 
@@ -782,10 +782,10 @@ export default function AdminCmsHeaderPage() {
                         },
                       })
                     }
-                    placeholder="+919045301702"
+                    placeholder="+918800003301"
                   />
                   <div className="form-text text-muted text-[11px]">
-                    Triggered when customer clicks the phone button.
+                    Uses direct tel: dial when icon is a phone icon, or WhatsApp chat when using a WhatsApp icon.
                   </div>
                 </div>
 
@@ -833,7 +833,7 @@ export default function AdminCmsHeaderPage() {
                             ...headerConfig.buttons.whatsappButton,
                             enabled: e.target.checked,
                             label: headerConfig.buttons.whatsappButton?.label || "WhatsApp Us",
-                            number: headerConfig.buttons.whatsappButton?.number || "+919045301702",
+                            number: headerConfig.buttons.whatsappButton?.number || "+918800003301",
                           },
                         },
                       })
@@ -860,7 +860,7 @@ export default function AdminCmsHeaderPage() {
                           whatsappButton: {
                             ...headerConfig.buttons.whatsappButton,
                             label: e.target.value,
-                            number: headerConfig.buttons.whatsappButton?.number || "+919045301702",
+                            number: headerConfig.buttons.whatsappButton?.number || "+918800003301",
                             enabled: headerConfig.buttons.whatsappButton?.enabled ?? false,
                           },
                         },
@@ -890,7 +890,7 @@ export default function AdminCmsHeaderPage() {
                         },
                       })
                     }
-                    placeholder="+919045301702"
+                    placeholder="+918800003301"
                   />
                 </div>
               </div>

@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/server/auth/customer";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { getInvoiceDataForBooking } from "@/server/invoicing/pdf";
 import { formatIstDate, formatIstDateTime } from "@/lib/dates";
 import { prisma } from "@/server/db/client";
@@ -36,6 +36,8 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
     select: {
       id: true,
       customer_id: true,
+      location_id: true,
+      car: { select: { location_id: true } },
       phone: true,
       email: true,
     },
@@ -46,10 +48,11 @@ export default async function BookingInvoicePage({ params }: InvoicePageProps) {
   // 3. Authorization check
   let isAuthorized = false;
   if (admin) {
-    isAuthorized =
+    const hasPerm =
       hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_VIEW) ||
       hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE) ||
       admin.role === "superadmin";
+    isAuthorized = hasPerm && hasLocationAccess(admin, booking.location_id ?? booking.car?.location_id);
   }
 
   if (!isAuthorized && customer) {

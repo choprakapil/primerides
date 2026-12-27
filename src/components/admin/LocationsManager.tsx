@@ -1045,7 +1045,7 @@ export default function LocationsManager({
               label="Hub WhatsApp Number"
               value={formData.whatsappNumber}
               onChange={(e) => setFormData({ ...formData, whatsappNumber: e.target.value })}
-              placeholder="+919045301702"
+              placeholder="+918800003301"
             />
           </div>
 

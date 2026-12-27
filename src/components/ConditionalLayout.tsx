@@ -6,7 +6,6 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import FaqChatbotWidget from "@/components/FaqChatbotWidget";
-import { ModalProvider } from "@/context/ModalContext";
 
 export default function ConditionalLayout({
   children,
@@ -52,7 +51,7 @@ export default function ConditionalLayout({
   }
 
   return (
-    <ModalProvider>
+    <>
       {/* Public Website Luxury Stylesheet Isolation */}
       <link rel="stylesheet" href="/assets/css/bootstrap.min.css" />
       <link rel="stylesheet" href="/assets/css/plugins.css" />
@@ -62,6 +61,6 @@ export default function ConditionalLayout({
       <main className={`public-main ${pathname === "/" ? "homepage-main" : ""}`.trim()}>{children}</main>
       <Footer />
       <FaqChatbotWidget />
-    </ModalProvider>
+    </>
   );
 }

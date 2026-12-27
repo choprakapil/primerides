@@ -1,7 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import { PageContainer, PageHeader } from "@/components/admin/ui";
 import CustomerDirectory, { CustomerRecord } from "@/components/admin/CustomerDirectory";
@@ -39,8 +39,14 @@ export default async function AdminCustomersPage() {
     );
   }
 
+  const locScope = getLocationScopeWhere(admin);
+  const isScoped = Object.keys(locScope).length > 0;
+
   const rawCustomers = await prisma.customerUser.findMany({
-    where: { deleted_at: null },
+    where: {
+      deleted_at: null,
+      ...(isScoped ? { bookings: { some: { deleted_at: null, ...locScope } } } : {}),
+    },
     select: {
       id: true,
       phone: true,
@@ -51,7 +57,7 @@ export default async function AdminCustomersPage() {
       created_at: true,
       updated_at: true,
       bookings: {
-        where: { deleted_at: null },
+        where: { deleted_at: null, ...locScope },
         select: {
           id: true,
           booking_code: true,

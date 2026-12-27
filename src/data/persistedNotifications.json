@@ -9,7 +9,7 @@
   "templates": {
     "bookingConfirmed": {
       "whatsapp": "Dear {customer_name}, your PrimeRides self-drive reservation #{booking_id} for {car_name} is CONFIRMED! Pickup: {pickup_location} on {pickup_date}.",
-      "sms": "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: 9045301702"
+      "sms": "PrimeRides: Booking #{booking_id} confirmed for {car_name}. Pickup {pickup_date} at {pickup_location}. Support: +918800003301"
     },
     "kycApproved": {
       "whatsapp": "Hello {customer_name}, your Driving License & ID have been VERIFIED successfully. You are ready for vehicle handover!",
@@ -17,7 +17,7 @@
     },
     "kycRejected": {
       "whatsapp": "Hello {customer_name}, your KYC document verification requires attention: {reason}. Please re-upload via your account portal.",
-      "sms": "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: 9045301702"
+      "sms": "PrimeRides: Action required on your KYC documents. Please visit your account to re-upload. Info: +918800003301"
     },
     "tripReminder": {
       "whatsapp": "Reminder: Your PrimeRides trip starts tomorrow at {pickup_time}. Our concierge will meet you at {pickup_location}.",
@@ -28,7 +28,7 @@
     "newBookingSms": true,
     "newBookingEmail": true,
     "newKycAlert": true,
-    "alertEmail": "concierge@primerides.in",
+    "alertEmail": "support@primerides.in",
     "alertPhone": "+917015312155",
     "alertWhatsappPhone": "+917015312155",
     "events": {

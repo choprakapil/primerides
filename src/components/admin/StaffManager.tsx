@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Users,
   Shield,
   ShieldCheck,
-  ShieldAlert,
   UserPlus,
   Search,
   CheckCircle2,
@@ -26,13 +25,13 @@ import {
   Sparkles,
   CalendarCheck,
   Layers,
-  ChevronRight,
   Eye,
   EyeOff,
-  Info,
   Edit2,
   Trash2,
   Power,
+  MapPin,
+  Globe,
 } from "lucide-react";
 import {
   AdminButton,
@@ -41,6 +40,7 @@ import {
   AdminPagination,
 } from "@/components/admin/ui";
 import { createStaffAction } from "@/server/actions/staff";
+import { STAFF_ROLE_PRESETS } from "@/lib/adminRbac";
 
 export interface StaffUser {
   id: number;
@@ -49,6 +49,7 @@ export interface StaffUser {
   email: string;
   role: string;
   permissions: string[];
+  allowed_location_ids?: number[] | null;
   is_active: boolean;
   created_at: string;
 }
@@ -57,13 +58,24 @@ export interface PermissionItem {
   key: string;
   label: string;
   description: string;
+  group?: string;
+}
+
+export interface StaffLocationOption {
+  id: number;
+  name: string;
+  city: string;
+  slug: string;
+  is_active: boolean;
 }
 
 interface StaffManagerProps {
   staffList: StaffUser[];
   allPermissions: PermissionItem[];
+  locations: StaffLocationOption[];
   currentAdminEmail?: string;
   currentAdminRole?: string;
+  currentAdminLocationIds?: number[] | null;
   paramsError?: string;
   paramsSuccess?: string;
 }
@@ -71,8 +83,10 @@ interface StaffManagerProps {
 export default function StaffManager({
   staffList,
   allPermissions,
+  locations,
   currentAdminEmail,
   currentAdminRole = "staff",
+  currentAdminLocationIds = null,
   paramsError,
   paramsSuccess,
 }: StaffManagerProps) {
@@ -81,23 +95,23 @@ export default function StaffManager({
     setStaff(staffList);
   }, [staffList]);
 
-  // Navigation Tabs
   const [activeTab, setActiveTab] = useState<"directory" | "provision" | "matrix" | "security">("directory");
-
-  // Filter & Search
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "superadmin" | "staff">("all");
+  const [hubFilter, setHubFilter] = useState<"all" | number>("all");
   const [staffPage, setStaffPage] = useState(1);
-  const STAFF_PAGE_SIZE = 10;
+  const STAFF_PAGE_SIZE = 8;
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
-  // Inspector & Edit Modals
+  // Modals
   const [inspectingUser, setInspectingUser] = useState<StaffUser | null>(null);
   const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
   const [editName, setEditName] = useState("");
   const [editRole, setEditRole] = useState<"staff" | "superadmin">("staff");
   const [editIsActive, setEditIsActive] = useState(true);
   const [editPermissions, setEditPermissions] = useState<Record<string, boolean>>({});
+  const [editLocationMode, setEditLocationMode] = useState<"all" | "scoped">("all");
+  const [editLocationIds, setEditLocationIds] = useState<number[]>([]);
   const [editPassword, setEditPassword] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -108,11 +122,44 @@ export default function StaffManager({
   const [showPassword, setShowPassword] = useState(false);
   const [selectedPermissions, setSelectedPermissions] = useState<Record<string, boolean>>({
     "fleet.manage": true,
+    "bookings.view": true,
     "bookings.manage": true,
     "documents.manage": true,
-    "bookings.view": true,
   });
+  const [provisionLocationMode, setProvisionLocationMode] = useState<"all" | "scoped">(
+    currentAdminLocationIds !== null ? "scoped" : "all"
+  );
+  const [provisionLocationIds, setProvisionLocationIds] = useState<number[]>(
+    currentAdminLocationIds !== null
+      ? currentAdminLocationIds
+      : locations[0]
+      ? [locations[0].id]
+      : []
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const assignableLocations = useMemo(() => {
+    if (currentAdminLocationIds === null || currentAdminRole === "superadmin") {
+      return locations;
+    }
+    return locations.filter((l) => currentAdminLocationIds.includes(l.id));
+  }, [locations, currentAdminLocationIds, currentAdminRole]);
+
+  const locationMap = useMemo(() => {
+    const map = new Map<number, StaffLocationOption>();
+    locations.forEach((l) => map.set(l.id, l));
+    return map;
+  }, [locations]);
+
+  const permissionGroups = useMemo(() => {
+    const groups = new Map<string, PermissionItem[]>();
+    for (const p of allPermissions) {
+      const grp = p.group || "Operations & Governance";
+      if (!groups.has(grp)) groups.set(grp, []);
+      groups.get(grp)!.push(p);
+    }
+    return Array.from(groups.entries());
+  }, [allPermissions]);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -120,23 +167,32 @@ export default function StaffManager({
     setTimeout(() => setCopiedText(null), 2000);
   };
 
-  const handleTogglePermission = (key: string) => {
-    setSelectedPermissions((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
-
-  const handleSelectAllPermissions = () => {
-    const all: Record<string, boolean> = {};
-    allPermissions.forEach((p) => {
-      all[p.key] = true;
+  const applyPresetToProvision = (perms: string[]) => {
+    const next: Record<string, boolean> = {};
+    perms.forEach((k) => {
+      next[k] = true;
     });
-    setSelectedPermissions(all);
+    setSelectedPermissions(next);
   };
 
-  const handleClearPermissions = () => {
-    setSelectedPermissions({});
+  const applyPresetToEdit = (perms: string[]) => {
+    const next: Record<string, boolean> = {};
+    allPermissions.forEach((p) => {
+      next[p.key] = perms.includes(p.key);
+    });
+    setEditPermissions(next);
+  };
+
+  const toggleProvisionLocation = (id: number) => {
+    setProvisionLocationIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleEditLocation = (id: number) => {
+    setEditLocationIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const openEditModal = (user: StaffUser) => {
@@ -151,11 +207,29 @@ export default function StaffManager({
       permMap[p.key] = Array.isArray(user.permissions) && user.permissions.includes(p.key);
     });
     setEditPermissions(permMap);
+
+    if (user.role !== "superadmin" && Array.isArray(user.allowed_location_ids)) {
+      setEditLocationMode("scoped");
+      setEditLocationIds(user.allowed_location_ids);
+    } else {
+      setEditLocationMode(currentAdminLocationIds !== null ? "scoped" : "all");
+      setEditLocationIds(
+        currentAdminLocationIds !== null
+          ? currentAdminLocationIds
+          : locations[0]
+          ? [locations[0].id]
+          : []
+      );
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+    if (editRole !== "superadmin" && editLocationMode === "scoped" && editLocationIds.length === 0) {
+      setEditError("Select at least one rental hub for location-restricted access.");
+      return;
+    }
     setIsSavingEdit(true);
     setEditError(null);
 
@@ -166,6 +240,12 @@ export default function StaffManager({
         role: currentAdminRole === "superadmin" ? editRole : "staff",
         is_active: editIsActive,
         permissions: nextPerms,
+        allowedLocationIds:
+          editRole === "superadmin"
+            ? null
+            : editLocationMode === "all" && currentAdminLocationIds === null
+            ? null
+            : editLocationIds,
       };
       if (editPassword.trim().length > 0) {
         payload.password = editPassword.trim();
@@ -184,7 +264,7 @@ export default function StaffManager({
       const updated: StaffUser = json.data;
       setStaff((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setEditingUser(null);
-      setActionToast({ type: "success", message: json.message || "Staff updated." });
+      setActionToast({ type: "success", message: json.message || "Staff account updated." });
     } catch (err: any) {
       setEditError(err?.message || "Failed to update staff account.");
     } finally {
@@ -231,199 +311,201 @@ export default function StaffManager({
 
   const filteredStaff = staff.filter((user) => {
     const matchesRole = roleFilter === "all" || user.role === roleFilter;
+    const matchesHub =
+      hubFilter === "all" ||
+      user.role === "superadmin" ||
+      user.allowed_location_ids === null ||
+      user.allowed_location_ids === undefined ||
+      (Array.isArray(user.allowed_location_ids) && user.allowed_location_ids.includes(hubFilter));
+
     const q = searchQuery.toLowerCase();
     const matchesSearch =
+      !q ||
       user.name.toLowerCase().includes(q) ||
       user.username.toLowerCase().includes(q) ||
       user.email.toLowerCase().includes(q) ||
       (Array.isArray(user.permissions) &&
         user.permissions.some((p) => p.toLowerCase().includes(q)));
 
-    return matchesRole && matchesSearch;
+    return matchesRole && matchesHub && matchesSearch;
   });
 
   const superadminCount = staff.filter((u) => u.role === "superadmin").length;
   const staffCount = staff.filter((u) => u.role !== "superadmin").length;
+  const hubScopedCount = staff.filter(
+    (u) => u.role !== "superadmin" && Array.isArray(u.allowed_location_ids)
+  ).length;
 
   const getDomainIcon = (key: string) => {
     if (key.startsWith("fleet")) return <Car className="w-3.5 h-3.5 text-[#c59b27]" />;
     if (key.startsWith("bookings")) return <CalendarCheck className="w-3.5 h-3.5 text-emerald-600" />;
-    if (key.startsWith("documents") || key.startsWith("kyc")) return <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />;
-    if (key.startsWith("content") || key.startsWith("leads")) return <FileText className="w-3.5 h-3.5 text-indigo-600" />;
-    if (key.startsWith("pricing")) return <CreditCard className="w-3.5 h-3.5 text-amber-600" />;
+    if (key.startsWith("documents") || key.startsWith("customers"))
+      return <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />;
+    if (key.startsWith("content") || key.startsWith("leads"))
+      return <FileText className="w-3.5 h-3.5 text-indigo-600" />;
+    if (key.startsWith("pricing") || key.startsWith("payments") || key.startsWith("coupons"))
+      return <CreditCard className="w-3.5 h-3.5 text-amber-600" />;
     return <Shield className="w-3.5 h-3.5 text-[#c59b27]" />;
   };
 
-  const resolvePermissionMetadata = (permKey: string) => {
-    const match = allPermissions.find((p) => p.key === permKey);
-    if (match) {
-      return { label: match.label, description: match.description };
+  const renderHubBadges = (user: StaffUser) => {
+    if (user.role === "superadmin" || !Array.isArray(user.allowed_location_ids)) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <Globe className="w-3 h-3" />
+          <span>All Hubs</span>
+        </span>
+      );
     }
-
-    const parts = permKey.split(".");
-    const domain = parts[0] ? parts[0].charAt(0).toUpperCase() + parts[0].slice(1) : "System";
-    const action = parts[1] ? parts[1].charAt(0).toUpperCase() + parts[1].slice(1) : "Access";
-
-    const label = `${domain} ${action}`;
-    const description = `Operational access and controls for ${domain.toLowerCase()} resources.`;
-    return { label, description };
+    if (user.allowed_location_ids.length === 0) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+          <MapPin className="w-3 h-3" />
+          <span>No Hubs Assigned</span>
+        </span>
+      );
+    }
+    return (
+      <div className="flex flex-wrap gap-1">
+        {user.allowed_location_ids.map((locId) => {
+          const loc = locationMap.get(locId);
+          const shortName = loc
+            ? loc.city.replace(/^Self Drive Car Rental in /i, "").trim() || loc.name
+            : `Hub #${locId}`;
+          return (
+            <span
+              key={locId}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-[#8d6910] border border-amber-200/80"
+            >
+              <MapPin className="w-2.5 h-2.5 text-[#c59b27]" />
+              <span>{shortName}</span>
+            </span>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Security Overview Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <div
-          className="bg-white border border-[#e8edf2]/85 p-5 shadow-[0_4px_20px_rgba(15,23,42,0.03)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition-all duration-200 flex flex-col justify-between"
-          
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
-              Active Administrators
+    <div className="space-y-5">
+      {/* Compact 4 KPI Summary Strip */}
+      <div className="dash-kpi-grid">
+        <div className="dash-kpi-card kpi-card-gold">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-gold">
+              <Users className="w-5 h-5" />
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Verified
             </span>
-            <div className="w-9 h-9 rounded-full bg-slate-100 border border-[#e8edf2] flex items-center justify-center text-slate-700">
-              <Users className="w-4 h-4" />
-            </div>
           </div>
-          <div className="mt-3">
-            <div className="font-heading text-2xl font-black text-[#1c274c]">
-              {staff.length}
-            </div>
-            <div className="text-[11.5px] text-slate-500 mt-1 font-medium flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-              <span>All accounts verified &amp; active</span>
-            </div>
-          </div>
+          <div className="dash-kpi-label">Total Admin Accounts</div>
+          <div className="dash-kpi-value">{staff.length} Staff</div>
+          <div className="dash-kpi-sub">{staff.filter((u) => u.is_active).length} active accounts</div>
         </div>
 
-        <div
-          className="bg-white border border-[#e8edf2]/85 p-5 shadow-[0_4px_20px_rgba(15,23,42,0.03)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition-all duration-200 flex flex-col justify-between"
-          
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
-              Superadmin Tier
+        <div className="dash-kpi-card kpi-card-emerald">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-emerald">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              Wildcard (*)
             </span>
-            <div className="w-9 h-9 rounded-full bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
           </div>
-          <div className="mt-3">
-            <div className="font-heading text-2xl font-black text-[#1c274c]">
-              {superadminCount}
-            </div>
-            <div className="text-[11.5px] text-slate-500 mt-1 font-medium">
-              Full cluster privileges
-            </div>
-          </div>
+          <div className="dash-kpi-label">Superadmins</div>
+          <div className="dash-kpi-value">{superadminCount} Global</div>
+          <div className="dash-kpi-sub">Unrestricted across all modules &amp; hubs</div>
         </div>
 
-        <div
-          className="bg-white border border-[#e8edf2]/85 p-5 shadow-[0_4px_20px_rgba(15,23,42,0.03)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition-all duration-200 flex flex-col justify-between"
-          
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
-              Scoped Staff
+        <div className="dash-kpi-card kpi-card-sky">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-sky">
+              <MapPin className="w-5 h-5" />
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+              Hub Scoped
             </span>
-            <div className="w-9 h-9 rounded-full bg-sky-50 border border-sky-200/70 flex items-center justify-center text-sky-600">
-              <Sliders className="w-4 h-4" />
-            </div>
           </div>
-          <div className="mt-3">
-            <div className="font-heading text-2xl font-black text-[#1c274c]">
-              {staffCount}
-            </div>
-            <div className="text-[11.5px] text-slate-500 mt-1 font-medium">
-              Granular role boundaries
-            </div>
-          </div>
+          <div className="dash-kpi-label">Location-Scoped Staff</div>
+          <div className="dash-kpi-value">{hubScopedCount} Scoped</div>
+          <div className="dash-kpi-sub">{staffCount} non-superadmin staff accounts</div>
         </div>
 
-        <div
-          className="bg-gradient-to-br from-[#1c274c] to-[#1e293b] text-white border border-[#c59b27]/30 p-5 shadow-[0_4px_20px_rgba(0,0,0,0.15)] transition-all duration-200 flex flex-col justify-between"
-          
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] uppercase tracking-wider text-[#f7d58b] font-bold flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              <span>RBAC Governance</span>
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-[#c59b27]/25 text-[#f7d58b] border border-[#c59b27]/40">
+        <div className="dash-kpi-card kpi-card-amber">
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon kpi-icon-amber">
+              <Lock className="w-5 h-5" />
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 text-[#f7d58b]">
               Argon2id
             </span>
           </div>
-          <div className="mt-3">
-            <div className="text-sm font-bold text-white flex items-center gap-1.5">
-              <span>Zero Plaintext Passwords</span>
-            </div>
-            <p className="text-[11px] text-slate-300 mt-1 leading-snug">
-              Encrypted password storage &amp; audit log tracking enforced on all mutations.
-            </p>
-          </div>
+          <div className="dash-kpi-label">Permission Modules</div>
+          <div className="dash-kpi-value">{allPermissions.length} Rules</div>
+          <div className="dash-kpi-sub">Enforced on pages, actions &amp; APIs</div>
         </div>
       </div>
 
       {/* Action Banners */}
       {paramsError && (
-        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center gap-2.5 shadow-xs">
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
           <span>{paramsError}</span>
         </div>
       )}
-
       {paramsSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2.5 shadow-xs">
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{paramsSuccess}</span>
         </div>
       )}
+      {actionToast && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+            actionToast.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-700"
+          }`}
+        >
+          <span>{actionToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            className="text-slate-500 hover:text-slate-800 bg-transparent border-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
-      {/* Navigation Switcher Bar — Unified Website-Matched Capsule Tabs */}
-      <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3 pt-1">
-        <ul className="nav nav-pills nav-pills-custom mb-0">
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("directory")}
-              className={`nav-link ${activeTab === "directory" ? "active" : ""}`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Team Directory</span>
-              <span className="admin-pill-count">{staff.length}</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("provision")}
-              className={`nav-link ${activeTab === "provision" ? "active" : ""}`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Provision Administrator</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("matrix")}
-              className={`nav-link ${activeTab === "matrix" ? "active" : ""}`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Roles &amp; Permissions Matrix</span>
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              type="button"
-              onClick={() => setActiveTab("security")}
-              className={`nav-link ${activeTab === "security" ? "active" : ""}`}
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Security &amp; Governance</span>
-            </button>
-          </li>
-        </ul>
+      {/* Clean Unified Navigation Bar */}
+      <div className="admin-filter-shell flex flex-wrap items-center justify-between gap-3">
+        <div className="admin-pill-bar admin-pill-bar--sm" role="tablist">
+          {[
+            { id: "directory" as const, label: "Team Directory", icon: Users, count: staff.length },
+            { id: "provision" as const, label: "Add New Staff", icon: UserPlus },
+            { id: "matrix" as const, label: "Permission Modules", icon: Layers, count: allPermissions.length },
+            { id: "security" as const, label: "Security Model", icon: Shield },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`admin-pill-btn ${active ? "active" : ""}`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${active ? "text-[#f7d58b]" : "text-[#c59b27]"}`} />
+                <span>{tab.label}</span>
+                {tab.count !== undefined && <span className="admin-pill-count">{tab.count}</span>}
+              </button>
+            );
+          })}
+        </div>
 
         {activeTab !== "provision" && (
           <AdminButton
@@ -431,68 +513,62 @@ export default function StaffManager({
             size="sm"
             icon={<UserPlus className="w-3.5 h-3.5" />}
             onClick={() => setActiveTab("provision")}
-            className="shadow-xs self-end sm:self-auto"
           >
-            Provision Administrator
+            + Add Staff Account
           </AdminButton>
         )}
       </div>
 
-      {/* TAB 1: TEAM DIRECTORY VIEW */}
+      {/* TAB 1: TEAM DIRECTORY */}
       {activeTab === "directory" && (
         <div className="space-y-4">
-          {/* Search & Role Filter Sub-bar */}
-          <div className="admin-filter-shell mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter staff by role">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleFilter === "all"}
-                onClick={() => {
-                  setRoleFilter("all");
-                  setStaffPage(1);
-                }}
-                className={`admin-pill-btn ${roleFilter === "all" ? "active" : ""}`}
-              >
-                <span>All</span>
-                <span className="admin-pill-count">{staff.length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleFilter === "superadmin"}
-                onClick={() => {
-                  setRoleFilter("superadmin");
-                  setStaffPage(1);
-                }}
-                className={`admin-pill-btn ${roleFilter === "superadmin" ? "active" : ""}`}
-              >
-                <span>Superadmins</span>
-                <span className="admin-pill-count">{superadminCount}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleFilter === "staff"}
-                onClick={() => {
-                  setRoleFilter("staff");
-                  setStaffPage(1);
-                }}
-                className={`admin-pill-btn ${roleFilter === "staff" ? "active" : ""}`}
-              >
-                <span>Staff</span>
-                <span className="admin-pill-count">{staffCount}</span>
-              </button>
+          <div className="admin-filter-shell flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="admin-pill-bar admin-pill-bar--sm" role="tablist" aria-label="Filter by role">
+                {(["all", "superadmin", "staff"] as const).map((rf) => (
+                  <button
+                    key={rf}
+                    type="button"
+                    onClick={() => {
+                      setRoleFilter(rf);
+                      setStaffPage(1);
+                    }}
+                    className={`admin-pill-btn ${roleFilter === rf ? "active" : ""}`}
+                  >
+                    <span>{rf === "all" ? "All Roles" : rf === "superadmin" ? "Superadmins" : "Staff"}</span>
+                    <span className="admin-pill-count">
+                      {rf === "all" ? staff.length : rf === "superadmin" ? superadminCount : staffCount}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {locations.length > 0 && (
+                <select
+                  aria-label="Filter staff by assigned hub"
+                  value={hubFilter === "all" ? "all" : String(hubFilter)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setHubFilter(val === "all" ? "all" : Number(val));
+                    setStaffPage(1);
+                  }}
+                  className="h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl focus:border-[#c59b27] focus:outline-none"
+                >
+                  <option value="all">All Locations / Hubs</option>
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.city.replace(/^Self Drive Car Rental in /i, "")} — {loc.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
-            <div className="relative w-full sm:w-72 shrink-0">
+            <div className="relative w-full sm:w-64 shrink-0">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                id="admin-search-staff"
-                name="admin-search-staff"
                 type="text"
-                placeholder="Search staff by name, email..."
-                aria-label="Search staff by name, email, or role"
+                placeholder="Search name, username, email..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -515,34 +591,11 @@ export default function StaffManager({
             </div>
           </div>
 
-          {/* Toast for live Edit / Deactivate / Delete actions */}
-          {actionToast && (
-            <div
-              className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
-                actionToast.type === "success"
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                  : "bg-red-50 border-red-200 text-red-700"
-              }`}
-            >
-              <span>{actionToast.message}</span>
-              <button
-                type="button"
-                onClick={() => setActionToast(null)}
-                className="text-slate-500 hover:text-slate-800 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Staff Directory Cards Grid + Pagination */}
           {filteredStaff.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[#e8edf2] p-12 text-center text-slate-500 text-xs space-y-2">
               <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-              <p className="text-[#090e1a] font-bold text-sm mb-0">No administrators found</p>
-              <p className="text-slate-500 mb-0">
-                Adjust your search keyword or role filter to view existing staff accounts.
-              </p>
+              <p className="text-[#090e1a] font-bold text-sm mb-0">No staff accounts match</p>
+              <p className="text-slate-500 mb-0">Clear filters or add a new scoped staff account.</p>
             </div>
           ) : (
             (() => {
@@ -562,28 +615,26 @@ export default function StaffManager({
                       const perms = isSuper
                         ? ["*"]
                         : Array.isArray(user.permissions)
-                        ? (user.permissions as string[])
+                        ? user.permissions
                         : [];
                       const initials = user.name
                         .split(" ")
+                        .filter(Boolean)
                         .map((n) => n[0])
                         .join("")
                         .slice(0, 2)
                         .toUpperCase();
 
                       return (
-                        <div
-                          key={user.id}
-                          className="admin-data-card p-5 flex flex-col justify-between gap-3.5"
-                        >
-                          {/* Header: Avatar + Name + Role Badges */}
+                        <div key={user.id} className="admin-data-card p-5 flex flex-col justify-between gap-3.5">
+                          {/* Top Row */}
                           <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-3 min-w-0">
                               <div
-                                className={`w-10 h-10 rounded-full flex items-center justify-center font-heading font-black text-xs shadow-sm shrink-0 ${
+                                className={`w-10 h-10 rounded-full flex items-center justify-center font-heading font-black text-xs shrink-0 ${
                                   isSuper
-                                    ? "bg-gradient-to-br from-[#c59b27] to-[#8d6910] text-white ring-2 ring-[#c59b27]/30"
-                                    : "bg-slate-100 text-slate-800 border border-slate-300"
+                                    ? "bg-gradient-to-br from-[#c59b27] to-[#8d6910] text-white"
+                                    : "bg-slate-900 text-[#f7d58b]"
                                 }`}
                               >
                                 {initials}
@@ -599,9 +650,23 @@ export default function StaffManager({
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-slate-500 font-mono mt-0.5 mb-0">
-                                  @{user.username}
-                                </p>
+                                <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono mt-0.5">
+                                  <span>@{user.username}</span>
+                                  <span>•</span>
+                                  <span className="truncate">{user.email}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(user.email)}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700 bg-transparent border-0 cursor-pointer shrink-0"
+                                    title="Copy email"
+                                  >
+                                    {copiedText === user.email ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </div>
                               </div>
                             </div>
 
@@ -614,7 +679,7 @@ export default function StaffManager({
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
                                   <Shield className="w-3 h-3 text-sky-600" />
-                                  <span>Staff Admin</span>
+                                  <span>Staff</span>
                                 </span>
                               )}
                               {user.is_active === false && (
@@ -625,68 +690,50 @@ export default function StaffManager({
                             </div>
                           </div>
 
-                          {/* Middle Details Grid */}
+                          {/* Scope Summary Boxes */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                Work Email
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                                Location / Hub Access
                               </span>
-                              <div className="flex items-center gap-1.5 mt-0.5">
-                                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span className="font-mono text-[11px] text-slate-700 truncate">
-                                  {user.email}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(user.email)}
-                                  className="p-1 text-slate-400 hover:text-slate-700 bg-transparent border-0 cursor-pointer shrink-0"
-                                  title="Copy email address"
-                                >
-                                  {copiedText === user.email ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
-                                </button>
-                              </div>
+                              {renderHubBadges(user)}
                             </div>
 
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                Granted Access Scope
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                                Module Permissions
                               </span>
-                              <div className="mt-0.5">
-                                {isSuper ? (
-                                  <span className="text-[11px] font-bold text-[#8d6910] inline-flex items-center gap-1">
-                                    <Sparkles className="w-3 h-3 text-[#c59b27]" />
-                                    Full Cluster Privileges (*)
+                              {isSuper ? (
+                                <span className="text-[11px] font-bold text-[#8d6910]">
+                                  Full Cluster Access (*)
+                                </span>
+                              ) : perms.length === 0 ? (
+                                <span className="text-[11px] text-slate-400 italic">
+                                  Dashboard only (0 modules)
+                                </span>
+                              ) : (
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-white text-slate-800 border border-slate-200">
+                                    {perms.length} Module{perms.length === 1 ? "" : "s"}
                                   </span>
-                                ) : perms.length === 0 ? (
-                                  <span className="text-slate-400 italic text-[11px]">No scoped permissions</span>
-                                ) : (
-                                  <div className="flex items-center gap-2">
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-slate-700 border border-[#e8edf2]">
-                                      {perms.length} {perms.length === 1 ? "Permission" : "Permissions"}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setInspectingUser(user)}
-                                      className="text-[11px] text-[#c59b27] hover:underline font-bold cursor-pointer bg-transparent border-0 p-0"
-                                    >
-                                      View Scope
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectingUser(user)}
+                                    className="text-[11px] text-[#9a7514] hover:underline font-bold cursor-pointer bg-transparent border-0 p-0"
+                                  >
+                                    Inspect →
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </div>
 
-                          {/* Footer: Enrolled Date & Actions */}
+                          {/* Footer Actions */}
                           <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                               <Clock className="w-3.5 h-3.5 text-slate-400" />
                               <span>
-                                Enrolled{" "}
+                                Created{" "}
                                 {new Date(user.created_at).toLocaleDateString("en-IN", {
                                   month: "short",
                                   day: "numeric",
@@ -700,9 +747,8 @@ export default function StaffManager({
                                 variant="secondary"
                                 size="sm"
                                 icon={<Eye className="w-3 h-3 text-[#c59b27]" />}
-                                className="!h-7.5 !px-2.5 !text-[11px]"
+                                className="!h-8 !px-2.5 !text-[11px]"
                                 onClick={() => setInspectingUser(user)}
-                                title="Inspect Scope"
                               >
                                 Inspect
                               </AdminButton>
@@ -711,11 +757,10 @@ export default function StaffManager({
                                   variant="secondary"
                                   size="sm"
                                   icon={<Edit2 className="w-3 h-3 text-slate-700" />}
-                                  className="!h-7.5 !px-2.5 !text-[11px]"
+                                  className="!h-8 !px-2.5 !text-[11px]"
                                   onClick={() => openEditModal(user)}
-                                  title="Edit Staff Account & Permissions"
                                 >
-                                  Edit
+                                  Edit Access
                                 </AdminButton>
                               )}
                               {!isCurrent && (!isSuper || currentAdminRole === "superadmin") && (
@@ -728,7 +773,7 @@ export default function StaffManager({
                                         ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                                         : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
                                     }`}
-                                    title={user.is_active !== false ? "Disable Staff Access" : "Enable Staff Access"}
+                                    title={user.is_active !== false ? "Disable Sign-In" : "Enable Sign-In"}
                                   >
                                     <Power className="w-3.5 h-3.5" />
                                   </button>
@@ -763,294 +808,239 @@ export default function StaffManager({
         </div>
       )}
 
-      {/* TAB 2: PROVISION ADMINISTRATOR WORKFLOW */}
+      {/* TAB 2: PROVISION ADMINISTRATOR */}
       {activeTab === "provision" && (
-        <div
-          className="bg-white border border-[#e8edf2] shadow-[0_16px_48px_rgba(15,23,42,0.06),0_1px_3px_rgba(0,0,0,0.02)] p-6 sm:p-8 md:p-10 relative overflow-hidden transition-all duration-300"
-          style={{ borderRadius: "24px" }}
-        >
-          {/* Subtle Luxury Ambient Glow & Golden Accent Bar */}
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#c59b27] to-transparent opacity-90" />
-          <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-[#c59b27]/10 via-[#c59b27]/5 to-transparent rounded-full blur-3xl pointer-events-none" />
-
-          {/* Header Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-slate-100 relative">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-3 bg-gradient-to-br from-[#fdfaf2] via-[#fbf5e6] to-[#f4e8cb] border border-[#c59b27]/40 flex items-center justify-center text-[#c59b27] shadow-[0_2px_12px_rgba(197,155,39,0.18)] shrink-0">
-                <UserPlus className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-heading text-lg sm:text-xl font-bold text-[#1c274c] tracking-tight">
-                    Provision Administrator
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#fdfaf2] text-[#c59b27] border border-[#c59b27]/30 shadow-sm">
-                    Security Console
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Issue official staff credentials, configure role authority, and scope domain boundaries.
-                </p>
-              </div>
+        <div className="admin-data-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#090e1a] mb-0.5">
+                Provision Staff / Hub Administrator
+              </h2>
+              <p className="text-xs text-slate-500 mb-0">
+                Create credentials, apply a role preset or custom module permissions, and lock access to specific hubs.
+              </p>
             </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5 shadow-sm">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Argon2id Enforced</span>
-              </span>
-            </div>
+            <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Argon2id + Immutable Audit Log</span>
+            </span>
           </div>
 
           <form
             action={createStaffAction}
             onSubmit={() => setIsSubmitting(true)}
-            className="space-y-8 relative"
+            className="space-y-6"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* LEFT PANEL: Unified Credentials & Role Classification (6 cols) */}
-              <div className="lg:col-span-6">
-                <div className="bg-[#fcfdfe] border border-[#e8edf2] p-6 sm:p-7 rounded-3 shadow-[0_2px_12px_rgba(0,0,0,0.02)] space-y-7">
-                  
-                  {/* Sub-section 1: Official Identity & Credentials */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-5 h-5 rounded-full bg-[#1c274c] text-white flex items-center justify-center text-[10.5px] font-mono font-bold">1</span>
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#1c274c]">Official Identity &amp; Credentials</span>
-                      </div>
-                      <span className="text-[11px] text-slate-400 font-medium">All fields required</span>
-                    </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* LEFT: Identity + Role Tier + Location Scope */}
+              <div className="lg:col-span-5 space-y-5">
+                <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#090e1a]">
+                    1. Identity &amp; Login Credentials
+                  </div>
 
-                    {/* Full Name Input — Inline Flex Container (No Icon-Text Overlap) */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Full Name <span className="text-red-500">*</span>
-                      </label>
-                      <div
-                        className="flex items-center h-11 px-3.5 bg-white hover:bg-slate-50/40 focus-within:bg-white border border-[#e8edf2] focus-within:border-[#c59b27] focus-within:ring-4 focus-within:ring-[#c59b27]/10 transition-all shadow-sm"
-                        style={{ borderRadius: "12px" }}
-                      >
-                        <User className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
-                        <input
-                          type="text"
-                          name="name"
-                          required
-                          placeholder="e.g. Vikramaditya Sharma"
-                          className="w-full h-full bg-transparent border-none outline-none text-xs sm:text-[13px] font-medium text-[#1c274c] placeholder:text-slate-400"
-                          style={{ padding: 0, margin: 0 }}
-                        />
-                      </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+                    <div className="flex items-center h-10 px-3 bg-white border border-slate-200 rounded-xl focus-within:border-[#c59b27]">
+                      <User className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type="text"
+                        name="name"
+                        required
+                        placeholder="e.g. Rahul Sharma"
+                        className="w-full h-full bg-transparent border-0 outline-none text-xs font-medium text-slate-900"
+                      />
                     </div>
+                  </div>
 
-                    {/* Official Username Input — Inline Flex Container (No Icon-Text Overlap) */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Official Username <span className="text-red-500">*</span>
-                      </label>
-                      <div
-                        className="flex items-center h-11 px-3.5 bg-white hover:bg-slate-50/40 focus-within:bg-white border border-[#e8edf2] focus-within:border-[#c59b27] focus-within:ring-4 focus-within:ring-[#c59b27]/10 transition-all shadow-sm"
-                        style={{ borderRadius: "12px" }}
-                      >
-                        <AtSign className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
-                        <input
-                          type="text"
-                          name="username"
-                          required
-                          placeholder="e.g. vikram_fleet"
-                          className="w-full h-full bg-transparent border-none outline-none text-xs sm:text-[13px] font-medium text-[#1c274c] placeholder:text-slate-400"
-                          style={{ padding: 0, margin: 0 }}
-                        />
-                      </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+                    <div className="flex items-center h-10 px-3 bg-white border border-slate-200 rounded-xl focus-within:border-[#c59b27]">
+                      <AtSign className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type="text"
+                        name="username"
+                        required
+                        placeholder="e.g. rahul_lucknow"
+                        className="w-full h-full bg-transparent border-0 outline-none text-xs font-medium text-slate-900"
+                      />
                     </div>
+                  </div>
 
-                    {/* Work Email Address Input — Inline Flex Container (No Icon-Text Overlap) */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Work Email Address <span className="text-red-500">*</span>
-                      </label>
-                      <div
-                        className="flex items-center h-11 px-3.5 bg-white hover:bg-slate-50/40 focus-within:bg-white border border-[#e8edf2] focus-within:border-[#c59b27] focus-within:ring-4 focus-within:ring-[#c59b27]/10 transition-all shadow-sm"
-                        style={{ borderRadius: "12px" }}
-                      >
-                        <Mail className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
-                        <input
-                          type="email"
-                          name="email"
-                          required
-                          placeholder="vikram@primerides.in"
-                          className="w-full h-full bg-transparent border-none outline-none text-xs sm:text-[13px] font-medium text-[#1c274c] placeholder:text-slate-400"
-                          style={{ padding: 0, margin: 0 }}
-                        />
-                      </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Work Email *</label>
+                    <div className="flex items-center h-10 px-3 bg-white border border-slate-200 rounded-xl focus-within:border-[#c59b27]">
+                      <Mail className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type="email"
+                        name="email"
+                        required
+                        placeholder="rahul@primerides.in"
+                        className="w-full h-full bg-transparent border-0 outline-none text-xs font-medium text-slate-900"
+                      />
                     </div>
+                  </div>
 
-                    {/* Temporary Access Password Input — Inline Flex Container with Interactive Toggle */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Temporary Access Password <span className="text-red-500">*</span>
-                      </label>
-                      <div
-                        className="flex items-center h-11 px-3.5 bg-white hover:bg-slate-50/40 focus-within:bg-white border border-[#e8edf2] focus-within:border-[#c59b27] focus-within:ring-4 focus-within:ring-[#c59b27]/10 transition-all shadow-sm"
-                        style={{ borderRadius: "12px" }}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Temporary Password (min 8 chars) *</label>
+                    <div className="flex items-center h-10 px-3 bg-white border border-slate-200 rounded-xl focus-within:border-[#c59b27]">
+                      <Key className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        required
+                        minLength={8}
+                        placeholder="••••••••"
+                        className="w-full h-full bg-transparent border-0 outline-none text-xs font-mono text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="p-1 text-slate-400 hover:text-slate-700 bg-transparent border-0 cursor-pointer"
                       >
-                        <Key className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          name="password"
-                          required
-                          placeholder="••••••••••••"
-                          className="w-full h-full bg-transparent border-none outline-none text-xs sm:text-[13px] font-medium font-mono text-[#1c274c] placeholder:text-slate-400"
-                          style={{ padding: 0, margin: 0 }}
-                        />
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Role & Hub Scope Card */}
+                <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[#090e1a]">
+                    2. Role Tier &amp; Location Control
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole("staff")}
+                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                        selectedRole === "staff"
+                          ? "bg-[#fffbf0] border-[#c59b27] ring-1 ring-[#c59b27]/40"
+                          : "bg-white border-slate-200 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold text-[#090e1a]">Operational Staff</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">Module + Hub scoped</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={currentAdminRole !== "superadmin"}
+                      onClick={() => currentAdminRole === "superadmin" && setSelectedRole("superadmin")}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        currentAdminRole !== "superadmin"
+                          ? "opacity-50 cursor-not-allowed bg-slate-100 border-slate-200"
+                          : selectedRole === "superadmin"
+                          ? "bg-[#090e1a] border-[#090e1a] text-white cursor-pointer"
+                          : "bg-white border-slate-200 hover:border-slate-300 cursor-pointer"
+                      }`}
+                    >
+                      <div className={`text-xs font-extrabold ${selectedRole === "superadmin" ? "text-[#f7d58b]" : "text-[#090e1a]"}`}>
+                        Superadmin (*)
+                      </div>
+                      <div className={`text-[11px] mt-0.5 ${selectedRole === "superadmin" ? "text-slate-300" : "text-slate-500"}`}>
+                        Global unrestricted
+                      </div>
+                    </button>
+                  </div>
+                  <input type="hidden" name="role" value={selectedRole} />
+
+                  {selectedRole === "staff" && (
+                    <div className="space-y-3 pt-2 border-t border-slate-200/80">
+                      <label className="block text-xs font-bold text-slate-800 mb-0">
+                        Rental Hub Scope
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="p-1 text-slate-400 hover:text-slate-600 ml-2 shrink-0 cursor-pointer transition-colors"
-                          title={showPassword ? "Hide password" : "Show password"}
+                          disabled={currentAdminLocationIds !== null}
+                          onClick={() => setProvisionLocationMode("all")}
+                          className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                            currentAdminLocationIds !== null
+                              ? "opacity-45 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400"
+                              : provisionLocationMode === "all"
+                              ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a] cursor-pointer"
+                              : "bg-white text-slate-700 border-slate-200 cursor-pointer"
+                          }`}
                         >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          All Hubs (Global)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setProvisionLocationMode("scoped")}
+                          className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                            provisionLocationMode === "scoped"
+                              ? "bg-[#fffbf0] text-[#8d6910] border-[#c59b27]"
+                              : "bg-white text-slate-700 border-slate-200"
+                          }`}
+                        >
+                          Specific Hub(s) Only
                         </button>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Hashed using Argon2id with random cryptographic salt prior to database storage.</span>
-                      </p>
+                      <input type="hidden" name="locationScopeMode" value={provisionLocationMode} />
+
+                      {provisionLocationMode === "scoped" && (
+                        <div className="space-y-2 pt-1">
+                          <div className="text-[11px] text-slate-500">
+                            Staff member will only see fleet, bookings, KYC, payments, and leads for selected hub(s):
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {assignableLocations.map((loc) => {
+                              const checked = provisionLocationIds.includes(loc.id);
+                              const shortCity = loc.city.replace(/^Self Drive Car Rental in /i, "").trim();
+                              return (
+                                <button
+                                  key={loc.id}
+                                  type="button"
+                                  onClick={() => toggleProvisionLocation(loc.id)}
+                                  className={`px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                    checked
+                                      ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a]"
+                                      : "bg-white text-slate-700 border-slate-200 hover:border-[#c59b27]"
+                                  }`}
+                                >
+                                  <MapPin className="w-3 h-3" />
+                                  <span>{shortCity} ({loc.name})</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {provisionLocationIds.map((id) => (
+                            <input key={id} type="hidden" name="locationIds" value={String(id)} />
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-
-                  {/* Sub-section 2: Role Classification Tier (Clean Divider, No Border Collision) */}
-                  <div className="pt-6 border-t border-[#e8edf2]/80 space-y-4">
-                    <div className="flex items-center justify-between pb-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-5 h-5 rounded-full bg-[#1c274c] text-white flex items-center justify-center text-[10.5px] font-mono font-bold">2</span>
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#1c274c]">Role Classification Tier</span>
-                      </div>
-                      <span className="text-[11px] text-slate-400 font-medium">Select access tier</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* Operational Staff Card */}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRole("staff")}
-                        className={`p-4 rounded-xl border text-left transition-all duration-200 cursor-pointer relative overflow-hidden group ${
-                          selectedRole === "staff"
-                            ? "bg-[#fdfaf2] border-[#c59b27] shadow-[0_4px_16px_rgba(197,155,39,0.14)] ring-1 ring-[#c59b27]/30"
-                            : "bg-white border-[#e8edf2] hover:border-slate-300 text-slate-600 hover:bg-slate-50/60 shadow-sm"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/70 flex items-center justify-center text-[#c59b27] shadow-sm">
-                            <Sliders className="w-4 h-4" />
-                          </div>
-                          <div
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
-                              selectedRole === "staff"
-                                ? "border-[#c59b27] bg-[#c59b27] text-white shadow-xs"
-                                : "border-slate-300 bg-white"
-                            }`}
-                          >
-                            {selectedRole === "staff" && <Check className="w-3 h-3 stroke-[3]" />}
-                          </div>
-                        </div>
-
-                        <div className="mt-3">
-                          <div className="text-xs font-bold text-[#1c274c]">Operational Staff</div>
-                          <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                            Scoped privileges for bookings, fleet, or customer KYC.
-                          </p>
-                        </div>
-                      </button>
-
-                      {/* Superadmin Card */}
-                      <button
-                        type="button"
-                        disabled={currentAdminRole !== "superadmin"}
-                        onClick={() => {
-                          if (currentAdminRole === "superadmin") setSelectedRole("superadmin");
-                        }}
-                        className={`p-4 rounded-xl border text-left transition-all duration-200 relative overflow-hidden group ${
-                          currentAdminRole !== "superadmin"
-                            ? "opacity-50 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400"
-                            : selectedRole === "superadmin"
-                            ? "bg-[#1c274c] border-[#1c274c] text-white shadow-[0_6px_22px_rgba(0,0,0,0.22)] ring-1 ring-[#c59b27]/40 cursor-pointer"
-                            : "bg-white border-[#e8edf2] hover:border-slate-300 text-slate-600 hover:bg-slate-50/60 shadow-sm cursor-pointer"
-                        }`}
-                        title={
-                          currentAdminRole !== "superadmin"
-                            ? "Only a Superadmin can provision another Superadmin"
-                            : "Assign full Superadmin privileges"
-                        }
-                      >
-                        <div className="flex items-start justify-between">
-                          <div
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-sm ${
-                              selectedRole === "superadmin"
-                                ? "bg-white/10 text-[#f7d58b] border border-white/15"
-                                : "bg-slate-100 text-slate-700 border border-[#e8edf2]"
-                            }`}
-                          >
-                            <Sparkles className="w-4 h-4 text-[#c59b27]" />
-                          </div>
-                          <div
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
-                              selectedRole === "superadmin"
-                                ? "border-[#c59b27] bg-[#c59b27] text-white shadow-xs"
-                                : "border-slate-300 bg-white"
-                            }`}
-                          >
-                            {selectedRole === "superadmin" && <Check className="w-3 h-3 stroke-[3]" />}
-                          </div>
-                        </div>
-
-                        <div className="mt-3">
-                          <div className={`text-xs font-bold ${selectedRole === "superadmin" ? "text-white flex items-center gap-1" : "text-[#1c274c]"}`}>
-                            <span>Superadmin Tier</span>
-                            {selectedRole === "superadmin" && <span className="text-[9.5px] text-[#f7d58b] font-mono font-normal">(*)</span>}
-                          </div>
-                          <p className={`text-[11px] mt-1 leading-snug ${selectedRole === "superadmin" ? "text-slate-300" : "text-slate-500"}`}>
-                            Unrestricted authority across all cluster operations and staff.
-                          </p>
-                        </div>
-                      </button>
-                    </div>
-                    <input type="hidden" name="role" value={selectedRole} />
-                  </div>
+                  )}
                 </div>
               </div>
 
-              {/* RIGHT PANEL: Domain Access Boundaries (Spacious, Distinct Floating Cards) */}
-              <div className="lg:col-span-6">
-                <div className="bg-[#fcfdfe] border border-[#e8edf2] p-6 sm:p-7 rounded-3 shadow-[0_2px_12px_rgba(0,0,0,0.02)] space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-[#1c274c] text-white flex items-center justify-center text-[10.5px] font-mono font-bold">3</span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-[#1c274c]">Domain Access Boundaries</span>
-                          {selectedRole === "staff" && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fdf5dd] text-[#78550d] border border-[#e6cf8b]">
-                              {Object.values(selectedPermissions).filter(Boolean).length} Active
-                            </span>
-                          )}
-                        </div>
+              {/* RIGHT: Presets + Grouped Module Permissions */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
+                    <div>
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-[#090e1a]">
+                        3. Module Access Permissions
                       </div>
+                      <p className="text-[11px] text-slate-500 mb-0">
+                        Use a quick role preset or toggle individual permissions below.
+                      </p>
                     </div>
-
                     {selectedRole === "staff" && (
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={handleSelectAllPermissions}
-                          className="px-3 py-1 rounded-full font-bold text-xs text-[#78550d] bg-[#fdf5dd] border border-[#e6cf8b] hover:bg-[#090e1a] hover:text-[#f7d58b] hover:border-[#090e1a] transition-all cursor-pointer shadow-sm"
+                          onClick={() => applyPresetToProvision(allPermissions.map((p) => p.key))}
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200 cursor-pointer"
                         >
-                          Grant All
+                          Select All
                         </button>
                         <button
                           type="button"
-                          onClick={handleClearPermissions}
-                          className="px-3 py-1 rounded-full font-medium text-xs text-slate-500 bg-white border border-[#e8edf2] hover:text-slate-800 hover:border-slate-300 transition-all cursor-pointer shadow-sm"
+                          onClick={() => setSelectedPermissions({})}
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-slate-600 border border-slate-200 cursor-pointer"
                         >
                           Clear
                         </button>
@@ -1059,397 +1049,258 @@ export default function StaffManager({
                   </div>
 
                   {selectedRole === "superadmin" ? (
-                    <div className="p-6 rounded-3 bg-[#1c274c] text-white border border-[#c59b27]/40 shadow-[0_8px_24px_rgba(0,0,0,0.2)] space-y-4 relative overflow-hidden">
-                      <div className="absolute -right-12 -bottom-12 w-48 h-48 bg-[#c59b27]/10 rounded-full blur-2xl pointer-events-none" />
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-[#c59b27]/20 border border-[#c59b27]/40 flex items-center justify-center text-[#f7d58b]">
-                          <Sparkles className="w-4 h-4" />
-                        </div>
-                        <h4 className="text-sm font-bold text-white">Full Cluster Privileges Inherited</h4>
+                    <div className="p-6 rounded-2xl bg-[#090e1a] text-white border border-[#c59b27]/40 space-y-2">
+                      <div className="font-bold text-sm text-[#f7d58b] flex items-center gap-2">
+                        <Sparkles className="w-4 h-4" />
+                        <span>Superadmin Inherits All {allPermissions.length} Permissions &amp; Global Hubs</span>
                       </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        Superadministrators automatically bypass individual permission checks and possess unrestricted rights across all operations, financial tariffs, KYC verifications, customer management, and governance controls.
+                      <p className="text-xs text-slate-300 mb-0 leading-relaxed">
+                        Superadministrators automatically have unrestricted access across all modules and all rental hubs.
                       </p>
-                      <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-xs font-mono text-[#f7d58b]">
-                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>Permission Wildcard: * (All 8 Modules Active)</span>
-                      </div>
                     </div>
                   ) : (
-                    /* Floating Permission Cards with Generous Spacing Between Borders */
-                    <div className="space-y-3.5">
-                      {allPermissions.map((perm) => {
-                        const isChecked = !!selectedPermissions[perm.key];
-                        return (
-                          <div
-                            key={perm.key}
-                            onClick={() => handleTogglePermission(perm.key)}
-                            className={`p-4 rounded-xl cursor-pointer transition-all duration-200 border flex items-center justify-between gap-4 ${
-                              isChecked
-                                ? "bg-[#fdfaf2] border-[#c59b27] shadow-[0_4px_14px_rgba(197,155,39,0.12)] ring-1 ring-[#c59b27]/30"
-                                : "bg-white border-[#e8edf2] hover:border-slate-300 hover:bg-slate-50/50 shadow-xs"
-                            }`}
+                    <>
+                      {/* Quick Role Presets */}
+                      <div className="flex flex-wrap gap-2">
+                        {STAFF_ROLE_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => applyPresetToProvision(preset.permissions)}
+                            title={preset.description}
+                            className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#c59b27] text-left cursor-pointer transition-all"
                           >
-                            <input
-                              type="checkbox"
-                              name={`perm_${perm.key}`}
-                              checked={isChecked}
-                              onChange={() => {}} // handled by parent div onClick
-                              className="sr-only"
-                            />
-                            
-                            <div className="flex items-center gap-3.5 min-w-0">
-                              <div
-                                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                                  isChecked
-                                    ? "bg-white border border-[#c59b27]/40 text-[#c59b27] shadow-xs"
-                                    : "bg-slate-100 text-slate-500 border border-[#e8edf2]"
-                                }`}
-                              >
-                                {getDomainIcon(perm.key)}
-                              </div>
-                              
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-xs sm:text-sm font-bold text-[#1c274c]">
-                                    {perm.label}
-                                  </span>
-                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 border border-[#e8edf2]/80">
-                                    {perm.key}
-                                  </span>
-                                </div>
-                                <p className="text-[11.5px] text-slate-500 leading-snug mt-1">
-                                  {perm.description}
-                                </p>
-                              </div>
-                            </div>
+                            <div className="text-[11.5px] font-extrabold text-[#090e1a]">{preset.label}</div>
+                            <div className="text-[10px] text-slate-500">{preset.permissions.length} perms</div>
+                          </button>
+                        ))}
+                      </div>
 
-                            <div
-                              className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                                isChecked
-                                  ? "bg-[#c59b27] border-[#c59b27] text-white shadow-xs"
-                                  : "border-slate-300 bg-slate-50 hover:border-[#c59b27]/60"
-                              }`}
-                            >
-                              {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      {/* Grouped Permission Checklists */}
+                      <div className="space-y-4">
+                        {permissionGroups.map(([groupName, items]) => (
+                          <div key={groupName} className="space-y-2">
+                            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                              {groupName}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {items.map((perm) => {
+                                const isChecked = !!selectedPermissions[perm.key];
+                                return (
+                                  <div
+                                    key={perm.key}
+                                    onClick={() =>
+                                      setSelectedPermissions((prev) => ({
+                                        ...prev,
+                                        [perm.key]: !prev[perm.key],
+                                      }))
+                                    }
+                                    className={`p-3 rounded-xl border cursor-pointer flex items-start justify-between gap-2.5 transition-all ${
+                                      isChecked
+                                        ? "bg-[#fffbf0] border-[#c59b27] ring-1 ring-[#c59b27]/25"
+                                        : "bg-white border-slate-200 hover:border-slate-300"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      name={`perm_${perm.key}`}
+                                      checked={isChecked}
+                                      onChange={() => {}}
+                                      className="sr-only"
+                                    />
+                                    <div className="flex items-start gap-2.5 min-w-0">
+                                      <div className="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+                                        {getDomainIcon(perm.key)}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold text-[#090e1a] leading-snug">
+                                          {perm.label}
+                                        </div>
+                                        <div className="text-[10.5px] text-slate-500 leading-snug mt-0.5">
+                                          {perm.description}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div
+                                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                                        isChecked
+                                          ? "bg-[#c59b27] border-[#c59b27] text-white"
+                                          : "border-slate-300 bg-slate-50"
+                                      }`}
+                                    >
+                                      {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Bottom Actions Footer */}
-            <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Onboarding mutation will be recorded in <span className="font-mono text-slate-700 font-bold">tbl_audit_logs</span></span>
-              </div>
-
-              <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                <AdminButton
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  onClick={() => setActiveTab("directory")}
-                >
-                  Cancel &amp; Return to Directory
-                </AdminButton>
-
-                <AdminButton
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  isLoading={isSubmitting}
-                  icon={<UserPlus className="w-4 h-4" />}
-                  className="shadow-[0_4px_16px_rgba(197,155,39,0.35)] hover:shadow-[0_6px_22px_rgba(197,155,39,0.5)]"
-                >
-                  Provision Account &amp; Grant Access
-                </AdminButton>
-              </div>
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
+              <AdminButton type="button" variant="secondary" onClick={() => setActiveTab("directory")}>
+                Cancel
+              </AdminButton>
+              <AdminButton
+                type="submit"
+                variant="primary"
+                isLoading={isSubmitting}
+                icon={<UserPlus className="w-4 h-4" />}
+              >
+                Create Staff Account
+              </AdminButton>
             </div>
           </form>
         </div>
       )}
 
-      {/* TAB 3: ROLES & PERMISSIONS MATRIX */}
+      {/* TAB 3: GROUPED PERMISSIONS MATRIX */}
       {activeTab === "matrix" && (
-        <div className="space-y-4">
-          <div
-            className="bg-white border border-[#e8edf2]/85 p-6 shadow-[0_4px_20px_rgba(15,23,42,0.03)]"
-            
-          >
-            <div className="pb-4 mb-4 border-b border-slate-100">
-              <h2 className="font-heading text-base font-bold text-[#1c274c] flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#c59b27]" />
-                <span>PrimeRides Administrative Access Control Matrix</span>
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Every API mutation and route in the system strictly validates these granular keys before execution.
-              </p>
-            </div>
+        <div className="admin-data-card p-6 space-y-5">
+          <div className="pb-3 border-b border-slate-100">
+            <h2 className="font-heading text-base font-extrabold text-[#090e1a] mb-0.5">
+              Module Permissions &amp; Location Enforcement Matrix
+            </h2>
+            <p className="text-xs text-slate-500 mb-0">
+              All {allPermissions.length} RBAC keys and location boundaries are validated on Server Pages, AdminShell, and API endpoints.
+            </p>
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {allPermissions.map((perm) => (
-                <div
-                  key={perm.key}
-                  className="p-4 rounded-3 border border-[#e8edf2]/80 bg-[#f8fafc]/50 hover:bg-[#fdfaf2]/50 hover:border-[#c59b27]/30 transition-all flex items-start gap-3.5"
-                >
-                  <div className="w-9 h-9 rounded-full bg-white border border-[#e8edf2] flex items-center justify-center shrink-0 shadow-sm">
-                    {getDomainIcon(perm.key)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-bold text-[#1c274c]">{perm.label}</h4>
-                      <span className="font-mono text-[10px] text-[#78550d] bg-[#fdf5dd] px-2 py-0.5 rounded-full border border-[#e6cf8b]">
-                        {perm.key}
-                      </span>
+          <div className="space-y-5">
+            {permissionGroups.map(([groupName, items]) => (
+              <div key={groupName} className="space-y-2.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-0">
+                  {groupName}
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {items.map((perm) => (
+                    <div
+                      key={perm.key}
+                      className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 flex items-start gap-3"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                        {getDomainIcon(perm.key)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold text-[#090e1a] mb-0">{perm.label}</h4>
+                          <span className="font-mono text-[10px] text-[#78550d] bg-[#fdf5dd] px-2 py-0.5 rounded-full border border-[#e6cf8b]">
+                            {perm.key}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-1 mb-0 leading-snug">{perm.description}</p>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                      {perm.description}
-                    </p>
-                    <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2 text-[10px] text-slate-400">
-                      <span className="font-semibold text-slate-600">Roles:</span>
-                      <span className="text-amber-800 font-bold bg-amber-50 px-1.5 py-0.5 rounded">Superadmin</span>
-                      <span>•</span>
-                      <span className="text-sky-800 font-semibold bg-sky-50 px-1.5 py-0.5 rounded">Staff (Optional)</span>
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* TAB 4: SECURITY & GOVERNANCE VIEW */}
+      {/* TAB 4: SECURITY MODEL */}
       {activeTab === "security" && (
-        <div className="space-y-4">
-          <div
-            className="bg-white border border-[#e8edf2]/85 p-6 shadow-[0_4px_20px_rgba(15,23,42,0.03)] space-y-6"
-            
-          >
-            <div className="pb-4 border-b border-slate-100">
-              <h2 className="font-heading text-base font-bold text-[#1c274c] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Security Governance &amp; Cryptographic Architecture</span>
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                PrimeRides operates under strict enterprise defense-in-depth principles.
+        <div className="admin-data-card p-6 space-y-5">
+          <div className="pb-3 border-b border-slate-100">
+            <h2 className="font-heading text-base font-extrabold text-[#090e1a] mb-0.5">
+              Security &amp; Location Isolation Controls
+            </h2>
+            <p className="text-xs text-slate-500 mb-0">
+              Every permission, password, session, and hub assignment change immediately revokes old tokens and records an audit trail.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-5 rounded-2xl bg-[#090e1a] text-white space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#f7d58b]">
+                Location-Wise Isolation
+              </span>
+              <h3 className="text-sm font-bold text-white mb-0">Hub-Scoped Queries &amp; APIs</h3>
+              <p className="text-[11.5px] text-slate-300 leading-relaxed mb-0">
+                Hub-scoped staff only see cars, bookings, invoices, payments, KYC documents, customers, and leads belonging to their assigned locations; cross-hub requests return HTTP 403.
               </p>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* Policy 1: Argon2id */}
-              <div className="p-5 rounded-3 bg-[#1c274c] text-white border border-[#c59b27]/30 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10.5px] uppercase tracking-wider text-[#f7d58b] font-bold">
-                      Password Security
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#c59b27]/25 text-[#f7d58b] border border-[#c59b27]/40">
-                      Argon2id
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-white mt-2">Zero Fast Hashes</h3>
-                  <p className="text-[11px] text-slate-300 mt-1.5 leading-relaxed">
-                    Passwords are never hashed using single fast algorithms (MD5, plain SHA-256). Argon2id with memory-hard cost parameters protects administrative credentials against offline brute-force and GPU rainbow-table attacks.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-white/10 text-[10px] text-slate-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Argon2id Package Enforced</span>
-                </div>
-              </div>
-
-              {/* Policy 2: Ephemeral Tokens & Rotation */}
-              <div className="p-5 rounded-3 bg-white border border-[#e8edf2] shadow-sm flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10.5px] uppercase tracking-wider text-slate-500 font-bold">
-                      Token Lifecycle
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                      ≤ 15 Min JWT
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-[#1c274c] mt-2">Short-Lived Access Tokens</h3>
-                  <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
-                    Administrative web sessions use encrypted HTTP-only, SameSite=Lax, Secure cookies. Mobile access tokens are capped at ≤ 15 minutes with rotating refresh tokens stored hashed in the database with revocation support.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 text-[10px] text-slate-500 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Automatic Revocation Enabled</span>
-                </div>
-              </div>
-
-              {/* Policy 3: Immutable Audit Trail */}
-              <div className="p-5 rounded-3 bg-white border border-[#e8edf2] shadow-sm flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10.5px] uppercase tracking-wider text-slate-500 font-bold">
-                      Audit Logging
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      tbl_audit_logs
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-[#1c274c] mt-2">100% Mutation Recording</h3>
-                  <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
-                    Every mutating administrative action (staff onboarding, booking status changes, fleet updates, vehicle handovers) writes an immutable AuditLog row with actor ID, entity diff, IP address, and timestamp.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 text-[10px] text-slate-500 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Immutable DB Table</span>
-                </div>
-              </div>
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Session Invalidation
+              </span>
+              <h3 className="text-sm font-bold text-[#090e1a] mb-0">Instant Token Revocation</h3>
+              <p className="text-[11.5px] text-slate-600 leading-relaxed mb-0">
+                Changing permissions, hub assignments, password, or active status revokes all active sessions in tbl_sessions automatically.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Password Hashing
+              </span>
+              <h3 className="text-sm font-bold text-[#090e1a] mb-0">Argon2id + Full Audit Log</h3>
+              <p className="text-[11.5px] text-slate-600 leading-relaxed mb-0">
+                Salted Argon2id password storage plus immutable before/after audit diffs in tbl_audit_logs on every staff update.
+              </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* INSPECT PERMISSIONS MODAL */}
+      {/* INSPECT STAFF MODAL */}
       <AdminModal
         isOpen={Boolean(inspectingUser)}
         onClose={() => setInspectingUser(null)}
-        title="Administrative Access Profile"
-        subtitle={inspectingUser ? `Governance Profile for ${inspectingUser.name}` : undefined}
+        title={inspectingUser ? inspectingUser.name : "Staff Access"}
+        subtitle={inspectingUser ? `@${inspectingUser.username} · ${inspectingUser.email}` : undefined}
         size="lg"
       >
         {inspectingUser && (
-          <div className="space-y-5">
-            {/* Identity & Role Banner */}
-            <div className="p-4.5 rounded-3 bg-gradient-to-br from-[#fcfbf9] to-slate-50 border border-[#e8edf2] shadow-sm flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-3 bg-[#1c274c] border border-[#c59b27]/40 flex items-center justify-center text-[#f7d58b] font-heading font-black text-base shadow-sm">
-                  {inspectingUser.name.substring(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-heading text-sm font-bold text-[#1c274c]">{inspectingUser.name}</h4>
-                    <span className="font-mono text-xs text-slate-400">@{inspectingUser.username}</span>
-                  </div>
-                  <p className="text-xs text-slate-500 font-mono mt-0.5">{inspectingUser.email}</p>
-                </div>
-              </div>
-              <div className="text-right">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-[10.5px] font-bold uppercase text-slate-400 mb-1">Role Tier</div>
                 <AdminBadge variant={inspectingUser.role === "superadmin" ? "brand" : "info"}>
-                  {inspectingUser.role === "superadmin" ? "Superadmin Clearance" : "Scoped Administrator"}
+                  {inspectingUser.role === "superadmin" ? "Superadmin (*)" : "Operational Staff"}
                 </AdminBadge>
-                <div className="text-[10px] text-slate-400 mt-1 font-mono">Account ID #{inspectingUser.id}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-[10.5px] font-bold uppercase text-slate-400 mb-1">Hub Access Scope</div>
+                {renderHubBadges(inspectingUser)}
               </div>
             </div>
 
-            {/* Security Metadata Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-[#e8edf2]/80 text-center">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Security Status</span>
-                <span className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1 mt-0.5">
-                  <CheckCircle2 className="w-3 h-3" /> Active & Verified
-                </span>
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase text-slate-500">
+                Authorized Module Permissions
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-[#e8edf2]/80 text-center">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Password Storage</span>
-                <span className="text-xs font-mono font-bold text-slate-700 block mt-0.5">
-                  Argon2id Salted
-                </span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-[#e8edf2]/80 text-center">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Audit Tracking</span>
-                <span className="text-xs font-bold text-[#b0871d] block mt-0.5">
-                  All Mutations Logged
-                </span>
-              </div>
-            </div>
-
-            {/* Scope Details */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Authorized Domain Permissions
-                </h5>
-                <span className="text-[11px] font-semibold text-[#c59b27]">
-                  {inspectingUser.role === "superadmin" ? "Full Cluster Wildcard (*)" : `${inspectingUser.permissions.length} Domains Authorized`}
-                </span>
-              </div>
-
               {inspectingUser.role === "superadmin" ? (
-                <div className="p-4.5 rounded-3 bg-gradient-to-br from-[#fdfaf2] to-amber-50/40 border border-[#c59b27]/35 text-xs text-[#8d6910] space-y-2 shadow-sm">
-                  <div className="font-heading font-black text-sm flex items-center gap-2 text-[#b0871d]">
-                    <Sparkles className="w-4 h-4 text-[#c59b27]" />
-                    <span>Unrestricted Cluster Governance Privileges</span>
-                  </div>
-                  <p className="text-slate-600 leading-relaxed text-xs">
-                    This administrator possesses the supreme Superadmin clearance tier. They have complete, unconstrained authority across fleet inventory, customer reservations, KYC identity compliance approvals, pricing tariffs, and internal staff provisioning.
-                  </p>
+                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900">
+                  Superadmin has unrestricted wildcard access across all {allPermissions.length} modules and all rental hubs.
                 </div>
               ) : inspectingUser.permissions.length === 0 ? (
-                <div className="p-6 rounded-3 bg-slate-50 border border-[#e8edf2] text-center text-xs text-slate-400 italic">
-                  No operational permissions currently assigned to this account.
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 italic">
+                  No operational permissions assigned.
                 </div>
               ) : (
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
                   {inspectingUser.permissions.map((permKey) => {
-                    const meta = resolvePermissionMetadata(permKey);
+                    const meta = allPermissions.find((p) => p.key === permKey);
                     return (
-                      <div
-                        key={permKey}
-                        className="p-3 rounded-xl bg-white border border-[#e8edf2] flex items-center justify-between gap-3 shadow-sm hover:border-[#c59b27]/30 transition-colors"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-slate-50 border border-[#e8edf2]/80 flex items-center justify-center shrink-0">
-                            {getDomainIcon(permKey)}
+                      <div key={permKey} className="p-3 rounded-xl bg-white border border-slate-200 flex items-center gap-2.5">
+                        {getDomainIcon(permKey)}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#090e1a] truncate">
+                            {meta?.label || permKey}
                           </div>
-                          <div>
-                            <span className="text-xs font-bold text-[#1c274c] block leading-tight">
-                              {meta.label}
-                            </span>
-                            <span className="text-[11px] text-slate-500 block leading-tight mt-0.5">
-                              {meta.description}
-                            </span>
-                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">{permKey}</div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 flex items-center gap-1 shrink-0">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Authorized</span>
-                        </span>
                       </div>
                     );
                   })}
                 </div>
               )}
-            </div>
-
-            {/* Action Footer */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-              {inspectingUser && (inspectingUser.role !== "superadmin" || currentAdminRole === "superadmin") && (
-                <AdminButton
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  icon={<Edit2 className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    const target = inspectingUser;
-                    setInspectingUser(null);
-                    openEditModal(target);
-                  }}
-                >
-                  Edit Account
-                </AdminButton>
-              )}
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setInspectingUser(null)}
-              >
-                Close Profile
-              </AdminButton>
             </div>
           </div>
         )}
@@ -1459,7 +1310,7 @@ export default function StaffManager({
       <AdminModal
         isOpen={Boolean(editingUser)}
         onClose={() => setEditingUser(null)}
-        title={editingUser ? `Edit Staff: ${editingUser.name}` : "Edit Staff"}
+        title={editingUser ? `Edit Access: ${editingUser.name}` : "Edit Staff"}
         subtitle={editingUser ? `@${editingUser.username} · ${editingUser.email}` : undefined}
         size="lg"
         footer={
@@ -1492,7 +1343,7 @@ export default function StaffManager({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#c59b27]/40"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#c59b27]"
                 />
               </div>
 
@@ -1511,7 +1362,7 @@ export default function StaffManager({
                   }
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white disabled:bg-slate-50"
                 >
-                  <option value="staff">Scoped Staff</option>
+                  <option value="staff">Operational Staff</option>
                   {currentAdminRole === "superadmin" && (
                     <option value="superadmin">Superadmin (*)</option>
                   )}
@@ -1530,7 +1381,7 @@ export default function StaffManager({
                   placeholder="Leave blank to keep existing"
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#c59b27]/40"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#c59b27]"
                 />
               </div>
 
@@ -1544,47 +1395,117 @@ export default function StaffManager({
                 />
                 <div>
                   <div className="text-xs font-bold text-slate-800">Account Active</div>
-                  <div className="text-[11px] text-slate-500">
-                    Uncheck to temporarily block admin sign-in
-                  </div>
+                  <div className="text-[11px] text-slate-500">Uncheck to suspend sign-in</div>
                 </div>
               </label>
             </div>
 
             {editRole !== "superadmin" && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                  Scoped Permissions
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1">
-                  {allPermissions.map((p) => {
-                    const checked = Boolean(editPermissions[p.key]);
-                    return (
-                      <label
-                        key={p.key}
-                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                          checked
-                            ? "bg-amber-50/60 border-[#c59b27]/50"
-                            : "bg-white border-slate-200 hover:bg-slate-50"
+              <>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">Hub / Location Access</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={currentAdminLocationIds !== null}
+                        onClick={() => setEditLocationMode("all")}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          currentAdminLocationIds !== null
+                            ? "opacity-45 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400"
+                            : editLocationMode === "all"
+                            ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a] cursor-pointer"
+                            : "bg-white text-slate-700 border-slate-200 cursor-pointer"
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            setEditPermissions((prev) => ({ ...prev, [p.key]: e.target.checked }))
-                          }
-                          className="mt-0.5 rounded border-slate-300"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-800">{p.label}</div>
-                          <div className="text-[10.5px] font-mono text-slate-500">{p.key}</div>
-                        </div>
-                      </label>
-                    );
-                  })}
+                        All Hubs
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditLocationMode("scoped")}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                          editLocationMode === "scoped"
+                            ? "bg-[#fffbf0] text-[#8d6910] border-[#c59b27]"
+                            : "bg-white text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        Specific Hub(s)
+                      </button>
+                    </div>
+                  </div>
+                  {editLocationMode === "scoped" && (
+                    <div className="flex flex-wrap gap-2">
+                      {assignableLocations.map((loc) => {
+                        const checked = editLocationIds.includes(loc.id);
+                        const shortCity = loc.city.replace(/^Self Drive Car Rental in /i, "").trim();
+                        return (
+                          <button
+                            key={loc.id}
+                            type="button"
+                            onClick={() => toggleEditLocation(loc.id)}
+                            className={`px-3 py-1.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                              checked
+                                ? "bg-[#090e1a] text-[#f7d58b] border-[#090e1a]"
+                                : "bg-white text-slate-700 border-slate-200"
+                            }`}
+                          >
+                            <MapPin className="w-3 h-3" />
+                            <span>{shortCity} ({loc.name})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-0">
+                      Module Permissions
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {STAFF_ROLE_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyPresetToEdit(preset.permissions)}
+                          className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-[10.5px] font-bold text-slate-700 border border-slate-200 cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-1">
+                    {allPermissions.map((p) => {
+                      const checked = Boolean(editPermissions[p.key]);
+                      return (
+                        <label
+                          key={p.key}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                            checked
+                              ? "bg-amber-50/60 border-[#c59b27]/50"
+                              : "bg-white border-slate-200 hover:bg-slate-50"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setEditPermissions((prev) => ({ ...prev, [p.key]: e.target.checked }))
+                            }
+                            className="mt-0.5 rounded border-slate-300"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-800">{p.label}</div>
+                            <div className="text-[10.5px] font-mono text-slate-500">{p.key}</div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
             )}
           </form>
         )}

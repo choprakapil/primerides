@@ -1,6 +1,6 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import FleetManager from "@/components/admin/FleetManager";
 import { PageContainer } from "@/components/admin/ui";
@@ -20,9 +20,12 @@ export default async function AdminCarsPage() {
     );
   }
 
+  const locWhere = getLocationScopeWhere(admin);
+  const hubIdWhere = getLocationScopeWhere(admin, "id");
+
   const [cars, categories, locations, siteSettings] = await Promise.all([
     prisma.car.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...locWhere },
       include: {
         category: true,
         location: true,
@@ -35,14 +38,14 @@ export default async function AdminCarsPage() {
       include: {
         _count: {
           select: {
-            cars: { where: { deleted_at: null } },
+            cars: { where: { deleted_at: null, ...locWhere } },
           },
         },
       },
       orderBy: [{ sort_order: "asc" }, { id: "asc" }],
     }),
     prisma.location.findMany({
-      where: { is_active: true },
+      where: { is_active: true, deleted_at: null, ...hubIdWhere },
       orderBy: { sort_order: "asc" },
     }),
     getSiteSettingsAsync().catch(() => getSiteSettings()),

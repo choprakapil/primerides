@@ -29,7 +29,13 @@ export async function GET(req: NextRequest) {
     }
 
     const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.DOCUMENTS_MANAGE);
-    const documents = await getAdminDocumentsWithSignedUrls(status, customerId);
+    const documents = await getAdminDocumentsWithSignedUrls(
+      status,
+      customerId,
+      50,
+      0,
+      admin.role === "superadmin" ? null : admin.allowedLocationIds
+    );
     return apiSuccess({ documents, canManage }, "Admin documents retrieved successfully.");
   } catch (err: any) {
     return apiError(err.message || "Failed to retrieve documents for admin review", 500);

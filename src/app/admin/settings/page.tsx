@@ -31,9 +31,9 @@ export default function AdminSettingsPage() {
   const [settings, setSettings] = useState({
     brandName: "PrimeRides",
     tagline: "Ultra-Luxury & Self-Drive Fleet in Delhi NCR & Lucknow",
-    phone: "+91 99999 99999",
-    email: "concierge@primerides.in",
-    supportEmail: "reservations@primerides.in",
+    phone: "+91 88000 03301",
+    email: "support@primerides.in",
+    supportEmail: "bookings@primerides.in",
     businessHours: "24 Hours / 7 Days Concierge Service",
     defaultChauffeurRatePerDay: 1500,
     gstNumber: "07AABCP1234F1Z5",
@@ -51,10 +51,10 @@ export default function AdminSettingsPage() {
       lucknow: "Chaudhary Charan Singh International Airport (CCS), Terminal 2 & Gomti Nagar Hub, Lucknow 226009",
     },
     socialLinks: {
-      instagram: "https://instagram.com/primerides",
-      facebook: "https://facebook.com/primerides",
-      twitter: "https://x.com/primerides",
-      youtube: "https://youtube.com/@primerides",
+      instagram: "https://www.instagram.com/primeridesselfdrive/",
+      facebook: "",
+      twitter: "",
+      youtube: "",
       linkedin: "https://linkedin.com/company/primerides",
     },
   });
@@ -303,7 +303,7 @@ export default function AdminSettingsPage() {
                     value={settings.email}
                     onChange={(e) => setSettings({ ...settings, email: e.target.value })}
                     className="form-control"
-                    placeholder="concierge@primerides.in"
+                    placeholder="support@primerides.in"
                   />
                 </div>
               </div>
@@ -321,7 +321,7 @@ export default function AdminSettingsPage() {
                     value={settings.supportEmail}
                     onChange={(e) => setSettings({ ...settings, supportEmail: e.target.value })}
                     className="form-control"
-                    placeholder="reservations@primerides.in"
+                    placeholder="bookings@primerides.in"
                   />
                 </div>
               </div>
@@ -771,7 +771,7 @@ export default function AdminSettingsPage() {
                       })
                     }
                     className="form-control"
-                    placeholder="https://facebook.com/primerides"
+                    placeholder="https://facebook.com/primerides (optional)"
                   />
                 </div>
               </div>

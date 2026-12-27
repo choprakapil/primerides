@@ -4,7 +4,7 @@ import CustomHeadTags from "@/components/CustomHeadTags";
 import BottomSeoSection from "@/components/BottomSeoSection";
 import { buildPageMetadata, getPageMeta } from "@/server/seo";
 import { prisma } from "@/server/db/client";
-import { getHomepageConfigAsync, getLocationsPageCmsConfigAsync } from "@/server/settings";
+import { getLocationsPageCmsConfigAsync } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function generateMetadata() {
 }
 
 export default async function LocationsPage() {
-  const [locsResult, homepage, locationsCms, seoMeta] = await Promise.all([
+  const [locsResult, locationsCms, seoMeta] = await Promise.all([
     prisma.location
       .findMany({
         where: { deleted_at: null, is_active: true },
@@ -28,25 +28,16 @@ export default async function LocationsPage() {
         console.error("[Locations Page] Failed to query live locations:", error);
         return [];
       }),
-    getHomepageConfigAsync(),
     getLocationsPageCmsConfigAsync(),
     getPageMeta("/locations"),
   ]);
-
-  const legacyStrip = homepage.pages?.locationsPage;
 
   return (
     <>
       <CustomHeadTags html={seoMeta?.custom_head_html} />
       <LocationsPageClient
         dbLocations={locsResult}
-        cmsConfig={{
-          ...locationsCms,
-          stripText: locationsCms.stripText || legacyStrip?.stripText || "",
-          primaryButtonText: locationsCms.primaryButtonText || legacyStrip?.primaryButtonText || "Browse Live Fleet",
-          primaryButtonHref: locationsCms.primaryButtonHref || legacyStrip?.primaryButtonHref || "/cars",
-          secondaryButtonText: locationsCms.secondaryButtonText || legacyStrip?.secondaryButtonText || "WhatsApp Concierge",
-        }}
+        cmsConfig={locationsCms}
         pageConfig={{
           title: seoMeta?.page_title?.trim() || "Delhi NCR & Lucknow Mobility Networks",
           breadcrumb: seoMeta?.breadcrumb_label?.trim() || "Airport Hubs & Locations",

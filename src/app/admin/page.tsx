@@ -1,7 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import PageContainer from "@/components/admin/ui/PageContainer";
 import PageHeader from "@/components/admin/ui/PageHeader";
 import AdminButton from "@/components/admin/ui/AdminButton";
@@ -30,8 +30,11 @@ export default async function AdminDashboardPage() {
   const now = new Date();
   const oneYearAgo = new Date(now);
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+  const locWhere = getLocationScopeWhere(admin);
+  const hubIdWhere = getLocationScopeWhere(admin, "id");
+  const isScoped = Object.keys(locWhere).length > 0;
 
-  // Fetch real database records in parallel
+  // Fetch real database records in parallel (respecting location-wise staff scope)
   const [
     cars,
     locations,
@@ -43,7 +46,7 @@ export default async function AdminDashboardPage() {
     recentBookings,
   ] = await Promise.all([
     prisma.car.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...locWhere },
       select: {
         id: true,
         name: true,
@@ -54,7 +57,7 @@ export default async function AdminDashboardPage() {
       },
     }),
     prisma.location.findMany({
-      where: { deleted_at: null, is_active: true },
+      where: { deleted_at: null, is_active: true, ...hubIdWhere },
       select: { id: true, city: true, name: true, address: true },
       orderBy: { sort_order: "asc" },
     }),
@@ -62,6 +65,7 @@ export default async function AdminDashboardPage() {
       where: {
         deleted_at: null,
         created_at: { gte: oneYearAgo },
+        ...locWhere,
       },
       select: {
         id: true,
@@ -79,6 +83,7 @@ export default async function AdminDashboardPage() {
             status: { in: ["successful", "captured"] },
             payment_method: { not: "refund" },
             created_at: { gte: oneYearAgo },
+            ...(isScoped ? { booking: { deleted_at: null, ...locWhere } } : {}),
           },
           select: {
             amount: true,
@@ -87,11 +92,28 @@ export default async function AdminDashboardPage() {
           },
         })
       : Promise.resolve([]),
-    prisma.identityDocument.count({ where: { status: "pending" } }),
-    prisma.customerUser.count({ where: { deleted_at: null } }),
-    prisma.customerUser.count({ where: { deleted_at: null, is_verified: true } }),
+    prisma.identityDocument.count({
+      where: {
+        status: "pending",
+        deleted_at: null,
+        ...(isScoped ? { customer: { bookings: { some: { deleted_at: null, ...locWhere } } } } : {}),
+      },
+    }),
+    prisma.customerUser.count({
+      where: {
+        deleted_at: null,
+        ...(isScoped ? { bookings: { some: { deleted_at: null, ...locWhere } } } : {}),
+      },
+    }),
+    prisma.customerUser.count({
+      where: {
+        deleted_at: null,
+        is_verified: true,
+        ...(isScoped ? { bookings: { some: { deleted_at: null, ...locWhere } } } : {}),
+      },
+    }),
     prisma.booking.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...locWhere },
       take: 6,
       orderBy: { created_at: "desc" },
       include: {

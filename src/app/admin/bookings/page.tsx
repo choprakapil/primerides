@@ -1,6 +1,13 @@
 import React from "react";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import {
+  getCurrentAdmin,
+  hasAdminPermission,
+  getLocationScopeWhere,
+  getAllowedCityTermsForAdmin,
+  doesLeadMatchCityTerms,
+  ADMIN_PERMISSIONS,
+} from "@/server/auth/rbac";
 import ForbiddenCard from "@/components/admin/ForbiddenCard";
 import BookingsManager from "@/components/admin/BookingsManager";
 import { PageContainer } from "@/components/admin/ui";
@@ -28,10 +35,13 @@ export default async function AdminBookingsPage() {
   const canManage = hasAdminPermission(admin, ADMIN_PERMISSIONS.BOOKINGS_MANAGE);
   const canManagePayments = hasAdminPermission(admin, ADMIN_PERMISSIONS.PAYMENTS_MANAGE);
   const canManageLeads = hasAdminPermission(admin, ADMIN_PERMISSIONS.LEADS_MANAGE);
+  const locWhere = getLocationScopeWhere(admin);
+  const hubIdWhere = getLocationScopeWhere(admin, "id");
+  const allowedLeadCities = canManageLeads ? await getAllowedCityTermsForAdmin(admin) : null;
 
-  const [bookings, leads, verifiedCustomerDocs, availableCars, availableLocations, siteSettings] = await Promise.all([
+  const [bookings, rawLeads, verifiedCustomerDocs, availableCars, availableLocations, siteSettings] = await Promise.all([
     prisma.booking.findMany({
-      where: { deleted_at: null },
+      where: { deleted_at: null, ...locWhere },
       include: {
         car: true,
         location: true,
@@ -55,7 +65,7 @@ export default async function AdminBookingsPage() {
       select: { customer_id: true },
     }),
     prisma.car.findMany({
-      where: { deleted_at: null, is_available: true },
+      where: { deleted_at: null, is_available: true, ...locWhere },
       select: {
         id: true,
         name: true,
@@ -84,12 +94,19 @@ export default async function AdminBookingsPage() {
       orderBy: { name: "asc" },
     }),
     prisma.location.findMany({
-      where: { is_active: true },
+      where: { is_active: true, deleted_at: null, ...hubIdWhere },
       select: { id: true, name: true, city: true },
       orderBy: { name: "asc" },
     }),
     getSiteSettingsAsync().catch(() => getSiteSettings()),
   ]);
+
+  const leads =
+    allowedLeadCities !== null
+      ? rawLeads.filter((l) =>
+          doesLeadMatchCityTerms(`${l.subject || ""} ${l.message || ""}`, allowedLeadCities)
+        )
+      : rawLeads;
 
   const defaultChauffeurRate = resolveEffectiveChauffeurRate(
     null,

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { prisma } from "@/server/db/client";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import {
   addBookingExtraCharge,
   getBookingExtraCharges,
@@ -32,6 +33,14 @@ export async function GET(
     return apiError("Invalid booking ID.", 400);
   }
 
+  const bookingMeta = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { location_id: true, car: { select: { location_id: true } } },
+  });
+  if (bookingMeta && !hasLocationAccess(admin, bookingMeta.location_id ?? bookingMeta.car?.location_id)) {
+    return apiError("Forbidden: Booking belongs to a hub outside your assigned location scope.", 403);
+  }
+
   const charges = await getBookingExtraCharges(bookingId);
   return apiSuccess({ extraCharges: charges });
 }
@@ -54,6 +63,14 @@ export async function POST(
   const bookingId = parseInt(id, 10);
   if (!bookingId || Number.isNaN(bookingId)) {
     return apiError("Invalid booking ID.", 400);
+  }
+
+  const bookingMetaPost = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { location_id: true, car: { select: { location_id: true } } },
+  });
+  if (bookingMetaPost && !hasLocationAccess(admin, bookingMetaPost.location_id ?? bookingMetaPost.car?.location_id)) {
+    return apiError("Forbidden: Booking belongs to a hub outside your assigned location scope.", 403);
   }
 
   const body = await req.json().catch(() => ({}));
@@ -98,6 +115,14 @@ export async function DELETE(
   const bookingId = parseInt(id, 10);
   if (!bookingId || Number.isNaN(bookingId)) {
     return apiError("Invalid booking ID.", 400);
+  }
+
+  const bookingMetaDel = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { location_id: true, car: { select: { location_id: true } } },
+  });
+  if (bookingMetaDel && !hasLocationAccess(admin, bookingMetaDel.location_id ?? bookingMetaDel.car?.location_id)) {
+    return apiError("Forbidden: Booking belongs to a hub outside your assigned location scope.", 403);
   }
 
   const { searchParams } = new URL(req.url);

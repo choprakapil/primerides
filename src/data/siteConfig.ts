@@ -43,8 +43,8 @@ export const SITE_CONFIG: SiteConfig = {
     gurgaon: "DLF Cyber City, Sector 24, Gurugram, Haryana 122002",
   },
   socialLinks: {
-    instagram: "https://instagram.com/primerides",
-    facebook: "https://facebook.com/primerides",
+    instagram: "https://www.instagram.com/primeridesselfdrive/",
+    facebook: "",
     youtube: "https://youtube.com/@primerides",
     twitter: "https://twitter.com/primerides",
     linkedin: "https://linkedin.com/company/primerides",

@@ -467,7 +467,7 @@ export default function AdminCmsFooterPage() {
                     className="form-control form-control-sm rounded-3"
                     value={footerConfig.supportPhone}
                     onChange={(e) => setFooterConfig({ ...footerConfig, supportPhone: e.target.value })}
-                    placeholder="+91 90453 01702"
+                    placeholder="+91 88000 03301"
                   />
                   <div className="form-text text-[11px] text-muted">Shown in Footer Support bar &amp; Contact Details column.</div>
                 </div>
@@ -497,7 +497,7 @@ export default function AdminCmsFooterPage() {
                           socialLinks: { ...(footerConfig.socialLinks || {}), facebook: e.target.value },
                         })
                       }
-                      placeholder="https://facebook.com/primerides"
+                      placeholder="https://facebook.com/primerides (optional)"
                     />
                   </div>
                   <div>
@@ -572,7 +572,7 @@ export default function AdminCmsFooterPage() {
                           socialLinks: { ...(footerConfig.socialLinks || {}), whatsappNumber: e.target.value },
                         })
                       }
-                      placeholder="+919045301702"
+                      placeholder="+918800003301"
                     />
                   </div>
                   <div className="form-check form-switch pt-1">

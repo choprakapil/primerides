@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, hasLocationAccess, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 import { recordForensicEvent } from "@/server/logging/forensic";
 import { RENTAL_MODES } from "@/lib/pricing";
@@ -31,6 +31,9 @@ export async function PUT(
     });
     if (!existingCar || existingCar.deleted_at) {
       return apiError("Vehicle not found.", 404);
+    }
+    if (!hasLocationAccess(admin, existingCar.location_id)) {
+      return apiError("Forbidden: Vehicle belongs to a hub outside your assigned location scope.", 403);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -78,6 +81,10 @@ export async function PUT(
         }
         nextChauffeurRate = rateNum;
       }
+    }
+
+    if (location_id !== undefined && !hasLocationAccess(admin, parseInt(String(location_id), 10))) {
+      return apiError("Forbidden: Target location is outside your assigned location scope.", 403);
     }
 
     // Check slug uniqueness if changed
@@ -251,6 +258,9 @@ export async function DELETE(
     const car = await prisma.car.findUnique({ where: { id: carId } });
     if (!car || car.deleted_at) {
       return apiError("Vehicle not found.", 404);
+    }
+    if (!hasLocationAccess(admin, car.location_id)) {
+      return apiError("Forbidden: Vehicle belongs to a hub outside your assigned location scope.", 403);
     }
 
     // Guard against deleting a car that has active or upcoming reservations

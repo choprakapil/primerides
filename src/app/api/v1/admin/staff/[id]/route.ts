@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/client";
 import {
   getCurrentAdmin,
   hasAdminPermission,
   ADMIN_PERMISSIONS,
 } from "@/server/auth/rbac";
+import { normalizeAllowedLocationIds } from "@/lib/adminRbac";
 import { hashPassword } from "@/server/auth/passwords";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
@@ -45,7 +47,7 @@ export async function PATCH(
     }
 
     const body = await req.json().catch(() => ({}));
-    const { name, role, permissions, is_active, password } = body;
+    const { name, role, permissions, allowedLocationIds, is_active, password } = body;
 
     if (target.role === "superadmin" && admin.role !== "superadmin") {
       return apiError("Forbidden: Only a Superadmin can modify another Superadmin account.", 403);
@@ -61,8 +63,10 @@ export async function PATCH(
       updateData.name = trimmedName;
     }
 
+    const nextRole = role !== undefined ? String(role).trim().toLowerCase() : target.role;
+
     if (role !== undefined) {
-      const requestedRole = String(role).trim().toLowerCase();
+      const requestedRole = nextRole;
       if (requestedRole !== "staff" && requestedRole !== "superadmin") {
         return apiError("Role must be 'staff' or 'superadmin'.", 400);
       }
@@ -73,6 +77,38 @@ export async function PATCH(
         return apiError("You cannot demote your own Superadmin account.", 400);
       }
       updateData.role = requestedRole;
+      if (requestedRole === "superadmin") {
+        updateData.allowed_location_ids = Prisma.DbNull;
+      }
+    }
+
+    if (allowedLocationIds !== undefined && nextRole !== "superadmin") {
+      if (allowedLocationIds === null) {
+        if (admin.allowedLocationIds !== null) {
+          return apiError("Forbidden: Scoped admins cannot grant unrestricted all-hub access.", 403);
+        }
+        updateData.allowed_location_ids = Prisma.DbNull;
+      } else if (Array.isArray(allowedLocationIds)) {
+        const parsedIds = normalizeAllowedLocationIds(allowedLocationIds, "staff") || [];
+        if (parsedIds.length === 0) {
+          return apiError("Select at least one hub when restricting staff by location.", 400);
+        }
+        if (admin.allowedLocationIds !== null) {
+          const outside = parsedIds.filter((id) => !admin.allowedLocationIds!.includes(id));
+          if (outside.length > 0) {
+            return apiError("Forbidden: You cannot assign hubs outside your own access scope.", 403);
+          }
+        }
+        const existingLocs = await prisma.location.count({
+          where: { id: { in: parsedIds }, deleted_at: null },
+        });
+        if (existingLocs !== parsedIds.length) {
+          return apiError("One or more selected location IDs do not exist.", 400);
+        }
+        updateData.allowed_location_ids = parsedIds;
+      } else {
+        return apiError("allowedLocationIds must be an array of hub IDs or null.", 400);
+      }
     }
 
     if (permissions !== undefined) {
@@ -123,12 +159,19 @@ export async function PATCH(
           email: true,
           role: true,
           permissions: true,
+          allowed_location_ids: true,
           is_active: true,
           created_at: true,
         },
       });
 
-      if (updateData.password || updateData.is_active === false || updateData.role !== undefined || updateData.permissions !== undefined) {
+      if (
+        updateData.password ||
+        updateData.is_active === false ||
+        updateData.role !== undefined ||
+        updateData.permissions !== undefined ||
+        updateData.allowed_location_ids !== undefined
+      ) {
         await tx.session.updateMany({
           where: { user_id: targetId, user_type: "admin", is_revoked: false },
           data: { is_revoked: true },
@@ -138,6 +181,9 @@ export async function PATCH(
       const auditAfter = { ...updateData };
       if ("password" in auditAfter) {
         auditAfter.password = "[REDACTED_HASH]";
+      }
+      if (updateData.allowed_location_ids === Prisma.DbNull) {
+        auditAfter.allowed_location_ids = null;
       }
 
       await tx.auditLog.create({
@@ -151,6 +197,7 @@ export async function PATCH(
             name: target.name,
             role: target.role,
             permissions: target.permissions,
+            allowed_location_ids: target.allowed_location_ids,
             is_active: target.is_active,
           },
           after_state: auditAfter,
@@ -168,6 +215,7 @@ export async function PATCH(
         email: updated.email,
         role: updated.role,
         permissions: Array.isArray(updated.permissions) ? (updated.permissions as string[]) : [],
+        allowed_location_ids: normalizeAllowedLocationIds(updated.allowed_location_ids, updated.role),
         is_active: updated.is_active,
         created_at: updated.created_at.toISOString(),
       },

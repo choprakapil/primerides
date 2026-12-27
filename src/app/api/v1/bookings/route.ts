@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
       return apiError(result.error || "Booking creation failed", result.statusCode || 400);
     }
 
-    return apiCreated(result.booking, "Your luxury ride reservation has been confirmed.");
+    return apiCreated(result.booking, "Your reservation has been created and is awaiting payment.");
   } catch (err: any) {
     console.error("Booking API error:", err);
     return apiError(err.message || "Failed to process booking reservation", 500);

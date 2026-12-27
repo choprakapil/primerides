@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import { getCurrentAdmin, hasAdminPermission, getLocationScopeWhere, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +21,13 @@ export async function GET(req: NextRequest) {
       return apiError("Forbidden: Missing permission to view payment ledger.", 403);
     }
 
+    const locScope = getLocationScopeWhere(admin);
+
     const [payments, bookings] = await Promise.all([
       prisma.payment.findMany({
+        ...(Object.keys(locScope).length > 0
+          ? { where: { booking: { deleted_at: null, ...locScope } } }
+          : {}),
         include: {
           booking: {
             include: {
@@ -77,7 +82,7 @@ export async function GET(req: NextRequest) {
         orderBy: { created_at: "desc" },
       }),
       prisma.booking.findMany({
-        where: { deleted_at: null },
+        where: { deleted_at: null, ...locScope },
         select: {
           id: true,
           booking_code: true,

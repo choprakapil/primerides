@@ -285,7 +285,7 @@
   },
   "pages": {
     "locationsPage": {
-      "stripText": "24/7 Doorstep Delivery & Curbside Airport Handover across Delhi NCR & Lucknow",
+      "stripText": "",
       "primaryButtonText": "Browse Live Fleet",
       "primaryButtonHref": "/cars",
       "secondaryButtonText": "WhatsApp Concierge",

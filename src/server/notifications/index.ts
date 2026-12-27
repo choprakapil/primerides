@@ -20,6 +20,7 @@
  */
 
 import "server-only";
+import { SITE_CONFIG } from "@/data/siteConfig";
 import {
   getSiteSettings,
   getNotificationSettings,
@@ -453,7 +454,7 @@ export async function sendSMS(phone: string, message: string, dltTemplateId?: st
  */
 export function generateWhatsAppConciergeLink(phone?: string, text?: string): string {
   const settings = getSiteSettings();
-  const rawTarget = phone || settings.whatsapp || "+91-90453-01702";
+  const rawTarget = phone || settings.whatsapp || SITE_CONFIG.whatsapp;
   const cleanDigits = rawTarget.replace(/[^0-9]/g, "");
   const formattedPhone = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
   const defaultText = text || "Hello PrimeRides Concierge, I would like to inquire about a luxury car reservation.";
@@ -789,7 +790,7 @@ export async function notifyBookingConfirmed(ctx: BookingNotificationContext): P
 
   const smsBody = isPendingPayment
     ? `Hi ${ctx.customerName}, your PrimeRides reservation ${ctx.bookingCode} for ${ctx.carName} is created and awaiting payment (${amountText}). Complete payment in your portal: ${siteUrl}/account/bookings`
-    : `Hi ${ctx.customerName}, your PrimeRides booking for ${ctx.carName} is confirmed! Code: ${ctx.bookingCode}. Pickup: ${startFormatted}. Complete your KYC at ${siteUrl}/account/documents prior to handover. Concierge: ${settings.whatsapp || "+91-90453-01702"}`;
+    : `Hi ${ctx.customerName}, your PrimeRides booking for ${ctx.carName} is confirmed! Code: ${ctx.bookingCode}. Pickup: ${startFormatted}. Complete your KYC at ${siteUrl}/account/documents prior to handover. Concierge: ${settings.whatsapp || SITE_CONFIG.whatsapp}`;
 
   const tplLang =
     process.env.VEBLIKA_TEMPLATE_LANGUAGE?.trim() ||
@@ -907,7 +908,7 @@ export async function notifyBookingConfirmed(ctx: BookingNotificationContext): P
         "⚠️ Mandatory KYC: Please upload your valid Driving Licence and Aadhaar/Passport before arriving for vehicle handover.",
       ctaText: isPendingPayment ? "Complete Payment Now" : "Upload KYC Documents",
       ctaUrl: isPendingPayment ? `${siteUrl}/account/bookings` : `${siteUrl}/account/documents`,
-      footerNote: `Need assistance? WhatsApp our concierge at ${settings.whatsapp || "+91-90453-01702"}.`,
+      footerNote: `Need assistance? WhatsApp our concierge at ${settings.whatsapp || SITE_CONFIG.whatsapp}.`,
     });
 
     promises.push(
@@ -1001,7 +1002,7 @@ export async function notifyKycStatusChange(ctx: KycNotificationContext): Promis
       warningText: !isApproved && ctx.rejectionReason ? `Reason: ${ctx.rejectionReason}` : undefined,
       ctaText: isApproved ? "View My Bookings" : "Re-Upload Documents",
       ctaUrl: isApproved ? `${siteUrl}/account/bookings` : `${siteUrl}/account/documents`,
-      footerNote: `If you have questions regarding document standards, please message us on WhatsApp: ${settings.whatsapp || "+91-90453-01702"}.`,
+      footerNote: `If you have questions regarding document standards, please message us on WhatsApp: ${settings.whatsapp || SITE_CONFIG.whatsapp}.`,
     });
 
     promises.push(

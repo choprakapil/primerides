@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/client";
-import { getCurrentAdmin, hasAdminPermission, ADMIN_PERMISSIONS } from "@/server/auth/rbac";
+import {
+  getCurrentAdmin,
+  hasAdminPermission,
+  getAllowedCityTermsForAdmin,
+  doesLeadMatchCityTerms,
+  ADMIN_PERMISSIONS,
+} from "@/server/auth/rbac";
 import { apiError, apiSuccess, apiUnauthorized } from "@/server/utils/api-response";
 
 /**
@@ -20,6 +26,19 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
+
+    const allowedTerms = await getAllowedCityTermsForAdmin(admin);
+    if (allowedTerms !== null) {
+      const allLeads = await prisma.contactLead.findMany({
+        where: { deleted_at: null },
+        orderBy: { created_at: "desc" },
+      });
+      const scoped = allLeads.filter((l) =>
+        doesLeadMatchCityTerms(`${l.subject || ""} ${l.message || ""}`, allowedTerms)
+      );
+      const paged = scoped.slice(skip, skip + limit);
+      return apiSuccess({ leads: paged, pagination: { total: scoped.length, page, limit, pages: Math.ceil(scoped.length / limit) } });
+    }
 
     const [leads, total] = await Promise.all([
       prisma.contactLead.findMany({
@@ -66,6 +85,12 @@ export async function PATCH(req: NextRequest) {
         : null;
     if (!existing || existing.deleted_at) {
       return apiError("Lead not found.", 404);
+    }
+    const allowedTermsPatch = await getAllowedCityTermsForAdmin(admin);
+    if (
+      !doesLeadMatchCityTerms(`${existing.subject || ""} ${existing.message || ""}`, allowedTermsPatch)
+    ) {
+      return apiError("Forbidden: Lead belongs to a city outside your assigned location scope.", 403);
     }
 
     const updated = await prisma.contactLead.update({
@@ -116,6 +141,12 @@ export async function DELETE(req: NextRequest) {
     const existing = await prisma.contactLead.findUnique({ where: { id: leadId } });
     if (!existing || existing.deleted_at) {
       return apiError("Lead not found.", 404);
+    }
+    const allowedTermsDel = await getAllowedCityTermsForAdmin(admin);
+    if (
+      !doesLeadMatchCityTerms(`${existing.subject || ""} ${existing.message || ""}`, allowedTermsDel)
+    ) {
+      return apiError("Forbidden: Lead belongs to a city outside your assigned location scope.", 403);
     }
 
     await prisma.contactLead.update({

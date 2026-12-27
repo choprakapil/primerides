@@ -40,7 +40,19 @@ export async function GET(
     if (!isAuthorized) {
       const admin = await getCurrentAdmin(req);
       if (admin && (admin.role === "superadmin" || hasAdminPermission(admin, [ADMIN_PERMISSIONS.DOCUMENTS_MANAGE, ADMIN_PERMISSIONS.BOOKINGS_VIEW]))) {
-        isAuthorized = true;
+        if (admin.role === "superadmin" || !Array.isArray(admin.allowedLocationIds)) {
+          isAuthorized = true;
+        } else {
+          const inScope = await prisma.booking.findFirst({
+            where: {
+              customer_id: doc.customer_id,
+              deleted_at: null,
+              location_id: { in: admin.allowedLocationIds },
+            },
+            select: { id: true },
+          });
+          if (inScope) isAuthorized = true;
+        }
       }
     }
 

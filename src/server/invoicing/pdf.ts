@@ -19,6 +19,8 @@
  */
 
 import { formatIstDate, formatIstDateTime } from "@/lib/dates";
+import { getPublicSiteUrl } from "@/lib/public-url";
+import { SITE_CONFIG } from "@/data/siteConfig";
 import { prisma } from "../db/client";
 import { getSiteSettings, getSiteSettingsAsync } from "@/server/settings";
 import { computeBookingPaymentSummary, roundCurrency } from "@/server/payments/accounting";
@@ -647,8 +649,15 @@ export function generateTaxInvoicePdf(data: TaxInvoiceData): Buffer {
     6.8,
     [0.45, 0.45, 0.5]
   );
+  const publicHost = (() => {
+    try {
+      return new URL(getPublicSiteUrl()).host;
+    } catch {
+      return "new.primerides.in";
+    }
+  })();
   drawText(
-    "PrimeRides Mobility 24/7 Operations Concierge: +91 90453 01702  |  reservations@primerides.in  |  primerides.in",
+    `${data.supplier.brandName} 24/7 Operations Concierge: ${data.supplier.phone}  |  ${data.supplier.email}  |  ${publicHost}`,
     leftMargin,
     footerY - 10,
     "/F2",
@@ -812,8 +821,8 @@ export async function getInvoiceDataForBooking(bookingId: number): Promise<TaxIn
       sacCode,
       address,
       state,
-      phone: siteSettings.phone || "+91 90453 01702",
-      email: siteSettings.supportEmail || "support@primerides.in",
+      phone: siteSettings.phone || SITE_CONFIG.phone,
+      email: siteSettings.supportEmail || siteSettings.email || SITE_CONFIG.email,
     },
     customer: {
       name: booking.full_name,

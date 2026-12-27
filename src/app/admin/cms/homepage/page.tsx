@@ -2642,7 +2642,7 @@ export default function AdminCmsHomepage() {
                     href: "/cars",
                     whatsappEnabled: true,
                     whatsappLabel: "WhatsApp",
-                    whatsappNumber: "+919045301702",
+                    whatsappNumber: "+918800003301",
                     whatsappMessage: "Hi PrimeRides, I want to book a car in New City Hub.",
                   },
                 ])
@@ -2872,7 +2872,7 @@ export default function AdminCmsHomepage() {
                                   next[idx] = { ...next[idx], whatsappNumber: e.target.value };
                                   setHubs(next);
                                 }}
-                                placeholder="+919045301702"
+                                placeholder="+918800003301"
                               />
                             </div>
                             <div className="col-12">
