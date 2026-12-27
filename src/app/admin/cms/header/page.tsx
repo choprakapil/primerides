@@ -785,7 +785,7 @@ export default function AdminCmsHeaderPage() {
                     placeholder="+918800003301"
                   />
                   <div className="form-text text-muted text-[11px]">
-                    Uses direct tel: dial when icon is a phone icon, or WhatsApp chat when using a WhatsApp icon.
+                    Opens WhatsApp chat (or dials via tel: when WhatsApp Concierge pill is enabled separately).
                   </div>
                 </div>
 

@@ -699,14 +699,14 @@ export default function Navbar() {
             )}
 
           {headerButtons.phoneButton.enabled && (() => {
-            const isPhoneBtnWhatsapp = (headerButtons.phoneButton.icon || "").toLowerCase().includes("whatsapp");
+            const actAsPhoneCall = Boolean(headerButtons.whatsappButton.enabled);
             const waDigits = headerButtons.phoneButton.phoneNumber.replace(/[^0-9]/g, "") || SITE_CONFIG.whatsappRaw;
             const telValue = headerButtons.phoneButton.phoneNumber.replace(/[^0-9+]/g, "") || SITE_CONFIG.phoneRaw;
             return (
               <a
-                href={isPhoneBtnWhatsapp ? `https://wa.me/${waDigits}` : `tel:${telValue}`}
-                target={isPhoneBtnWhatsapp ? "_blank" : undefined}
-                rel={isPhoneBtnWhatsapp ? "noopener noreferrer" : undefined}
+                href={actAsPhoneCall ? `tel:${telValue}` : `https://wa.me/${waDigits}`}
+                target={actAsPhoneCall ? undefined : "_blank"}
+                rel={actAsPhoneCall ? undefined : "noopener noreferrer"}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="btn-prime navbar-whatsapp-btn d-none d-md-inline-flex align-items-center gap-2"
                 style={{ padding: "8px 20px", fontSize: "13px", borderRadius: "30px" }}
@@ -716,9 +716,9 @@ export default function Navbar() {
                   {headerButtons.phoneButton.label &&
                   !/^\+?\d[\d\s-]{6,}$/.test(headerButtons.phoneButton.label.trim())
                     ? headerButtons.phoneButton.label
-                    : isPhoneBtnWhatsapp
-                    ? "WhatsApp"
-                    : "Call"}
+                    : actAsPhoneCall
+                    ? headerButtons.phoneButton.label
+                    : "WhatsApp"}
                 </span>
               </a>
             );
