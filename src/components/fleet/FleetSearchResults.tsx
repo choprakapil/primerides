@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useFocusTrap } from "@/lib/useFocusTrap";
+import { isMonthlyRentalPlan } from "@/lib/pricing";
 
 interface FleetCategoryOption {
   id?: number;
@@ -337,8 +338,13 @@ export default function FleetSearchResults({
   const sortedCars = useMemo(() => {
     return [...cars].sort((a, b) => {
       const getCarPrice = (car: any) => {
-        return car.rental_plans?.[0]?.price
-          ? Number(car.rental_plans[0].price)
+        const plans = Array.isArray(car.rental_plans) ? car.rental_plans : [];
+        const matchingPlan =
+          planMode === "monthly"
+            ? plans.find((p: any) => isMonthlyRentalPlan(p))
+            : plans.find((p: any) => !isMonthlyRentalPlan(p)) || plans[0];
+        return matchingPlan?.price
+          ? Number(matchingPlan.price)
           : Number(car.price_per_day);
       };
 
@@ -356,7 +362,7 @@ export default function FleetSearchResults({
       if (!a.is_sold_out && b.is_sold_out) return -1;
       return (b.fleet_count || 1) - (a.fleet_count || 1);
     });
-  }, [cars, sortBy]);
+  }, [cars, sortBy, planMode]);
 
   const isAllCities = filters.location === "all" || !filters.location;
   const matchedLocation = dynamicLocations.find(

@@ -59,10 +59,19 @@ export default function CarCard({
 
   // Normalize real DB rental plans (do not fabricate unpersisted fake IDs when plans are empty)
   const rawPlans = Array.isArray(car.rental_plans) ? car.rental_plans : [];
+  const visiblePlans =
+    planMode === "monthly"
+      ? rawPlans.filter((p: any) => isMonthlyRentalPlan(p))
+      : planMode === "daily"
+      ? rawPlans.filter((p: any) => !isMonthlyRentalPlan(p))
+      : rawPlans;
 
   const resolvePlanIdForMode = (mode?: "daily" | "monthly") => {
     if (mode === "monthly") {
-      return rawPlans.find((p: any) => isMonthlyRentalPlan(p))?.id || rawPlans[0]?.id || null;
+      return rawPlans.find((p: any) => isMonthlyRentalPlan(p))?.id || null;
+    }
+    if (mode === "daily") {
+      return rawPlans.find((p: any) => !isMonthlyRentalPlan(p))?.id || null;
     }
     return rawPlans.find((p: any) => !isMonthlyRentalPlan(p))?.id || rawPlans[0]?.id || null;
   };
@@ -76,8 +85,12 @@ export default function CarCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planMode, car.id]);
 
-  const selectedPlan = rawPlans.find((p: any) => p.id === selectedPlanId) || rawPlans[0];
+  const selectedPlan =
+    visiblePlans.find((p: any) => p.id === selectedPlanId) ||
+    visiblePlans[0] ||
+    null;
   const isSelectedMonthly = isMonthlyRentalPlan(selectedPlan);
+  const hasMissingMonthlyPlan = planMode === "monthly" && !selectedPlan;
   const activeMonths = isSelectedMonthly
     ? Math.max(1, Math.min(60, Math.floor(Number(months) || 1)))
     : 1;
@@ -92,7 +105,7 @@ export default function CarCard({
   if (endDate && (!isSelectedMonthly || planMode === "monthly")) {
     urlParams.set("endDate", endDate);
   }
-  urlParams.set("plan", isSelectedMonthly ? "monthly" : "daily");
+  urlParams.set("plan", isSelectedMonthly || planMode === "monthly" ? "monthly" : "daily");
   if (isSelectedMonthly) {
     urlParams.set("months", String(activeMonths));
   }
@@ -186,21 +199,27 @@ export default function CarCard({
 
           {/* Price Line */}
           <div className="modern-car-price mb-2">
-            <span className="price-val">₹{priceToDisplay.toLocaleString("en-IN")}</span>
-            <span className="price-unit">
-              {isSelectedMonthly
-                ? activeMonths > 1
-                  ? ` / ${activeMonths} mos (${includedKm.toLocaleString("en-IN")} km)`
-                  : ` / month (${includedKm.toLocaleString("en-IN")} km)`
-                : ` / ${selectedPlan?.free_km ? `${selectedPlan.free_km} km` : "day"}`}
-            </span>
+            {hasMissingMonthlyPlan ? (
+              <span className="price-unit">Monthly plan on request</span>
+            ) : (
+              <>
+                <span className="price-val">₹{priceToDisplay.toLocaleString("en-IN")}</span>
+                <span className="price-unit">
+                  {isSelectedMonthly
+                    ? activeMonths > 1
+                      ? ` / ${activeMonths} mos (${includedKm.toLocaleString("en-IN")} km)`
+                      : ` / month (${includedKm.toLocaleString("en-IN")} km)`
+                    : ` / ${selectedPlan?.free_km ? `${selectedPlan.free_km} km` : "day"}`}
+                </span>
+              </>
+            )}
           </div>
 
           {/* KM / Monthly Package Selector */}
-          {rawPlans && rawPlans.length > 0 && (
+          {visiblePlans.length > 0 && (
             <div className="modern-km-packages d-flex align-items-center gap-1 mb-3">
-              {rawPlans.slice(0, 4).map((plan: any) => {
-                const isSelected = plan.id === selectedPlanId;
+              {visiblePlans.slice(0, 4).map((plan: any) => {
+                const isSelected = plan.id === selectedPlan?.id;
                 const planIsMonthly = isMonthlyRentalPlan(plan);
                 const pillText = planIsMonthly ? "Monthly" : `${plan.free_km} KM`;
                 return (
