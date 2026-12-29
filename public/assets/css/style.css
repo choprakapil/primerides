@@ -2386,7 +2386,10 @@ a:hover {
   .turbo-pill-item { min-height: 32px; padding: 6px 9px; font-size: 10px; }
   .turbo-search-copy { width: 100%; }
   .turbo-search-heading { justify-content: flex-start; }
-  .turbo-rental-mode button { min-height: 34px; padding: 0 13px; }
+  .turbo-mode-block { width: 100%; }
+  .turbo-rental-mode { display: flex; width: 100%; max-width: 100%; }
+  .turbo-rental-mode button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 12px; }
+  .turbo-month-step-btn { width: 44px; }
   .turbo-search-btn { height: 48px; border-radius: 100px !important; }
 }
 

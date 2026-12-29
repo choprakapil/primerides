@@ -384,12 +384,12 @@ export default function FleetSearchResults({
   return (
     <div className="container pt-2.5 pb-12 md:pt-4 md:pb-16">
       {/* Standalone Filter Trigger Row (No Card Container) */}
-      <div className="mb-3.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="mb-4 flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
           <button
             type="button"
             onClick={() => setIsMobileDrawerOpen(true)}
-            className="inline-flex items-center justify-center gap-2 py-1.5 px-4 rounded-full bg-gradient-to-b from-[#fffbf0] to-[#fbf5e6] hover:from-[#fff8e7] hover:to-[#f5ecd4] text-[#855f13] hover:text-[#6c4c0b] border border-[#dfb34a] shadow-2xs hover:shadow-xs active:scale-97 transition-all duration-200 cursor-pointer group whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[38px] md:min-h-[34px] py-1.5 px-4 rounded-full bg-gradient-to-b from-[#fffbf0] to-[#fbf5e6] hover:from-[#fff8e7] hover:to-[#f5ecd4] text-[#855f13] hover:text-[#6c4c0b] border border-[#dfb34a] shadow-2xs hover:shadow-xs active:scale-97 transition-all duration-200 cursor-pointer group whitespace-nowrap shrink-0"
           >
             <div className="w-4.5 h-4.5 rounded-full bg-white/90 border border-[#dfb34a]/60 flex items-center justify-center text-[#936e16] group-hover:scale-105 transition-transform shrink-0">
               <SlidersHorizontal className="w-2.5 h-2.5 text-[#936e16]" />
@@ -406,7 +406,7 @@ export default function FleetSearchResults({
             <button
               onClick={handleReset}
               type="button"
-              className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline transition-colors py-1 px-2 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 min-h-[36px] md:min-h-[32px] text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline transition-colors py-1 px-2 whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />
               <span>Reset</span>
@@ -415,12 +415,17 @@ export default function FleetSearchResults({
         </div>
 
         {/* Daily / Monthly Plan Mode Bar & Months Stepper */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200/90">
+        <div className="flex flex-col min-[460px]:flex-row min-[460px]:flex-wrap min-[460px]:items-center gap-2 w-full md:w-auto md:justify-end">
+          <div
+            role="group"
+            aria-label="Rental plan type"
+            className="flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/90 w-full min-[460px]:w-auto min-w-0"
+          >
             <button
               type="button"
+              aria-pressed={planMode === "daily"}
               onClick={() => setPlanMode("daily")}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border-0 ${
+              className={`flex-1 min-[460px]:flex-initial min-h-[36px] md:min-h-[32px] px-3.5 py-1.5 md:py-1 rounded-full text-xs md:text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border-0 text-center ${
                 planMode === "daily"
                   ? "bg-[#090e1a] text-[#f7d58b] shadow-2xs"
                   : "bg-transparent text-slate-600 hover:text-slate-900"
@@ -430,8 +435,9 @@ export default function FleetSearchResults({
             </button>
             <button
               type="button"
+              aria-pressed={planMode === "monthly"}
               onClick={() => setPlanMode("monthly")}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border-0 ${
+              className={`flex-1 min-[460px]:flex-initial min-h-[36px] md:min-h-[32px] px-3.5 py-1.5 md:py-1 rounded-full text-xs md:text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border-0 text-center ${
                 planMode === "monthly"
                   ? "bg-[#090e1a] text-[#f7d58b] shadow-2xs"
                   : "bg-transparent text-slate-600 hover:text-slate-900"
@@ -442,17 +448,17 @@ export default function FleetSearchResults({
           </div>
 
           {planMode === "monthly" && (
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#fffbf0] border border-[#dfb34a] shadow-2xs">
+            <div className="inline-flex items-center justify-between min-[460px]:justify-center gap-2 px-2 py-1 rounded-full bg-[#fffbf0] border border-[#dfb34a] shadow-2xs w-full min-[460px]:w-auto shrink-0">
               <button
                 type="button"
                 aria-label="Decrease months"
                 disabled={monthsCount <= 1}
                 onClick={() => setMonthsCount((m) => Math.max(1, m - 1))}
-                className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                className="w-8 h-8 md:w-7 md:h-7 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-sm md:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0 active:scale-95 transition-transform"
               >
                 −
               </button>
-              <span className="text-[11px] font-extrabold text-[#855f13] px-1 tabular-nums whitespace-nowrap">
+              <span className="text-xs md:text-[11px] font-extrabold text-[#855f13] px-2 tabular-nums whitespace-nowrap text-center">
                 {monthsCount} {monthsCount === 1 ? "Month" : "Months"}
               </span>
               <button
@@ -460,7 +466,7 @@ export default function FleetSearchResults({
                 aria-label="Increase months"
                 disabled={monthsCount >= 60}
                 onClick={() => setMonthsCount((m) => Math.min(60, m + 1))}
-                className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                className="w-8 h-8 md:w-7 md:h-7 rounded-full bg-white border border-slate-200 text-[#090e1a] font-bold text-sm md:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0 active:scale-95 transition-transform"
               >
                 +
               </button>

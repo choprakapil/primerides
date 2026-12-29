@@ -600,8 +600,8 @@ export default function CarBookingCard({
 
         {/* Monthly Duration Stepper (visible when Monthly package selected) */}
         {isSelectedMonthly && (
-          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex items-center justify-between gap-3">
-            <div>
+          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
               <span className="text-[11px] font-extrabold text-[#090e1a] block">
                 Subscription Duration
               </span>
@@ -609,17 +609,17 @@ export default function CarBookingCard({
                 {freeKm.toLocaleString("en-IN")} km total • {billingMonths * 30} days
               </span>
             </div>
-            <div className="inline-flex items-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs shrink-0">
+            <div className="inline-flex items-center justify-between sm:justify-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 aria-label="Decrease months"
                 disabled={billingMonths <= 1}
                 onClick={() => handleMonthsStep(billingMonths - 1)}
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-sm sm:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0 shrink-0"
               >
                 −
               </button>
-              <span className="text-xs font-extrabold text-[#855f13] px-1.5 tabular-nums whitespace-nowrap">
+              <span className="text-xs font-extrabold text-[#855f13] px-2 tabular-nums whitespace-nowrap">
                 {billingMonths} {billingMonths === 1 ? "Month" : "Months"}
               </span>
               <button
@@ -627,7 +627,7 @@ export default function CarBookingCard({
                 aria-label="Increase months"
                 disabled={billingMonths >= 60}
                 onClick={() => handleMonthsStep(billingMonths + 1)}
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-sm sm:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0 shrink-0"
               >
                 +
               </button>
@@ -956,8 +956,8 @@ export default function CarBookingCard({
 
         {/* Monthly Duration Stepper (visible when Monthly package selected) */}
         {isSelectedMonthly && (
-          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex items-center justify-between gap-3">
-            <div>
+          <div className="p-3 rounded-2xl bg-[#fffbf0] border border-[#e6d7ad] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
               <span className="text-[11px] font-extrabold text-[#090e1a] block">
                 Subscription Duration
               </span>
@@ -965,17 +965,17 @@ export default function CarBookingCard({
                 {freeKm.toLocaleString("en-IN")} km total • {billingMonths * 30} days
               </span>
             </div>
-            <div className="inline-flex items-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs shrink-0">
+            <div className="inline-flex items-center justify-between sm:justify-center gap-1.5 bg-white px-2 py-1 rounded-full border border-[#dfb34a] shadow-2xs w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 aria-label="Decrease months"
                 disabled={billingMonths <= 1}
                 onClick={() => handleMonthsStep(billingMonths - 1)}
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-sm sm:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0 shrink-0"
               >
                 −
               </button>
-              <span className="text-xs font-extrabold text-[#855f13] px-1.5 tabular-nums whitespace-nowrap">
+              <span className="text-xs font-extrabold text-[#855f13] px-2 tabular-nums whitespace-nowrap">
                 {billingMonths} {billingMonths === 1 ? "Month" : "Months"}
               </span>
               <button
@@ -983,7 +983,7 @@ export default function CarBookingCard({
                 aria-label="Increase months"
                 disabled={billingMonths >= 60}
                 onClick={() => handleMonthsStep(billingMonths + 1)}
-                className="w-6 h-6 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-slate-100 hover:bg-[#090e1a] hover:text-[#f7d58b] text-[#090e1a] font-bold text-sm sm:text-xs flex items-center justify-center disabled:opacity-40 cursor-pointer border-0 shrink-0"
               >
                 +
               </button>
